@@ -856,6 +856,9 @@ ApplicationWindow {
         }
     }
 
+    // --- Ouverture : l'allumage du poste, par-dessus tout, une fois au lancement ---
+    Ouverture { parent: scene; z: 20; mode: application.ouverture }
+
     // --- Essais automatiques (variables MIRE_*, voir lancer.py) ---
     Component.onCompleted: {
         if (essai.vue) aller(essai.vue)

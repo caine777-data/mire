@@ -296,3 +296,17 @@ Cédric (2026-12-12) : une seule ouverture, « L'allumage du poste », au bureau
 
 Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau de détail, bandeau de chaîne, chaîne en relâche). Prochaine étape : porter l'ouverture puis les chaînes dans le prototype (QML + un module `chaines.py` qui calcule la grille à partir de la date et de la bibliothèque).
 
+
+## État au 2026-12-12, nuit (prototype 0.5.0)
+
+- Ouverture « L'allumage du poste » portée dans le prototype : `appli/mire/qml/Ouverture.qml` (délais de la maquette, 2,95 s),
+  posée par-dessus tout dans `Principal.qml` (z 20), jouée une fois au lancement, la même au bureau et en canapé.
+  Un clic ou une touche la passe ; le clavier est rendu à l'élément qui l'avait.
+- Textures : `appli/mire/icone/grain.png` et `balayage.png`, fabriquées par `essais/fabriquer_textures.py` (graine fixe).
+- Mouvement réduit : `lancer.py` lit le réglage « Afficher les animations » de Windows (`mouvement_reduit`) ; logo fixe 1,2 s puis fondu.
+  Mac : pas encore lu (TODO dans le code). Essais : `MIRE_OUVERTURE=aucune|reduite|complete`.
+- Vérifié sur captures (450, 900, 1500, 2300 ms, mode réduit, après la fin, clic à 1 s) et par les cinq essais automatiques.
+  Non vérifié : passage par une touche, rythme à l'œil et sur une télé, mode canapé.
+- Suite, ordre convenu avec Cédric : chaînes thématiques (`chaines.py` + vue + zapping), puis jaquettes et fiches en ligne (TMDB),
+  saut des génériques, build Mac, et juste avant la première diffusion : libmpv LGPL, mentions de licences, nom à l'INPI.
+- Proposition en attente : un réglage « Animation d'ouverture : oui / non » dans les Réglages.

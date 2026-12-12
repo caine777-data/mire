@@ -10,6 +10,7 @@ Variables d'essai (facultatives) :
   MIRE_VUE=Films           ouvre directement un rayon
   MIRE_LIRE=1              lance le premier titre du rayon ouvert
   MIRE_DOSSIER=chemin      ajoute ce dossier au rayon de MIRE_VUE (ou Films)
+  MIRE_OUVERTURE=aucune    saute l'animation d'ouverture (ou « reduite » : logo fixe, « complete »)
 """
 
 import os
@@ -59,6 +60,34 @@ def dossier_donnees() -> Path:
 
 DOSSIER_DONNEES = dossier_donnees()
 
+# Windows : numéro du réglage « Afficher les animations » (SPI_GETCLIENTAREAANIMATION).
+REGLAGE_ANIMATIONS_WINDOWS = 0x1042
+
+
+def mouvement_reduit() -> bool:
+    """Vrai si l'utilisateur a demandé moins d'animations dans les réglages de son système."""
+    if sys.platform != "win32":
+        # TODO: lire le réglage « Réduire les animations » du Mac quand le build Mac existera.
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    animations = wintypes.BOOL(True)
+    lu = ctypes.windll.user32.SystemParametersInfoW(REGLAGE_ANIMATIONS_WINDOWS, 0, ctypes.byref(animations), 0)
+    # Lecture refusée : on garde l'animation, c'est le comportement normal.
+    return bool(lu) and not animations.value
+
+
+def mode_ouverture() -> str:
+    """Quelle ouverture jouer : "complete", "reduite" (logo fixe) ou "aucune".
+
+    MIRE_OUVERTURE l'impose pour les essais ; sans elle, c'est le réglage du système qui décide.
+    """
+    impose = os.environ.get("MIRE_OUVERTURE", "")
+    if impose:
+        return impose
+    return "reduite" if mouvement_reduit() else "complete"
+
 
 def main() -> int:
     # mpv ne sait dessiner dans la scène que par OpenGL : on impose ce moteur
@@ -91,7 +120,7 @@ def main() -> int:
     contexte.setContextProperty("reseau", reseau)
     contexte.setContextProperty("synchro", synchro)
     contexte.setContextProperty("veille", veille)
-    contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES)})
+    contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES), "ouverture": mode_ouverture()})
     for nom in ("rayon", "reprendre", "recents", "elements", "playlists"):
         contexte.setContextProperty("modele" + nom.capitalize(), getattr(bibliotheque, "modele_" + nom))
     contexte.setContextProperty("essai", {
