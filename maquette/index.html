@@ -463,7 +463,6 @@ nav .entree-chaines.actif { background: var(--surface-2); color: var(--texte); f
 /* Le nom arrive une fois le M dessiné, puis la scène plein écran s'efface sur l'accueil.
    Chaque version donne ses délais ; les durées totales sont reprises dans le script (OUVERTURES). */
 .allumage { --nom-delai: 2s; --fondu-delai: 2.55s; --fondu-duree: .4s; }
-.courte { --nom-delai: .6s; --fondu-delai: .95s; --fondu-duree: .25s; }
 .joue .nom-ouverture { animation: nom-entre .4s var(--nom-delai) cubic-bezier(.16, 1, .3, 1) both; }
 .plein.joue { animation: fondu-ouverture var(--fondu-duree) var(--fondu-delai) cubic-bezier(.4, 0, 1, 1) forwards; }
 @keyframes nom-entre { from { opacity: 0; transform: translateY(.35em); } }
@@ -487,9 +486,6 @@ nav .entree-chaines.actif { background: var(--surface-2); color: var(--texte); f
 @keyframes ecran-ouvre { from { transform: scaleY(0); } }
 @keyframes voile-tube { 0%, 76% { opacity: var(--force); } 100% { opacity: 0; } }
 
-/* Version courte pour le bureau, 1,2 s : la montée des barres seule, sans l'allumage du tube. */
-.courte.joue .logo-m { animation: carre-entre .2s ease-out both; }
-.courte.joue .logo-m i { animation: barre-monte .4s calc(.05s + var(--rang) * .04s) cubic-bezier(.16, 1, .3, 1) both; }
 @keyframes carre-entre { from { opacity: 0; } }
 
 /* Page de choix : les trois mouvements côte à côte, pour comparer. */
@@ -804,10 +800,10 @@ nav .entree-chaines.actif { background: var(--surface-2); color: var(--texte); f
   <div class="cartouche"><strong>Mire</strong><div class="horloge" id="veille-heure"></div>
     <p>En pause : Les Heures bleues, Trio Arvèse.<br>Une touche pour reprendre.</p></div>
 </div>
-<!-- Page de comparaison des ouvertures (?ouverture=choix), puis la scène plein écran (au lancement, ?ouverture, ?ouverture=courte). -->
+<!-- Page de comparaison des ouvertures (?ouverture=choix), puis la scène plein écran (au lancement, ?ouverture). -->
 <div id="choix-ouverture" role="dialog" aria-label="Choix de l'animation d'ouverture" hidden>
   <h1>Animation d'ouverture</h1>
-  <p class="note" style="max-width:52rem">L'ouverture retenue, jouée au lancement, et une version courte proposée pour le bureau. En plein écran, une touche ou un clic passe l'animation.</p>
+  <p class="note" style="max-width:52rem">L'ouverture retenue, la même au bureau et sur la télé. En plein écran, une touche ou un clic passe l'animation.</p>
   <div class="choix-scenes" id="choix-scenes"></div>
   <button class="bouton" id="fermer-choix"><svg data-i="retour"></svg>Retour à la maquette</button>
 </div>
@@ -1327,7 +1323,7 @@ function changerChaineAuClavier(e) {
   return true;
 }
 
-// --- Ouverture : l'allumage du poste, et sa version courte ---
+// --- Ouverture : l'allumage du poste, la même au bureau et en mode canapé (choix de Cédric) ---
 // Couleurs et hauteurs du dessin de référence (appli/mire/icone/mire.svg), sur une grille de 120 :
 // barres larges de 12, pas de 14, première à x = 12, pied à y = 108.
 const LOGO_BARRES = [['#c9c9c1', 96], ['#e6d21a', 72], ['#1fb8cd', 52], ['#2fb344', 36], ['#d43fc0', 52], ['#e8452c', 72], ['#3a55e0', 96]];
@@ -1335,7 +1331,6 @@ const LOGO_GRILLE = 120, LOGO_PREMIERE_X = 12, LOGO_PAS = 14;
 // Durées totales, fondu compris : elles doivent suivre les délais écrits dans la feuille de style.
 const OUVERTURES = {
   allumage: { nom: 'L\'allumage du poste', duree: 2950, description: 'Un point blanc s\'étire en ligne, l\'image s\'ouvre comme sur un téléviseur à tube, puis les sept barres montent une à une jusqu\'à dessiner le M. Un peu moins de trois secondes.' },
-  courte: { nom: 'Version courte', duree: 1200, description: 'Proposée pour le bureau : la montée des barres seule, sans l\'allumage du tube. Un peu plus d\'une seconde.' },
 };
 const DUREE_OUVERTURE_REDUITE_MS = 1600;  // mouvement réduit : logo fixe 1,2 s, puis fondu de 0,4 s
 
@@ -1384,7 +1379,7 @@ $('choix-ouverture').addEventListener('click', e => {
 
 // --- Ouverture directe d'un état par l'adresse, pour montrer ou capturer une vue précise ---
 // Exemples : ?rayon=Films   ?vue=playlists   ?lecteur=reglages   ?mode=canape&theme=clair
-//            ?vue=chaines&heure=21:07&jour=2026-12-14   ?lecteur=chaine   ?ouverture   ?ouverture=courte   ?ouverture=choix
+//            ?vue=chaines&heure=21:07&jour=2026-12-14   ?lecteur=chaine   ?ouverture   ?ouverture=choix
 const demande = new URLSearchParams(location.search);
 if (demande.get('mode') === 'canape') choisirMode(true);
 if (demande.get('theme') === 'clair') document.documentElement.classList.add('clair');
@@ -1397,8 +1392,8 @@ if (demande.has('comparer')) { $('scene').classList.add('compare', 'cinema'); $(
 if (demande.has('focus')) document.querySelectorAll('.vue.visible .carte, .vue:not([hidden]) .carte')[+demande.get('focus') || 0]?.focus();
 armerVeille();
 if (demande.has('veille')) montrerVeille();
-// Au lancement sans paramètre, avec ?ouverture ou ?ouverture=1 : l'allumage du poste. ?ouverture=courte : la version
-// courte. ?ouverture=choix : la page qui les compare.
+// Au lancement sans paramètre, avec ?ouverture ou ?ouverture=1 : l'allumage du poste.
+// ?ouverture=choix : la page qui la montre avec son bouton Rejouer.
 const ouvertureDemandee = demande.get('ouverture');
 if (ouvertureDemandee === 'choix') montrerChoixOuverture();
 else if (OUVERTURES[ouvertureDemandee]) jouerOuverture(ouvertureDemandee);
