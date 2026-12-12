@@ -287,3 +287,6 @@ Règles : une chaîne n'apparaît que si elle a de quoi tenir (ordre de grandeur
 
 Maquette (2026-12-12) : vue Chaînes (`?vue=chaines`, `&heure=21:07` fige l'horloge), bandeau de chaîne (`?lecteur=chaine`), trois animations d'ouverture (`?ouverture=1|2|3`, comparaison `?ouverture=choix`). En attente du choix de Cédric ; rien de cela n'est encore dans le prototype. Non vérifié : fluidité, mouvement réduit, thème clair.
 
+
+Ouverture retenue par Cédric (2026-12-12) : « L'allumage du poste » (point blanc, ligne, image qui s'ouvre, montée des barres en M, grain et lignes de balayage qui s'effacent ; 2,95 s), plus une « version courte » de 1,2 s proposée pour le bureau (`?ouverture=courte`). Les anciens mouvements sont retirés de la maquette ; DESIGN.md décrit encore l'ancienne ouverture en mire, à mettre à jour. Paramètre d'essai de la grille : `&jour=2026-12-14`. À porter dans le prototype (QML).
+

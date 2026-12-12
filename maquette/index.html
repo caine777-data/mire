@@ -307,16 +307,7 @@ footer > i::after { top: -.44rem; }
 ::placeholder { color: var(--texte-2); opacity: 1; }
 .puce svg { width: .9em; height: .9em; vertical-align: -.1em; margin-right: .25em; }
 
-/* --- Ouverture en mire --- */
-/* Les barres couvrent l'écran le temps du chargement, puis se replient pour devenir le bandeau du haut. */
 .marque { cursor: pointer; text-align: left; }
-#ouverture { position: fixed; inset: 0; z-index: 30; display: none; pointer-events: none; }
-#ouverture.joue { display: block; }
-#ouverture .barres { position: absolute; inset: 0; height: auto; transform-origin: top; animation: repli .5s .75s cubic-bezier(.7, 0, .2, 1) forwards; }
-#ouverture strong { position: absolute; left: 6vw; bottom: 8vh; font-family: "Unbounded", sans-serif; font-weight: 800; font-size: 19vw; line-height: .9; letter-spacing: -.04em;
-  color: #0c0c0c; animation: sortie-nom .3s .7s ease-in forwards; }
-@keyframes repli { to { transform: scaleY(.008); } }
-@keyframes sortie-nom { to { opacity: 0; translate: 0 -4vh; } }
 
 /* --- Écran de veille (canapé) --- */
 /* Mire assombrie et cartouche qui change de place : une image fixe et vive marquerait une dalle OLED. */
@@ -410,7 +401,8 @@ nav .entree-chaines.actif { background: var(--surface-2); color: var(--texte); f
 .antenne-heures .piste span { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding-left: .5rem; border-left: 1px solid var(--trait); }
 .antenne-heures .piste span:first-child { border-left: 0; }
 .antenne-heures .piste { overflow: visible; }
-.chaine { height: 3.9rem; }
+/* La ligne grandit avec la description de la chaîne : rien n'est rogné, et la piste s'étire avec elle. */
+.chaine { min-height: 3.9rem; } .chaine-nom { padding-block: .4rem; }
 .chaine-nom b { font-variant-numeric: tabular-nums; color: var(--texte-2); font-weight: 400; min-width: .8rem; }
 .chaine-nom > span { min-width: 0; line-height: 1.25; color: var(--texte); }
 .chaine-nom small { display: block; color: var(--texte-2); font-size: .8rem; }
@@ -441,63 +433,69 @@ nav .entree-chaines.actif { background: var(--surface-2); color: var(--texte); f
 
 /* Bandeau de chaîne dans le lecteur : s'efface au repos avec le reste de l'habillage. */
 #bandeau-chaine { position: absolute; left: 2rem; bottom: 11.5rem; width: min(27rem, calc(100% - 4rem)); background: #0c0c0c; border: 1px solid #2e2e2e; border-left: .5rem solid var(--encre-chaine, #bdbdb6); padding: .8rem 1rem; display: none; transition: opacity .25s; }
+/* Le lecteur reste sombre en thème clair : ses boutons (proposition de format) ne doivent pas prendre les surfaces claires. */
+#lecteur { --surface: #141414; --texte: #d9d9d2; }
 #lecteur.en-chaine #bandeau-chaine { display: block; } #lecteur.repos #bandeau-chaine { opacity: 0; }
 #bandeau-chaine .origine { font-size: 1rem; color: #d9d9d2; } #bandeau-chaine .origine b { font-variant-numeric: tabular-nums; }
 #bandeau-chaine strong { display: block; font-size: 1.3rem; line-height: 1.25; margin: .3rem 0 .1rem; color: #f6f6f0; }
 #bandeau-chaine .meta { color: #d9d9d2; } #bandeau-chaine small { display: block; margin-top: .6rem; color: #a2a29b; font-size: .8rem; }
 .canape #bandeau-chaine small { font-size: 1rem; }
 
-/* --- Ouverture au logo : le M en sept barres --- */
-/* La scène est toujours sombre, comme le lecteur. Ses mesures suivent sa propre taille (unités cq),
-   pour que le même dessin serve en plein écran et en vignette sur la page de choix. */
-.scene-ouverture { position: relative; overflow: hidden; background: #141414; display: grid; place-content: center; justify-items: center; container-type: size; }
+/* --- Ouverture : l'allumage du poste --- */
+/* Un téléviseur à tube qui chauffe : un point, une ligne, l'image qui s'ouvre, puis les sept barres du M.
+   La scène est toujours sombre, comme le lecteur. Ses mesures suivent sa propre taille (unités cq), pour que
+   le même dessin serve en plein écran et en vignette. Seuls transform et opacity sont animés. */
+.scene-ouverture { position: relative; overflow: hidden; background: #000; container-type: size; }
 .scene-ouverture.plein { position: fixed; inset: 0; z-index: 40; display: none; }
-.scene-ouverture.plein.visible { display: grid; }
+.scene-ouverture.plein.visible { display: block; }
+.ecran-ouverture { position: absolute; inset: 0; background: #141414; display: grid; place-content: center; justify-items: center; }
 /* Seule exception aux angles vifs : le carré arrondi fait partie du dessin du logo. */
 .logo-m { position: relative; width: 38cqmin; aspect-ratio: 1; background: #0b0b0b; border: 1px solid #2e2e2e; border-radius: 21.7% !important; }
 .logo-m i { position: absolute; bottom: 10%; width: 10%; transform-origin: 0 100%; }
 .nom-ouverture { font-family: "Unbounded", sans-serif; font-weight: 800; font-size: 9cqmin; line-height: 1; letter-spacing: -.03em; color: #d9d9d2; margin-top: 5cqmin; }
-/* Hors animation, tout est dans l'état final : c'est aussi ce que voit qui a demandé moins de mouvement. */
-.cache-balayage { position: absolute; inset: -2%; background: #141414; transform-origin: 50% 100%; transform: scaleY(0); }
-.ligne-balayage { position: absolute; left: -45%; right: -45%; top: 0; height: max(2px, .5cqmin); background: #f6f6f0; opacity: 0; }
+/* Grain et lignes de balayage : calques fixes, dont seule l'opacité change. Hors animation ils sont éteints,
+   comme le trait d'allumage : l'état de repos est l'image finale, celle que voit qui a demandé moins de mouvement. */
+.grain-ouverture, .lignes-ouverture { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.grain-ouverture { --force: .22; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"); }
+.lignes-ouverture { --force: .55; background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, .45) 2px 4px); }
+.trait-allumage { position: absolute; left: 0; right: 0; top: 50%; height: max(2px, .45cqmin); translate: 0 -50%; background: #f6f6f0; opacity: 0; }
 
-/* Partie commune : le nom arrive une fois le M dessiné, puis la scène plein écran s'efface sur l'accueil. */
-.joue .nom-ouverture { animation: nom-entre .45s 1.3s cubic-bezier(.16, 1, .3, 1) both; }
-.plein.joue { animation: fondu-ouverture .4s 2s cubic-bezier(.4, 0, 1, 1) forwards; }
+/* Le nom arrive une fois le M dessiné, puis la scène plein écran s'efface sur l'accueil.
+   Chaque version donne ses délais ; les durées totales sont reprises dans le script (OUVERTURES). */
+.allumage { --nom-delai: 2s; --fondu-delai: 2.55s; --fondu-duree: .4s; }
+.courte { --nom-delai: .6s; --fondu-delai: .95s; --fondu-duree: .25s; }
+.joue .nom-ouverture { animation: nom-entre .4s var(--nom-delai) cubic-bezier(.16, 1, .3, 1) both; }
+.plein.joue { animation: fondu-ouverture var(--fondu-duree) var(--fondu-delai) cubic-bezier(.4, 0, 1, 1) forwards; }
 @keyframes nom-entre { from { opacity: 0; transform: translateY(.35em); } }
 @keyframes fondu-ouverture { to { opacity: 0; } }
-
-/* 1. Montée des barres : une à une depuis la ligne de pied, décélération longue, sans rebond. */
-.mouvement-1.joue .logo-m { animation: carre-entre .3s ease-out both; }
-.mouvement-1.joue .logo-m i { animation: barre-monte .55s calc(.2s + var(--rang) * .09s) cubic-bezier(.16, 1, .3, 1) both; }
-@keyframes carre-entre { from { opacity: 0; } }
 @keyframes barre-monte { from { transform: scaleY(0); } }
 
-/* 2. Réglage d'antenne : la mire plein cadre se resserre (largeur), puis se replie (hauteur) jusqu'au M.
-      Le script mesure l'écart entre chaque barre et sa colonne plein cadre (--dx, --dy, --sx, --sy). */
-.mouvement-2.joue .logo-m i { animation: barre-replie 1.15s .15s both; }
-@keyframes barre-replie {
-  0% { transform: translate(var(--dx), var(--dy)) scale(var(--sx), var(--sy)); animation-timing-function: cubic-bezier(.7, 0, .2, 1); }
-  52% { transform: translate(0, var(--dy)) scale(1, var(--sy)); animation-timing-function: cubic-bezier(.6, 0, .2, 1); }
-  100% { transform: translate(0, 0) scale(1, 1); }
+/* Allumage, 2,95 s. Point (0,1 s), ligne (0,25 à 0,6 s), ouverture de l'image (0,6 à 1,05 s),
+   montée des barres (0,95 à 2 s), grain et balayage éteints à 2,3 s, nom, fondu.
+   Aucune variation brusque de lumière : le trait est fin, l'image qui s'ouvre est sombre, tout le reste est progressif. */
+.allumage.joue .trait-allumage { animation: trait-allumage .85s .1s both; }
+.allumage.joue .ecran-ouverture { animation: ecran-ouvre .45s .6s cubic-bezier(.16, 1, .3, 1) both; }
+.allumage.joue .logo-m i { animation: barre-monte .5s calc(.95s + var(--rang) * .09s) cubic-bezier(.16, 1, .3, 1) both; }
+.allumage.joue .grain-ouverture, .allumage.joue .lignes-ouverture { animation: voile-tube 1.7s .6s linear both; }
+@keyframes trait-allumage {
+  0% { opacity: 0; transform: scaleX(.006); }
+  18% { opacity: 1; transform: scaleX(.006); animation-timing-function: cubic-bezier(.7, 0, .2, 1); }
+  60% { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1); }
 }
+/* Départ à zéro : avant le point d'allumage, l'écran doit être vraiment noir. */
+@keyframes ecran-ouvre { from { transform: scaleY(0); } }
+@keyframes voile-tube { 0%, 76% { opacity: var(--force); } 100% { opacity: 0; } }
 
-/* 3. Balayage : un cache se retire de haut en bas derrière la ligne, l'image flotte un instant, puis se fixe. */
-.mouvement-3.joue .cache-balayage { animation: cache-descend .8s .15s cubic-bezier(.45, 0, .55, 1) both; }
-.mouvement-3.joue .ligne-balayage { animation: ligne-descend .8s .15s cubic-bezier(.45, 0, .55, 1) both; }
-.mouvement-3.joue .logo-m { animation: flottement .34s .95s steps(1) both; }
-@keyframes cache-descend { from { transform: scaleY(1); } to { transform: scaleY(0); } }
-@keyframes ligne-descend { 0% { opacity: 1; transform: translateY(0); } 96% { opacity: 1; } 100% { opacity: 0; transform: translateY(38cqmin); } }
-@keyframes flottement {
-  0% { transform: none; opacity: 1; } 15% { transform: translateX(2.5%) skewX(-4deg); opacity: .75; }
-  35% { transform: translateX(-1.8%) skewX(3deg); opacity: .9; } 55% { transform: translateX(1%); opacity: .8; }
-  75% { transform: translateX(-.5%); opacity: 1; } 100% { transform: none; opacity: 1; }
-}
+/* Version courte pour le bureau, 1,2 s : la montée des barres seule, sans l'allumage du tube. */
+.courte.joue .logo-m { animation: carre-entre .2s ease-out both; }
+.courte.joue .logo-m i { animation: barre-monte .4s calc(.05s + var(--rang) * .04s) cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes carre-entre { from { opacity: 0; } }
 
 /* Page de choix : les trois mouvements côte à côte, pour comparer. */
 #choix-ouverture { position: fixed; inset: 0; z-index: 35; background: var(--fond); overflow-y: auto; padding: 2.2rem; }
 #choix-ouverture[hidden] { display: none; }
-.choix-scenes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4rem; margin: 1.6rem 0; }
+.choix-scenes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem; margin: 1.6rem 0; max-width: 76rem; }
 .choix-scenes .scene-ouverture { aspect-ratio: 16 / 9; border: 1px solid var(--trait); }
 .choix-scenes h2 { border: 0; padding: 0; margin: .9rem 0 .2rem; }
 .choix-scenes .actions { margin-top: .9rem; }
@@ -801,16 +799,15 @@ nav .entree-chaines.actif { background: var(--surface-2); color: var(--texte); f
   </aside>
 </div>
 
-<div id="ouverture" aria-hidden="true"><div class="barres" data-barres></div><strong>Mire</strong></div>
 <div id="veille" role="dialog" aria-label="Écran de veille" hidden>
   <div class="barres" data-barres></div><div class="echelle" id="veille-gris"></div>
   <div class="cartouche"><strong>Mire</strong><div class="horloge" id="veille-heure"></div>
     <p>En pause : Les Heures bleues, Trio Arvèse.<br>Une touche pour reprendre.</p></div>
 </div>
-<!-- Page de comparaison des trois ouvertures au logo (?ouverture=choix), puis la scène plein écran (?ouverture=1 à 3). -->
+<!-- Page de comparaison des ouvertures (?ouverture=choix), puis la scène plein écran (au lancement, ?ouverture, ?ouverture=courte). -->
 <div id="choix-ouverture" role="dialog" aria-label="Choix de l'animation d'ouverture" hidden>
   <h1>Animation d'ouverture</h1>
-  <p class="note" style="max-width:52rem">Trois mouvements pour le logo au lancement. Chacun dure un peu moins de deux secondes et demie, puis laisse place à l'accueil. En plein écran, une touche ou un clic passe l'animation.</p>
+  <p class="note" style="max-width:52rem">L'ouverture retenue, jouée au lancement, et une version courte proposée pour le bureau. En plein écran, une touche ou un clic passe l'animation.</p>
   <div class="choix-scenes" id="choix-scenes"></div>
   <button class="bouton" id="fermer-choix"><svg data-i="retour"></svg>Retour à la maquette</button>
 </div>
@@ -1093,15 +1090,6 @@ function poserHeures() {
 }
 poserHeures(); setInterval(poserHeures, 1000);
 
-// --- Ouverture en mire : jouée au lancement et en cliquant sur le nom ---
-function jouerOuverture() {
-  // Sans animation demandée par le système, on affiche l'accueil directement.
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const o = $('ouverture'); o.classList.remove('joue'); void o.offsetWidth; o.classList.add('joue');
-  setTimeout(() => o.classList.remove('joue'), 1300);
-}
-$('rejouer').addEventListener('click', jouerOuverture);
-
 // --- Écran de veille : en canapé, après un temps sans action ; toute action le ferme ---
 const DELAI_VEILLE_MS = 60000;  // une minute dans la maquette ; plusieurs minutes dans l'appli
 const PLACES_VEILLE = [['50%', '45%'], ['32%', '36%'], ['66%', '56%'], ['38%', '60%'], ['62%', '34%']];
@@ -1122,7 +1110,10 @@ setInterval(() => { placeVeille = (placeVeille + 1) % PLACES_VEILLE.length; $('v
 // « suivi » : la chaîne garde l'ordre de sa liste (épisodes d'une série) au lieu de la mélanger.
 // « jours » : jours de la semaine où la chaîne émet (0 = dimanche) ; absente, elle émet tous les jours.
 // « relache » : ce qu'affiche sa ligne les autres jours.
-const JOUR_DIT = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+// ?jour=2026-12-14 fige la date de la grille, pour montrer un autre jour de la semaine. Sans lui : la date réelle.
+const jourSimule = (new URLSearchParams(location.search).get('jour') || '').match(/^\d{4}-\d{2}-\d{2}$/);
+const dateCourante = () => jourSimule ? new Date(jourSimule[0] + 'T12:00:00') : new Date();
+const JOUR_DIT = dateCourante().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
 const CHAINES = [
   { nom: 'Ciné du soir', encre: 'jaune', origine: 'Films de plus de 1\u00a0h\u00a020, jamais vus d\'abord', programmes: [
     ['La Dernière Écluse', 128, 'Film, 2019'], ['Les Marées de fer', 114, 'Film, 2021'], ['Un hiver à Lisbonne', 101, 'Film, 2016'], ['Le Verger des ombres', 142, 'Film, 2023'],
@@ -1158,7 +1149,7 @@ const CHAINES = [
     ['Corse 2024, la traversée', 34, 'Vidéo perso, 2024', 'vert'], ['Randonnée au lac', 26, 'Vidéo perso, 2024', 'vert'], ['Bretagne, jour de pluie', 22, 'Vidéo perso, 2023', 'vert'],
     ['Routes du sud', 38, 'Album, Maëlle Cazal', 'magenta'], ['Les Grandes Marées', 27, 'Vidéo perso, 2025', 'vert'], ['Un hiver à Lisbonne', 101, 'Film, 2016', 'jaune']] },
 ];
-const emetAujourdhui = chaine => !chaine.jours || chaine.jours.includes(new Date().getDay());
+const emetAujourdhui = chaine => !chaine.jours || chaine.jours.includes(dateCourante().getDay());
 const PAS_GRADUATION_MIN = 30;
 // Environ trois heures au bureau ; deux en canapé, où chaque bloc doit rester lisible à trois mètres.
 const FENETRE_BUREAU_MIN = 180, FENETRE_CANAPE_MIN = 120;
@@ -1191,7 +1182,7 @@ function tirageDe(graine) {
    affichent la même grille sans se parler. Dans la maquette, une fenêtre qui passe minuit continue
    sur la lancée de la veille ; l'appli fera un nouveau tirage pour le jour suivant. */
 function grilleDuJour(rang, finMin) {
-  const chaine = CHAINES[rang], jour = new Date();
+  const chaine = CHAINES[rang], jour = dateCourante();
   const tirage = tirageDe((jour.getFullYear() * 10000 + (jour.getMonth() + 1) * 100 + jour.getDate()) * 100 + rang);
   let ordre = chaine.programmes.slice();
   if (chaine.suivi) {
@@ -1227,7 +1218,7 @@ function dessinerGrille() {
     const masquee = maintenant - m > -minutesParLibelle / 2 && maintenant - m < minutesParLibelle * 1.3;
     graduations += `<span style="left:${part(m)}%">${masquee ? '' : heureCourte(m)}</span>`;
   }
-  const jour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const jour = dateCourante().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
   const lignes = CHAINES.map((chaine, rang) => {
     const nom = `<div class="chaine-nom"><b>${rang + 1}</b><i class="encre" style="background:var(--${chaine.encre})"></i><span>${chaine.nom}<small>${chaine.origine}</small></span></div>`;
@@ -1336,75 +1327,64 @@ function changerChaineAuClavier(e) {
   return true;
 }
 
-// --- Ouverture au logo : le M en sept barres ---
+// --- Ouverture : l'allumage du poste, et sa version courte ---
 // Couleurs et hauteurs du dessin de référence (appli/mire/icone/mire.svg), sur une grille de 120 :
 // barres larges de 12, pas de 14, première à x = 12, pied à y = 108.
 const LOGO_BARRES = [['#c9c9c1', 96], ['#e6d21a', 72], ['#1fb8cd', 52], ['#2fb344', 36], ['#d43fc0', 52], ['#e8452c', 72], ['#3a55e0', 96]];
 const LOGO_GRILLE = 120, LOGO_PREMIERE_X = 12, LOGO_PAS = 14;
-const MOUVEMENTS = [
-  ['Montée des barres', 'Les sept barres montent une à une depuis la ligne de pied jusqu\'à dessiner le M.'],
-  ['Réglage d\'antenne', 'Une mire plein écran se resserre, puis se replie jusqu\'à devenir le M dans son carré.'],
-  ['Balayage', 'Une ligne de balayage révèle le M, l\'image flotte un instant, puis se fixe.'],
-];
-// Durées totales, fondu compris ; elles doivent suivre les délais écrits dans la feuille de style.
-const DUREE_OUVERTURE_MS = 2400, DUREE_OUVERTURE_REDUITE_MS = 1600;
+// Durées totales, fondu compris : elles doivent suivre les délais écrits dans la feuille de style.
+const OUVERTURES = {
+  allumage: { nom: 'L\'allumage du poste', duree: 2950, description: 'Un point blanc s\'étire en ligne, l\'image s\'ouvre comme sur un téléviseur à tube, puis les sept barres montent une à une jusqu\'à dessiner le M. Un peu moins de trois secondes.' },
+  courte: { nom: 'Version courte', duree: 1200, description: 'Proposée pour le bureau : la montée des barres seule, sans l\'allumage du tube. Un peu plus d\'une seconde.' },
+};
+const DUREE_OUVERTURE_REDUITE_MS = 1600;  // mouvement réduit : logo fixe 1,2 s, puis fondu de 0,4 s
 
-const dessinLogo = () => `<div class="logo-m">${LOGO_BARRES.map(([couleur, hauteur], rang) =>
-  `<i style="left:${(LOGO_PREMIERE_X + rang * LOGO_PAS) / LOGO_GRILLE * 100}%;height:${hauteur / LOGO_GRILLE * 100}%;background:${couleur};--rang:${rang}"></i>`).join('')}
-  <div class="cache-balayage"></div><div class="ligne-balayage"></div></div><div class="nom-ouverture">Mire</div>`;
+const dessinScene = () => `<div class="trait-allumage"></div><div class="ecran-ouverture"><div class="logo-m">${LOGO_BARRES.map(([couleur, hauteur], rang) =>
+  `<i style="left:${(LOGO_PREMIERE_X + rang * LOGO_PAS) / LOGO_GRILLE * 100}%;height:${hauteur / LOGO_GRILLE * 100}%;background:${couleur};--rang:${rang}"></i>`).join('')}</div>
+  <div class="nom-ouverture">Mire</div><div class="grain-ouverture"></div><div class="lignes-ouverture"></div></div>`;
 
-/* (Re)joue le mouvement d'une scène. Pour « Réglage d'antenne », on mesure d'abord, barres au repos,
-   ce qui sépare chaque barre de sa colonne plein cadre : l'animation part de cet écart et revient à zéro. */
 function jouerScene(scene) {
   scene.classList.remove('joue');
-  const cadre = scene.getBoundingClientRect(), colonne = cadre.width / LOGO_BARRES.length;
-  scene.querySelectorAll('.logo-m i').forEach((barre, rang) => {
-    const r = barre.getBoundingClientRect();
-    barre.style.setProperty('--dx', cadre.left + rang * colonne - r.left + 'px');
-    barre.style.setProperty('--dy', cadre.bottom - r.bottom + 'px');
-    // Deux pour cent de plus en largeur : sans ce recouvrement, un filet sombre apparaît entre deux barres.
-    barre.style.setProperty('--sx', colonne / r.width * 1.02);
-    barre.style.setProperty('--sy', cadre.height / r.height);
-  });
   void scene.offsetWidth;  // force le navigateur à oublier l'animation précédente avant de la relancer
   scene.classList.add('joue');
 }
 
 let minuterieOuverture;
-function jouerOuvertureLogo(numero) {
+function jouerOuverture(cle = 'allumage') {
   const scene = $('ouverture-logo');
-  scene.className = 'scene-ouverture plein visible mouvement-' + numero;
-  scene.innerHTML = dessinLogo();
+  scene.className = 'scene-ouverture plein visible ' + cle;
+  scene.innerHTML = dessinScene();
   jouerScene(scene);
   clearTimeout(minuterieOuverture);
-  minuterieOuverture = setTimeout(fermerOuvertureLogo, matchMedia('(prefers-reduced-motion: reduce)').matches ? DUREE_OUVERTURE_REDUITE_MS : DUREE_OUVERTURE_MS);
+  minuterieOuverture = setTimeout(fermerOuverture, matchMedia('(prefers-reduced-motion: reduce)').matches ? DUREE_OUVERTURE_REDUITE_MS : OUVERTURES[cle].duree);
 }
-function fermerOuvertureLogo() { clearTimeout(minuterieOuverture); $('ouverture-logo').classList.remove('visible', 'joue'); }
+function fermerOuverture() { clearTimeout(minuterieOuverture); $('ouverture-logo').classList.remove('visible', 'joue'); }
+$('rejouer').addEventListener('click', () => jouerOuverture());
 // Une touche ou un clic passe l'ouverture, et ne sert à rien d'autre : on l'arrête ici.
 ['keydown', 'click'].forEach(type => addEventListener(type, e => {
   if (!$('ouverture-logo').classList.contains('visible')) return;
   e.preventDefault(); e.stopPropagation();
-  fermerOuvertureLogo();
+  fermerOuverture();
 }, true));
 
 function montrerChoixOuverture() {
-  $('choix-scenes').innerHTML = MOUVEMENTS.map(([nom, description], rang) => `<div>
-    <div class="scene-ouverture mouvement-${rang + 1}">${dessinLogo()}</div>
-    <h2>${rang + 1}. ${nom}</h2><div class="meta">${description}</div>
-    <div class="actions"><button class="bouton principal" data-rejouer>Rejouer</button><button class="bouton" data-plein-ecran="${rang + 1}">Voir en plein écran</button></div></div>`).join('');
+  $('choix-scenes').innerHTML = Object.entries(OUVERTURES).map(([cle, { nom, description }]) => `<div>
+    <div class="scene-ouverture ${cle}">${dessinScene()}</div>
+    <h2>${nom}</h2><div class="meta">${description}</div>
+    <div class="actions"><button class="bouton principal" data-rejouer>Rejouer</button><button class="bouton" data-plein-ecran="${cle}">Voir en plein écran</button></div></div>`).join('');
   $('choix-ouverture').hidden = false;
   $('choix-scenes').querySelectorAll('.scene-ouverture').forEach(jouerScene);
 }
 $('choix-ouverture').addEventListener('click', e => {
   const rejouer = e.target.closest('[data-rejouer]'), plein = e.target.closest('[data-plein-ecran]');
   if (rejouer) jouerScene(rejouer.closest('.choix-scenes > div').querySelector('.scene-ouverture'));
-  else if (plein) jouerOuvertureLogo(+plein.dataset.pleinEcran);
+  else if (plein) jouerOuverture(plein.dataset.pleinEcran);
   else if (e.target.closest('#fermer-choix')) $('choix-ouverture').hidden = true;
 });
 
 // --- Ouverture directe d'un état par l'adresse, pour montrer ou capturer une vue précise ---
 // Exemples : ?rayon=Films   ?vue=playlists   ?lecteur=reglages   ?mode=canape&theme=clair
-//            ?vue=chaines&heure=21:07   ?lecteur=chaine   ?ouverture=choix   ?ouverture=2
+//            ?vue=chaines&heure=21:07&jour=2026-12-14   ?lecteur=chaine   ?ouverture   ?ouverture=courte   ?ouverture=choix
 const demande = new URLSearchParams(location.search);
 if (demande.get('mode') === 'canape') choisirMode(true);
 if (demande.get('theme') === 'clair') document.documentElement.classList.add('clair');
@@ -1417,10 +1397,11 @@ if (demande.has('comparer')) { $('scene').classList.add('compare', 'cinema'); $(
 if (demande.has('focus')) document.querySelectorAll('.vue.visible .carte, .vue:not([hidden]) .carte')[+demande.get('focus') || 0]?.focus();
 armerVeille();
 if (demande.has('veille')) montrerVeille();
-// ?ouverture=1, 2 ou 3 joue une ouverture au logo ; ?ouverture=choix les compare ; ?ouverture seul garde l'ancienne.
+// Au lancement sans paramètre, avec ?ouverture ou ?ouverture=1 : l'allumage du poste. ?ouverture=courte : la version
+// courte. ?ouverture=choix : la page qui les compare.
 const ouvertureDemandee = demande.get('ouverture');
 if (ouvertureDemandee === 'choix') montrerChoixOuverture();
-else if (MOUVEMENTS[ouvertureDemandee - 1]) jouerOuvertureLogo(+ouvertureDemandee);
+else if (OUVERTURES[ouvertureDemandee]) jouerOuverture(ouvertureDemandee);
 else if (![...demande.keys()].length || demande.has('ouverture')) jouerOuverture();
 if (demande.get('lecteur') === 'chaine') ouvrirChaine(0);
 else if (demande.has('lecteur')) {
