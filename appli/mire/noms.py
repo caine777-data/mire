@@ -5,7 +5,8 @@ Les fichiers portent souvent bien plus que leur titre (« 1080p », « x265 »,
 « MULTi », nom d'équipe…). C'est la première cause d'erreur des médiathèques :
 un mauvais titre donne une mauvaise jaquette. Ce module ne fait que du texte,
 sans réseau ni disque, pour pouvoir être testé sur une longue liste de cas
-(essais/test_noms.py).
+(essais/test_noms.py). Beaucoup de règles viennent de noms relevés sur de
+vraies bibliothèques : chacune porte son exemple en commentaire.
 """
 
 import re
@@ -35,6 +36,13 @@ _PARASITES = {
 # Langues en deux lettres : des étiquettes seulement en majuscules (« en » est aussi un mot de titre).
 _ETIQUETTES_MAJUSCULES = {"FR", "EN", "VL"}
 _AUTOUR_ANNEE = "()-–"      # « (1994) », « -1971 »
+_AN = r"(?:19|20)\d{2}"     # une année, à encadrer selon le cas
+# Mot posé à la place d'une mention d'édition ou d'une étiquette collée : c'est un parasite, le titre s'arrête là.
+_BORNE = "multi"
+# « Dark Star Version cinéma », « Kingdom Of Heaven Director s Cut » : la mention d'édition n'est pas dans le titre.
+_EDITIONS = re.compile(r"\b(?:version[ ._](?:cin[ée]ma|longue|courte|int[ée]grale|restaur[ée]e)|director'?s? ?s? cut|final cut)\b", re.I)
+# « TheExorcistMULTi », « WarrenLight » : étiquette collée à la fin d'un mot du titre.
+_ETIQUETTE_COLLEE = re.compile(r"(?<=[a-z])(?:MULTi|MULTI|Light|LiGHT|TRUEFRENCH|FRENCH|VOSTFR)\b")
 _SERIE = [
     re.compile(r"\bs(\d{1,2})[ .x_-]*e(\d{1,3})\b", re.I),                 # S01E02, s1 e2
     re.compile(r"\b(\d{1,2})x(\d{2,3})\b"),                                 # 1x02
@@ -44,7 +52,18 @@ _SERIE = [
 _EPISODE_SEUL = re.compile(r"\b(?:[ée]pisode|episode|ep|e)[ ._-]*(\d{1,3})\b", re.I)
 _DOSSIER_SAISON = re.compile(r"^(?:saison|season|s)[ ._-]*(\d{1,2})$", re.I)
 _ENTRE_CROCHETS = re.compile(r"\[[^\]]*\]|\{[^}]*\}")
-_ANNEE = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d)")
+_ANNEE = re.compile(rf"(?<!\d)({_AN})(?!\d)")
+# Ce qui entoure le titre sans en faire partie, retiré avant tout découpage.
+_ENREGISTREMENT_TELE = re.compile(r"_[^_]+_\d{4}(?:_\d{2}){4}$")            # « Titre_Arte_2019_03_02_21_41 »
+_NUMERO_DE_COLLECTION = re.compile(r"^.{0,20}?\bN°\s*\d+\s*[-.]?\s*")        # « Marvel -N°16 Spider-Man Homecoming »
+_EMPREINTE = re.compile(r"[ _.-]?\b[0-9a-f]{16,}\b")                        # « titre_041c0589ac40b024… »
+# Parenthèse qui suit le titre et n'est pas une année : « (Roberto Begnini) », « (couleur) », « (VFF - VO) », « () ».
+_PARENTHESE = re.compile(rf"(?<=\S)\s*\((?!{_AN}\))[^()]*\)")
+_NUMERO_COLLE_EN_TETE = re.compile(r"^\s*\d{1,2}-?(?=[A-Z][a-z])")          # « 1The Hobbit », « 3-War for the Planet »
+_NUMERO_DE_RANGEMENT = re.compile(r"^\s*0\d{1,3}[ .]+(?=\D)")               # « 03 Avengers », « 0102.Excalibur »
+# Nom de fichier qui ne dit rien du film : c'est alors le dossier qui le nomme.
+_ILLISIBLE = re.compile(r"^(?:film|movie|video|sample|(?:vts|title|cd|part|disc|dvd)[ _]?\d+.*)?$", re.I)
+MOT_COMMUN_MIN = 3          # lettres : en dessous, deux noms qui partagent un mot ne se ressemblent pas pour autant
 
 
 @dataclass
@@ -64,14 +83,19 @@ class Identite:
 
 def _mots(texte: str) -> list[str]:
     """Découpe en mots. Points et tirets bas séparent, sauf dans « 5.1 », « H.264 », « DTS-HD »."""
+    texte = _EDITIONS.sub(f" {_BORNE} ", _ETIQUETTE_COLLEE.sub(f" {_BORNE} ", texte.replace("@", " ")))
     texte = re.sub(r"\b([hH])\.(26[45])\b", r"\1\2", texte)                 # H.264 reste un seul mot
-    texte = re.sub(r"(?<=\d)\.(?=(?:19|20)\d{2}\b)", " ", texte)            # « 2049.2017 », « 13.1995 »
+    texte = re.sub(rf"(?<=\d)\.(?={_AN}\b)", " ", texte)                    # « 2049.2017 », « 13.1995 »
     texte = re.sub(r"(?<=\d{4})\.(?=\d{3,4}[pi]\b)", " ", texte)            # « 2019.1080p »
-    texte = re.sub(r"(?<!\d)((?:19|20)\d{2})\.?(?=[257]\.[01](?!\d))", r"\1 ", texte)   # « 19995.1 », « 1983.5.1 » : son collé à l'année
+    texte = re.sub(rf"(?<!\d)({_AN})\.?(?=[257]\.[01](?!\d))", r"\1 ", texte)   # « 19995.1 », « 1983.5.1 » : son collé à l'année
+    texte = re.sub(rf"(?<!\d)({_AN})(?=(?:480|576|720|1080|2160)[pi]?(?!\d))", r"\1 ", texte)   # « 19871080Light »
+    texte = re.sub(rf"(?<!\d)({_AN})\.(?=\d[A-Za-z])", r"\1 ", texte)       # « 1996.4KR »
     texte = re.sub(r"\.(?!\d)|(?<!\d)\.|_", " ", texte)                     # tout point qui n'est pas entre deux chiffres
-    texte = re.sub(r"\)(?=\w)", ") ", re.sub(r"(?<=\w)\(", " (", texte))     # « (1993)Light », « 1997()Light »
-    texte = re.sub(r"(?<!\d)((?:19|20)\d{2})-(?=[A-Za-z])", r"\1 ", texte)  # « 1992-EQUIPE »
-    texte = re.sub(r"(?<![\dA-Za-z])((?:19|20)\d{2})(?=[A-Za-z])", r"\1 ", texte)   # « 1981L », « 2022WEB » : étiquette collée à l'année
+    texte = re.sub(r"\)(?=\w)", ") ", re.sub(r"(?<=\w)\(", " (", texte))     # « (1993)Light »
+    texte = re.sub(rf"(?<=[A-Za-z])-(?={_AN}(?!\d))", " ", texte)           # « Munich-2006 »
+    texte = re.sub(rf"(?<=[a-z])(?={_AN}(?!\d))", " ", texte)               # « Excalibur1981 »
+    texte = re.sub(rf"(?<!\d)({_AN})-(?=[A-Za-z])", r"\1 ", texte)          # « 1992-EQUIPE »
+    texte = re.sub(rf"(?<![\dA-Za-z])({_AN})(?=[A-Za-z])", r"\1 ", texte)   # « 1981L », « 2022WEB » : étiquette collée à l'année
     return texte.split()
 
 
@@ -79,8 +103,10 @@ def _est_parasite(mot: str) -> bool:
     if mot.strip("()-,") in _ETIQUETTES_MAJUSCULES:
         return True
     nu = mot.lower().strip("()-,")
-    # « WEB-DL », « DDP5.1 », « H.264-EQUIPE » : on regarde aussi le début du mot.
-    return nu in _PARASITES or re.split(r"[-.]", nu)[0] in _PARASITES or re.fullmatch(r"(?:dd|ddp|aac|dts|ac3)\+?\d\.\d", nu) is not None
+    # « WEB-DL », « DDP5.1 », « H.264-EQUIPE » : on regarde le début du mot ; « True-DVDrip » : et sa fin.
+    morceaux = re.split(r"[-.]", nu)
+    return (nu in _PARASITES or morceaux[0] in _PARASITES or morceaux[-1] in _PARASITES
+            or re.fullmatch(r"(?:dd|ddp|aac|dts|ac3)\+?\d\.\d", nu) is not None)
 
 
 def _titre_propre(mots: list[str]) -> str:
@@ -95,12 +121,13 @@ def _couper_aux_parasites(mots: list[str]) -> list[str]:
     return mots
 
 
+def _est_une_annee(mot: str) -> bool:
+    return (m := _ANNEE.fullmatch(mot.strip(_AUTOUR_ANNEE))) is not None and ANNEE_MIN <= int(m.group(1)) <= ANNEE_MAX
+
+
 def _separer_annee(mots: list[str]) -> tuple[list[str], int | None]:
     """Retire l'année de sortie. Un nombre en tête de titre (« 1917 », « 2001 ») reste dans le titre."""
-    candidats = [
-        rang for rang, mot in enumerate(mots)
-        if (m := _ANNEE.fullmatch(mot.strip(_AUTOUR_ANNEE))) and ANNEE_MIN <= int(m.group(1)) <= ANNEE_MAX
-    ]
+    candidats = [rang for rang, mot in enumerate(mots) if _est_une_annee(mot)]
     # « (1988) Mon voisin Totoro » : entre parenthèses en tête, c'est bien l'année, pas un titre comme « 1917 ».
     if 0 in candidats and len(mots) > 1 and mots[0].startswith("(") and mots[0].endswith(")"):
         return mots[1:], int(mots[0].strip(_AUTOUR_ANNEE))
@@ -108,16 +135,46 @@ def _separer_annee(mots: list[str]) -> tuple[list[str], int | None]:
     if not candidats:
         return mots, None
     rang = candidats[-1]
+    # « James Bond 007 - 1964 - Goldfinger » : l'année entre deux tirets sépare la collection du film.
+    suite = [mot for mot in mots[rang + 2:] if mot.strip("-–")]
+    if mots[rang - 1] in ("-", "–") and mots[rang + 1:rang + 2] in (["-"], ["–"]) and suite:
+        return suite, int(mots[rang])
     return mots[:rang], int(mots[rang].strip(_AUTOUR_ANNEE))
+
+
+def _titre_et_annee(texte: str) -> tuple[str, int | None, bool]:
+    """Titre et année d'un bout de nom, et s'il portait des étiquettes (« 1080p », « MULTi »…)."""
+    mots = _mots(texte)
+    gardes = _couper_aux_parasites(mots)
+    mots_titre, annee = _separer_annee(gardes)
+    if annee is None:
+        # « Le Grand Bleu VL 1988 » : l'année vient parfois après la première étiquette.
+        annee = next((int(mot.strip(_AUTOUR_ANNEE)) for mot in mots[len(gardes):] if _est_une_annee(mot)), None)
+    return _titre_propre(mots_titre), annee, len(gardes) < len(mots)
+
+
+def _nettoyer(nom: str) -> str:
+    """Retire ce qui entoure le titre : crochets, empreinte, numéro de collection ou de rangement, parenthèses bavardes."""
+    texte = _ENREGISTREMENT_TELE.sub("", _ENTRE_CROCHETS.sub(" ", nom))
+    texte = _NUMERO_DE_COLLECTION.sub("", _EMPREINTE.sub("", texte))
+    texte = _NUMERO_DE_RANGEMENT.sub("", _NUMERO_COLLE_EN_TETE.sub("", texte))
+    return _PARENTHESE.sub(" ", texte)
+
+
+def _mots_communs(titre: str, autre: str) -> bool:
+    def mots(texte: str) -> set[str]:
+        return {mot for mot in re.findall(r"\w+", texte.lower()) if len(mot) >= MOT_COMMUN_MIN}
+    return bool(mots(titre) & mots(autre))
 
 
 def analyser(nom_fichier: str, dossiers: tuple[str, ...] = ()) -> Identite:
     """Comprend un nom de fichier (sans extension).
 
     dossiers : noms des dossiers parents, du plus proche au plus lointain. Ils servent
-    quand le fichier ne dit pas tout (« S01E02.mkv » dans « Ma série/Saison 1 »).
+    quand le fichier ne dit pas tout (« S01E02.mkv » dans « Ma série/Saison 1 », ou un
+    film mal nommé dans un dossier qui porte son titre).
     """
-    texte = _ENTRE_CROCHETS.sub(" ", nom_fichier)
+    texte = _nettoyer(nom_fichier)
     saison_dossier = next((int(m.group(1)) for d in dossiers[:1] if (m := _DOSSIER_SAISON.match(d.strip()))), None)
     # Le dossier qui nomme la série : le premier qui n'est pas un dossier « Saison N ».
     dossier_titre = next((d for d in dossiers if not _DOSSIER_SAISON.match(d.strip())), "")
@@ -136,15 +193,22 @@ def analyser(nom_fichier: str, dossiers: tuple[str, ...] = ()) -> Identite:
             saison, episode = saison_dossier, int(m.group(1))
             avant, apres = texte[:m.start()], texte[m.end():]
 
-    mots_titre, annee = _separer_annee(_couper_aux_parasites(_mots(avant)))
-    titre = _titre_propre(mots_titre)
+    titre, annee, _ = _titre_et_annee(avant)
+    titre_dossier, annee_dossier, dossier_etiquete = _titre_et_annee(_nettoyer(dossier_titre))
 
     if episode is None:
-        return Identite(titre or _titre_propre(_couper_aux_parasites(_mots(dossier_titre))) or nom_fichier, annee)
+        if _ILLISIBLE.match(titre) and titre_dossier:
+            return Identite(titre_dossier, annee_dossier)
+        # Dossier de diffusion (« Le.Film.2023.FRENCH.720p-EQUIPE ») autour d'un fichier au nom sans rapport : le dossier dit vrai.
+        # On exige l'année et une étiquette : « Films 2023 » ou « Action » ne nomment pas le film qu'ils rangent.
+        if annee is None and dossier_etiquete and annee_dossier and titre_dossier and not _mots_communs(titre, titre_dossier):
+            return Identite(titre_dossier, annee_dossier)
+        if annee is None and titre_dossier.lower() == titre.lower():
+            annee = annee_dossier
+        return Identite(titre or nom_fichier, annee)
 
     if not titre:
         # Le fichier ne porte que « S01E02 » : la série est nommée par son dossier.
-        mots_dossier, annee_dossier = _separer_annee(_couper_aux_parasites(_mots(_ENTRE_CROCHETS.sub(" ", dossier_titre))))
-        titre, annee = _titre_propre(mots_dossier), annee or annee_dossier
-    titre_episode = _titre_propre(_separer_annee(_couper_aux_parasites(_mots(apres)))[0])
+        titre, annee = titre_dossier, annee or annee_dossier
+    titre_episode = _titre_et_annee(apres)[0]
     return Identite(titre or nom_fichier, annee, saison, episode, titre_episode)

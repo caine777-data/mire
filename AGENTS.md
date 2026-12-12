@@ -474,3 +474,15 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
   rayon Séries et série ouverte, en bureau et en canapé (défaut d'en-tête décalé au changement de mode, corrigé).
 - `test_reglages.py` a échoué une fois puis réussi, machine chargée (essai de son sensible au temps) : à surveiller.
 - NON FAIT : lancer Mire elle-même sur le NAS (vignettes de 900 fichiers par le réseau) ; seul le taux de fiches est mesuré.
+
+## 0.11.1 (2026-12-12, nuit) : décodage des noms, deuxième passe (session coupée par la limite d'usage)
+
+- `noms.py` réécrit autour de `_nettoyer` et `_titre_et_annee` : numéro collé ou de rangement en tête (« 1The Hobbit », « 03 Avengers »),
+  parenthèses bavardes, « N°16 », enregistrement télé (« _Arte_2019_03_02_21_41 »), empreinte, étiquette collée (« WarrenLight »),
+  mention d'édition, année après la première étiquette, « Collection - 1964 - Film », dossier de diffusion quand le fichier ne dit rien.
+- `fiches.py` : `variantes(titre)` essayées quand rien n'est sûr (« … 1 », « … True », « 23 Munich », parties autour de « - », mots collés).
+- Banc `banc_d.py` (scratchpad, 51 noms relevés sur D:\Telechargement et le NAS) : 46 fiches sur 51 ; restent « Outofafrica »,
+  « Kiss Kiss Bang Bang Shane Black », « Le Marchand D armes », « Les Langoliers Partie 1 », un documentaire télé.
+- À FAIRE : ajouter ces cas à `essais/test_noms.py` et `test_fiches.py` (aucun essai n'a été ajouté pour cette passe) ; remesurer
+  le NAS avec `taux_reel.py` ; relancer les huit essais (seuls noms, bibliothèque, fiches, actualisation l'ont été).
+- À FAIRE, demandé par Cédric : page « Sans fiche » (films et séries, correction à la chaîne), pas commencée.

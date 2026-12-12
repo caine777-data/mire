@@ -52,7 +52,13 @@ CODE_TROP_DE_DEMANDES = 429
 SIMILITUDE_MIN = 0.85
 LONGUEUR_MIN_APPROCHE = 8
 RESULTATS_APPROCHES = 3
-SUITE_NUMERO_UN = " 1"                  # « Hellboy 1 » : le premier d'une suite ne porte pas de numéro chez TMDB
+# Quand le titre lu ne donne rien, on réessaie avec ce qu'il devient une fois retiré ce que TMDB n'écrit pas.
+SUITE_NUMERO_UN = re.compile(r" 1$")                    # « Hellboy 1 » : le premier d'une suite ne porte pas de numéro
+ETIQUETTE_TRONQUEE = re.compile(r" True$")              # « Le Chat Potte True » : reste de « TRUEFRENCH »
+NUMERO_EN_TETE = re.compile(r"^\d{1,3} (?=\D)")         # « 23 Munich » : numéro de rangement (« 12 Angry Men » est trouvé avant)
+MOTS_COLLES = re.compile(r"(?<=[a-z])(?=[A-Z][a-z])")   # « TheExorcist »
+SEPARATEUR_DE_TITRES = " - "                            # « Miami Vice - Deux Flics à Miami » : deux langues, ou collection et film
+PARTIE_MIN = 4                                          # lettres : en dessous, un bout de titre trouve n'importe quoi
 
 PROPOSITIONS_MAX = 8                    # au-delà, la liste ne tient plus sur une page et le bon film n'y est presque jamais
 RESUME_COURT = 160                      # caractères du résumé montrés dans une proposition
@@ -144,8 +150,19 @@ def telecharger_image(chemin_image: str, destination: Path) -> bool:
         return False
 
 
-def chercher(titre: str, annee: int, est_une_serie: bool, cle: str, appel=demander) -> dict | None:
+def variantes(titre: str) -> list[str]:
+    """Les autres écritures à essayer quand un titre ne donne rien, de la plus probable à la moins probable."""
+    autres = [SUITE_NUMERO_UN.sub("", titre), ETIQUETTE_TRONQUEE.sub("", titre), NUMERO_EN_TETE.sub("", titre)]
+    autres += [partie.strip() for partie in titre.split(SEPARATEUR_DE_TITRES) if len(normaliser(partie)) >= PARTIE_MIN]
+    if " " not in titre:
+        autres.append(MOTS_COLLES.sub(" ", titre))
+    return list(dict.fromkeys(a for a in autres if a and a != titre))       # sans doublon, dans l'ordre
+
+
+def chercher(titre: str, annee: int, est_une_serie: bool, cle: str, appel=demander, replis: bool = True) -> dict | None:
     """Cherche un film ou une série et rend le résultat retenu (None si rien de sûr).
+
+    Sans résultat sûr, les variantes du titre sont essayées à leur tour (une demande de plus chacune), sauf si replis est faux.
 
     « appel » est la fonction qui parle à TMDB : les essais la remplacent par des réponses écrites d'avance.
     """
@@ -158,8 +175,11 @@ def chercher(titre: str, annee: int, est_une_serie: bool, cle: str, appel=demand
         del parametres["first_air_date_year" if est_une_serie else "year"]
         resultats = appel("/search/tv" if est_une_serie else "/search/movie", parametres, cle).get("results", [])
     retenu = choisir(resultats, titre, annee, est_une_serie)
-    if retenu is None and titre.endswith(SUITE_NUMERO_UN) and len(titre) > len(SUITE_NUMERO_UN):
-        return chercher(titre[:-len(SUITE_NUMERO_UN)], annee, est_une_serie, cle, appel)
+    if retenu is None and replis:
+        for autre in variantes(titre):
+            retenu = chercher(autre, annee, est_une_serie, cle, appel, replis=False)
+            if retenu is not None:
+                break
     return retenu
 
 
