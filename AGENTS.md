@@ -227,3 +227,11 @@ Reste ouvert :
 - Demandes de Cédric à enchaîner : jaquettes en ligne (clé TMDB de l'éditeur embarquée, les utilisateurs n'ont rien à faire),
   chaînes thématiques (choix arrêté : grille d'antenne calée sur l'horloge + thèmes automatiques, à maquetter d'abord),
   dépôt GitHub privé `caine777-data`, système de mise à jour (modèle PodAdmin).
+
+## Dépôt
+
+GitHub privé `caine777-data/mire`, branche `main` (créé le 2026-12-12). Auteur des commits réglé dans le dépôt :
+`caine777-data@users.noreply.github.com` (l'adresse globale de git n'est pas anonyme, ne pas l'utiliser ici).
+Non suivis : environnement Python, libmpv, données, échantillons, captures (voir `.gitignore`).
+Système de mise à jour : pas commencé ; il suppose d'abord un build installable (modèle PodAdmin, GitHub Actions).
+
