@@ -13,9 +13,10 @@ dans « À propos », rien gardé plus de six mois sans le redemander (d'où RAF
 Quand la recherche se trompe, la page d'un titre propose les autres résultats (`proposer`), en
 retient un (`retenir`) ou renonce à toute fiche (`refuser`).
 
-Limite : pas encore de jaquette pour les séries (leurs épisodes gardent l'image tirée de la vidéo).
+Une série reçoit une seule fiche, répétée sur ses épisodes ; chaque épisode garde sa propre image.
 """
 
+import difflib
 import json
 import os
 import queue
@@ -46,6 +47,12 @@ RAYON_FILMS = "Films"
 RAFRAICHIR_APRES_S = 150 * 24 * 3600
 ECART_ANNEE = 1                         # une sortie en décembre est souvent datée de l'année suivante ailleurs
 CODE_TROP_DE_DEMANDES = 429
+# Titre sans année qui n'est pas exactement celui de TMDB (« Un poisson nommé vanda », « Les blues brothers ») :
+# on accepte un résultat très ressemblant, parmi les premiers seulement, et jamais sur un titre court.
+SIMILITUDE_MIN = 0.85
+LONGUEUR_MIN_APPROCHE = 8
+RESULTATS_APPROCHES = 3
+SUITE_NUMERO_UN = " 1"                  # « Hellboy 1 » : le premier d'une suite ne porte pas de numéro chez TMDB
 
 PROPOSITIONS_MAX = 8                    # au-delà, la liste ne tient plus sur une page et le bon film n'y est presque jamais
 RESUME_COURT = 160                      # caractères du résumé montrés dans une proposition
@@ -79,12 +86,20 @@ def normaliser(titre: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", sans_accents.casefold()).split())
 
 
+def _proche(cherche: str, trouve: str) -> bool:
+    """Vrai si deux titres normalisés se ressemblent assez pour être le même film. Les nombres doivent être les mêmes :
+    « Rocky 2 » et « Rocky 3 » se ressemblent beaucoup et ne sont pas le même film."""
+    if len(cherche) < LONGUEUR_MIN_APPROCHE or re.findall(r"\d+", cherche) != re.findall(r"\d+", trouve):
+        return False
+    return difflib.SequenceMatcher(None, cherche, trouve).ratio() >= SIMILITUDE_MIN
+
+
 def choisir(resultats: list[dict], titre: str, annee: int, est_une_serie: bool = False) -> dict | None:
     """Le résultat de la recherche qui correspond au fichier, ou None s'il n'y en a pas d'assez sûr.
 
     Mieux vaut une carte sans jaquette qu'une mauvaise jaquette : on ne retient un résultat que si
     son titre (français ou d'origine) est celui du fichier, ou si l'année connue du fichier concorde
-    avec le premier résultat. Entre plusieurs titres identiques, l'année départage, puis l'ordre de TMDB.
+    avec le premier résultat, ou, sans année, si un des premiers titres lui ressemble de très près (_proche). Entre plusieurs titres identiques, l'année départage, puis l'ordre de TMDB.
     """
     cle_titre, cle_origine, cle_date = ("name", "original_name", "first_air_date") if est_une_serie else ("title", "original_title", "release_date")
     cherche = normaliser(titre)
@@ -101,6 +116,10 @@ def choisir(resultats: list[dict], titre: str, annee: int, est_une_serie: bool =
         return next((r for r in meme_titre if annee_concorde(r)), meme_titre[0])
     if resultats and annee_concorde(resultats[0]):
         return resultats[0]
+    if not annee:
+        for r in resultats[:RESULTATS_APPROCHES]:
+            if _proche(cherche, normaliser(r.get(cle_titre) or "")) or _proche(cherche, normaliser(r.get(cle_origine) or "")):
+                return r
     return None
 
 
@@ -138,7 +157,10 @@ def chercher(titre: str, annee: int, est_une_serie: bool, cle: str, appel=demand
         # L'année tirée du nom du fichier est parfois fausse : on retente sans elle.
         del parametres["first_air_date_year" if est_une_serie else "year"]
         resultats = appel("/search/tv" if est_une_serie else "/search/movie", parametres, cle).get("results", [])
-    return choisir(resultats, titre, annee, est_une_serie)
+    retenu = choisir(resultats, titre, annee, est_une_serie)
+    if retenu is None and titre.endswith(SUITE_NUMERO_UN) and len(titre) > len(SUITE_NUMERO_UN):
+        return chercher(titre[:-len(SUITE_NUMERO_UN)], annee, est_une_serie, cle, appel)
+    return retenu
 
 
 def details(identifiant: int, est_une_serie: bool, cle: str, appel=demander) -> dict:
@@ -239,8 +261,9 @@ class Fiches(QObject):
             genres = [noms[g] for g in resultat.get("genre_ids", []) if g in noms]
         fiche = {"etat": etat, "identifiant": resultat["id"], "resume": resultat.get("overview") or "", "genres": ", ".join(genres), "affiche": ""}
         image = resultat.get("poster_path")
-        if image and not est_une_serie:
-            destination = self._dossier_affiches / f"{resultat['id']}.jpg"
+        if image:
+            # Films et séries ont chacun leur numérotation chez TMDB : le préfixe évite qu'une jaquette en écrase une autre.
+            destination = self._dossier_affiches / f"{'tv_' if est_une_serie else ''}{resultat['id']}.jpg"
             if telecharger_image(image, destination):
                 fiche["affiche"] = str(destination)
         return fiche

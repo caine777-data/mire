@@ -42,6 +42,9 @@ ApplicationWindow {
     readonly property real margeV: Jetons.canape ? height * 0.05 : 1.4 * Jetons.u
 
     property string serieOuverte: ""     // série dont on regarde les épisodes, dans le rayon Séries
+    // Ce que l'en-tête de la série ouverte affiche (voir bibliotheque.ficheSerie) ; relu quand une fiche en ligne arrive.
+    property var serieDecrite: ({})
+    onSerieOuverteChanged: serieDecrite = serieOuverte ? bibliotheque.ficheSerie(serieOuverte) : ({})
     property string ficheOuverte: ""     // chemin du film dont on regarde la page (voir FicheTitre.qml)
     property int fichesRestantes: fiches.restant()      // fiches en ligne encore à chercher (voir fiches.py)
     property int rangFiche: 0            // sa place dans le rayon, pour que la lecture enchaîne sur les suivants
@@ -454,7 +457,11 @@ ApplicationWindow {
                     color: Jetons.texte2
                     text: fenetre.fichesRestantes > 1 ? "Recherche des fiches : " + fenetre.fichesRestantes + " restantes" : "Recherche des fiches : une restante"
                 }
-                Connections { target: fiches; function onAvance() { fenetre.fichesRestantes = fiches.restant() } }
+                Connections {
+                    target: fiches
+                    function onAvance() { fenetre.fichesRestantes = fiches.restant() }
+                    function onChange() { if (fenetre.serieOuverte) fenetre.serieDecrite = bibliotheque.ficheSerie(fenetre.serieOuverte) }
+                }
                 Bouton {
                     visible: fenetre.vueRayon && grille.count > 0
                     anchors { right: parent.right; rightMargin: fenetre.marge; verticalCenter: titreRayon.verticalCenter }
@@ -472,6 +479,47 @@ ApplicationWindow {
                     cellHeight: (paysage ? 9 : fenetre.vue === "Musique" ? 10 : 15) * Jetons.u + 5 * Jetons.u
                     model: modeleRayon
                     activeFocusOnTab: true
+                    // L'en-tête change de hauteur avec le mode : sans ce retour en haut, la grille reste décalée dessous.
+                    Connections { target: Jetons; function onCanapeChanged() { Qt.callLater(grille.positionViewAtBeginning) } }
+                    // En tête des épisodes d'une série : sa jaquette, ses genres et son résumé. Défile avec la grille.
+                    header: Item {
+                        readonly property var serie: fenetre.serieDecrite
+                        readonly property bool utile: fenetre.serieOuverte !== "" && (!!serie.resume || !!serie.genres || !!serie.vignette)
+                        width: grille.width
+                        height: utile ? enTeteSerie.height + 1.6 * Jetons.u : 0
+                        visible: utile
+                        Row {
+                            id: enTeteSerie
+                            x: 0.5 * Jetons.u
+                            spacing: 1.6 * Jetons.u
+                            Rectangle {
+                                visible: jaquetteSerie.status === Image.Ready
+                                width: 9 * Jetons.u; height: width * 1.5
+                                color: Jetons.surface2
+                                Image { id: jaquetteSerie; anchors.fill: parent; source: serie.vignette || ""; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 480 }
+                                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 0.3 * Jetons.u; color: fenetre.rayonCourant.encre }
+                            }
+                            Column {
+                                width: Math.min(44 * Jetons.u, grille.width - 13 * Jetons.u)
+                                spacing: 0.7 * Jetons.u
+                                Texte {
+                                    width: parent.width
+                                    color: Jetons.texte2
+                                    wrapMode: Text.WordWrap; elide: Text.ElideNone
+                                    text: [serie.saisons > 1 ? serie.saisons + " saisons" : "1 saison", serie.episodes > 1 ? serie.episodes + " épisodes" : "1 épisode", serie.genres || ""].filter(Boolean).join(" · ")
+                                }
+                                Texte {
+                                    visible: text !== ""
+                                    width: parent.width
+                                    color: Jetons.texte2
+                                    text: serie.resume || ""
+                                    wrapMode: Text.WordWrap
+                                    maximumLineCount: Jetons.canape ? 4 : 7
+                                    lineHeight: 1.45
+                                }
+                            }
+                        }
+                    }
                     delegate: Item {
                         id: case_
                         required property var model

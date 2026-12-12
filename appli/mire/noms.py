@@ -30,8 +30,11 @@ _PARASITES = {
     "english", "eng", "fra", "fre", "dual", "dubbed", "subbed",
     # éditions et étiquettes de diffusion
     "extended", "unrated", "remastered", "proper", "repack", "internal", "limited", "imax", "uncut", "complete",
-    "integrale", "intégrale",
+    "integrale", "intégrale", "hdlite", "tvriphd", "multilangues",
 }
+# Langues en deux lettres : des étiquettes seulement en majuscules (« en » est aussi un mot de titre).
+_ETIQUETTES_MAJUSCULES = {"FR", "EN", "VL"}
+_AUTOUR_ANNEE = "()-–"      # « (1994) », « -1971 »
 _SERIE = [
     re.compile(r"\bs(\d{1,2})[ .x_-]*e(\d{1,3})\b", re.I),                 # S01E02, s1 e2
     re.compile(r"\b(\d{1,2})x(\d{2,3})\b"),                                 # 1x02
@@ -64,11 +67,17 @@ def _mots(texte: str) -> list[str]:
     texte = re.sub(r"\b([hH])\.(26[45])\b", r"\1\2", texte)                 # H.264 reste un seul mot
     texte = re.sub(r"(?<=\d)\.(?=(?:19|20)\d{2}\b)", " ", texte)            # « 2049.2017 », « 13.1995 »
     texte = re.sub(r"(?<=\d{4})\.(?=\d{3,4}[pi]\b)", " ", texte)            # « 2019.1080p »
+    texte = re.sub(r"(?<!\d)((?:19|20)\d{2})\.?(?=[257]\.[01](?!\d))", r"\1 ", texte)   # « 19995.1 », « 1983.5.1 » : son collé à l'année
     texte = re.sub(r"\.(?!\d)|(?<!\d)\.|_", " ", texte)                     # tout point qui n'est pas entre deux chiffres
+    texte = re.sub(r"\)(?=\w)", ") ", re.sub(r"(?<=\w)\(", " (", texte))     # « (1993)Light », « 1997()Light »
+    texte = re.sub(r"(?<!\d)((?:19|20)\d{2})-(?=[A-Za-z])", r"\1 ", texte)  # « 1992-EQUIPE »
+    texte = re.sub(r"(?<![\dA-Za-z])((?:19|20)\d{2})(?=[A-Za-z])", r"\1 ", texte)   # « 1981L », « 2022WEB » : étiquette collée à l'année
     return texte.split()
 
 
 def _est_parasite(mot: str) -> bool:
+    if mot.strip("()-,") in _ETIQUETTES_MAJUSCULES:
+        return True
     nu = mot.lower().strip("()-,")
     # « WEB-DL », « DDP5.1 », « H.264-EQUIPE » : on regarde aussi le début du mot.
     return nu in _PARASITES or re.split(r"[-.]", nu)[0] in _PARASITES or re.fullmatch(r"(?:dd|ddp|aac|dts|ac3)\+?\d\.\d", nu) is not None
@@ -90,13 +99,16 @@ def _separer_annee(mots: list[str]) -> tuple[list[str], int | None]:
     """Retire l'année de sortie. Un nombre en tête de titre (« 1917 », « 2001 ») reste dans le titre."""
     candidats = [
         rang for rang, mot in enumerate(mots)
-        if (m := _ANNEE.fullmatch(mot.strip("()"))) and ANNEE_MIN <= int(m.group(1)) <= ANNEE_MAX
+        if (m := _ANNEE.fullmatch(mot.strip(_AUTOUR_ANNEE))) and ANNEE_MIN <= int(m.group(1)) <= ANNEE_MAX
     ]
+    # « (1988) Mon voisin Totoro » : entre parenthèses en tête, c'est bien l'année, pas un titre comme « 1917 ».
+    if 0 in candidats and len(mots) > 1 and mots[0].startswith("(") and mots[0].endswith(")"):
+        return mots[1:], int(mots[0].strip(_AUTOUR_ANNEE))
     candidats = [rang for rang in candidats if rang > 0]
     if not candidats:
         return mots, None
     rang = candidats[-1]
-    return mots[:rang], int(mots[rang].strip("()"))
+    return mots[:rang], int(mots[rang].strip(_AUTOUR_ANNEE))
 
 
 def analyser(nom_fichier: str, dossiers: tuple[str, ...] = ()) -> Identite:

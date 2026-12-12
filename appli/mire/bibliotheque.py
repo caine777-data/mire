@@ -70,6 +70,8 @@ COLONNES_AJOUTEES = {
     # Fiche en ligne (voir fiches.py) : identifiant TMDB, état (0 à chercher, 1 trouvée, 2 introuvable), date de la réponse.
     "fiche_id": "INTEGER NOT NULL DEFAULT 0", "fiche_etat": "INTEGER NOT NULL DEFAULT 0", "fiche_le": "REAL NOT NULL DEFAULT 0",
     "resume": "TEXT NOT NULL DEFAULT ''", "genres": "TEXT NOT NULL DEFAULT ''",
+    # Jaquette en ligne de la série, répétée sur chacun de ses épisodes (leur propre vignette reste l'image de l'épisode).
+    "affiche_serie": "TEXT NOT NULL DEFAULT ''",
 }
 
 SCHEMA = """
@@ -477,10 +479,14 @@ class Bibliotheque(QObject):
         """Range le résultat d'une recherche. La jaquette trouvée ne remplace jamais celle que l'utilisateur a posée."""
         etat = fiche["etat"]
         valeurs = (etat, fiche.get("identifiant", 0), time.time(), fiche.get("resume", ""), fiche.get("genres", ""))
-        if cible.startswith("serie:"):
-            self._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ? WHERE rayon = ? AND serie = ?",
-                               (*valeurs, RAYON_SERIES, cible[len("serie:"):]))
+        if cible.startswith(PREFIXE_SERIE):
+            affiche = fiche.get("affiche", "")
+            # Sans nouvelle jaquette (téléchargement manqué), on garde celle qu'on avait.
+            self._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, "
+                               "affiche_serie = CASE WHEN ? = '' THEN affiche_serie ELSE ? END WHERE rayon = ? AND serie = ?",
+                               (*valeurs, affiche, affiche, RAYON_SERIES, cible[len(PREFIXE_SERIE):]))
             self._base.commit()
+            self._recharger()
             return
         ligne = self._base.execute("SELECT affiche, vignette FROM medias WHERE chemin = ?", (cible,)).fetchone()
         if ligne is None:
@@ -545,21 +551,39 @@ class Bibliotheque(QObject):
         self._rayon_affiche, self._recherche, self._serie_ouverte = RAYON_SERIES, "", serie
         self._recharger()
 
+    def _image_de_serie(self, serie: str) -> str:
+        """L'image d'une série : l'affiche posée dans son dossier, sinon la jaquette en ligne, sinon l'image d'un épisode."""
+        image = self._base.execute(
+            "SELECT vignette, affiche, affiche_serie FROM medias WHERE serie = ? AND (vignette != '' OR affiche_serie != '') "
+            "ORDER BY affiche DESC, saison, episode LIMIT 1", (serie,)
+        ).fetchone()
+        if image is None:
+            return ""
+        return image["vignette"] if image["affiche"] or not image["affiche_serie"] else image["affiche_serie"]
+
+    @Slot(str, result="QVariantMap")
+    def ficheSerie(self, serie: str) -> dict:
+        """Ce que l'en-tête d'une série affiche au-dessus de ses épisodes."""
+        e = self._base.execute(
+            "SELECT COUNT(*) AS episodes, COUNT(DISTINCT saison) AS saisons, MAX(resume) AS resume, MAX(genres) AS genres "
+            "FROM medias WHERE rayon = ? AND serie = ?", (RAYON_SERIES, serie)
+        ).fetchone()
+        image = self._image_de_serie(serie)
+        return {"episodes": e["episodes"], "saisons": e["saisons"], "resume": e["resume"] or "", "genres": e["genres"] or "",
+                "vignette": QUrl.fromLocalFile(image).toString() if image else ""}
+
     def _series(self) -> list[dict]:
-        """Une carte par série : affiche du dossier si elle existe, sinon l'image du premier épisode."""
+        """Une carte par série, avec son image (voir _image_de_serie)."""
         cartes = []
         for s in self._base.execute(
             "SELECT serie, COUNT(*) AS episodes, COUNT(DISTINCT saison) AS saisons, SUM(vu) AS vus FROM medias "
             "WHERE rayon = ? AND serie != '' GROUP BY serie COLLATE NOCASE ORDER BY serie COLLATE NOCASE", (RAYON_SERIES,)
         ).fetchall():
-            image = self._base.execute(
-                "SELECT vignette FROM medias WHERE serie = ? AND vignette != '' ORDER BY affiche DESC, saison, episode LIMIT 1", (s["serie"],)
-            ).fetchone()
             saisons = f"{s['saisons']} saison" + ("s" if s["saisons"] > 1 else "")
             episodes = f"{s['episodes']} épisode" + ("s" if s["episodes"] > 1 else "")
             cartes.append({"chemin": PREFIXE_SERIE + s["serie"], "titre": s["serie"], "sous_titre": f"{saisons} · {episodes}",
                            "rayon": RAYON_SERIES, "genre": "serie", "duree": 0.0, "position": 0.0,
-                           "vu": s["vus"] == s["episodes"], "vignette": image["vignette"] if image else ""})
+                           "vu": s["vus"] == s["episodes"], "vignette": self._image_de_serie(s["serie"])})
         return cartes
 
     @Slot(str)

@@ -53,6 +53,11 @@ def main() -> int:
     controler("autre titre mais même année en tête de liste : retenu", fiches.choisir([AMELIE], "Amélie", 2001) == AMELIE)
     controler("autre titre, année inconnue : rien (pas de mauvaise jaquette)", fiches.choisir([AMELIE], "Amélie", 0) is None)
     controler("autre titre, autre année : rien", fiches.choisir([AMELIE], "Amélie", 1995) is None)
+    vanda = {"id": 623, "title": "Un poisson nommé Wanda", "original_title": "A Fish Called Wanda", "release_date": "1988-07-15"}
+    controler("sans année, un titre presque identique est retenu", fiches.choisir([vanda], "Un poisson nommé vanda", 0) == vanda)
+    rocky3 = {"id": 1, "title": "Rocky 3 : L'Œil du tigre", "original_title": "Rocky III", "release_date": "1982-05-28"}
+    controler("mais jamais si les numéros diffèrent", fiches.choisir([dict(rocky3, title="L'arme fatale 3")], "L'arme fatale 2", 0) is None)
+    controler("ni sur un titre court", fiches.choisir([dict(vanda, title="Aliens")], "Alien 9", 0) is None)
     controler("aucun résultat : rien", fiches.choisir([], "Inconnu", 2000) is None)
     serie = {"id": 7, "name": "Hautes Terres", "original_name": "Highlands", "first_air_date": "2020-01-01"}
     controler("série : comparée sur « name »", fiches.choisir([serie], "hautes terres", 0, est_une_serie=True) == serie)
@@ -86,7 +91,7 @@ def main() -> int:
     fiche = {"etat": fiches.TROUVEE, "identifiant": 348, "resume": "Dans l'espace.", "genres": "Horreur", "affiche": "en_ligne.jpg"}
     biblio.noter_fiche("f/Alien.mkv", fiche)
     biblio.noter_fiche("f/Amelie.mkv", dict(fiche, identifiant=194))
-    biblio.noter_fiche("serie:Hautes Terres", {"etat": fiches.TROUVEE, "identifiant": 7, "resume": "Des montagnes.", "genres": "Drame"})
+    biblio.noter_fiche("serie:Hautes Terres", {"etat": fiches.TROUVEE, "identifiant": 7, "resume": "Des montagnes.", "genres": "Drame", "affiche": "serie.jpg"})
 
     def ligne(chemin):
         return biblio.base.execute("SELECT * FROM medias WHERE chemin = ?", (chemin,)).fetchone()
@@ -94,6 +99,9 @@ def main() -> int:
     controler("le film reçoit résumé, genres et jaquette en ligne", (ligne("f/Alien.mkv")["resume"], ligne("f/Alien.mkv")["genres"], ligne("f/Alien.mkv")["vignette"]) == ("Dans l'espace.", "Horreur", "en_ligne.jpg"))
     controler("la jaquette posée par l'utilisateur n'est pas remplacée", ligne("f/Amelie.mkv")["vignette"] == "locale.jpg" and ligne("f/Amelie.mkv")["fiche_id"] == 194)
     controler("les deux épisodes de la série reçoivent la fiche", all(ligne(c)["genres"] == "Drame" for c in ("s/HT/S01E01.mkv", "s/HT/S01E02.mkv")))
+    carte = next(c for c in biblio._series() if c["titre"] == "Hautes Terres")
+    controler("la carte de la série prend la jaquette en ligne, les épisodes gardent leur image", carte["vignette"] == "serie.jpg" and ligne("s/HT/S01E01.mkv")["vignette"] == "locale.jpg")
+    controler("l'en-tête de la série reçoit résumé, genres et compte", (biblio.ficheSerie("Hautes Terres")["resume"], biblio.ficheSerie("Hautes Terres")["genres"], biblio.ficheSerie("Hautes Terres")["episodes"]) == ("Des montagnes.", "Drame", 2))
     controler("plus rien à chercher ensuite", biblio.sans_fiche(time.time() - fiches.RAFRAICHIR_APRES_S) == [])
     controler("six mois plus tard, tout est à redemander", len(biblio.sans_fiche(time.time() + 1)) == 3)
 

@@ -452,3 +452,25 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
   ligne et chaînes suivent. Les fichiers DISPARUS ne sont toujours pas retirés de la base (un NAS éteint ferait tout disparaître).
 - Vérifié : `essais/test_actualisation.py` (vrais fichiers copiés), démarrage de l'appli sans avertissement, huit essais conformes.
   NON VÉRIFIÉ à l'écran : le retour de la fenêtre au premier plan qui fait apparaître une carte ; un vrai NAS.
+
+## 0.11.0 (2026-12-12, nuit) : séries, et lecture des noms durcie sur le vrai NAS
+
+- Séries : jaquette en ligne (`affiches/tv_<id>.jpg`, colonne `affiche_serie` répétée sur les épisodes), résumé et genres. La carte
+  de la série prend l'affiche posée dans son dossier, sinon la jaquette en ligne, sinon l'image d'un épisode (`_image_de_serie`).
+  Série ouverte : en-tête de la grille (jaquette, saisons · épisodes · genres, résumé), `Bibliotheque.ficheSerie`. Pas encore de
+  « Ce n'est pas la bonne série » (le panneau de `FicheTitre` ne cherche que des films).
+- Vrai NAS de Cédric (lecture seule, noms de fichiers envoyés à TMDB, rien écrit) : `A:\Serie`, `A:\Film d'animation`,
+  `A:\LES GRANDS CLASSIQUES`. Parcours complet de 530 films : 0,4 s ; parcours léger : 0,1 s.
+  Fiches trouvées avant / après corrections : séries 14/16 puis 14/16 ; animation 92/142 puis 125/142 ; classiques 377/530 puis 443/530.
+- `noms.py` : année entre parenthèses en tête (« (1988) Mon voisin Totoro »), étiquette collée à l'année (« 1981L », « (1993)Light »,
+  « 1992-EQUIPE », « 19995.1 »), « -1971 », étiquettes FR / EN / VL en majuscules seulement. 37 cas dans `test_noms.py`.
+- `fiches.py` : sans année, un titre très ressemblant est accepté (`_proche` : 85 %, 8 lettres au moins, mêmes nombres, trois
+  premiers résultats) ; « Hellboy 1 » retente « Hellboy » ; « & » vaut « et ».
+- Limite connue : la règle « même année que le premier résultat » se trompe parfois (vu : « The Way of the Dragon 1972 » donne
+  « Kung Fu »), de l'ordre d'un cas sur cinquante dans l'échantillon regardé. Le bouton « Ce n'est pas le bon film » sert à cela.
+- Restent sans fiche : numéro collé en tête (« 1The Hobbit », « 03 Avengers »), étiquette « True », accents cassés
+  (« Il tait une fois en Am rique »), « James Bond 007 - 1964 - Goldfinger » (le titre est après l'année).
+- Vérifié à l'écran : carte qui apparaît au retour de la fenêtre (fichier copié pendant que Mire tourne, fiche TMDB arrivée) ;
+  rayon Séries et série ouverte, en bureau et en canapé (défaut d'en-tête décalé au changement de mode, corrigé).
+- `test_reglages.py` a échoué une fois puis réussi, machine chargée (essai de son sensible au temps) : à surveiller.
+- NON FAIT : lancer Mire elle-même sur le NAS (vignettes de 900 fichiers par le réseau) ; seul le taux de fiches est mesuré.
