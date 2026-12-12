@@ -36,6 +36,7 @@ from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
 from mire.bibliotheque import Bibliotheque  # noqa: E402
 from mire.chaines import Chaines  # noqa: E402
 from mire.essais_gestes import programmer_gestes  # noqa: E402
+from mire.fiches import Fiches  # noqa: E402
 from mire.lecteur import LecteurMpv  # noqa: E402
 from mire.maj import Veille  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
@@ -120,6 +121,7 @@ def main() -> int:
     synchro = Synchro(bibliotheque, reglages, DOSSIER_DONNEES)
     veille = Veille(VERSION, DOSSIER_DONNEES)
     chaines = Chaines(bibliotheque, horloge_des_chaines)
+    fiches = Fiches(bibliotheque, reglages, DOSSIER_DONNEES)
 
     def suivre_seuil_vu() -> None:
         bibliotheque.part_vu = float(reglages.valeur("part_vu"))
@@ -136,6 +138,7 @@ def main() -> int:
     contexte.setContextProperty("synchro", synchro)
     contexte.setContextProperty("veille", veille)
     contexte.setContextProperty("chaines", chaines)
+    contexte.setContextProperty("fiches", fiches)
     contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES), "ouverture": mode_ouverture()})
     for nom in ("rayon", "reprendre", "recents", "elements", "playlists"):
         contexte.setContextProperty("modele" + nom.capitalize(), getattr(bibliotheque, "modele_" + nom))

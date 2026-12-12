@@ -57,6 +57,9 @@ COLONNES_AJOUTEES = {
     "episode": "INTEGER NOT NULL DEFAULT 0", "affiche": "INTEGER NOT NULL DEFAULT 0",
     # Date du fichier (dernière modification) : pour une vidéo de caméra ou de téléphone, c'est le jour du tournage.
     "date_fichier": "REAL NOT NULL DEFAULT 0",
+    # Fiche en ligne (voir fiches.py) : identifiant TMDB, état (0 à chercher, 1 trouvée, 2 introuvable), date de la réponse.
+    "fiche_id": "INTEGER NOT NULL DEFAULT 0", "fiche_etat": "INTEGER NOT NULL DEFAULT 0", "fiche_le": "REAL NOT NULL DEFAULT 0",
+    "resume": "TEXT NOT NULL DEFAULT ''", "genres": "TEXT NOT NULL DEFAULT ''",
 }
 
 SCHEMA = """
@@ -395,6 +398,35 @@ class Bibliotheque(QObject):
         self._base.commit()
         self._rafraichir_media(chemin)
         self.mediaMesure.emit()
+
+    # --- Fiches en ligne (voir fiches.py) ---
+
+    def sans_fiche(self, avant: float) -> list[tuple[str, str, int, bool]]:
+        """Ce qui attend une fiche, ou dont la fiche date d'avant l'instant donné : (cible, titre, année, est une série).
+
+        Films et séries seulement ; une série ne donne qu'une recherche, sous la cible « serie:Nom ».
+        """
+        attente = "(fiche_etat = 0 OR fiche_le < ?)"
+        films = self._base.execute(f"SELECT chemin, titre, annee FROM medias WHERE rayon = 'Films' AND {attente}", (avant,))
+        cibles = [(f["chemin"], f["titre"], f["annee"], False) for f in films]
+        series = self._base.execute(f"SELECT DISTINCT serie FROM medias WHERE rayon = ? AND serie != '' AND {attente}", (RAYON_SERIES, avant))
+        return cibles + [("serie:" + s["serie"], s["serie"], 0, True) for s in series]
+
+    def noter_fiche(self, cible: str, fiche: dict) -> None:
+        """Range le résultat d'une recherche. La jaquette trouvée ne remplace jamais celle que l'utilisateur a posée."""
+        valeurs = (fiche["etat"], fiche.get("identifiant", 0), time.time(), fiche.get("resume", ""), fiche.get("genres", ""))
+        if cible.startswith("serie:"):
+            self._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ? WHERE rayon = ? AND serie = ?",
+                               (*valeurs, RAYON_SERIES, cible[len("serie:"):]))
+            self._base.commit()
+            return
+        affiche = fiche.get("affiche", "")
+        self._base.execute(
+            "UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, "
+            "vignette = CASE WHEN affiche = 1 OR ? = '' THEN vignette ELSE ? END WHERE chemin = ?",
+            (*valeurs, affiche, affiche, cible))
+        self._base.commit()
+        self._rafraichir_media(cible)
 
     # --- Lecture : reprise et « vu » ---
 

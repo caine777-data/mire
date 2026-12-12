@@ -376,3 +376,19 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
   dans `medias`, réglage `fiches_en_ligne` (vrai par défaut), clé lue dans `MIRE_CLE_TMDB` ou un fichier hors dépôt et posée au build
   par un secret, essai automatique avec réponses simulées. La jaquette de l'utilisateur (`affiche = 1`) garde la priorité.
   Le bouton « Ce n'est pas le bon film » attend la fiche d'un titre, qui n'existe pas encore dans le prototype.
+
+## État au 2026-12-12, nuit (prototype 0.7.0) : fiches en ligne, sans essai réel
+
+- Cédric : UNE CLÉ EMBARQUÉE pour tous (à faire confirmer par TMDB avant la première diffusion), recherche activée d'office.
+- `appli/mire/fiches.py` : `lire_cle` (variable `MIRE_CLE_TMDB`, sinon `appli/mire/cle_tmdb.txt`, hors dépôt), `chercher`, `choisir`
+  (titre identique, ou même année en tête de liste ; sinon rien, pour éviter une mauvaise jaquette), `Fiches` (fil de fond, s'arrête
+  au premier échec du réseau). Films et séries seulement ; jamais les vidéos perso ni la musique.
+- Base : colonnes `fiche_id`, `fiche_etat`, `fiche_le`, `resume`, `genres` ; `Bibliotheque.sans_fiche`, `noter_fiche`. La jaquette en
+  ligne remplace l'image tirée de la vidéo, jamais celle de l'utilisateur. Refait au bout de 150 jours (règle des 6 mois de TMDB).
+- Réglage `fiches_en_ligne` (vrai par défaut), ligne et mention TMDB dans Réglages, Bibliothèque, Vie privée (visibles si une clé existe).
+- Build : étape « Poser la clé TMDB » à partir du secret `TMDB_TOKEN` (à créer par Cédric dans le dépôt `mire`).
+- Vérifié : `essais/test_fiches.py` (réponses simulées), lancement sans clé (rien ne part, aucun avertissement).
+  NON VÉRIFIÉ : aucun appel réel à TMDB (pas de clé) ; `/genre/tv/list` n'a pas été lu dans la documentation.
+- Pour l'essai réel, Cédric pose son « API Read Access Token » dans `appli\mire\cle_tmdb.txt` (une ligne), puis lance l'appli.
+- Restent : jaquettes des séries, résumé et genres affichés (fiche d'un titre), « Ce n'est pas le bon film », logo TMDB dans
+  « À propos », chaînes Genres, Cycle, Jeunesse, Séance de minuit (les genres sont maintenant en base).

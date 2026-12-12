@@ -21,3 +21,6 @@ banc_qml/capture*.png
 banc_qml/images/
 banc_qml/jaquettes/
 essais/sortie_out.txt
+
+# Clé TMDB de l'éditeur : jamais dans le dépôt (posée par le build à partir d'un secret).
+appli/mire/cle_tmdb.txt

@@ -342,7 +342,10 @@ Item {
                     onAccepted: page.messageBibliotheque = bibliotheque.importerPlaylist(selectedFile)
                 }
                 Rubrique { text: "Vie privée" }
-                Note { width: parent.width; text: "Mire n'envoie rien. Elle lit seulement, au démarrage, si une nouvelle version est disponible. Les affiches viennent des images posées près de vos fichiers (poster.jpg, folder.jpg) ; à défaut, d'une image tirée de la vidéo." }
+                LigneReglage { visible: fiches.aUneCle(); titre: "Jaquettes et résumés en ligne"; aide: "Mire envoie à TMDB le titre et l'année de vos films et séries. Jamais vos vidéos perso ni votre musique."; cle: "fiches_en_ligne"
+                    options: [{ v: true, t: "Oui" }, { v: false, t: "Non" }] }
+                Note { width: parent.width; text: "En dehors de cette recherche, Mire n'envoie rien. Elle lit seulement, au démarrage, si une nouvelle version est disponible. Une image posée près de vos fichiers (poster.jpg, folder.jpg) passe toujours avant celle trouvée en ligne ; à défaut des deux, l'image est tirée de la vidéo." }
+                Note { visible: fiches.aUneCle(); width: parent.width; text: "This product uses the TMDB API but is not endorsed or certified by TMDB." }
                 Note { width: parent.width; text: "Mire " + application.version + " · Icare & Dédale" }
             }
         }

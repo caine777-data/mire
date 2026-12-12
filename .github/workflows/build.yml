@@ -88,6 +88,13 @@ jobs:
             exit 1
           }
 
+      # Clé TMDB de l'éditeur (secret TMDB_TOKEN, « API Read Access Token ») : elle n'est jamais dans le dépôt.
+      # Sans le secret, le fichier est vide et Mire se passe des fiches en ligne.
+      - name: Poser la clé TMDB
+        env:
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+        run: Set-Content -Path appli\mire\cle_tmdb.txt -Value $env:TMDB_TOKEN -NoNewline -Encoding utf8
+
       # --onedir et non --onefile : pas de décompression à chaque lancement (démarrage plus rapide).
       # Les dossiers qml, polices et icone gardent leur place sous « mire », où lancer.py les cherche.
       - name: Compiler Mire (--onedir)
@@ -98,6 +105,7 @@ jobs:
             --add-data "$r\appli\mire\qml;mire\qml" `
             --add-data "$r\appli\mire\polices;mire\polices" `
             --add-data "$r\appli\mire\icone;mire\icone" `
+            --add-data "$r\appli\mire\cle_tmdb.txt;mire" `
             --add-binary "$r\libmpv\libmpv-2.dll;." `
             --collect-all certifi `
             --paths "$r\appli" `
