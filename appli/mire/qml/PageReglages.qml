@@ -25,6 +25,10 @@ Item {
 
     property var etats: ({})              // chemin d'une source -> { joignable, hote, mac }, rempli en fil de fond
     property string messageBibliotheque: ""
+    // Recherche des fiches en ligne : tenus à jour par le signal « avance » de fiches.py.
+    property int fichesRestantes: fiches.restant()
+    property string etatFiches: fiches.etat()
+    property bool fichesActives: fiches.actives()
     function relireSources() { sources = bibliotheque.dossiers(); verifierSources() }
     function verifierSources() { reseau.verifierSources(sources.map(s => s.chemin)) }
     // Adresse matérielle retenue quand le poste répondait : c'est elle qui permet de le réveiller plus tard.
@@ -344,6 +348,24 @@ Item {
                 Rubrique { text: "Vie privée" }
                 LigneReglage { visible: fiches.aUneCle(); titre: "Jaquettes et résumés en ligne"; aide: "Mire envoie à TMDB le titre et l'année de vos films et séries. Jamais vos vidéos perso ni votre musique."; cle: "fiches_en_ligne"
                     options: [{ v: true, t: "Oui" }, { v: false, t: "Non" }] }
+                // Où en est la recherche, et de quoi la relancer (après une coupure du réseau, par exemple).
+                Row {
+                    visible: fiches.aUneCle() && page.fichesActives
+                    spacing: 0.9 * Jetons.u
+                    topPadding: 0.6 * Jetons.u
+                    bottomPadding: 0.6 * Jetons.u
+                    Bouton { id: boutonRelancer; texte: "Relancer la recherche"; onClique: fiches.relancer() }
+                    Texte {
+                        anchors.verticalCenter: boutonRelancer.verticalCenter
+                        text: page.fichesRestantes > 1 ? "Recherche en cours : " + page.fichesRestantes + " fiches restantes."
+                            : page.fichesRestantes === 1 ? "Recherche en cours : une fiche restante."
+                            : page.etatFiches !== "" ? page.etatFiches : "Toutes les fiches sont à jour."
+                    }
+                }
+                Connections {
+                    target: fiches
+                    function onAvance() { page.fichesRestantes = fiches.restant(); page.etatFiches = fiches.etat(); page.fichesActives = fiches.actives() }
+                }
                 Note { width: parent.width; text: "En dehors de cette recherche, Mire n'envoie rien. Elle lit seulement, au démarrage, si une nouvelle version est disponible. Une image posée près de vos fichiers (poster.jpg, folder.jpg) passe toujours avant celle trouvée en ligne ; à défaut des deux, l'image est tirée de la vidéo." }
                 Note { visible: fiches.aUneCle(); width: parent.width; text: "This product uses the TMDB API but is not endorsed or certified by TMDB." }
                 Note { width: parent.width; text: "Mire " + application.version + " · Icare & Dédale" }

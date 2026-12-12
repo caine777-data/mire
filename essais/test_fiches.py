@@ -21,6 +21,10 @@ from PySide6.QtCore import QCoreApplication  # noqa: E402
 
 from mire import fiches  # noqa: E402
 from mire.bibliotheque import Bibliotheque  # noqa: E402
+from mire.reglages import Reglages  # noqa: E402
+
+ATTENTE_MAX_S = 15
+ADRESSE_MUETTE = "http://127.0.0.1:9"       # port fermé de ce poste : la demande échoue sans sortir sur le réseau
 
 echecs: list[str] = []
 
@@ -104,6 +108,28 @@ def main() -> int:
     biblio.noter_fiche("f/Amelie.mkv", {"etat": fiches.REFUSEE})
     controler("refuser ne touche pas la jaquette de l'utilisateur", ligne("f/Amelie.mkv")["vignette"] == "locale.jpg")
     controler("la page du titre reçoit résumé, genres et état", (biblio.fiche("s/HT/S01E01.mkv")["genres"], biblio.fiche("f/Alien.mkv")["ficheEtat"]) == ("Drame", fiches.REFUSEE))
+
+    print("Coupure du réseau et relance")
+
+    def attendre(condition) -> None:
+        fin = time.time() + ATTENTE_MAX_S
+        while not condition() and time.time() < fin:
+            appli.processEvents()
+            time.sleep(0.02)
+
+    os.environ[fiches.VARIABLE_CLE] = "cle-d-essai"
+    biblio.base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, serie, affiche, vignette) VALUES ('f/Neuf.mkv', 'Neuf', '', 'Films', 'video', 0, '', 0, '')")
+    fiches.ADRESSE_API = ADRESSE_MUETTE
+    service = fiches.Fiches(biblio, Reglages(donnees / "reglages.json", lambda chemin: "Films"), donnees)
+    controler("au lancement, la fiche manquante est comptée", service.restant() == 1)
+    attendre(lambda: service.etat() != "")
+    controler("sans réseau : un message clair, plus rien en attente", service.etat() == fiches.MESSAGE_ARRET and service.restant() == 0)
+    controler("sans réseau : le film n'est pas marqué introuvable", ligne("f/Neuf.mkv")["fiche_etat"] == fiches.A_CHERCHER)
+    fiches.chercher = lambda *arguments, **options: None        # le réseau revient ; TMDB ne connaît pas ce titre
+    service.relancer()
+    controler("« Relancer » efface le message et remet le film en file", service.etat() == "" and service.restant() == 1)
+    attendre(lambda: service.restant() == 0)
+    controler("après la relance, la recherche va au bout", ligne("f/Neuf.mkv")["fiche_etat"] == fiches.INTROUVABLE)
     biblio.fermer()
     del appli
     shutil.rmtree(donnees, ignore_errors=True)

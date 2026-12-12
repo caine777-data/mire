@@ -49,6 +49,7 @@ CODE_TROP_DE_DEMANDES = 429
 
 PROPOSITIONS_MAX = 8                    # au-delà, la liste ne tient plus sur une page et le bon film n'y est presque jamais
 RESUME_COURT = 160                      # caractères du résumé montrés dans une proposition
+MESSAGE_ARRET = "TMDB ne répond pas. La recherche reprendra au prochain lancement, ou avec « Relancer »."
 MESSAGE_SANS_RESEAU = "TMDB ne répond pas. Réessayez plus tard."
 
 # États d'une fiche dans la base (colonne fiche_etat), définis avec la base.
@@ -149,6 +150,8 @@ class Fiches(QObject):
     """Cherche en fond les fiches manquantes et les range dans la bibliothèque."""
 
     change = Signal()
+    avance = Signal()                   # le nombre de fiches restant à chercher, ou le message d'état, a changé
+    _echec = Signal(str)                # le fil de fond n'a pas pu joindre TMDB (détail technique)
     _trouvee = Signal(str, dict)        # cible (chemin du film, ou « serie:Nom »), fiche
     propositions = Signal(str, list, str)       # chemin du film, résultats à proposer, message s'il n'y en a pas
 
@@ -163,7 +166,9 @@ class Fiches(QObject):
         self._en_file: set[str] = set()
         self._genres: dict[bool, dict[int, str]] = {}      # noms des genres, films (False) et séries (True)
         self._message = ""
+        self._detail_echec = ""
         self._trouvee.connect(self._ranger)
+        self._echec.connect(self._noter_echec)
         bibliotheque.parcoursFini.connect(self.relancer)
         reglages.change.connect(self.relancer)
         threading.Thread(target=self._travailler, daemon=True).start()
@@ -183,20 +188,38 @@ class Fiches(QObject):
         """Vrai si la page d'un titre peut proposer une autre fiche (clé présente, recherche non coupée)."""
         return self.disponible
 
-    @property
-    def message(self) -> str:
+    @Slot(result=str)
+    def etat(self) -> str:
+        """Ce qui empêche la recherche d'avancer, en clair ("" si tout va bien)."""
         return self._message
+
+    @Slot(result=int)
+    def restant(self) -> int:
+        """Nombre de fiches encore à chercher."""
+        return len(self._en_file) if self.disponible else 0
 
     @Slot()
     def relancer(self, *_) -> None:
-        """Met en file ce qui n'a pas de fiche, ou une fiche trop ancienne. Films et séries seulement."""
-        if not self.disponible:
-            return
-        limite = time.time() - RAFRAICHIR_APRES_S
-        for demande in self._bibliotheque.sans_fiche(limite):
-            if demande[0] not in self._en_file:
-                self._en_file.add(demande[0])
-                self._file.put(demande)
+        """Met en file ce qui n'a pas de fiche, ou une fiche trop ancienne. Films et séries seulement.
+
+        Appelée au lancement, après chaque parcours, quand un réglage change, et par le bouton « Relancer ».
+        """
+        self._message = ""
+        if self.disponible:
+            limite = time.time() - RAFRAICHIR_APRES_S
+            for demande in self._bibliotheque.sans_fiche(limite):
+                if demande[0] not in self._en_file:
+                    self._en_file.add(demande[0])
+                    self._file.put(demande)
+        self.avance.emit()
+
+    @Slot(str)
+    def _noter_echec(self, detail: str) -> None:
+        """TMDB injoignable : la file a été vidée par le fil de fond, on le dit et on attend une relance."""
+        self._en_file.clear()
+        self._detail_echec = detail         # gardé pour les essais et le débogage ; l'utilisateur lit le message
+        self._message = MESSAGE_ARRET
+        self.avance.emit()
 
     def _noms_des_genres(self, est_une_serie: bool) -> dict[int, str]:
         if est_une_serie not in self._genres:
@@ -223,7 +246,7 @@ class Fiches(QObject):
         return fiche
 
     def _travailler(self) -> None:
-        """Fil de fond : une recherche après l'autre. Au premier échec du réseau, on s'arrête jusqu'au prochain lancement."""
+        """Fil de fond : une recherche après l'autre. Au premier échec du réseau, il abandonne la file et attend une relance."""
         while True:
             cible, titre, annee, est_une_serie, identifiant = self._file.get()
             if not self.disponible:
@@ -238,15 +261,20 @@ class Fiches(QObject):
                     fiche = {"etat": INTROUVABLE} if resultat is None else self._fiche_de(resultat, est_une_serie, TROUVEE)
                 self._trouvee.emit(cible, fiche)
             except ErreurReseau as erreur:
-                # Pas d'écriture sur la sortie : une appli compilée n'en a pas. Le message reste lisible par les essais.
-                self._message = f"Fiches en ligne : arrêt pour cette session ({erreur})"
-                return
+                # Inutile d'essayer les suivantes sans réseau : on vide la file, rien n'est marqué, tout se redemandera.
+                while True:
+                    try:
+                        self._file.get_nowait()
+                    except queue.Empty:
+                        break
+                self._echec.emit(str(erreur))
 
     @Slot(str, dict)
     def _ranger(self, cible: str, fiche: dict) -> None:
         self._en_file.discard(cible)
         self._bibliotheque.noter_fiche(cible, fiche)
         self.change.emit()
+        self.avance.emit()
 
     # --- « Ce n'est pas le bon film » : demandes faites à la main depuis la page d'un titre ---
     # Chacune part dans son propre fil : elles doivent répondre même si le fil de fond s'est arrêté.

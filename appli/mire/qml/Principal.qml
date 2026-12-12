@@ -38,6 +38,7 @@ ApplicationWindow {
 
     property string serieOuverte: ""     // série dont on regarde les épisodes, dans le rayon Séries
     property string ficheOuverte: ""     // chemin du film dont on regarde la page (voir FicheTitre.qml)
+    property int fichesRestantes: fiches.restant()      // fiches en ligne encore à chercher (voir fiches.py)
     property int rangFiche: 0            // sa place dans le rayon, pour que la lecture enchaîne sur les suivants
 
     function aller(cle) {
@@ -441,6 +442,14 @@ ApplicationWindow {
                     text: fenetre.vue === "recherche" ? "« " + saisie.text + " »" : fenetre.serieOuverte || fenetre.rayonCourant.nom
                     taille: 2.6 * Jetons.u
                 }
+                // Tant que des jaquettes arrivent, on le dit : sinon les cartes semblent changer toutes seules.
+                Texte {
+                    visible: fenetre.fichesRestantes > 0 && (fenetre.vue === "Films" || fenetre.vue === "Séries")
+                    anchors { left: titreRayon.right; leftMargin: 1.2 * Jetons.u; baseline: titreRayon.baseline }
+                    color: Jetons.texte2
+                    text: fenetre.fichesRestantes > 1 ? "Recherche des fiches : " + fenetre.fichesRestantes + " restantes" : "Recherche des fiches : une restante"
+                }
+                Connections { target: fiches; function onAvance() { fenetre.fichesRestantes = fiches.restant() } }
                 Bouton {
                     visible: fenetre.vueRayon && grille.count > 0
                     anchors { right: parent.right; rightMargin: fenetre.marge; verticalCenter: titreRayon.verticalCenter }

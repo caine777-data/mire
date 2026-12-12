@@ -427,5 +427,16 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
 - `normaliser` : « & » vaut « et ». Sur 20 noms de fichiers réalistes (scène, VF, sans année), 20 bonnes fiches, aucune fausse
   (scratchpad, non versionné). La « vraie bibliothèque » reste à essayer : `appli/donnees` ne contient que les échantillons ;
   Cédric doit indiquer son dossier de films.
-- Connu : pas d'indicateur global de recherche des fiches, pas de bouton « Relancer » ; après un échec réseau la recherche
-  s'arrête jusqu'au prochain lancement.
+- (Indicateur et bouton « Relancer » : faits en 0.9.0, voir plus bas.)
+
+## 0.9.0 (2026-12-12) : où en est la recherche des fiches, et la relancer
+
+- `Fiches` : signal `avance`, slots `restant()` (fiches encore à chercher) et `etat()` (message si TMDB ne répond pas). Après un
+  échec du réseau le fil de fond ne meurt plus : il vide sa file, rien n'est marqué, et `relancer()` reprend tout.
+- Interface : « Recherche des fiches : n restantes » à côté du titre des rayons Films et Séries ; dans Réglages, Bibliothèque,
+  Vie privée : bouton « Relancer la recherche » et l'état (« Toutes les fiches sont à jour. », en cours, ou TMDB ne répond pas).
+- La recherche part seule au lancement, après chaque parcours de dossier et quand un réglage change. PAS de surveillance en direct
+  des dossiers : un film copié pendant que Mire tourne n'est vu qu'au parcours suivant (à faire : QFileSystemWatcher, ou un
+  bouton « Actualiser » par rayon).
+- Vérifié : deux captures (rayon pendant la recherche de 18 films, Réglages une fois à jour) ; coupure du réseau et relance dans
+  `essais/test_fiches.py` (sans réseau). NON VÉRIFIÉ : le clic réel sur « Relancer », l'affichage du message d'arrêt à l'écran.
