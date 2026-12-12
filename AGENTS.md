@@ -408,7 +408,7 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
   « Ajouter à une playlist » (menu des cartes), emplacement, ligne « Fiche en ligne ». Portée de la maquette (`vue-fiche`) ; les
   lignes Audio, Sous-titres, Étiquettes, Signets de la maquette n'y sont pas (fonctions pas encore dans l'appli).
 - Dans le rayon Films, un clic sur une carte ouvre maintenant cette page au lieu de lancer le film (comme la maquette) ; Échap ou
-  « Retour au rayon » la ferme. Accueil, recherche, séries, vidéos perso et musique lisent toujours au clic. À CONFIRMER par Cédric.
+  « Retour au rayon » la ferme. Accueil, recherche, séries, vidéos perso et musique lisent toujours au clic. CONFIRMÉ par Cédric le 2026-12-12.
 - « Ce n'est pas le bon film » : champ de titre + jusqu'à 8 résultats TMDB ; en choisir un (`Fiches.retenir`, état `FICHE_CHOISIE`,
   rafraîchi plus tard par son identifiant via `/movie/{id}`) ou « Aucune fiche pour ce film » (`Fiches.refuser`, état `FICHE_REFUSEE`,
   retour à l'image tirée de la vidéo, plus jamais cherché). États définis dans `bibliotheque.py` (`FICHE_*`).
