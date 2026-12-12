@@ -392,3 +392,12 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
 - Pour l'essai réel, Cédric pose son « API Read Access Token » dans `appli\mire\cle_tmdb.txt` (une ligne), puis lance l'appli.
 - Restent : jaquettes des séries, résumé et genres affichés (fiche d'un titre), « Ce n'est pas le bon film », logo TMDB dans
   « À propos », chaînes Genres, Cycle, Jeunesse, Séance de minuit (les genres sont maintenant en base).
+
+## Fiches en ligne : essai réel réussi le 2026-12-12 (0.7.0, aucun changement de code)
+
+- Compte TMDB de l'éditeur créé par Cédric (`icareetdedale.studio`), clé posée dans `appli\mire\cle_tmdb.txt` (hors dépôt, ignorée par git).
+- Vérifié pour de vrai : listes de genres films (19) et séries (16, `/genre/tv/list` existe bien) ; recherche de 6 films et 2 séries
+  (bon résultat à chaque fois, « rien » pour un titre inventé) ; dans l'appli, 4 films sur 4 reçoivent jaquette, résumé et genres en
+  moins de 12 s, un fichier au nom quelconque reste avec l'image tirée de la vidéo (`fiche_etat = 2`).
+- Reste côté Cédric : créer le secret `TMDB_TOKEN` dans le dépôt `mire` (même jeton) pour que le build l'embarque ; écrire à TMDB
+  au sujet de la clé partagée avant la première diffusion.
