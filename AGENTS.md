@@ -259,3 +259,31 @@ Pas fait, à dire clairement :
 Suite demandée, dans l'ordre : chaînes thématiques (maquette d'abord : grille d'antenne + thèmes automatiques),
 animation d'ouverture avec le logo (« une animation sympa », surtout en mode canapé ; proposer 2 ou 3 mouvements),
 jaquettes en ligne (TMDB), saut des génériques.
+
+## Vérifications du 2026-12-12 (licences, nom)
+
+- **libmpv embarquée = build GPL.** Sa configuration (`mpv-configuration`) ne contient pas `-Dgpl=false`, et l'option `gpl` de mpv
+  vaut `true` par défaut. python-mpv est « GPLv2+ ou LGPLv2.1+ » (il suit libmpv), PySide6 est LGPLv3/GPL.
+  Conséquence : diffuser Mire avec cette DLL oblige à diffuser Mire sous GPL (code source fourni à qui reçoit l'appli).
+  Pour garder le code fermé : compiler ou trouver une libmpv LGPL (`-Dgpl=false`, FFmpeg sans options GPL). Décision à prendre par Cédric.
+- **Nom « Mire »** : une appli iOS « Mire » existe (découpe de vidéos personnelles, pas un lecteur). Base des marques INPI non
+  interrogée (classes 9, 38, 41 à vérifier sur base-marques.inpi.fr).
+- Chaînes thématiques : liste proposée à Cédric le 2026-12-12 (Ciné du soir, Jamais vus, Séries en continu, Reprises, Nouveautés,
+  décennies, Formats courts, Souvenirs, Musique, chaînes perso ; genres et cycles après TMDB), en attente de son tri.
+
+**Décision de Cédric (2026-12-12) : voie LGPL, code fermé.** Compiler une libmpv LGPL (`-Dgpl=false`, FFmpeg sans options GPL) dans GitHub Actions, une fois l'appli bien avancée, juste avant la première diffusion. Rien à changer d'ici là. Refaire alors passer le banc de compatibilité (perte attendue : DVD à menus, CD audio, à confirmer) et ajouter les mentions de licences dans « À propos ».
+
+
+## Chaînes thématiques : liste arrêtée par Cédric (2026-12-12)
+
+Première version (sans fiches en ligne) : 1 Ciné du soir (films > 1 h 20, jamais vus d'abord), 2 Jamais vus, 3 Séries en continu,
+4 Formats courts (< 30 min), 5 Souvenirs (Vidéos perso), 6 Musique, puis Ce jour-là (vidéos perso tournées à la même date les années
+passées), Le fond du tiroir (ajoutés depuis plus d'un an, jamais ouverts), Marathon (week-end : saga ou saison d'affilée),
+Soir de semaine (lundi à jeudi : films < 1 h 30), et Vos chaînes (une par playlist cochée).
+Avec les fiches en ligne (TMDB) : Genres, Cycle (réalisateur ou acteur de la semaine), Jeunesse, Séance de minuit.
+Écartées : Reprises et Nouveautés (doublons de l'accueil). Plus tard si la bibliothèque est fournie : décennies.
+Non retenues pour l'instant : Revoir, Il y a 30 ans, Double programme, Tour du monde.
+Règles : une chaîne n'apparaît que si elle a de quoi tenir (ordre de grandeur : 6 titres ou 4 heures), numéros fixes, chaîne masquable et renommable.
+
+Maquette (2026-12-12) : vue Chaînes (`?vue=chaines`, `&heure=21:07` fige l'horloge), bandeau de chaîne (`?lecteur=chaine`), trois animations d'ouverture (`?ouverture=1|2|3`, comparaison `?ouverture=choix`). En attente du choix de Cédric ; rien de cela n'est encore dans le prototype. Non vérifié : fluidité, mouvement réduit, thème clair.
+

@@ -386,7 +386,127 @@ nav .entree-reglages.actif { background: var(--surface-2); color: var(--texte); 
 #proposition small { flex-basis: 100%; color: #a2a29b; font-size: .8rem; } #proposition.traitee { display: none; }
 #proposition .bouton { color: #d9d9d2; border: 1px solid #2e2e2e; }
 
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+/* --- Chaînes : grille d'antenne calée sur l'horloge --- */
+/* Chaînes n'est pas un rayon : aucune des sept encres ne lui revient. Sa pastille est une mire
+   entière (les sept barres), et l'entrée active reste neutre, comme Réglages. */
+nav .entree-chaines i, nav .entree-chaines.actif i { background: linear-gradient(90deg, var(--gris) 0 14.3%, var(--jaune) 0 28.6%, var(--cyan) 0 42.9%, var(--vert) 0 57.1%, var(--magenta) 0 71.4%, var(--rouge) 0 85.7%, var(--bleu) 0) !important; }
+nav .entree-chaines.actif { background: var(--surface-2); color: var(--texte); font-weight: 700; }
+
+/* Panneau de détail : au-dessus de la grille, pour que le choix reste visible quelle que soit la ligne. */
+.chaine-detail { display: flex; flex-wrap: wrap; gap: 1rem 1.6rem; align-items: center; background: var(--surface); border: 1px solid var(--trait); padding: .9rem 1.1rem; margin: 1.1rem 0; min-height: 7.2rem; }
+.chaine-detail > div:first-child { flex: 1 1 22rem; min-width: 0; }
+.chaine-detail .origine { font-size: .88rem; color: var(--texte-2); }
+.chaine-detail strong { display: block; font-size: 1.3rem; line-height: 1.25; margin-top: .25rem; color: var(--texte); }
+
+/* La colonne des chaînes a une largeur fixe ; le temps occupe le reste, en pourcentage de la fenêtre affichée. */
+.antenne { --col: 15rem; position: relative; isolation: isolate; border: 1px solid var(--trait); border-bottom: 0; }
+.antenne-heures, .chaine { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); border-bottom: 1px solid var(--trait); }
+/* Onze chaînes ne tiennent pas toujours à l'écran : la zone principale défile, l'échelle du temps reste en haut. */
+/* Le décalage négatif annule la marge haute de la zone principale : sans lui, des lignes passeraient au-dessus de l'échelle. */
+.canape .antenne-heures { top: -5vh; }
+.antenne-heures { position: sticky; top: -1.4rem; z-index: 3; background: var(--fond); height: 2.3rem; font-size: .85rem; color: var(--texte-2); font-variant-numeric: tabular-nums; }
+.antenne-heures > span, .chaine-nom { display: flex; align-items: center; gap: .7rem; padding: 0 .9rem; border-right: 1px solid var(--trait); background: var(--surface); min-width: 0; }
+.antenne .piste { position: relative; overflow: hidden; }
+.antenne-heures .piste span { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding-left: .5rem; border-left: 1px solid var(--trait); }
+.antenne-heures .piste span:first-child { border-left: 0; }
+.antenne-heures .piste { overflow: visible; }
+.chaine { height: 3.9rem; }
+.chaine-nom b { font-variant-numeric: tabular-nums; color: var(--texte-2); font-weight: 400; min-width: .8rem; }
+.chaine-nom > span { min-width: 0; line-height: 1.25; color: var(--texte); }
+.chaine-nom small { display: block; color: var(--texte-2); font-size: .8rem; }
+/* Un programme : sa largeur dit sa durée. Le contour de focus est rentré, car la piste rogne ce qui dépasse. */
+.programme { position: absolute; top: .3rem; bottom: .3rem; padding: .3rem .6rem; background: var(--surface); border: 1px solid var(--trait); text-align: left; overflow: hidden; container-type: inline-size; z-index: 1; }
+.programme span, .programme small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.programme span { font-size: .9rem; } .programme small { font-size: .8rem; color: var(--texte-2); font-variant-numeric: tabular-nums; }
+.programme:hover { background: var(--surface-2); }
+.programme:focus-visible { outline-offset: -.2rem; }
+.programme.passe { opacity: .5; }
+.programme.en-cours { background: var(--surface-2); border-color: var(--texte-2); } .programme.en-cours span { font-weight: 700; }
+.programme.choisi { border-color: var(--texte); }
+/* Temps écoulé du programme en cours : la jauge s'arrête sous le trait « maintenant ». */
+.programme .ecoule { position: absolute; left: 0; bottom: 0; height: .28rem; background: var(--crete); }
+/* Un bloc trop étroit pour être lu ne garde que ce qui tient ; le titre reste dans l'info-bulle et le panneau. */
+@container (max-width: 4.4rem) { .programme small { display: none; } }
+@container (max-width: 2.4rem) { .programme span { display: none; } }
+/* Trait « maintenant » : le blanc de crête, réservé au présent. Il passe derrière les blocs pour ne pas
+   barrer leur titre ; dans le programme en cours, c'est la fin de la jauge qui marque l'instant. */
+.maintenant { position: absolute; top: 0; bottom: 0; left: calc(var(--col) + (100% - var(--col)) * var(--part)); width: 2px; margin-left: -1px; background: var(--crete); pointer-events: none; z-index: 0; }
+.antenne-heures em { position: absolute; top: .35rem; translate: -50% 0; font-style: normal; background: var(--crete); color: var(--sur-crete); font-size: .8rem; font-weight: 700; padding: 0 .4rem; white-space: nowrap; }
+.hors-antenne { position: absolute; inset: .3rem 0; display: grid; align-items: center; z-index: 1; }
+.hors-antenne .barres { position: absolute; inset: 0; height: auto; opacity: .3; }
+.hors-antenne span { position: relative; justify-self: start; margin-left: .6rem; background: #0c0c0c; color: #d9d9d2; border: 1px solid #2e2e2e; padding: .2rem .6rem; font-size: .85rem; }
+/* Canapé : la colonne des chaînes se resserre et l'origine de la chaîne se lit dans le panneau. */
+.canape .antenne { --col: 10.5rem; } .canape .chaine-nom small { display: none; } .canape .programme span { font-size: 1rem; }
+.canape .chaine-detail .origine { font-size: 1rem; }
+
+/* Bandeau de chaîne dans le lecteur : s'efface au repos avec le reste de l'habillage. */
+#bandeau-chaine { position: absolute; left: 2rem; bottom: 11.5rem; width: min(27rem, calc(100% - 4rem)); background: #0c0c0c; border: 1px solid #2e2e2e; border-left: .5rem solid var(--encre-chaine, #bdbdb6); padding: .8rem 1rem; display: none; transition: opacity .25s; }
+#lecteur.en-chaine #bandeau-chaine { display: block; } #lecteur.repos #bandeau-chaine { opacity: 0; }
+#bandeau-chaine .origine { font-size: 1rem; color: #d9d9d2; } #bandeau-chaine .origine b { font-variant-numeric: tabular-nums; }
+#bandeau-chaine strong { display: block; font-size: 1.3rem; line-height: 1.25; margin: .3rem 0 .1rem; color: #f6f6f0; }
+#bandeau-chaine .meta { color: #d9d9d2; } #bandeau-chaine small { display: block; margin-top: .6rem; color: #a2a29b; font-size: .8rem; }
+.canape #bandeau-chaine small { font-size: 1rem; }
+
+/* --- Ouverture au logo : le M en sept barres --- */
+/* La scène est toujours sombre, comme le lecteur. Ses mesures suivent sa propre taille (unités cq),
+   pour que le même dessin serve en plein écran et en vignette sur la page de choix. */
+.scene-ouverture { position: relative; overflow: hidden; background: #141414; display: grid; place-content: center; justify-items: center; container-type: size; }
+.scene-ouverture.plein { position: fixed; inset: 0; z-index: 40; display: none; }
+.scene-ouverture.plein.visible { display: grid; }
+/* Seule exception aux angles vifs : le carré arrondi fait partie du dessin du logo. */
+.logo-m { position: relative; width: 38cqmin; aspect-ratio: 1; background: #0b0b0b; border: 1px solid #2e2e2e; border-radius: 21.7% !important; }
+.logo-m i { position: absolute; bottom: 10%; width: 10%; transform-origin: 0 100%; }
+.nom-ouverture { font-family: "Unbounded", sans-serif; font-weight: 800; font-size: 9cqmin; line-height: 1; letter-spacing: -.03em; color: #d9d9d2; margin-top: 5cqmin; }
+/* Hors animation, tout est dans l'état final : c'est aussi ce que voit qui a demandé moins de mouvement. */
+.cache-balayage { position: absolute; inset: -2%; background: #141414; transform-origin: 50% 100%; transform: scaleY(0); }
+.ligne-balayage { position: absolute; left: -45%; right: -45%; top: 0; height: max(2px, .5cqmin); background: #f6f6f0; opacity: 0; }
+
+/* Partie commune : le nom arrive une fois le M dessiné, puis la scène plein écran s'efface sur l'accueil. */
+.joue .nom-ouverture { animation: nom-entre .45s 1.3s cubic-bezier(.16, 1, .3, 1) both; }
+.plein.joue { animation: fondu-ouverture .4s 2s cubic-bezier(.4, 0, 1, 1) forwards; }
+@keyframes nom-entre { from { opacity: 0; transform: translateY(.35em); } }
+@keyframes fondu-ouverture { to { opacity: 0; } }
+
+/* 1. Montée des barres : une à une depuis la ligne de pied, décélération longue, sans rebond. */
+.mouvement-1.joue .logo-m { animation: carre-entre .3s ease-out both; }
+.mouvement-1.joue .logo-m i { animation: barre-monte .55s calc(.2s + var(--rang) * .09s) cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes carre-entre { from { opacity: 0; } }
+@keyframes barre-monte { from { transform: scaleY(0); } }
+
+/* 2. Réglage d'antenne : la mire plein cadre se resserre (largeur), puis se replie (hauteur) jusqu'au M.
+      Le script mesure l'écart entre chaque barre et sa colonne plein cadre (--dx, --dy, --sx, --sy). */
+.mouvement-2.joue .logo-m i { animation: barre-replie 1.15s .15s both; }
+@keyframes barre-replie {
+  0% { transform: translate(var(--dx), var(--dy)) scale(var(--sx), var(--sy)); animation-timing-function: cubic-bezier(.7, 0, .2, 1); }
+  52% { transform: translate(0, var(--dy)) scale(1, var(--sy)); animation-timing-function: cubic-bezier(.6, 0, .2, 1); }
+  100% { transform: translate(0, 0) scale(1, 1); }
+}
+
+/* 3. Balayage : un cache se retire de haut en bas derrière la ligne, l'image flotte un instant, puis se fixe. */
+.mouvement-3.joue .cache-balayage { animation: cache-descend .8s .15s cubic-bezier(.45, 0, .55, 1) both; }
+.mouvement-3.joue .ligne-balayage { animation: ligne-descend .8s .15s cubic-bezier(.45, 0, .55, 1) both; }
+.mouvement-3.joue .logo-m { animation: flottement .34s .95s steps(1) both; }
+@keyframes cache-descend { from { transform: scaleY(1); } to { transform: scaleY(0); } }
+@keyframes ligne-descend { 0% { opacity: 1; transform: translateY(0); } 96% { opacity: 1; } 100% { opacity: 0; transform: translateY(38cqmin); } }
+@keyframes flottement {
+  0% { transform: none; opacity: 1; } 15% { transform: translateX(2.5%) skewX(-4deg); opacity: .75; }
+  35% { transform: translateX(-1.8%) skewX(3deg); opacity: .9; } 55% { transform: translateX(1%); opacity: .8; }
+  75% { transform: translateX(-.5%); opacity: 1; } 100% { transform: none; opacity: 1; }
+}
+
+/* Page de choix : les trois mouvements côte à côte, pour comparer. */
+#choix-ouverture { position: fixed; inset: 0; z-index: 35; background: var(--fond); overflow-y: auto; padding: 2.2rem; }
+#choix-ouverture[hidden] { display: none; }
+.choix-scenes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4rem; margin: 1.6rem 0; }
+.choix-scenes .scene-ouverture { aspect-ratio: 16 / 9; border: 1px solid var(--trait); }
+.choix-scenes h2 { border: 0; padding: 0; margin: .9rem 0 .2rem; }
+.choix-scenes .actions { margin-top: .9rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+  /* Mouvement réduit : le logo reste fixe, seul le fondu vers l'accueil est gardé. */
+  .scene-ouverture.plein.joue { animation: fondu-ouverture .4s 1.2s ease-in forwards !important; }
+}
 </style>
 </head>
 <body>
@@ -401,6 +521,7 @@ nav .entree-reglages.actif { background: var(--surface-2); color: var(--texte); 
   <button data-rayon="Musique" data-cle="Musique"><i style="background:var(--magenta)"></i><span>Musique</span></button>
   <button data-vue="playlists" data-cle="playlists"><i style="background:var(--rouge)"></i><span>Playlists</span></button>
   <button data-vue="recherche" data-cle="recherche"><i style="background:var(--bleu)"></i><span>Recherche</span></button>
+  <button class="entree-chaines" data-vue="chaines" data-cle="chaines"><i></i><span>Chaînes</span></button>
   <button class="entree-reglages" data-vue="reglages" data-cle="reglages"><i></i><span>Réglages</span></button>
   <div class="attente" title="Le NAS dort : la bibliothèque reste consultable, il se réveillera à la lecture."><div class="barres" data-barres></div><p>NAS en veille. La bibliothèque reste consultable.</p></div>
 </nav>
@@ -571,6 +692,16 @@ nav .entree-reglages.actif { background: var(--surface-2); color: var(--texte); 
       </div>
     </div>
   </section>
+
+  <section class="vue" id="vue-chaines">
+    <!-- Des chaînes comme à la télévision, composées avec les fichiers de l'utilisateur :
+         on tombe sur un programme en cours de route au lieu de choisir un titre. -->
+    <h1>Chaînes</h1>
+    <p class="note" style="max-width:52rem">Mire compose ces chaînes avec vos fichiers. La grille se calcule à partir de la date du jour et de votre bibliothèque : elle est donc la même sur tous vos postes, sans rien envoyer en ligne.</p>
+    <div class="chaine-detail" id="chaine-detail" aria-live="polite"></div>
+    <div class="antenne" id="antenne" role="group" aria-label="Grille des chaînes"></div>
+    <p class="note">À venir avec les fiches en ligne : les chaînes Genres, Cycle, Jeunesse et Séance de minuit.</p>
+  </section>
 </main>
 
 <footer>
@@ -594,8 +725,9 @@ nav .entree-reglages.actif { background: var(--surface-2); color: var(--texte); 
   <div id="soustitre">On se retrouve à la gare.</div>
   <div class="habillage haut">
     <button class="touche" id="fermer" aria-label="Retour"><svg data-i="retour"></svg></button>
-    <div><div style="font-weight:600">La Dernière Écluse</div><small style="color:var(--texte-2)">Chapitre 4 · L'orage</small></div>
+    <div><div style="font-weight:600" id="lecteur-titre">La Dernière Écluse</div><small style="color:var(--texte-2)" id="lecteur-sous">Chapitre 4 · L'orage</small></div>
   </div>
+  <div id="bandeau-chaine" aria-live="polite"></div>
   <div class="habillage bas">
     <div class="fil" title="Traits : chapitres. Points : vos signets.">
       <i></i><b style="left:12%"></b><b style="left:31%"></b><b style="left:55%"></b><b style="left:78%"></b><em style="left:11%"></em><em style="left:50%"></em>
@@ -675,6 +807,14 @@ nav .entree-reglages.actif { background: var(--surface-2); color: var(--texte); 
   <div class="cartouche"><strong>Mire</strong><div class="horloge" id="veille-heure"></div>
     <p>En pause : Les Heures bleues, Trio Arvèse.<br>Une touche pour reprendre.</p></div>
 </div>
+<!-- Page de comparaison des trois ouvertures au logo (?ouverture=choix), puis la scène plein écran (?ouverture=1 à 3). -->
+<div id="choix-ouverture" role="dialog" aria-label="Choix de l'animation d'ouverture" hidden>
+  <h1>Animation d'ouverture</h1>
+  <p class="note" style="max-width:52rem">Trois mouvements pour le logo au lancement. Chacun dure un peu moins de deux secondes et demie, puis laisse place à l'accueil. En plein écran, une touche ou un clic passe l'animation.</p>
+  <div class="choix-scenes" id="choix-scenes"></div>
+  <button class="bouton" id="fermer-choix"><svg data-i="retour"></svg>Retour à la maquette</button>
+</div>
+<div class="scene-ouverture plein" id="ouverture-logo" aria-hidden="true"></div>
 <script>
 /* Maquette : données factices et interactions minimales (changement d'écran, bascules, glisser-déposer). */
 
@@ -819,10 +959,14 @@ function montrerVue(nom) {
   document.querySelectorAll('.vue').forEach(v => v.classList.toggle('visible', v.id === 'vue-' + nom));
   colorerRayon(RAYONS[nom] ? nom : rayonCourant);
   // Réglages n'est pas un rayon : le bandeau garde le dernier rayon, seule l'entrée du rail s'allume.
-  if (nom === 'reglages') document.querySelectorAll('nav button').forEach(b => b.classList.toggle('actif', b.dataset.cle === 'reglages'));
+  // Chaînes non plus : aucune barre du bandeau ne domine, la mire reste entière.
+  if (HORS_RAYON.includes(nom)) document.querySelectorAll('nav button').forEach(b => b.classList.toggle('actif', b.dataset.cle === nom));
+  if (nom === 'chaines') { [...$('bandeau').children].forEach(barre => barre.classList.remove('actif')); dessinerGrille(); }
   $('principal').scrollTop = 0;
 }
-const ouvrirLecteur = () => { $('lecteur').classList.add('visible'); $('fermer').focus(); reveiller(); };
+const HORS_RAYON = ['reglages', 'chaines'];
+// Ouvrir un titre par les voies ordinaires fait quitter la chaîne suivie : le bandeau de chaîne disparaît.
+const ouvrirLecteur = () => { quitterChaine(); $('lecteur').classList.add('visible'); $('fermer').focus(); reveiller(); };
 const fermerLecteur = () => { $('lecteur').classList.remove('visible'); fermerVolets(); };
 const fermerVolets = () => document.querySelectorAll('.volet').forEach(v => v.classList.remove('visible'));
 
@@ -882,6 +1026,8 @@ $('saisie').addEventListener('focus', () => montrerVue('recherche'));
 function choisirMode(canape) {
   document.documentElement.classList.toggle('canape', canape);
   $('mode-canape').classList.toggle('actif', canape); $('mode-bureau').classList.toggle('actif', !canape);
+  // La grille des chaînes montre moins d'heures en canapé : on la redessine à la bascule.
+  dessinerGrille();
 }
 $('mode-bureau').onclick = () => choisirMode(false);
 $('mode-canape').onclick = () => choisirMode(true);
@@ -899,9 +1045,10 @@ function reveiller() {
 const DIRECTIONS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (document.querySelector('.volet.visible')) fermerVolets(); else if ($('lecteur').classList.contains('visible')) fermerLecteur(); return; }
+  if (changerChaineAuClavier(e)) return;
   const sens = DIRECTIONS[e.key];
   if (!sens || e.target.tagName === 'INPUT') return;
-  const zone = $('lecteur').classList.contains('visible') ? $('lecteur') : document.body;
+  const zone = $('lecteur').classList.contains('visible') ? $('lecteur') : !$('choix-ouverture').hidden ? $('choix-ouverture') : document.body;
   const depart = (document.activeElement && document.activeElement !== document.body ? document.activeElement : zone.querySelector('button')).getBoundingClientRect();
   const centre = r => [r.left + r.width / 2, r.top + r.height / 2];
   const [x0, y0] = centre(depart);
@@ -969,8 +1116,295 @@ function armerVeille() {
 ['pointermove', 'pointerdown', 'keydown', 'wheel'].forEach(e => addEventListener(e, armerVeille, true));
 setInterval(() => { placeVeille = (placeVeille + 1) % PLACES_VEILLE.length; $('veille').style.setProperty('--x', PLACES_VEILLE[placeVeille][0]); $('veille').style.setProperty('--y', PLACES_VEILLE[placeVeille][1]); }, 20000);
 
+// --- Chaînes : des chaînes de télévision composées avec la bibliothèque ---
+// Un programme : [titre, durée en minutes, précision, encre d'origine]. L'encre n'est donnée que sur les
+// chaînes aux contenus mêlés : ailleurs elle répéterait la couleur de la chaîne.
+// « suivi » : la chaîne garde l'ordre de sa liste (épisodes d'une série) au lieu de la mélanger.
+// « jours » : jours de la semaine où la chaîne émet (0 = dimanche) ; absente, elle émet tous les jours.
+// « relache » : ce qu'affiche sa ligne les autres jours.
+const JOUR_DIT = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+const CHAINES = [
+  { nom: 'Ciné du soir', encre: 'jaune', origine: 'Films de plus de 1\u00a0h\u00a020, jamais vus d\'abord', programmes: [
+    ['La Dernière Écluse', 128, 'Film, 2019'], ['Les Marées de fer', 114, 'Film, 2021'], ['Un hiver à Lisbonne', 101, 'Film, 2016'], ['Le Verger des ombres', 142, 'Film, 2023'],
+    ['Minuit, quai 9', 96, 'Film, 2011'], ['Cendres et Mistral', 123, 'Film, 2018'], ['Trois jours de brume', 119, 'Film, 2022'], ['Nord du silence', 136, 'Film, 2024']] },
+  { nom: 'Jamais vus', encre: 'gris', origine: 'Ce que vous n\'avez jamais ouvert', programmes: [
+    ['Le Verger des ombres', 142, 'Film, 2023', 'jaune'], ['Hautes Terres, épisode 1', 44, 'Série, saison 1', 'cyan'], ['Cours : prise en main de Pod', 31, 'Vidéo perso, 2025', 'vert'],
+    ['Opéra pour un phare', 104, 'Film, 2020', 'jaune'], ['Spectacle de fin d\'année', 48, 'Vidéo perso, 2024', 'vert'], ['L\'Horloger de Brive', 108, 'Film, 2009', 'jaune'], ['Brigade des canaux, épisode 3', 50, 'Série, saison 2', 'cyan']] },
+  { nom: 'Séries en continu', encre: 'cyan', origine: 'Vos séries, épisode après épisode', suivi: true, programmes: [
+    ['Brigade des canaux, épisode 1', 52, 'Série, saison 2'], ['Brigade des canaux, épisode 2', 54, 'Série, saison 2'], ['Brigade des canaux, épisode 3', 50, 'Série, saison 2'],
+    ['Hautes Terres, épisode 1', 44, 'Série, saison 1'], ['Hautes Terres, épisode 2', 43, 'Série, saison 1'], ['Hautes Terres, épisode 3', 45, 'Série, saison 1'],
+    ['Le Phare aux corbeaux, épisode 1', 48, 'Série, saison 1'], ['Le Phare aux corbeaux, épisode 2', 47, 'Série, saison 1']] },
+  { nom: 'Formats courts', encre: 'vert', origine: 'Tout ce qui dure moins de 30 minutes', programmes: [
+    ['Cours : sous-titrer une vidéo', 14, 'Vidéo perso, 2025'], ['Feu d\'artifice du 14 juillet', 11, 'Vidéo perso, 2024'], ['Le Marché de Muret', 22, 'Vidéo perso, 2024'], ['Clip : Routes du sud', 9, 'Vidéo perso, 2025'],
+    ['Première neige au jardin', 16, 'Vidéo perso, 2023'], ['Cours : exporter un quiz', 26, 'Vidéo perso, 2025'], ['Balade à vélo, canal du Midi', 19, 'Vidéo perso, 2025'], ['Timelapse du jardin', 12, 'Vidéo perso, 2025']] },
+  { nom: 'Souvenirs', encre: 'vert', origine: 'Vos vidéos perso', programmes: [
+    ['Noël chez Mamie', 32, 'Vidéo perso, 2023'], ['Anniversaire, les 10 ans', 38, 'Vidéo perso, 2025'], ['Spectacle de fin d\'année', 48, 'Vidéo perso, 2024'], ['La Fête de l\'école', 44, 'Vidéo perso, 2024'],
+    ['Randonnée au lac', 26, 'Vidéo perso, 2024'], ['Mariage de Léa et Simon', 67, 'Vidéo perso, 2022'], ['Premiers pas au jardin', 21, 'Vidéo perso, 2019']] },
+  { nom: 'Musique', encre: 'magenta', origine: 'Vos albums, en entier', programmes: [
+    ['Les Heures bleues', 41, 'Album, Trio Arvèse'], ['Routes du sud', 38, 'Album, Maëlle Cazal'], ['Onze variations', 52, 'Album, Quatuor Lièvre'],
+    ['Nuit claire', 46, 'Album, Sorgue'], ['Bal des lucioles', 44, 'Album, Les Frères Azur']] },
+  { nom: 'Ce jour-là', encre: 'vert', origine: 'Vos vidéos perso de ce jour, les années passées', programmes: [
+    ['On décore le sapin', 24, `Vidéo perso, ${JOUR_DIT} 2024`], ['Marché de Noël, la grande roue', 17, `Vidéo perso, ${JOUR_DIT} 2022`], ['Répétition de la chorale', 41, `Vidéo perso, ${JOUR_DIT} 2021`],
+    ['Première neige au jardin', 16, `Vidéo perso, ${JOUR_DIT} 2023`], ['Les Biscuits de Mamie', 29, `Vidéo perso, ${JOUR_DIT} 2019`]] },
+  { nom: 'Le fond du tiroir', encre: 'gris', origine: 'Ajoutés depuis plus d\'un an, jamais ouverts', programmes: [
+    ['Le Sel des jours', 112, 'Film, 2017', 'jaune'], ['Conférence : les canaux du Midi', 54, 'Vidéo perso, 2022', 'vert'], ['La Ligne des crêtes', 131, 'Film, 2014', 'jaune'],
+    ['Concert à la halle', 73, 'Vidéo perso, 2021', 'vert'], ['Récital d\'hiver', 49, 'Album, Quatuor Lièvre', 'magenta'], ['Le Phare aux corbeaux, épisode 1', 48, 'Série, saison 1', 'cyan']] },
+  { nom: 'Marathon', encre: 'cyan', origine: 'Le week-end : une saga ou une saison d\'affilée', suivi: true, jours: [6, 0], relache: 'Reprend samedi', programmes: [
+    ['Les Passeurs, épisode 1', 47, 'Série, saison 1 entière'], ['Les Passeurs, épisode 2', 49, 'Série, saison 1 entière'], ['Les Passeurs, épisode 3', 46, 'Série, saison 1 entière'],
+    ['Les Passeurs, épisode 4', 51, 'Série, saison 1 entière'], ['Les Passeurs, épisode 5', 48, 'Série, saison 1 entière'], ['Les Passeurs, épisode 6', 53, 'Série, saison 1 entière']] },
+  { nom: 'Soir de semaine', encre: 'jaune', origine: 'Du lundi au jeudi : films de moins de 1\u00a0h\u00a030', jours: [1, 2, 3, 4], relache: 'Reprend lundi', programmes: [
+    ['Minuit, quai 9', 86, 'Film, 2011'], ['Le Dernier Bac', 82, 'Film, 2015'], ['Une place au soleil couchant', 88, 'Film, 2020'], ['Les Voisins du dessus', 79, 'Film, 2018'], ['Petit matin sur la Garonne', 84, 'Film, 2022']] },
+  { nom: 'Vacances', encre: 'rouge', origine: 'Votre playlist «\u00a0Vacances\u00a0»', perso: true, programmes: [
+    ['Corse 2024, la traversée', 34, 'Vidéo perso, 2024', 'vert'], ['Randonnée au lac', 26, 'Vidéo perso, 2024', 'vert'], ['Bretagne, jour de pluie', 22, 'Vidéo perso, 2023', 'vert'],
+    ['Routes du sud', 38, 'Album, Maëlle Cazal', 'magenta'], ['Les Grandes Marées', 27, 'Vidéo perso, 2025', 'vert'], ['Un hiver à Lisbonne', 101, 'Film, 2016', 'jaune']] },
+];
+const emetAujourdhui = chaine => !chaine.jours || chaine.jours.includes(new Date().getDay());
+const PAS_GRADUATION_MIN = 30;
+// Environ trois heures au bureau ; deux en canapé, où chaque bloc doit rester lisible à trois mètres.
+const FENETRE_BUREAU_MIN = 180, FENETRE_CANAPE_MIN = 120;
+const RAFRAICHIR_GRILLE_MS = 30000;
+
+// ?heure=21:07 fige l'horloge de la grille, pour montrer ou capturer une soirée type. Sans lui : l'heure réelle.
+const heureSimulee = (new URLSearchParams(location.search).get('heure') || '').match(/^(\d{1,2}):(\d{2})$/);
+function minuteCourante() {
+  if (heureSimulee) return +heureSimulee[1] * 60 + +heureSimulee[2];
+  const d = new Date();
+  return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+}
+const heureCourte = m => deuxChiffres(Math.floor(m / 60) % 24) + ':' + deuxChiffres(Math.floor(m % 60));
+const heureDite = m => (Math.floor(m / 60) % 24) + ' h ' + deuxChiffres(Math.floor(m % 60));
+const dureeDite = m => { m = Math.max(1, Math.round(m)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + deuxChiffres(m % 60); };
+const minuscule = t => t[0].toLowerCase() + t.slice(1);
+
+// Tirage reproductible (mulberry32) : même graine, même suite, sur tous les postes.
+function tirageDe(graine) {
+  return () => {
+    graine = (graine + 0x6D2B79F5) | 0;
+    let t = Math.imul(graine ^ (graine >>> 15), 1 | graine);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* Grille d'une chaîne, de minuit jusqu'à la minute demandée : [{ titre, precision, encre, debut, fin }].
+   Tout découle de la date et de la liste des titres, donc deux postes qui ont la même bibliothèque
+   affichent la même grille sans se parler. Dans la maquette, une fenêtre qui passe minuit continue
+   sur la lancée de la veille ; l'appli fera un nouveau tirage pour le jour suivant. */
+function grilleDuJour(rang, finMin) {
+  const chaine = CHAINES[rang], jour = new Date();
+  const tirage = tirageDe((jour.getFullYear() * 10000 + (jour.getMonth() + 1) * 100 + jour.getDate()) * 100 + rang);
+  let ordre = chaine.programmes.slice();
+  if (chaine.suivi) {
+    const depart = Math.floor(tirage() * ordre.length);
+    ordre = [...ordre.slice(depart), ...ordre.slice(0, depart)];
+  } else {
+    for (let i = ordre.length - 1; i > 0; i--) { const j = Math.floor(tirage() * (i + 1)); [ordre[i], ordre[j]] = [ordre[j], ordre[i]]; }
+  }
+  const grille = [];
+  for (let i = 0, debut = 0; debut < finMin; i++) {
+    const [titre, duree, precision, encre] = ordre[i % ordre.length];
+    grille.push({ titre, precision, encre, debut, fin: debut + duree });
+    debut += duree;
+  }
+  return grille;
+}
+// Le dernier programme commencé avant l'instant donné est celui qui passe à cet instant.
+const programmeA = (rang, minute) => grilleDuJour(rang, minute + .01).at(-1);
+
+// Programme montré dans le panneau : { chaine, debut }. Par défaut, ce qui passe sur la première chaîne.
+let programmeChoisi = null;
+
+function dessinerGrille() {
+  const maintenant = minuteCourante();
+  const duree = document.documentElement.classList.contains('canape') ? FENETRE_CANAPE_MIN : FENETRE_BUREAU_MIN;
+  // La fenêtre démarre à la demi-heure qui précède : le trait « maintenant » reste près du bord gauche.
+  const debut = Math.floor(maintenant / PAS_GRADUATION_MIN) * PAS_GRADUATION_MIN, fin = debut + duree;
+  const part = minute => (Math.min(fin, Math.max(debut, minute)) - debut) / duree * 100;
+  // Le cartouche de l'heure courante masquerait à moitié la graduation voisine : on tait celle-ci.
+  const minutesParLibelle = duree / FENETRE_BUREAU_MIN * (duree === FENETRE_CANAPE_MIN ? 24 : 12);
+  let graduations = '';
+  for (let m = debut; m < fin; m += PAS_GRADUATION_MIN) {
+    const masquee = maintenant - m > -minutesParLibelle / 2 && maintenant - m < minutesParLibelle * 1.3;
+    graduations += `<span style="left:${part(m)}%">${masquee ? '' : heureCourte(m)}</span>`;
+  }
+  const jour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  const lignes = CHAINES.map((chaine, rang) => {
+    const nom = `<div class="chaine-nom"><b>${rang + 1}</b><i class="encre" style="background:var(--${chaine.encre})"></i><span>${chaine.nom}<small>${chaine.origine}</small></span></div>`;
+    // Jour de relâche : la mire, comme à l'antenne quand il n'y a rien à diffuser.
+    if (!emetAujourdhui(chaine)) return `<div class="chaine">${nom}<div class="piste"><div class="hors-antenne"><div class="barres" data-barres></div><span>${chaine.relache}</span></div></div></div>`;
+    const blocs = grilleDuJour(rang, fin).filter(p => p.fin > debut && p.debut < fin).map(p => {
+      const etat = p.fin <= maintenant ? 'passe' : p.debut <= maintenant ? 'en-cours' : '';
+      const quand = etat === 'en-cours' ? 'en cours' : etat === 'passe' ? 'terminé' : 'à ' + heureDite(p.debut);
+      // La jauge couvre la partie visible du bloc jusqu'à maintenant : elle s'aligne ainsi sur le trait.
+      const jauge = etat === 'en-cours' ? `<i class="ecoule" style="width:${(part(maintenant) - part(p.debut)) / (part(p.fin) - part(p.debut)) * 100}%"></i>` : '';
+      return `<button class="programme ${etat}" data-chaine="${rang}" data-debut="${p.debut}" title="${p.titre}" aria-label="${chaine.nom} : ${p.titre}, ${quand}"
+        style="left:${part(p.debut)}%;width:calc(${part(p.fin) - part(p.debut)}% - 2px)${p.encre ? `;border-left:.3rem solid var(--${p.encre})` : ''}"><span>${p.titre}</span><small>${heureCourte(p.debut)}</small>${jauge}</button>`;
+    }).join('');
+    return `<div class="chaine">${nom}<div class="piste">${blocs}</div></div>`;
+  }).join('');
+
+  $('antenne').innerHTML = `<div class="antenne-heures"><span>${jour[0].toUpperCase() + jour.slice(1)}</span><div class="piste">${graduations}<em style="left:${(maintenant - debut) / duree * 100}%">${heureCourte(maintenant)}</em></div></div>${lignes}
+    <div class="maintenant" style="--part:${(maintenant - debut) / duree}"></div>`;
+  poserBarres($('antenne'));
+
+  // Un choix dont le programme est sorti de la fenêtre revient à ce qui passe sur la première chaîne.
+  if (!programmeChoisi || !$('antenne').querySelector(selecteurProgramme(programmeChoisi))) programmeChoisi = { chaine: 0, debut: programmeA(0, maintenant).debut };
+  montrerProgramme();
+}
+const selecteurProgramme = ({ chaine, debut }) => `.programme[data-chaine="${chaine}"][data-debut="${debut}"]`;
+
+/* Panneau de détail. Un programme en cours se prend en cours de route, comme à la télévision,
+   avec le début en second choix ; un programme à venir s'annonce et peut se lancer tout de suite. */
+function montrerProgramme() {
+  const { chaine: rang, debut } = programmeChoisi, chaine = CHAINES[rang], maintenant = minuteCourante();
+  const p = grilleDuJour(rang, debut + .01).at(-1);
+  $('antenne').querySelectorAll('.programme').forEach(b => b.classList.toggle('choisi', b.matches(selecteurProgramme(programmeChoisi))));
+
+  let annonce, boutons;
+  if (p.debut <= maintenant && maintenant < p.fin) {
+    annonce = `En cours depuis ${heureDite(p.debut)} · reste ${dureeDite(p.fin - maintenant)} · fin à ${heureDite(p.fin)}`;
+    boutons = `<button class="bouton principal" data-chaine-lire="direct"><svg data-i="lecture"></svg>Prendre en cours de route</button><button class="bouton" data-chaine-lire="debut">Depuis le début</button>`;
+  } else if (p.debut > maintenant) {
+    annonce = `Commence à ${heureDite(p.debut)}, dans ${dureeDite(p.debut - maintenant)} · durée ${dureeDite(p.fin - p.debut)}`;
+    boutons = `<button class="bouton principal" data-chaine-lire="debut"><svg data-i="lecture"></svg>Regarder maintenant</button>`;
+  } else {
+    annonce = `Terminé à ${heureDite(p.fin)} · durée ${dureeDite(p.fin - p.debut)}`;
+    boutons = `<button class="bouton principal" data-chaine-lire="debut"><svg data-i="lecture"></svg>Regarder maintenant</button>`;
+  }
+  const panneau = $('chaine-detail');
+  // Le bouton principal prend l'encre de la chaîne ; aucune chaîne n'est bleue, le texte posé dessus reste noir.
+  panneau.style.setProperty('--rayon', `var(--${chaine.encre})`); panneau.style.setProperty('--sur-rayon', '#0c0c0c');
+  panneau.innerHTML = `<div><div class="origine"><i class="encre" style="background:var(--${chaine.encre})"></i>Chaîne ${rang + 1} · ${chaine.nom} · ${chaine.perso ? 'chaîne perso' : 'thème automatique'} : ${minuscule(chaine.origine)}</div>
+    <strong>${p.titre}</strong><div class="meta">${p.precision} · ${annonce}</div></div><div class="actions">${boutons}</div>`;
+  poserIcones(panneau);
+}
+
+// Le focus suffit à renseigner le panneau (télécommande) ; le clic y amène en plus le focus, pour valider d'une touche.
+$('antenne').addEventListener('focusin', e => {
+  const bloc = e.target.closest('.programme');
+  if (bloc) { programmeChoisi = { chaine: +bloc.dataset.chaine, debut: +bloc.dataset.debut }; montrerProgramme(); }
+});
+document.addEventListener('click', e => {
+  const bloc = e.target.closest('.programme'), lancer = e.target.closest('[data-chaine-lire]');
+  if (bloc) { programmeChoisi = { chaine: +bloc.dataset.chaine, debut: +bloc.dataset.debut }; montrerProgramme(); $('chaine-detail').querySelector('.principal').focus(); }
+  else if (lancer) ouvrirChaine(programmeChoisi.chaine, lancer.dataset.chaineLire === 'debut' ? programmeChoisi.debut : null);
+});
+// L'heure avance : le trait suit. On ne redessine pas la grille sous le focus, il serait perdu.
+setInterval(() => {
+  if (!$('vue-chaines').classList.contains('visible') || $('antenne').contains(document.activeElement)) return;
+  dessinerGrille();
+}, RAFRAICHIR_GRILLE_MS);
+
+// --- Lecteur : bandeau de la chaîne suivie ---
+// Rang de la chaîne suivie, ou null hors chaîne ; début du programme lancé « depuis le début », ou null en direct.
+let chaineEnLecture = null, debutChoisiEnLecture = null;
+const TITRE_LECTEUR = [$('lecteur-titre').textContent, $('lecteur-sous').textContent];
+
+function montrerBandeauChaine() {
+  $('lecteur').classList.toggle('en-chaine', chaineEnLecture !== null);
+  if (chaineEnLecture === null) { [$('lecteur-titre').textContent, $('lecteur-sous').textContent] = TITRE_LECTEUR; return; }
+  const chaine = CHAINES[chaineEnLecture], maintenant = minuteCourante(), enDirect = debutChoisiEnLecture === null;
+  const p = enDirect ? programmeA(chaineEnLecture, maintenant) : grilleDuJour(chaineEnLecture, debutChoisiEnLecture + .01).at(-1);
+  const suivant = programmeA(chaineEnLecture, p.fin);
+  $('lecteur-titre').textContent = p.titre; $('lecteur-sous').textContent = `Chaîne ${chaineEnLecture + 1} · ${chaine.nom}`;
+  const bandeau = $('bandeau-chaine');
+  bandeau.style.setProperty('--encre-chaine', `var(--${chaine.encre})`);
+  // Hors direct, on a quitté l'horaire de la chaîne : la suite annoncée est le retour à l'antenne.
+  bandeau.innerHTML = `<div class="origine"><b>${chaineEnLecture + 1}</b>${chaine.nom}</div><strong>${p.titre}</strong>
+    <div class="meta">${enDirect ? `Pris en cours de route · fin à ${heureDite(p.fin)}` : 'Depuis le début'}</div>
+    <div class="meta">${enDirect ? `Ensuite : ${suivant.titre}, à ${heureDite(suivant.debut)}` : 'Ensuite : retour sur la chaîne'}</div>
+    <small>Flèches haut et bas : changer de chaîne</small>`;
+}
+function ouvrirChaine(rang, debut = null) {
+  ouvrirLecteur();
+  chaineEnLecture = rang; debutChoisiEnLecture = debut;
+  montrerBandeauChaine();
+}
+function quitterChaine() { chaineEnLecture = null; debutChoisiEnLecture = null; montrerBandeauChaine(); }
+/* Haut et bas changent de chaîne, comme sur une télécommande. Renvoie true si la touche a servi.
+   Volet ouvert, les flèches gardent leur rôle habituel : on doit pouvoir parcourir ses réglages. */
+function changerChaineAuClavier(e) {
+  if (chaineEnLecture === null || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return false;
+  if (!$('lecteur').classList.contains('visible') || document.querySelector('.volet.visible')) return false;
+  e.preventDefault();
+  const pas = e.key === 'ArrowUp' ? 1 : -1;
+  // Une chaîne en relâche est sautée : il n'y a rien à y prendre en route.
+  do chaineEnLecture = (chaineEnLecture + pas + CHAINES.length) % CHAINES.length; while (!emetAujourdhui(CHAINES[chaineEnLecture]));
+  debutChoisiEnLecture = null;
+  montrerBandeauChaine();
+  return true;
+}
+
+// --- Ouverture au logo : le M en sept barres ---
+// Couleurs et hauteurs du dessin de référence (appli/mire/icone/mire.svg), sur une grille de 120 :
+// barres larges de 12, pas de 14, première à x = 12, pied à y = 108.
+const LOGO_BARRES = [['#c9c9c1', 96], ['#e6d21a', 72], ['#1fb8cd', 52], ['#2fb344', 36], ['#d43fc0', 52], ['#e8452c', 72], ['#3a55e0', 96]];
+const LOGO_GRILLE = 120, LOGO_PREMIERE_X = 12, LOGO_PAS = 14;
+const MOUVEMENTS = [
+  ['Montée des barres', 'Les sept barres montent une à une depuis la ligne de pied jusqu\'à dessiner le M.'],
+  ['Réglage d\'antenne', 'Une mire plein écran se resserre, puis se replie jusqu\'à devenir le M dans son carré.'],
+  ['Balayage', 'Une ligne de balayage révèle le M, l\'image flotte un instant, puis se fixe.'],
+];
+// Durées totales, fondu compris ; elles doivent suivre les délais écrits dans la feuille de style.
+const DUREE_OUVERTURE_MS = 2400, DUREE_OUVERTURE_REDUITE_MS = 1600;
+
+const dessinLogo = () => `<div class="logo-m">${LOGO_BARRES.map(([couleur, hauteur], rang) =>
+  `<i style="left:${(LOGO_PREMIERE_X + rang * LOGO_PAS) / LOGO_GRILLE * 100}%;height:${hauteur / LOGO_GRILLE * 100}%;background:${couleur};--rang:${rang}"></i>`).join('')}
+  <div class="cache-balayage"></div><div class="ligne-balayage"></div></div><div class="nom-ouverture">Mire</div>`;
+
+/* (Re)joue le mouvement d'une scène. Pour « Réglage d'antenne », on mesure d'abord, barres au repos,
+   ce qui sépare chaque barre de sa colonne plein cadre : l'animation part de cet écart et revient à zéro. */
+function jouerScene(scene) {
+  scene.classList.remove('joue');
+  const cadre = scene.getBoundingClientRect(), colonne = cadre.width / LOGO_BARRES.length;
+  scene.querySelectorAll('.logo-m i').forEach((barre, rang) => {
+    const r = barre.getBoundingClientRect();
+    barre.style.setProperty('--dx', cadre.left + rang * colonne - r.left + 'px');
+    barre.style.setProperty('--dy', cadre.bottom - r.bottom + 'px');
+    // Deux pour cent de plus en largeur : sans ce recouvrement, un filet sombre apparaît entre deux barres.
+    barre.style.setProperty('--sx', colonne / r.width * 1.02);
+    barre.style.setProperty('--sy', cadre.height / r.height);
+  });
+  void scene.offsetWidth;  // force le navigateur à oublier l'animation précédente avant de la relancer
+  scene.classList.add('joue');
+}
+
+let minuterieOuverture;
+function jouerOuvertureLogo(numero) {
+  const scene = $('ouverture-logo');
+  scene.className = 'scene-ouverture plein visible mouvement-' + numero;
+  scene.innerHTML = dessinLogo();
+  jouerScene(scene);
+  clearTimeout(minuterieOuverture);
+  minuterieOuverture = setTimeout(fermerOuvertureLogo, matchMedia('(prefers-reduced-motion: reduce)').matches ? DUREE_OUVERTURE_REDUITE_MS : DUREE_OUVERTURE_MS);
+}
+function fermerOuvertureLogo() { clearTimeout(minuterieOuverture); $('ouverture-logo').classList.remove('visible', 'joue'); }
+// Une touche ou un clic passe l'ouverture, et ne sert à rien d'autre : on l'arrête ici.
+['keydown', 'click'].forEach(type => addEventListener(type, e => {
+  if (!$('ouverture-logo').classList.contains('visible')) return;
+  e.preventDefault(); e.stopPropagation();
+  fermerOuvertureLogo();
+}, true));
+
+function montrerChoixOuverture() {
+  $('choix-scenes').innerHTML = MOUVEMENTS.map(([nom, description], rang) => `<div>
+    <div class="scene-ouverture mouvement-${rang + 1}">${dessinLogo()}</div>
+    <h2>${rang + 1}. ${nom}</h2><div class="meta">${description}</div>
+    <div class="actions"><button class="bouton principal" data-rejouer>Rejouer</button><button class="bouton" data-plein-ecran="${rang + 1}">Voir en plein écran</button></div></div>`).join('');
+  $('choix-ouverture').hidden = false;
+  $('choix-scenes').querySelectorAll('.scene-ouverture').forEach(jouerScene);
+}
+$('choix-ouverture').addEventListener('click', e => {
+  const rejouer = e.target.closest('[data-rejouer]'), plein = e.target.closest('[data-plein-ecran]');
+  if (rejouer) jouerScene(rejouer.closest('.choix-scenes > div').querySelector('.scene-ouverture'));
+  else if (plein) jouerOuvertureLogo(+plein.dataset.pleinEcran);
+  else if (e.target.closest('#fermer-choix')) $('choix-ouverture').hidden = true;
+});
+
 // --- Ouverture directe d'un état par l'adresse, pour montrer ou capturer une vue précise ---
 // Exemples : ?rayon=Films   ?vue=playlists   ?lecteur=reglages   ?mode=canape&theme=clair
+//            ?vue=chaines&heure=21:07   ?lecteur=chaine   ?ouverture=choix   ?ouverture=2
 const demande = new URLSearchParams(location.search);
 if (demande.get('mode') === 'canape') choisirMode(true);
 if (demande.get('theme') === 'clair') document.documentElement.classList.add('clair');
@@ -983,8 +1417,13 @@ if (demande.has('comparer')) { $('scene').classList.add('compare', 'cinema'); $(
 if (demande.has('focus')) document.querySelectorAll('.vue.visible .carte, .vue:not([hidden]) .carte')[+demande.get('focus') || 0]?.focus();
 armerVeille();
 if (demande.has('veille')) montrerVeille();
-if (![...demande.keys()].length || demande.has('ouverture')) jouerOuverture();
-if (demande.has('lecteur')) {
+// ?ouverture=1, 2 ou 3 joue une ouverture au logo ; ?ouverture=choix les compare ; ?ouverture seul garde l'ancienne.
+const ouvertureDemandee = demande.get('ouverture');
+if (ouvertureDemandee === 'choix') montrerChoixOuverture();
+else if (MOUVEMENTS[ouvertureDemandee - 1]) jouerOuvertureLogo(+ouvertureDemandee);
+else if (![...demande.keys()].length || demande.has('ouverture')) jouerOuverture();
+if (demande.get('lecteur') === 'chaine') ouvrirChaine(0);
+else if (demande.has('lecteur')) {
   ouvrirLecteur();
   if (demande.get('lecteur') === 'reglages') $('volet-reglages').classList.add('visible');
 }
