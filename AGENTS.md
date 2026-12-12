@@ -235,3 +235,27 @@ GitHub privé `caine777-data/mire`, branche `main` (créé le 2026-12-12). Auteu
 Non suivis : environnement Python, libmpv, données, échantillons, captures (voir `.gitignore`).
 Système de mise à jour : pas commencé ; il suppose d'abord un build installable (modèle PodAdmin, GitHub Actions).
 
+
+## État au 2026-12-12, soir (prototype 0.4.0)
+
+Fait et vérifié :
+- **Synchronisation entre postes** (`appli/mire/synchro.py`), à la place d'une base partagée : chaque poste dépose
+  `mire-<poste>.json` dans un dossier commun (Réglages > Bibliothèque > Plusieurs postes) et reprend l'état le plus récent
+  des autres (positions par `lu_le`, playlists par `cle` + `modifie`). Un titre se reconnaît par « rayon/chemin sous la source ».
+  À l'ouverture, à la demande, à la fermeture. Limites en tête du module. Essai : `essais/test_synchro.py` (deux postes simulés).
+- **Mise à jour et blocage** repris de PodAdmin : `appli/mire/maj.py`, annonce et voile dans `Principal.qml`, notice `MISE_A_JOUR.md`.
+  Essais : `essais/test_maj.py`, écrans par `MIRE_ESSAI_ETAT`. Version : source unique `appli/mire/version.py`.
+- **Nom et logo arrêtés par Cédric : Mire, le M en sept barres.** Icône fabriquée par `essais/fabriquer_icone.py`
+  dans `appli/mire/icone` (svg, png 1024, ico).
+- **Appli compilée** (PyInstaller, --onedir) : démarre et lit une vidéo sur ce poste. Données de l'appli installée :
+  `%LOCALAPPDATA%\Mire` (Mac : `~/Library/Application Support/Mire`). Workflow `.github/workflows/build.yml` (Windows seulement).
+
+Pas fait, à dire clairement :
+- Dépôt public `mire-releases` et secret `RELEASES_TOKEN` : attendent le feu vert de Cédric (public) et son jeton.
+  Sans eux, pas de publication ni de blocage réels.
+- Mac : rien (recherche OpenGL par WGL dans `lecteur.py`).
+- Licences (libmpv, python-mpv) et conditions TMDB à relire avant diffusion ; nom « Mire » non vérifié (marques, homonymes).
+
+Suite demandée, dans l'ordre : chaînes thématiques (maquette d'abord : grille d'antenne + thèmes automatiques),
+animation d'ouverture avec le logo (« une animation sympa », surtout en mode canapé ; proposer 2 ou 3 mouvements),
+jaquettes en ligne (TMDB), saut des génériques.

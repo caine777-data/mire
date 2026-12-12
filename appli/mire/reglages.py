@@ -39,6 +39,7 @@ DEFAUTS = {
     "volume_egal": True,
     "desentrelacer": "seule",      # seule | non
     "proposer_format": "proposer",  # proposer | non
+    "synchro_dossier": "",          # dossier partagé où les postes échangent positions et playlists ("" : pas de synchronisation)
 }
 PAR_TITRE = ("image", "affiner", "format", "dialogues", "egaliseur")
 NIVEAU_GENERAL, NIVEAU_DOSSIER, NIVEAU_TITRE = "general", "dossier", "titre"

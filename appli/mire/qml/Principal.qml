@@ -166,6 +166,7 @@ ApplicationWindow {
         id: appli
         parent: scene
         z: 1
+        enabled: !fenetre.suspendue     // sous le voile, rien ne doit rester atteignable au clavier
         anchors.fill: parent
         color: Jetons.fond
         visible: !fenetre.videoOuverte
@@ -795,6 +796,63 @@ ApplicationWindow {
                 Bouton { texte: "Garder les bandes"; onClique: proposition.retenir("original") }
             }
             Texte { color: Jetons.texte2; taille: 0.85 * Jetons.u; text: "Votre choix sera retenu pour ce dossier." }
+        }
+    }
+
+    // --- Mise à jour et blocage à distance (voir maj.py) ---
+    // Suspendue : blocage décidé par l'éditeur, ou mise à jour déclarée obligatoire. Rien d'autre ne bloque.
+    readonly property bool suspendue: veille.bloquee || veille.miseAJour.obligatoire === true
+    property bool annonceFermee: false
+    onSuspendueChanged: if (suspendue && videoOuverte) arreterLecture()
+
+    // Annonce discrète d'une nouvelle version : jamais par-dessus un film.
+    Rectangle {
+        parent: scene
+        z: 3
+        visible: veille.miseAJour.version !== undefined && !fenetre.suspendue && !fenetre.videoOuverte && !fenetre.annonceFermee
+        anchors { right: parent.right; bottom: parent.bottom; margins: 1.5 * Jetons.u }
+        width: annonce.width + 2 * Jetons.u
+        height: annonce.height + 1.6 * Jetons.u
+        color: Jetons.surface
+        border.width: 1
+        border.color: Jetons.crete
+        Column {
+            id: annonce
+            anchors.centerIn: parent
+            spacing: 0.6 * Jetons.u
+            Texte { graisse: 600; text: "Mire " + (veille.miseAJour.version || "") + " est disponible" }
+            Texte { visible: text !== ""; width: Math.min(implicitWidth, 28 * Jetons.u); color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: veille.miseAJour.notes || "" }
+            Row {
+                spacing: 0.6 * Jetons.u
+                Bouton { texte: "Télécharger"; principal: true; onClique: veille.telecharger() }
+                Bouton { texte: "Plus tard"; onClique: fenetre.annonceFermee = true }
+            }
+        }
+    }
+
+    // Voile : recouvre toute l'appli, ne laisse que Quitter (et Télécharger pour une mise à jour obligatoire).
+    Rectangle {
+        parent: scene
+        z: 10
+        anchors.fill: parent
+        visible: fenetre.suspendue
+        color: Jetons.fond
+        MouseArea { anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.AllButtons; onWheel: function (molette) { molette.accepted = true } }
+        Column {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 4 * Jetons.u, 44 * Jetons.u)
+            spacing: 1.2 * Jetons.u
+            Titre { width: parent.width; taille: 2.2 * Jetons.u; wrapMode: Text.WordWrap; text: veille.bloquee ? "Mire n'est pas disponible" : "Une mise à jour est nécessaire" }
+            Texte {
+                width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Jetons.texte2
+                text: veille.bloquee ? "L'utilisation de l'application est suspendue."
+                    : "Cette version de Mire ne peut plus être utilisée. Installez la version " + (veille.miseAJour.version || "") + " pour continuer. Votre bibliothèque et vos réglages sont conservés."
+            }
+            Row {
+                spacing: 0.6 * Jetons.u
+                Bouton { visible: !veille.bloquee; texte: "Télécharger"; principal: true; onClique: veille.telecharger() }
+                Bouton { texte: "Quitter"; onClique: fenetre.close() }
+            }
         }
     }
 

@@ -17,6 +17,7 @@ import shutil
 import sqlite3
 import threading
 import time
+import uuid
 from pathlib import Path
 
 import mpv
@@ -47,6 +48,8 @@ PART_VU = 0.95                # au-delà de 95 %, le titre est tenu pour vu (le 
 LARGEUR_VIGNETTE = 480
 DELAI_MAX_VIGNETTE_S = 20     # un NAS endormi ou un fichier abîmé ne doit pas bloquer la file
 
+# « cle » : nom universel d'une playlist, le même sur tous les postes synchronisés.
+COLONNES_PLAYLISTS = {"cle": "TEXT NOT NULL DEFAULT ''", "modifie": "REAL NOT NULL DEFAULT 0"}
 # Colonnes ajoutées après la première version, posées aussi sur les bases existantes.
 COLONNES_AJOUTEES = {
     "annee": "INTEGER NOT NULL DEFAULT 0", "serie": "TEXT NOT NULL DEFAULT ''", "saison": "INTEGER NOT NULL DEFAULT 0",
@@ -226,11 +229,29 @@ class Bibliotheque(QObject):
 
     def _ajouter_colonnes_manquantes(self) -> None:
         """Une base créée par une version précédente garde ses données : on lui ajoute les colonnes arrivées depuis."""
-        presentes = {c["name"] for c in self._base.execute("PRAGMA table_info(medias)")}
-        for nom, definition in COLONNES_AJOUTEES.items():
-            if nom not in presentes:
-                self._base.execute(f"ALTER TABLE medias ADD COLUMN {nom} {definition}")
+        for table, colonnes in (("medias", COLONNES_AJOUTEES), ("playlists", COLONNES_PLAYLISTS)):
+            presentes = {c["name"] for c in self._base.execute(f"PRAGMA table_info({table})")}
+            for nom, definition in colonnes.items():
+                if nom not in presentes:
+                    self._base.execute(f"ALTER TABLE {table} ADD COLUMN {nom} {definition}")
+        # Une playlist née avant la synchronisation reçoit son nom universel et une date.
+        for ligne in self._base.execute("SELECT id FROM playlists WHERE cle = ''").fetchall():
+            self._base.execute("UPDATE playlists SET cle = ?, modifie = ? WHERE id = ?", (uuid.uuid4().hex, time.time(), ligne["id"]))
         self._base.commit()
+
+    @property
+    def base(self) -> sqlite3.Connection:
+        """La base, pour la synchronisation. À n'utiliser que depuis le fil d'interface."""
+        return self._base
+
+    def relire_tout(self) -> None:
+        """Rafraîchit tout ce qui est affiché, après un changement venu d'ailleurs (synchronisation)."""
+        self._recharger()
+        self._charger_playlists()
+
+    def _toucher_playlist(self, identifiant: int) -> None:
+        # La date de modification départage les postes à la synchronisation.
+        self._base.execute("UPDATE playlists SET modifie = ? WHERE id = ?", (time.time(), identifiant))
     # --- Dossiers et parcours ---
 
     @Slot(QUrl, str)
@@ -461,7 +482,9 @@ class Bibliotheque(QObject):
 
     @Slot(str, result=int)
     def creerPlaylist(self, nom: str) -> int:
-        identifiant = self._base.execute("INSERT INTO playlists (nom) VALUES (?)", (nom.strip() or "Nouvelle playlist",)).lastrowid
+        identifiant = self._base.execute(
+            "INSERT INTO playlists (nom, cle, modifie) VALUES (?, ?, ?)", (nom.strip() or "Nouvelle playlist", uuid.uuid4().hex, time.time())
+        ).lastrowid
         self._base.commit()
         self._playlist_ouverte = identifiant
         self._charger_playlists()
@@ -476,6 +499,7 @@ class Bibliotheque(QObject):
     def ajouterAPlaylist(self, identifiant: int, chemin: str) -> None:
         rang = self._base.execute("SELECT COALESCE(MAX(rang), -1) + 1 FROM elements WHERE playlist = ?", (identifiant,)).fetchone()[0]
         self._base.execute("INSERT INTO elements VALUES (?, ?, ?)", (identifiant, rang, chemin))
+        self._toucher_playlist(identifiant)
         self._base.commit()
         self._charger_playlists()
 
@@ -498,6 +522,7 @@ class Bibliotheque(QObject):
     def _ecrire_elements(self, chemins: list[str]) -> None:
         self._base.execute("DELETE FROM elements WHERE playlist = ?", (self._playlist_ouverte,))
         self._base.executemany("INSERT INTO elements VALUES (?, ?, ?)", [(self._playlist_ouverte, r, c) for r, c in enumerate(chemins)])
+        self._toucher_playlist(self._playlist_ouverte)
         self._base.commit()
         self._charger_playlists()
 

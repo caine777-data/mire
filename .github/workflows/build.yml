@@ -1,0 +1,267 @@
+name: Build installers
+
+# Compile Mire et publie l'installeur Windows (Mire-Windows-Setup.exe), sur le
+# modèle de PodAdmin. Le Mac n'est pas encore compilé : le lecteur trouve les
+# fonctions OpenGL par WGL, propre à Windows (voir appli/mire/lecteur.py).
+#
+# Trois usages du bouton « Run workflow » :
+#   • tout laisser par défaut      → compilation d'essai (installeur en artefact, 14 jours) ;
+#   • écrire OUI dans « version »  → publication : Release + version.json sur le dépôt public ;
+#   • choisir bloquer / débloquer  → n'écrit que etat.json sur le dépôt public, ne compile rien.
+# Voir MISE_A_JOUR.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Écrire OUI pour PUBLIER une version (le numéro est lu dans appli/mire/version.py). Laisser VIDE = compilation d'essai."
+        required: false
+        default: ""
+      notes:
+        description: "Phrase affichée dans l'annonce de mise à jour (facultatif)"
+        required: false
+        default: ""
+      obligatoire:
+        description: >-
+          Rendre cette mise à jour OBLIGATOIRE : les postes sous la version
+          minimale affichent un écran bloquant tant qu'ils n'ont pas mis à jour.
+          Laisser décoché pour une publication normale.
+        required: false
+        type: boolean
+        default: false
+      version_minimale:
+        description: >-
+          Version en dessous de laquelle l'appli est tenue pour périmée (ex. 0.4.0).
+          Si « obligatoire » est coché et ce champ vide, la version publiée sert de
+          seuil : tout poste non à jour est bloqué.
+        required: false
+        default: ""
+      blocage:
+        description: >-
+          Blocage à distance, indépendant de la mise à jour. « bloquer » : toutes
+          les copies installées affichent « Mire n'est pas disponible ».
+          « débloquer » : elles redeviennent normales. Ces deux choix ne compilent rien.
+        type: choice
+        options:
+          - ne rien changer
+          - bloquer
+          - débloquer
+        default: ne rien changer
+
+# Jeton automatique en lecture seule : la Release, version.json et etat.json
+# partent sur le dépôt PUBLIC avec RELEASES_TOKEN. Un job compromis ne peut rien pousser ici.
+permissions:
+  contents: read
+
+env:
+  # Bibliothèque de mpv : trop lourde pour le dépôt (118 Mo), rangée dans une Release de ce dépôt.
+  # L'empreinte est celle du fichier essayé avec l'appli : un autre fichier arrête la compilation.
+  LIBMPV_RELEASE: libmpv
+  LIBMPV_SHA256: 0CDEA144D82472C0FA7B74E6184D30CBEA123D2BCAD9F4F8DEC9BDED4FCCB62A
+
+jobs:
+  # ─────────────────────────────── WINDOWS ───────────────────────────────
+  build-windows:
+    if: inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Installer les dépendances Python
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install pyinstaller
+
+      - name: Récupérer libmpv et vérifier son empreinte
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:LIBMPV_RELEASE --repo $env:GITHUB_REPOSITORY --pattern "libmpv-2.dll" --dir libmpv
+          $empreinte = (Get-FileHash libmpv/libmpv-2.dll -Algorithm SHA256).Hash
+          if ($empreinte -ne $env:LIBMPV_SHA256) {
+            Write-Error "libmpv-2.dll n'a pas l'empreinte attendue ($empreinte)."
+            exit 1
+          }
+
+      # --onedir et non --onefile : pas de décompression à chaque lancement (démarrage plus rapide).
+      # Les dossiers qml, polices et icone gardent leur place sous « mire », où lancer.py les cherche.
+      - name: Compiler Mire (--onedir)
+        run: |
+          $r = (Get-Location).Path
+          python -m PyInstaller --noconfirm --onedir --windowed --name "Mire" `
+            --icon "$r\appli\mire\icone\mire.ico" `
+            --add-data "$r\appli\mire\qml;mire\qml" `
+            --add-data "$r\appli\mire\polices;mire\polices" `
+            --add-data "$r\appli\mire\icone;mire\icone" `
+            --add-binary "$r\libmpv\libmpv-2.dll;." `
+            --collect-all certifi `
+            --paths "$r\appli" `
+            appli\lancer.py
+
+      - name: Vérifier la compilation
+        run: |
+          if (-not (Test-Path "dist/Mire/Mire.exe")) {
+            Write-Error "dist/Mire/Mire.exe est absent : la compilation n'a pas produit ce qui est attendu."
+            exit 1
+          }
+
+      - name: Installer Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      # Installation sans droits administrateur, dans le profil de l'utilisateur.
+      # AppId fixe : une nouvelle version remplace l'ancienne au lieu de s'installer à côté.
+      # Les données (bibliothèque, réglages) sont ailleurs, dans %LOCALAPPDATA%\Mire : elles survivent.
+      - name: Fabriquer l'installeur (Inno Setup)
+        run: |
+          $appVersion = (Select-String -Path "appli/mire/version.py" -Pattern 'VERSION\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          Write-Host "Version : $appVersion"
+          $iss = @"
+          [Setup]
+          AppId={{6B0C1E0A-7D0E-4C7B-9F5E-3A5D2C8E41B7}
+          AppName=Mire
+          AppVersion=$appVersion
+          AppPublisher=Icare & Dedale
+          DefaultDirName={localappdata}\Programs\Mire
+          DefaultGroupName=Mire
+          PrivilegesRequired=lowest
+          OutputDir=installer
+          OutputBaseFilename=Mire-Windows-Setup
+          Compression=lzma
+          SolidCompression=yes
+          SetupIconFile=appli\mire\icone\mire.ico
+          UninstallDisplayIcon={app}\Mire.exe
+          WizardStyle=modern
+
+          [Languages]
+          Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+
+          [Files]
+          Source: "dist\Mire\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+          [Icons]
+          Name: "{group}\Mire"; Filename: "{app}\Mire.exe"
+          Name: "{group}\Désinstaller Mire"; Filename: "{uninstallexe}"
+          Name: "{userdesktop}\Mire"; Filename: "{app}\Mire.exe"
+
+          [Run]
+          Filename: "{app}\Mire.exe"; Description: "Lancer Mire"; Flags: nowait postinstall skipifsilent
+          "@
+          Set-Content -Path "Mire.iss" -Value $iss -Encoding UTF8
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "Mire.iss"
+
+      - name: Publier l'installeur Windows
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mire-Windows-Setup
+          path: installer/Mire-Windows-Setup.exe
+          # Le stockage des builds est commun à tous les dépôts du compte.
+          retention-days: 14
+
+  # ───────────────────────── Blocage à distance ──────────────────────────
+  blocage:
+    name: Blocage à distance
+    if: inputs.blocage == 'bloquer' || inputs.blocage == 'débloquer'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publier l'état
+        env:
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          DEPOT: ${{ vars.RELEASES_REPO || format('{0}/mire-releases', github.repository_owner) }}
+          BLOQUE: ${{ inputs.blocage == 'bloquer' }}
+        run: |
+          set -e
+          if [ -z "$RELEASES_TOKEN" ]; then
+            echo "::error::Secret RELEASES_TOKEN absent : rien n'a été publié (voir MISE_A_JOUR.md)."
+            exit 1
+          fi
+          git clone --depth 1 "https://x-access-token:${RELEASES_TOKEN}@github.com/${DEPOT}.git" public
+          printf '{\n  "bloque": %s\n}\n' "$BLOQUE" > public/etat.json
+          echo "Contenu publié sur $DEPOT :" && cat public/etat.json
+          cd public
+          git config user.name  "github-actions"
+          git config user.email "github-actions@github.com"
+          git add etat.json
+          git diff --cached --quiet || git commit -m "Etat"
+          git push
+
+  # ───────────────────────────── Publication ─────────────────────────────
+  release:
+    needs: [build-windows]
+    runs-on: ubuntu-latest
+    if: inputs.version != '' && inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer'
+    steps:
+      # Le checkout d'abord : il nettoie le dossier de travail, donc les artefacts s'il venait après.
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+
+      # Le numéro vient du code compilé, jamais du formulaire : sinon l'appli pourrait
+      # annoncer une mise à jour vers elle-même.
+      - name: Déterminer le numéro de version (depuis le code)
+        id: v
+        run: |
+          NUM=$(grep -oE 'VERSION[[:space:]]*=[[:space:]]*"[^"]+"' appli/mire/version.py | grep -oE '"[^"]+"' | tr -d '"')
+          if [ -z "$NUM" ]; then
+            echo "::error::Impossible de lire la version dans appli/mire/version.py"
+            exit 1
+          fi
+          echo "num=$NUM" >> "$GITHUB_OUTPUT"
+
+      - name: Vérifier le jeton de publication
+        env:
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$RELEASES_TOKEN" ]; then
+            echo "::error::Secret RELEASES_TOKEN absent : rien n'a été publié (voir MISE_A_JOUR.md)."
+            exit 1
+          fi
+
+      - name: Créer la release sur le dépôt public
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: ${{ vars.RELEASES_REPO || format('{0}/mire-releases', github.repository_owner) }}
+          token: ${{ secrets.RELEASES_TOKEN }}
+          tag_name: v${{ steps.v.outputs.num }}
+          name: Mire v${{ steps.v.outputs.num }}
+          body: ${{ inputs.notes || 'Nouvelle version.' }}
+          files: Mire-Windows-Setup/Mire-Windows-Setup.exe
+
+      # version.json est écrit par Python : une phrase de notes avec des guillemets
+      # ne doit pas produire un fichier illisible par les applis installées.
+      - name: Publier version.json sur le dépôt public
+        env:
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          DEPOT: ${{ vars.RELEASES_REPO || format('{0}/mire-releases', github.repository_owner) }}
+          VERSION: ${{ steps.v.outputs.num }}
+          NOTES: ${{ inputs.notes }}
+          OBLIGATOIRE: ${{ inputs.obligatoire }}
+          MINIMALE: ${{ inputs.version_minimale }}
+        run: |
+          set -e
+          git clone --depth 1 "https://x-access-token:${RELEASES_TOKEN}@github.com/${DEPOT}.git" public
+          python3 - <<'EOF'
+          import json, os
+          obligatoire = os.environ["OBLIGATOIRE"] == "true"
+          # Obligatoire sans seuil précisé : la version publiée sert de seuil.
+          minimale = os.environ["MINIMALE"] or (os.environ["VERSION"] if obligatoire else "")
+          contenu = {
+              "version": os.environ["VERSION"],
+              "url": f"https://github.com/{os.environ['DEPOT']}/releases/latest",
+              "notes": os.environ["NOTES"] or "Nouvelle version disponible.",
+              "version_minimale": minimale,
+              "obligatoire": obligatoire,
+          }
+          with open("public/version.json", "w", encoding="utf-8") as fichier:
+              json.dump(contenu, fichier, ensure_ascii=False, indent=2)
+          EOF
+          echo "Contenu publié :" && cat public/version.json
+          cd public
+          git config user.name  "github-actions"
+          git config user.email "github-actions@github.com"
+          git add version.json
+          git diff --cached --quiet || git commit -m "Version $VERSION"
+          git push

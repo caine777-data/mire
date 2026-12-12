@@ -17,27 +17,47 @@ import sys
 from pathlib import Path
 
 DOSSIER = Path(__file__).parent
-# En attendant l'installateur, la DLL de mpv reste dans le dossier du banc d'essai.
-DOSSIER_LIBMPV = DOSSIER.parent / "banc_qml" / "libmpv"
+# Appli compilée (PyInstaller) : la bibliothèque de mpv est rangée avec les autres, dans le dossier de l'appli.
+# Depuis les sources, elle reste dans le dossier du banc d'essai (elle n'est pas dans le dépôt : 118 Mo).
+EST_COMPILEE = getattr(sys, "frozen", False)
+DOSSIER_LIBMPV = Path(sys._MEIPASS) if EST_COMPILEE else DOSSIER.parent / "banc_qml" / "libmpv"
 # python-mpv cherche libmpv-2.dll dans le PATH au moment de l'import.
 os.environ["PATH"] = str(DOSSIER_LIBMPV) + os.pathsep + os.environ["PATH"]
 
 from PySide6.QtCore import QCoreApplication, Qt, QUrl  # noqa: E402  (après la modification du PATH)
-from PySide6.QtGui import QGuiApplication  # noqa: E402
+from PySide6.QtGui import QGuiApplication, QIcon  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType  # noqa: E402
 from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
 
 from mire.bibliotheque import Bibliotheque  # noqa: E402
 from mire.essais_gestes import programmer_gestes  # noqa: E402
 from mire.lecteur import LecteurMpv  # noqa: E402
+from mire.maj import Veille  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
 from mire.reseau import Reseau  # noqa: E402
+from mire.synchro import Synchro  # noqa: E402
+from mire.version import VERSION  # noqa: E402
 
-# Prototype : les données restent à côté du code. L'appli diffusée les rangera
-# dans le dossier de données de l'utilisateur.
-# MIRE_DONNEES : dossier de données à part, pour les essais (la vraie bibliothèque n'est pas touchée).
-DOSSIER_DONNEES = Path(os.environ.get("MIRE_DONNEES") or DOSSIER / "donnees")
-VERSION = "0.3.0"
+
+def dossier_donnees() -> Path:
+    """Où Mire range sa base, ses réglages et ses vignettes.
+
+    Depuis les sources : à côté du code. Appli installée : dans le dossier de données de
+    l'utilisateur, car le dossier d'installation est remplacé à chaque mise à jour.
+    MIRE_DONNEES : dossier à part, pour les essais (la vraie bibliothèque n'est pas touchée).
+    """
+    if os.environ.get("MIRE_DONNEES"):
+        return Path(os.environ["MIRE_DONNEES"])
+    if not EST_COMPILEE:
+        return DOSSIER / "donnees"
+    if sys.platform == "win32":
+        return Path(os.environ["LOCALAPPDATA"]) / "Mire"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Mire"
+    return Path.home() / ".local" / "share" / "Mire"
+
+
+DOSSIER_DONNEES = dossier_donnees()
 
 
 def main() -> int:
@@ -47,12 +67,15 @@ def main() -> int:
     QQuickWindow.setGraphicsApi(QSGRendererInterface.GraphicsApi.OpenGL)
     application = QGuiApplication(sys.argv)
     application.setApplicationName("Mire")
+    application.setWindowIcon(QIcon(str(DOSSIER / "mire" / "icone" / "mire.png")))
     qmlRegisterType(LecteurMpv, "Mire", 1, 0, "LecteurMpv")
 
     DOSSIER_DONNEES.mkdir(parents=True, exist_ok=True)
     bibliotheque = Bibliotheque(DOSSIER_DONNEES)
     reglages = Reglages(DOSSIER_DONNEES / "reglages.json", lambda chemin: bibliotheque.infos(chemin).get("rayon", ""))
     reseau = Reseau()
+    synchro = Synchro(bibliotheque, reglages, DOSSIER_DONNEES)
+    veille = Veille(VERSION, DOSSIER_DONNEES)
 
     def suivre_seuil_vu() -> None:
         bibliotheque.part_vu = float(reglages.valeur("part_vu"))
@@ -66,6 +89,8 @@ def main() -> int:
     contexte.setContextProperty("bibliotheque", bibliotheque)
     contexte.setContextProperty("reglages", reglages)
     contexte.setContextProperty("reseau", reseau)
+    contexte.setContextProperty("synchro", synchro)
+    contexte.setContextProperty("veille", veille)
     contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES)})
     for nom in ("rayon", "reprendre", "recents", "elements", "playlists"):
         contexte.setContextProperty("modele" + nom.capitalize(), getattr(bibliotheque, "modele_" + nom))
@@ -100,13 +125,16 @@ def main() -> int:
 
     code = application.exec()
     # La position de reprise a été notée à la fermeture de la fenêtre (onClosing).
+    synchro.fermer()      # dépose l'état final pour les autres postes, avant de fermer la base
     bibliotheque.fermer()
     # Sortie immédiate : Qt ne rend pas la main au fil de rendu avant la fin du processus,
     # donc le contexte de dessin de mpv est encore vivant ici, et arrêter mpv dans cet état
     # fait planter (0xC0000409, constaté). Tout est enregistré : on laisse le système reprendre le reste.
     # TODO: démonter mpv proprement (libérer le contexte dans le fil de rendu) avant la diffusion.
-    sys.stdout.flush()
-    sys.stderr.flush()
+    # Appli compilée sans console : les deux sorties n'existent pas.
+    for sortie in (sys.stdout, sys.stderr):
+        if sortie is not None:
+            sortie.flush()
     os._exit(code)
 
 if __name__ == "__main__":

@@ -307,6 +307,18 @@ Item {
                     Bouton { texte: "Sauvegarder"; onClique: { choixDossierBibliotheque.action = "sauvegarder"; choixDossierBibliotheque.open() } }
                     Bouton { texte: "Restaurer"; onClique: { choixDossierBibliotheque.action = "restaurer"; choixDossierBibliotheque.open() } }
                 }
+                Rubrique { text: "Plusieurs postes" }
+                Note { width: parent.width; text: "Choisissez un dossier commun (sur votre NAS, par exemple), le même sur chaque poste. Mire y dépose ses positions de lecture et ses playlists à l'ouverture et à la fermeture, et reprend celles des autres postes : un film commencé au salon se reprend au bureau. Chaque poste garde sa propre bibliothèque." }
+                Texte { visible: synchro.dossier !== ""; width: parent.width; color: Jetons.texte2; text: synchro.dossier; elide: Text.ElideMiddle; topPadding: 0.6 * Jetons.u }
+                Item { width: 1; height: 0.8 * Jetons.u }
+                Row {
+                    spacing: 0.6 * Jetons.u
+                    Bouton { texte: synchro.dossier === "" ? "Choisir le dossier commun" : "Changer de dossier"; onClique: choixDossierSynchro.open() }
+                    Bouton { visible: synchro.dossier !== ""; texte: "Synchroniser maintenant"; onClique: synchro.synchroniser() }
+                    Bouton { visible: synchro.dossier !== ""; texte: "Arrêter"; onClique: synchro.arreter() }
+                }
+                Note { visible: synchro.message !== ""; width: parent.width; color: Jetons.texte; text: synchro.message }
+                FolderDialog { id: choixDossierSynchro; title: "Dossier commun à vos postes"; onAccepted: synchro.choisirDossier(selectedFolder) }
                 Rubrique { text: "Playlists en fichiers" }
                 Note { width: parent.width; text: "Une liste .m3u8 par playlist, lisible aussi par VLC ou Kodi." }
                 Item { width: 1; height: 0.8 * Jetons.u }
@@ -330,7 +342,7 @@ Item {
                     onAccepted: page.messageBibliotheque = bibliotheque.importerPlaylist(selectedFile)
                 }
                 Rubrique { text: "Vie privée" }
-                Note { width: parent.width; text: "Mire ne se connecte à rien. Les affiches viennent des images posées près de vos fichiers (poster.jpg, folder.jpg) ; à défaut, d'une image tirée de la vidéo." }
+                Note { width: parent.width; text: "Mire n'envoie rien. Elle lit seulement, au démarrage, si une nouvelle version est disponible. Les affiches viennent des images posées près de vos fichiers (poster.jpg, folder.jpg) ; à défaut, d'une image tirée de la vidéo." }
                 Note { width: parent.width; text: "Mire " + application.version + " · Icare & Dédale" }
             }
         }

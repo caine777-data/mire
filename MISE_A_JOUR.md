@@ -1,0 +1,68 @@
+# Mise à jour et blocage à distance
+
+Repris de PodAdmin. Les copies installées de Mire lisent deux fichiers sur un dépôt GitHub
+**public**, `caine777-data/mire-releases` : `version.json` (nouvelle version) et `etat.json`
+(blocage). Elles n'envoient rien. Le code reste dans le dépôt privé `caine777-data/mire`.
+
+## Ce que voient les utilisateurs
+
+- **Nouvelle version** : une annonce discrète en bas à droite, « Mire x.y.z est disponible »,
+  avec Télécharger et Plus tard. Jamais par-dessus un film.
+- **Mise à jour obligatoire** : un écran entier, « Une mise à jour est nécessaire », avec
+  Télécharger et Quitter. Seulement si la publication a été cochée « obligatoire » ET si la
+  version installée est sous la version minimale.
+- **Blocage** : un écran entier, « Mire n'est pas disponible », avec Quitter seul.
+- **Réseau coupé, dépôt injoignable, fichier illisible** : rien ne change, dans aucun sens.
+
+Le blocage reçu est retenu sur le poste (`etat_distant.json` dans le dossier de données) :
+couper le réseau ne le lève pas. Il n'est levé que par un « débloquer » lu sur le serveur.
+Ce n'est pas une protection forte : supprimer ce fichier et couper le réseau le contourne.
+L'appli relit l'état au démarrage puis toutes les heures ; GitHub garde les fichiers en cache
+jusqu'à 5 minutes.
+
+## À faire une seule fois (pas encore fait)
+
+1. Créer le dépôt **public** `caine777-data/mire-releases`, avec un fichier README (il faut une
+   branche `main` pour y pousser).
+2. Créer un jeton GitHub « fine-grained » limité à ce dépôt, droit *Contents : Read and write*.
+3. Le ranger dans le dépôt privé `mire` : Settings → Secrets and variables → Actions →
+   secret `RELEASES_TOKEN`.
+
+Tant que ce n'est pas fait, les applis reçoivent une erreur 404 et ne montrent rien ; les
+compilations d'essai fonctionnent.
+
+## Au quotidien
+
+Dépôt `mire` → Actions → **Build installers** → Run workflow.
+
+| But | Champs |
+|---|---|
+| Compilation d'essai | tout laisser par défaut ; l'installeur est dans les artefacts du run (14 jours) |
+| Publier une version | `version` = OUI, `notes` = la phrase de l'annonce |
+| Publier une version obligatoire | en plus : cocher `obligatoire`, et au besoin `version_minimale` |
+| Bloquer ou débloquer | `blocage` = bloquer ou débloquer (ne compile rien, moins d'une minute) |
+
+Le numéro publié est celui de `appli/mire/version.py`, jamais celui du formulaire : le monter
+avant de publier.
+
+## Dans le code
+
+- `appli/mire/maj.py` : lecture des deux fichiers, décisions, classe `Veille` (fil de fond,
+  minuterie d'une heure). Adresses en tête de fichier.
+- `appli/mire/qml/Principal.qml` : annonce et voile, à la fin du fichier.
+- `.github/workflows/build.yml` : compilation, installeur, publication, blocage.
+- `essais/test_maj.py` : essai des décisions et de la lecture par HTTP.
+- Essai à l'écran sans réseau : variable `MIRE_ESSAI_ETAT` = `bloque`, `maj` ou `obligatoire`.
+
+## libmpv
+
+`libmpv-2.dll` (118 Mo) n'est pas dans le dépôt. Elle est rangée dans la Release `libmpv` du
+dépôt privé ; la compilation la télécharge et vérifie son empreinte (`LIBMPV_SHA256` dans le
+workflow). Pour en changer : remplacer le fichier de la Release et l'empreinte.
+
+## Reste à faire
+
+- Mac : le lecteur trouve les fonctions OpenGL par WGL (Windows). À porter et à essayer sur un Mac
+  avant d'ajouter le job macOS.
+- Avant toute diffusion : relire les licences (libmpv des builds shinchiro et python-mpv sont
+  sous GPL ou LGPL selon les options de compilation) et les conditions de TMDB.
