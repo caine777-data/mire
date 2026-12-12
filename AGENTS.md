@@ -293,3 +293,6 @@ Ouverture retenue par Cédric (2026-12-12) : « L'allumage du poste » (point bl
 
 Cédric (2026-12-12) : une seule ouverture, « L'allumage du poste », au bureau comme sur la télé. La version courte est retirée de la maquette.
 
+
+Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau de détail, bandeau de chaîne, chaîne en relâche). Prochaine étape : porter l'ouverture puis les chaînes dans le prototype (QML + un module `chaines.py` qui calcule la grille à partir de la date et de la bibliothèque).
+
