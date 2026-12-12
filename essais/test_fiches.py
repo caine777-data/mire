@@ -90,6 +90,18 @@ def main() -> int:
     controler("les deux épisodes de la série reçoivent la fiche", all(ligne(c)["genres"] == "Drame" for c in ("s/HT/S01E01.mkv", "s/HT/S01E02.mkv")))
     controler("plus rien à chercher ensuite", biblio.sans_fiche(time.time() - fiches.RAFRAICHIR_APRES_S) == [])
     controler("six mois plus tard, tout est à redemander", len(biblio.sans_fiche(time.time() + 1)) == 3)
+
+    print("Fiche corrigée à la main")
+    biblio.noter_fiche("f/Alien.mkv", {"etat": fiches.CHOISIE, "identifiant": 999, "resume": "Un autre.", "genres": "", "affiche": "autre.jpg"})
+    controler("la fiche choisie remplace la jaquette", (ligne("f/Alien.mkv")["fiche_id"], ligne("f/Alien.mkv")["vignette"]) == (999, "autre.jpg"))
+    redemande = [d for d in biblio.sans_fiche(time.time() + 1) if d[0] == "f/Alien.mkv"]
+    controler("plus tard, elle se redemande par son identifiant, sans recherche", [d[4] for d in redemande] == [999])
+    biblio.noter_fiche("f/Alien.mkv", {"etat": fiches.REFUSEE})
+    controler("fiche refusée : plus de résumé ni de jaquette en ligne", (ligne("f/Alien.mkv")["resume"], ligne("f/Alien.mkv")["vignette"]) == ("", ""))
+    controler("et plus jamais redemandée", not any(d[0] == "f/Alien.mkv" for d in biblio.sans_fiche(time.time() + 1)))
+    biblio.noter_fiche("f/Amelie.mkv", {"etat": fiches.REFUSEE})
+    controler("refuser ne touche pas la jaquette de l'utilisateur", ligne("f/Amelie.mkv")["vignette"] == "locale.jpg")
+    controler("la page du titre reçoit résumé, genres et état", (biblio.fiche("s/HT/S01E01.mkv")["genres"], biblio.fiche("f/Alien.mkv")["ficheEtat"]) == ("Drame", fiches.REFUSEE))
     biblio.fermer()
     del appli
     shutil.rmtree(donnees, ignore_errors=True)

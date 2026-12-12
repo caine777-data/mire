@@ -12,6 +12,7 @@ Variables d'essai (facultatives) :
   MIRE_DOSSIER=chemin      ajoute ce dossier au rayon de MIRE_VUE (ou Films)
   MIRE_HEURE=21:07         fige l'horloge des chaînes ; MIRE_JOUR=2026-12-14 fige leur date
   MIRE_CHAINE=1            lance cette chaîne en cours de route
+  MIRE_FICHE=1             ouvre la page d'un film du rayon affiché (2 : avec « Ce n'est pas le bon film ») ; MIRE_RANG=3 choisit lequel
   MIRE_OUVERTURE=aucune    saute l'animation d'ouverture (ou « reduite » : logo fixe, « complete »)
 """
 
@@ -150,6 +151,8 @@ def main() -> int:
         "section": os.environ.get("MIRE_SECTION", ""),
         "volet": os.environ.get("MIRE_VOLET", "") == "1",
         "chaine": int(os.environ.get("MIRE_CHAINE", "0")),
+        "fiche": int(os.environ.get("MIRE_FICHE", "0")),
+        "rang": int(os.environ.get("MIRE_RANG", "0")),
         "delaiCapture": int(os.environ.get("MIRE_DELAI_CAPTURE", "0")),
     })
     moteur.load(QUrl.fromLocalFile(str(DOSSIER / "mire" / "qml" / "Principal.qml")))

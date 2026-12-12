@@ -37,10 +37,13 @@ ApplicationWindow {
     readonly property real margeV: Jetons.canape ? height * 0.05 : 1.4 * Jetons.u
 
     property string serieOuverte: ""     // série dont on regarde les épisodes, dans le rayon Séries
+    property string ficheOuverte: ""     // chemin du film dont on regarde la page (voir FicheTitre.qml)
+    property int rangFiche: 0            // sa place dans le rayon, pour que la lecture enchaîne sur les suivants
 
     function aller(cle) {
         vue = cle
         serieOuverte = ""
+        ficheOuverte = ""
         if (vueRayon) bibliotheque.montrerRayon(cle)
         else if (cle === "recherche") bibliotheque.chercher(saisie.text)
     }
@@ -117,7 +120,13 @@ ApplicationWindow {
         if (chemin.startsWith("serie:")) { serieOuverte = chemin.slice(6); bibliotheque.montrerSerie(serieOuverte) }
         // À la racine du rayon Séries, la grille mêle séries et vidéos isolées : on lit le titre seul.
         else if (vue === "Séries" && !serieOuverte) lire([chemin], 0)
+        // Un film s'ouvre sur sa page : on y lit le résumé avant de le lancer.
+        else if (vue === "Films") { rangFiche = rang; ficheOuverte = chemin }
         else lire(bibliotheque.cheminsRayon(), rang)
+    }
+    function fermerFiche() {
+        ficheOuverte = ""
+        grille.forceActiveFocus()
     }
     function choisirDossier(rayon, depart) {
         choixDossier.rayon = rayon
@@ -165,6 +174,7 @@ ApplicationWindow {
     Shortcut { sequence: "Left"; enabled: fenetre.videoOuverte; onActivated: { lecteur.sauter(-fenetre.sautArriere); habillage.montrer() } }
     Shortcut { sequence: "Right"; enabled: fenetre.videoOuverte; onActivated: { lecteur.sauter(fenetre.sautAvant); habillage.montrer() } }
     Shortcut { sequence: "Escape"; enabled: fenetre.videoOuverte; onActivated: fenetre.arreterLecture() }
+    Shortcut { sequence: "Escape"; enabled: !fenetre.videoOuverte && fenetre.ficheOuverte !== ""; onActivated: fenetre.fermerFiche() }
     // Volet ouvert, les flèches gardent leur rôle habituel : on doit pouvoir parcourir ses réglages.
     Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.zapper(1) }
     Shortcut { sequence: "Down"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.zapper(-1) }
@@ -396,6 +406,16 @@ ApplicationWindow {
             }
 
             // ---------- Réglages ----------
+            FicheTitre {
+                id: ficheTitre
+                visible: fenetre.ficheOuverte !== ""
+                anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
+                marge: fenetre.marge
+                chemin: fenetre.ficheOuverte
+                onLire: fenetre.lire(bibliotheque.cheminsRayon(), fenetre.rangFiche)
+                onFermer: fenetre.fermerFiche()
+                onMenu: { menuCarte.chemin = fenetre.ficheOuverte; menuCarte.popup() }
+            }
             PageChaines {
                 visible: fenetre.vue === "chaines"
                 anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
@@ -413,7 +433,7 @@ ApplicationWindow {
 
             // ---------- Rayon et recherche ----------
             Item {
-                visible: fenetre.vueRayon || fenetre.vue === "recherche"
+                visible: (fenetre.vueRayon || fenetre.vue === "recherche") && fenetre.ficheOuverte === ""
                 anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
 
                 Titre {
@@ -959,6 +979,8 @@ ApplicationWindow {
     }
     Timer { interval: 4500; running: essai.volet; onTriggered: voletReglages.visible = true }
     Timer { interval: 3500; running: essai.chaine > 0; onTriggered: fenetre.ouvrirChaine(essai.chaine, -1) }
+    // Essai : ouvre la page du premier film du rayon ; à 2, ouvre aussi « Ce n'est pas le bon film ».
+    Timer { interval: 3500; running: essai.fiche > 0; onTriggered: { fenetre.ouvrirCarte(bibliotheque.cheminsRayon()[essai.rang], essai.rang); if (essai.fiche > 1) ficheTitre.ouvrirChoix() } }
     Timer { interval: 3500; running: essai.lire; onTriggered: fenetre.lire(bibliotheque.cheminsRayon(), 0) }
     Timer {
         interval: essai.delaiCapture || (essai.lire ? 5500 : 8000)

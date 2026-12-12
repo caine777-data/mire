@@ -43,6 +43,12 @@ EXTENSIONS_IMAGE = (".jpg", ".jpeg", ".png", ".webp")
 NOM_SAUVEGARDE = "Sauvegarde Mire"
 PREFIXE_SERIE = "serie:"   # « chemin » d'une carte qui représente une série entière
 
+# États de la fiche en ligne d'un titre (colonne fiche_etat ; voir fiches.py).
+FICHE_A_CHERCHER = 0
+FICHE_TROUVEE = 1         # trouvée par la recherche automatique
+FICHE_INTROUVABLE = 2     # la recherche n'a rien rendu d'assez sûr
+FICHE_CHOISIE = 3         # choisie à la main : se rafraîchit par son identifiant, jamais par une nouvelle recherche
+FICHE_REFUSEE = 4         # l'utilisateur n'en veut pas : on ne cherche plus
 SEUIL_REPRISE_S = 30          # en dessous, on considère que le titre n'a pas été commencé
 PART_VU = 0.95                # au-delà de 95 %, le titre est tenu pour vu (le générique ne compte pas)
 LARGEUR_VIGNETTE = 480
@@ -392,7 +398,10 @@ class Bibliotheque(QObject):
     @Slot(str, str, float)
     def _noter_sonde(self, chemin: str, vignette: str, duree: float) -> None:
         self._base.execute(
-            "UPDATE medias SET vignette = CASE WHEN affiche = 1 OR ? = '' THEN vignette ELSE ? END, duree = MAX(duree, ?), sonde = 1 WHERE chemin = ?",
+            # La sonde finit parfois après la recherche en ligne : l'image tirée de la vidéo ne doit pas chasser la jaquette.
+            "UPDATE medias SET vignette = CASE WHEN affiche = 1 OR ? = '' "
+            f"OR (fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND vignette != '') THEN vignette ELSE ? END, "
+            "duree = MAX(duree, ?), sonde = 1 WHERE chemin = ?",
             (vignette, vignette, duree, chemin),
         )
         self._base.commit()
@@ -401,32 +410,59 @@ class Bibliotheque(QObject):
 
     # --- Fiches en ligne (voir fiches.py) ---
 
-    def sans_fiche(self, avant: float) -> list[tuple[str, str, int, bool]]:
-        """Ce qui attend une fiche, ou dont la fiche date d'avant l'instant donné : (cible, titre, année, est une série).
+    def sans_fiche(self, avant: float) -> list[tuple[str, str, int, bool, int]]:
+        """Ce qui attend une fiche, ou dont la fiche date d'avant l'instant donné.
 
-        Films et séries seulement ; une série ne donne qu'une recherche, sous la cible « serie:Nom ».
+        Rend (cible, titre, année, est une série, identifiant). L'identifiant n'est donné que pour une fiche
+        choisie à la main : elle se redemande telle quelle, sans nouvelle recherche. Films et séries seulement ;
+        une série ne donne qu'une recherche, sous la cible « serie:Nom ». Une fiche refusée n'est jamais redemandée.
         """
-        attente = "(fiche_etat = 0 OR fiche_le < ?)"
-        films = self._base.execute(f"SELECT chemin, titre, annee FROM medias WHERE rayon = 'Films' AND {attente}", (avant,))
-        cibles = [(f["chemin"], f["titre"], f["annee"], False) for f in films]
+        attente = f"(fiche_etat = {FICHE_A_CHERCHER} OR (fiche_etat IN ({FICHE_TROUVEE}, {FICHE_INTROUVABLE}, {FICHE_CHOISIE}) AND fiche_le < ?))"
+        films = self._base.execute(f"SELECT chemin, titre, annee, fiche_etat, fiche_id FROM medias WHERE rayon = 'Films' AND {attente}", (avant,))
+        cibles = [(f["chemin"], f["titre"], f["annee"], False, f["fiche_id"] if f["fiche_etat"] == FICHE_CHOISIE else 0) for f in films]
         series = self._base.execute(f"SELECT DISTINCT serie FROM medias WHERE rayon = ? AND serie != '' AND {attente}", (RAYON_SERIES, avant))
-        return cibles + [("serie:" + s["serie"], s["serie"], 0, True) for s in series]
+        return cibles + [("serie:" + s["serie"], s["serie"], 0, True, 0) for s in series]
+
+    def _image_tiree(self, chemin: str) -> str:
+        """L'image que la sonde a tirée de la vidéo, si elle existe encore ("" sinon)."""
+        image = self._dossier_vignettes / (hashlib.sha1(chemin.encode()).hexdigest() + ".jpg")
+        return str(image) if image.exists() else ""
 
     def noter_fiche(self, cible: str, fiche: dict) -> None:
         """Range le résultat d'une recherche. La jaquette trouvée ne remplace jamais celle que l'utilisateur a posée."""
-        valeurs = (fiche["etat"], fiche.get("identifiant", 0), time.time(), fiche.get("resume", ""), fiche.get("genres", ""))
+        etat = fiche["etat"]
+        valeurs = (etat, fiche.get("identifiant", 0), time.time(), fiche.get("resume", ""), fiche.get("genres", ""))
         if cible.startswith("serie:"):
             self._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ? WHERE rayon = ? AND serie = ?",
                                (*valeurs, RAYON_SERIES, cible[len("serie:"):]))
             self._base.commit()
             return
-        affiche = fiche.get("affiche", "")
-        self._base.execute(
-            "UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, "
-            "vignette = CASE WHEN affiche = 1 OR ? = '' THEN vignette ELSE ? END WHERE chemin = ?",
-            (*valeurs, affiche, affiche, cible))
+        ligne = self._base.execute("SELECT affiche, vignette FROM medias WHERE chemin = ?", (cible,)).fetchone()
+        if ligne is None:
+            return
+        image = ligne["vignette"]
+        if not ligne["affiche"]:
+            if fiche.get("affiche"):
+                image = fiche["affiche"]
+            elif etat in (FICHE_CHOISIE, FICHE_REFUSEE):
+                # La jaquette en place était celle de la mauvaise fiche : on revient à l'image de la vidéo.
+                image = self._image_tiree(cible)
+        self._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, vignette = ? WHERE chemin = ?",
+                           (*valeurs, image, cible))
         self._base.commit()
         self._rafraichir_media(cible)
+
+    @Slot(str, result="QVariantMap")
+    def fiche(self, chemin: str) -> dict:
+        """Tout ce que la page d'un titre affiche : identité, avancement, résumé et genres venus de la fiche en ligne."""
+        e = self._base.execute("SELECT * FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        if e is None:
+            return {}
+        return {"chemin": chemin, "titre": e["titre"], "sousTitre": e["sous_titre"], "annee": e["annee"], "duree": e["duree"],
+                "rayon": e["rayon"], "genre": e["genre"], "vignette": QUrl.fromLocalFile(e["vignette"]).toString() if e["vignette"] else "",
+                "resume": e["resume"], "genres": e["genres"], "ficheEtat": e["fiche_etat"], "vu": bool(e["vu"]),
+                "reprise": e["position"] if e["position"] > SEUIL_REPRISE_S else 0.0,
+                "avance": e["position"] / e["duree"] if e["duree"] > 0 else 0.0, "dossier": str(Path(chemin).parent)}
 
     # --- Lecture : reprise et « vu » ---
 

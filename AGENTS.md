@@ -401,3 +401,19 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
   moins de 12 s, un fichier au nom quelconque reste avec l'image tirée de la vidéo (`fiche_etat = 2`).
 - Reste côté Cédric : créer le secret `TMDB_TOKEN` dans le dépôt `mire` (même jeton) pour que le build l'embarque ; écrire à TMDB
   au sujet de la clé partagée avant la première diffusion.
+
+## État au 2026-12-12, fin de soirée (prototype 0.8.0) : la page d'un titre
+
+- `appli/mire/qml/FicheTitre.qml` : jaquette, titre, année · durée · genres · avancement, résumé, « Lire / Reprendre à / Revoir »,
+  « Ajouter à une playlist » (menu des cartes), emplacement, ligne « Fiche en ligne ». Portée de la maquette (`vue-fiche`) ; les
+  lignes Audio, Sous-titres, Étiquettes, Signets de la maquette n'y sont pas (fonctions pas encore dans l'appli).
+- Dans le rayon Films, un clic sur une carte ouvre maintenant cette page au lieu de lancer le film (comme la maquette) ; Échap ou
+  « Retour au rayon » la ferme. Accueil, recherche, séries, vidéos perso et musique lisent toujours au clic. À CONFIRMER par Cédric.
+- « Ce n'est pas le bon film » : champ de titre + jusqu'à 8 résultats TMDB ; en choisir un (`Fiches.retenir`, état `FICHE_CHOISIE`,
+  rafraîchi plus tard par son identifiant via `/movie/{id}`) ou « Aucune fiche pour ce film » (`Fiches.refuser`, état `FICHE_REFUSEE`,
+  retour à l'image tirée de la vidéo, plus jamais cherché). États définis dans `bibliotheque.py` (`FICHE_*`).
+- Corrigé au passage : la sonde, quand elle finit après la recherche en ligne, ne remplace plus la jaquette par l'image de la vidéo.
+- Essais : `MIRE_FICHE=1|2`, `MIRE_RANG=n`. Vérifié : trois captures (fiche trouvée, panneau de choix avec vraies réponses TMDB,
+  film sans fiche) ; `retenir`, `refuser` et retour en arrière joués pour de vrai sur TMDB ; sept essais automatiques conformes.
+  NON VÉRIFIÉ : clics dans le panneau (seule la logique l'est), mode canapé, vraie bibliothèque, « Reprendre à » sur un film entamé.
+- Restent : fiche et jaquette des séries, chaînes Genres / Cycle / Jeunesse / Séance de minuit, logo TMDB dans « À propos ».

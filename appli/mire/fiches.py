@@ -10,8 +10,10 @@ envoyé pour les vidéos perso ni pour la musique. Le réglage « fiches_en_lign
 Conditions de TMDB à respecter (lues le 2026-12-12) : usage non commercial, mention et logo
 dans « À propos », rien gardé plus de six mois sans le redemander (d'où RAFRAICHIR_APRES_S).
 
-Limites : pas encore de jaquette pour les séries (leurs épisodes gardent l'image tirée de la
-vidéo) ; pas encore de bouton « Ce n'est pas le bon film ».
+Quand la recherche se trompe, la page d'un titre propose les autres résultats (`proposer`), en
+retient un (`retenir`) ou renonce à toute fiche (`refuser`).
+
+Limite : pas encore de jaquette pour les séries (leurs épisodes gardent l'image tirée de la vidéo).
 """
 
 import json
@@ -28,7 +30,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal, Slot
 
-from .bibliotheque import RAYON_SERIES, Bibliotheque
+from .bibliotheque import FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE, Bibliotheque
 from .maj import _contexte_tls
 from .reglages import Reglages
 
@@ -45,8 +47,12 @@ RAFRAICHIR_APRES_S = 150 * 24 * 3600
 ECART_ANNEE = 1                         # une sortie en décembre est souvent datée de l'année suivante ailleurs
 CODE_TROP_DE_DEMANDES = 429
 
-# États d'une fiche dans la base (colonne fiche_etat).
-A_CHERCHER, TROUVEE, INTROUVABLE = 0, 1, 2
+PROPOSITIONS_MAX = 8                    # au-delà, la liste ne tient plus sur une page et le bon film n'y est presque jamais
+RESUME_COURT = 160                      # caractères du résumé montrés dans une proposition
+MESSAGE_SANS_RESEAU = "TMDB ne répond pas. Réessayez plus tard."
+
+# États d'une fiche dans la base (colonne fiche_etat), définis avec la base.
+A_CHERCHER, TROUVEE, INTROUVABLE, CHOISIE, REFUSEE = FICHE_A_CHERCHER, FICHE_TROUVEE, FICHE_INTROUVABLE, FICHE_CHOISIE, FICHE_REFUSEE
 
 
 class ErreurReseau(Exception):
@@ -133,11 +139,17 @@ def chercher(titre: str, annee: int, est_une_serie: bool, cle: str, appel=demand
     return choisir(resultats, titre, annee, est_une_serie)
 
 
+def details(identifiant: int, est_une_serie: bool, cle: str, appel=demander) -> dict:
+    """La fiche d'un film ou d'une série dont on connaît l'identifiant TMDB."""
+    return appel(f"/{'tv' if est_une_serie else 'movie'}/{identifiant}", {"language": LANGUE}, cle)
+
+
 class Fiches(QObject):
     """Cherche en fond les fiches manquantes et les range dans la bibliothèque."""
 
     change = Signal()
     _trouvee = Signal(str, dict)        # cible (chemin du film, ou « serie:Nom »), fiche
+    propositions = Signal(str, list, str)       # chemin du film, résultats à proposer, message s'il n'y en a pas
 
     def __init__(self, bibliotheque: Bibliotheque, reglages: Reglages, dossier_donnees: Path, parent=None) -> None:
         super().__init__(parent)
@@ -165,6 +177,11 @@ class Fiches(QObject):
     def aUneCle(self) -> bool:
         return bool(self._cle)
 
+    @Slot(result=bool)
+    def actives(self) -> bool:
+        """Vrai si la page d'un titre peut proposer une autre fiche (clé présente, recherche non coupée)."""
+        return self.disponible
+
     @property
     def message(self) -> str:
         return self._message
@@ -175,10 +192,10 @@ class Fiches(QObject):
         if not self.disponible:
             return
         limite = time.time() - RAFRAICHIR_APRES_S
-        for cible, titre, annee, est_une_serie in self._bibliotheque.sans_fiche(limite):
-            if cible not in self._en_file:
-                self._en_file.add(cible)
-                self._file.put((cible, titre, annee, est_une_serie))
+        for demande in self._bibliotheque.sans_fiche(limite):
+            if demande[0] not in self._en_file:
+                self._en_file.add(demande[0])
+                self._file.put(demande)
 
     def _noms_des_genres(self, est_une_serie: bool) -> dict[int, str]:
         if est_une_serie not in self._genres:
@@ -186,25 +203,38 @@ class Fiches(QObject):
             self._genres[est_une_serie] = {g["id"]: g["name"] for g in reponse.get("genres", [])}
         return self._genres[est_une_serie]
 
+    def _fiche_de(self, resultat: dict, est_une_serie: bool, etat: int) -> dict:
+        """Met un résultat de TMDB sous la forme que range la bibliothèque, et télécharge sa jaquette.
+
+        La recherche donne les genres par numéros (« genre_ids »), la fiche complète par noms (« genres »).
+        """
+        if "genres" in resultat:
+            genres = [g["name"] for g in resultat["genres"]]
+        else:
+            noms = self._noms_des_genres(est_une_serie)
+            genres = [noms[g] for g in resultat.get("genre_ids", []) if g in noms]
+        fiche = {"etat": etat, "identifiant": resultat["id"], "resume": resultat.get("overview") or "", "genres": ", ".join(genres), "affiche": ""}
+        image = resultat.get("poster_path")
+        if image and not est_une_serie:
+            destination = self._dossier_affiches / f"{resultat['id']}.jpg"
+            if telecharger_image(image, destination):
+                fiche["affiche"] = str(destination)
+        return fiche
+
     def _travailler(self) -> None:
         """Fil de fond : une recherche après l'autre. Au premier échec du réseau, on s'arrête jusqu'au prochain lancement."""
         while True:
-            cible, titre, annee, est_une_serie = self._file.get()
+            cible, titre, annee, est_une_serie, identifiant = self._file.get()
             if not self.disponible:
                 self._en_file.discard(cible)
                 continue
             try:
-                resultat = chercher(titre, annee, est_une_serie, self._cle)
-                fiche: dict = {"etat": INTROUVABLE}
-                if resultat is not None:
-                    noms = self._noms_des_genres(est_une_serie)
-                    fiche = {"etat": TROUVEE, "identifiant": resultat["id"], "resume": resultat.get("overview") or "",
-                             "genres": ", ".join(noms[g] for g in resultat.get("genre_ids", []) if g in noms), "affiche": ""}
-                    image = resultat.get("poster_path")
-                    if image and not est_une_serie:
-                        destination = self._dossier_affiches / f"{resultat['id']}.jpg"
-                        if telecharger_image(image, destination):
-                            fiche["affiche"] = str(destination)
+                if identifiant:
+                    # Fiche choisie à la main : on la redemande telle quelle, sans refaire de recherche.
+                    fiche = self._fiche_de(details(identifiant, est_une_serie, self._cle), est_une_serie, CHOISIE)
+                else:
+                    resultat = chercher(titre, annee, est_une_serie, self._cle)
+                    fiche = {"etat": INTROUVABLE} if resultat is None else self._fiche_de(resultat, est_une_serie, TROUVEE)
                 self._trouvee.emit(cible, fiche)
             except ErreurReseau as erreur:
                 # Pas d'écriture sur la sortie : une appli compilée n'en a pas. Le message reste lisible par les essais.
@@ -216,3 +246,41 @@ class Fiches(QObject):
         self._en_file.discard(cible)
         self._bibliotheque.noter_fiche(cible, fiche)
         self.change.emit()
+
+    # --- « Ce n'est pas le bon film » : demandes faites à la main depuis la page d'un titre ---
+    # Chacune part dans son propre fil : elles doivent répondre même si le fil de fond s'est arrêté.
+
+    @Slot(str, str)
+    def proposer(self, chemin: str, titre: str) -> None:
+        """Cherche les films qui portent ce titre et les annonce par le signal « propositions »."""
+        if not self.disponible or not titre.strip():
+            self.propositions.emit(chemin, [], "")
+            return
+
+        def chercher_tout() -> None:
+            try:
+                resultats = demander("/search/movie", {"query": titre.strip(), "language": LANGUE, "include_adult": "false"}, self._cle).get("results", [])
+            except ErreurReseau:
+                self.propositions.emit(chemin, [], MESSAGE_SANS_RESEAU)
+                return
+            liste = [{"identifiant": r["id"], "titre": r.get("title") or "", "annee": (r.get("release_date") or "")[:4],
+                      "resume": (r.get("overview") or "")[:RESUME_COURT]} for r in resultats[:PROPOSITIONS_MAX]]
+            self.propositions.emit(chemin, liste, "" if liste else "Aucun film ne porte ce titre sur TMDB.")
+
+        threading.Thread(target=chercher_tout, daemon=True).start()
+
+    @Slot(str, int)
+    def retenir(self, chemin: str, identifiant: int) -> None:
+        """Remplace la fiche du film par celle que l'utilisateur a désignée."""
+        def remplacer() -> None:
+            try:
+                self._trouvee.emit(chemin, self._fiche_de(details(identifiant, False, self._cle), False, CHOISIE))
+            except ErreurReseau:
+                self.propositions.emit(chemin, [], MESSAGE_SANS_RESEAU)
+
+        threading.Thread(target=remplacer, daemon=True).start()
+
+    @Slot(str)
+    def refuser(self, chemin: str) -> None:
+        """Retire la fiche du film et n'en cherche plus : il retrouve l'image tirée de la vidéo."""
+        self._ranger(chemin, {"etat": REFUSEE})
