@@ -40,6 +40,8 @@ def main() -> int:
     print("Comparaison des titres")
     controler("accents, majuscules et ponctuation ne comptent pas", fiches.normaliser("L'Été, à MINUIT !") == fiches.normaliser("l ete a minuit"))
 
+    controler("« & » et « et » se valent", fiches.normaliser("Astérix & Obélix : Mission Cléopâtre") == fiches.normaliser("Asterix et Obelix Mission Cleopatre"))
+
     print("Choix du résultat")
     controler("même titre : retenu", fiches.choisir([AMELIE], "le fabuleux destin d'amelie poulain", 2001) == AMELIE)
     controler("titre d'origine reconnu, l'année départage deux homonymes", fiches.choisir([ALIEN_AUTRE, ALIEN_1979], "Alien", 1979) == ALIEN_1979)

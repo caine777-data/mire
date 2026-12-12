@@ -16,6 +16,8 @@ Item {
     readonly property int etatTrouvee: 1
     readonly property int etatChoisie: 3
 
+    readonly property int lignesResumeCanape: 4
+    readonly property int lignesResumeBureau: 12
     property var f: ({})                 // ce que rend bibliotheque.fiche
     property bool enLigne: false         // la fiche de ce titre peut venir de TMDB
     property bool choix: false           // panneau « Ce n'est pas le bon film » ouvert
@@ -101,7 +103,8 @@ Item {
 
                 Rectangle {
                     id: jaquette
-                    width: (Jetons.canape ? 18 : 15) * Jetons.u
+                    // Plus étroite en canapé : les caractères y sont plus gros et le texte a besoin de la place.
+                    width: (Jetons.canape ? 12 : 15) * Jetons.u
                     height: width * 1.5
                     color: Jetons.surface2
                     clip: true
@@ -131,14 +134,15 @@ Item {
                     spacing: 0.9 * Jetons.u
 
                     Titre { width: parent.width; text: page.f.titre || ""; taille: 2.6 * Jetons.u; wrapMode: Text.WordWrap; maximumLineCount: 3 }
-                    Texte { width: parent.width; visible: text !== ""; color: Jetons.texte2; text: page.meta }
+                    Texte { width: parent.width; visible: text !== ""; color: Jetons.texte2; text: page.meta; wrapMode: Text.WordWrap; elide: Text.ElideNone }
                     Texte {
                         visible: text !== ""
                         width: Math.min(parent.width, 44 * Jetons.u)
                         text: page.f.resume || ""
                         color: Jetons.texte2
                         wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
+                        // En canapé, le résumé est coupé pour que « Lire » reste à l'écran sans défilement.
+                        maximumLineCount: Jetons.canape ? page.lignesResumeCanape : page.lignesResumeBureau
                         lineHeight: 1.45
                     }
                     Row {
@@ -164,12 +168,16 @@ Item {
                         Texte { width: parent.width - 11 * Jetons.u; text: page.f.dossier || ""; elide: Text.ElideMiddle }
                         // Même hauteur que le bouton voisin, pour que le libellé reste sur sa ligne.
                         Texte { visible: page.enLigne; color: Jetons.texte2; text: "Fiche en ligne"; height: 2.9 * Jetons.u; verticalAlignment: Text.AlignVCenter }
-                        Row {
+                        // Flow : en canapé, le bouton passe sous la phrase au lieu de sortir de l'écran.
+                        Flow {
                             visible: page.enLigne
+                            width: parent.width - 11 * Jetons.u
                             spacing: 0.9 * Jetons.u
                             Texte {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: page.aUneFiche ? "Jaquette, résumé et genres viennent de TMDB."
+                                height: 2.9 * Jetons.u      // celle du bouton, qu'il soit montré ou non : la ligne ne saute pas
+                                verticalAlignment: Text.AlignVCenter
+                                width: Math.min(implicitWidth, parent.width)
+                                text: page.aUneFiche ? "Fournie par TMDB."
                                     : page.f.ficheEtat === page.etatACherche ? "Recherche en cours." : "Aucune fiche pour ce film."
                             }
                             Bouton {
@@ -203,6 +211,16 @@ Item {
                             }
                             Bouton { texte: "Chercher"; onClique: page.demander() }
                         }
+                        // Au-dessus de la liste : sous huit résultats, ces deux sorties seraient hors de l'écran.
+                        Row {
+                            spacing: 0.6 * Jetons.u
+                            Bouton {
+                                visible: page.aUneFiche
+                                texte: "Aucune fiche pour ce film"
+                                onClique: { page.choix = false; fiches.refuser(page.chemin) }
+                            }
+                            Bouton { texte: "Annuler"; onClique: { page.choix = false; boutonLire.forceActiveFocus() } }
+                        }
                         Texte { visible: text !== ""; width: parent.width; color: Jetons.texte2; text: page.attente ? "Recherche en cours." : page.message }
                         Repeater {
                             model: page.propositions
@@ -212,16 +230,6 @@ Item {
                                     fiches.retenir(page.chemin, modelData.identifiant)
                                 }
                             }
-                        }
-                        Row {
-                            spacing: 0.6 * Jetons.u
-                            topPadding: 0.4 * Jetons.u
-                            Bouton {
-                                visible: page.aUneFiche
-                                texte: "Aucune fiche pour ce film"
-                                onClique: { page.choix = false; fiches.refuser(page.chemin) }
-                            }
-                            Bouton { texte: "Annuler"; onClique: page.choix = false }
                         }
                     }
                 }

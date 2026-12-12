@@ -73,7 +73,8 @@ def lire_cle() -> str:
 
 def normaliser(titre: str) -> str:
     """Titre réduit à ses lettres et chiffres, sans accents ni majuscules, pour comparer deux écritures."""
-    sans_accents = "".join(c for c in unicodedata.normalize("NFD", titre) if not unicodedata.combining(c))
+    # « & » vaut « et » : TMDB écrit « Astérix & Obélix », les fichiers « Asterix et Obelix ».
+    sans_accents = "".join(c for c in unicodedata.normalize("NFD", titre.replace("&", " et ")) if not unicodedata.combining(c))
     return " ".join(re.sub(r"[^a-z0-9]+", " ", sans_accents.casefold()).split())
 
 

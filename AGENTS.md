@@ -417,3 +417,15 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
   film sans fiche) ; `retenir`, `refuser` et retour en arrière joués pour de vrai sur TMDB ; sept essais automatiques conformes.
   NON VÉRIFIÉ : clics dans le panneau (seule la logique l'est), mode canapé, vraie bibliothèque, « Reprendre à » sur un film entamé.
 - Restent : fiche et jaquette des séries, chaînes Genres / Cycle / Jeunesse / Séance de minuit, logo TMDB dans « À propos ».
+
+## 0.8.1 (2026-12-12) : la page d'un titre vérifiée au clic et en canapé
+
+- Rejoué par de vrais clics (`MIRE_GESTES`) : ouvrir « Ce n'est pas le bon film », choisir un résultat, « Annuler », « Aucune fiche
+  pour ce film », passage en canapé. « Reprendre à 52:00 » et « Vu à 44 % » vus sur un film entamé (position posée à la main en base).
+- Corrigé : les sorties du panneau sont au-dessus de la liste (sous huit résultats elles étaient hors écran) ; en canapé, jaquette
+  plus étroite, résumé coupé à 4 lignes pour que « Lire » reste visible, ligne « Fiche en ligne » qui ne déborde plus.
+- `normaliser` : « & » vaut « et ». Sur 20 noms de fichiers réalistes (scène, VF, sans année), 20 bonnes fiches, aucune fausse
+  (scratchpad, non versionné). La « vraie bibliothèque » reste à essayer : `appli/donnees` ne contient que les échantillons ;
+  Cédric doit indiquer son dossier de films.
+- Connu : pas d'indicateur global de recherche des fiches, pas de bouton « Relancer » ; après un échec réseau la recherche
+  s'arrête jusqu'au prochain lancement.
