@@ -1,0 +1,394 @@
+"""
+Lecteur : élément QML « LecteurMpv », une lecture mpv dessinée dans la scène Qt Quick.
+
+Contient le rendu OpenGL (repris du banc d'essai, avec ses pièges), l'état de
+lecture exposé à l'interface (position, durée, pistes) et les garde-fous contre
+les pannes classiques des lecteurs : fichier refusé, image sans le son.
+
+Dépendances : PySide6, python-mpv, libmpv-2.dll. Windows seulement en l'état :
+la recherche des fonctions OpenGL passe par WGL (le Mac reste à écrire).
+"""
+
+import ctypes
+import hashlib
+import sys
+import tempfile
+from pathlib import Path
+
+import mpv
+from PySide6.QtCore import Property, QTimer, Signal, Slot
+from PySide6.QtOpenGL import QOpenGLFramebufferObject
+from PySide6.QtQuick import QQuickFramebufferObject
+
+from mire.reglages_mpv import a_besoin_d_ombrage, options_mpv, regard_effectif, texte_ombrage
+
+# Ombrages écrits à la demande (un petit fichier par regard). Dossier temporaire : rien à sauvegarder.
+DOSSIER_OMBRAGES = Path(tempfile.gettempdir()) / "mire_ombrages"
+
+PROPORTION_ETROITE = 1.5      # en dessous (4/3 = 1,33), l'image laisse de larges bandes sur un écran 16/9
+
+DELAI_VERIFICATION_MS = 2500      # temps laissé à mpv pour sortir une première image et du son
+INTERVALLE_SAUVEGARDE_MS = 5000   # la position de reprise est notée toutes les cinq secondes
+PAS_POSITION_S = 0.25             # l'interface n'a pas besoin d'une position plus fine
+
+# --- Accès aux fonctions OpenGL (Windows) ---
+
+_opengl32 = ctypes.WinDLL("opengl32")
+_opengl32.wglGetProcAddress.restype = ctypes.c_void_p
+_opengl32.wglGetProcAddress.argtypes = [ctypes.c_char_p]
+_kernel32 = ctypes.WinDLL("kernel32")
+_kernel32.GetProcAddress.restype = ctypes.c_void_p
+_kernel32.GetProcAddress.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+
+# wglGetProcAddress renvoie ces valeurs au lieu d'une adresse en cas d'échec.
+_ADRESSES_INVALIDES = (None, 0, 1, 2, 3, 0xFFFFFFFFFFFFFFFF)
+
+
+def _adresse_fonction_gl(_contexte, nom: bytes) -> int:
+    """Donne à mpv l'adresse d'une fonction OpenGL du contexte courant."""
+    adresse = _opengl32.wglGetProcAddress(nom)
+    if adresse in _ADRESSES_INVALIDES:
+        # Les fonctions d'OpenGL 1.1 ne sont exportées que par opengl32.dll.
+        adresse = _kernel32.GetProcAddress(_opengl32._handle, nom)
+    return adresse or 0
+
+
+class RenduMpv(QQuickFramebufferObject.Renderer):
+    """Dessine l'image mpv dans le tampon de l'élément. Vit dans le fil de rendu."""
+
+    def __init__(self, lecteur: "LecteurMpv") -> None:
+        super().__init__()
+        self._lecteur = lecteur
+        # Référence gardée : ctypes libérerait sinon la fonction de rappel.
+        self._rappel_gl = mpv.MpvGlGetProcAddressFn(_adresse_fonction_gl)
+
+    def createFramebufferObject(self, taille) -> QOpenGLFramebufferObject:
+        if self._lecteur.contexte_rendu is None:
+            contexte = mpv.MpvRenderContext(
+                self._lecteur.mpv, "opengl", opengl_init_params={"get_proc_address": self._rappel_gl}
+            )
+            contexte.update_cb = self._lecteur.image_prete.emit
+            self._lecteur.contexte_rendu = contexte
+            self._lecteur.surface_prete.emit()
+        return super().createFramebufferObject(taille)
+
+    def render(self) -> None:
+        contexte = self._lecteur.contexte_rendu
+        if contexte is None:
+            return
+        tampon = self.framebufferObject()
+        contexte.render(
+            flip_y=False,
+            # Par défaut mpv fait patienter render() jusqu'à l'heure d'affichage de l'image
+            # (14 ms mesurés au banc), ce qui gèle l'interface : c'est Qt qui cadence ici.
+            block_for_target_time=False,
+            opengl_fbo={"w": tampon.width(), "h": tampon.height(), "fbo": tampon.handle()},
+        )
+
+
+class LecteurMpv(QQuickFramebufferObject):
+    """Élément QML « LecteurMpv » : lecture, état et garde-fous."""
+
+    # mpv prévient depuis son propre fil : le signal ramène la demande de redessin
+    # dans le fil d'interface, seul autorisé à appeler update().
+    image_prete = Signal()
+    # Émis par le fil de rendu quand mpv a sa surface de dessin. Ouvrir un fichier
+    # avant cet instant fait abandonner la piste vidéo à mpv (image noire).
+    surface_prete = Signal()
+
+    positionChanged = Signal()
+    dureeChanged = Signal()
+    enPauseChanged = Signal()
+    cheminChanged = Signal()
+    pistesChanged = Signal()
+    fini = Signal()                               # le fichier est arrivé à sa fin
+    alerte = Signal(str)                          # message pour l'utilisateur
+    a_enregistrer = Signal(str, float, float)     # chemin, position, durée
+    _fichier_charge = Signal()
+    _echec_ouverture = Signal()
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.mpv = mpv.MPV(
+            vo="libmpv",
+            # « auto-safe » : décodage par la carte graphique quand il est fiable,
+            # repli silencieux sur le processeur sinon. Aucun format n'est refusé pour cela.
+            hwdec="auto-safe",
+            # Le son est toujours décodé par mpv (pas de renvoi brut vers un ampli) et
+            # ramené au nombre de canaux que la sortie accepte : c'est ce qui évite
+            # « l'image sans le son » sur du DTS ou du TrueHD.
+            audio_channels="auto-safe",
+            keep_open="yes",          # en fin de fichier on garde la dernière image, l'interface décide de la suite
+            sub_auto="fuzzy",         # sous-titres posés à côté du fichier
+            audio_file_auto="fuzzy",  # pistes son posées à côté du fichier
+            ytdl=False,
+        )
+        self.contexte_rendu: mpv.MpvRenderContext | None = None
+        self._chemin = ""
+        self._reprise_s = 0.0
+        self._position = 0.0
+        self._duree = 0.0
+        self._en_pause = False
+        self._pistes_son: list[dict] = []
+        self._sous_titres: list[dict] = []
+        self._pistes_son_a_essayer: list[int] = []
+        self._ouverture_en_attente = False
+        self._reglages: dict = {}
+        self._comparaison = False
+        self._image_etroite = False
+        self._options_refusees: set[str] = set()
+        self._options_posees: dict = {}
+
+        # Sens vertical vérifié sur une mire horodatée : mpv dessine déjà dans le sens du tampon de Qt
+        # (flip_y=False dans render), il ne faut donc pas de miroir ici.
+        self.setMirrorVertically(False)
+        self.image_prete.connect(self.update)
+        self.surface_prete.connect(self._ouvrir_en_attente)
+        self._fichier_charge.connect(self._apres_chargement)
+        self._echec_ouverture.connect(self._signaler_echec)
+
+        self._minuterie_verification = QTimer(self, singleShot=True, interval=DELAI_VERIFICATION_MS)
+        self._minuterie_verification.timeout.connect(self._verifier_image_et_son)
+        self._minuterie_sauvegarde = QTimer(self, interval=INTERVALLE_SAUVEGARDE_MS)
+        self._minuterie_sauvegarde.timeout.connect(self._enregistrer_position)
+        self._minuterie_sauvegarde.start()
+
+        # Les rappels ci-dessous sont appelés dans le fil de mpv : ils ne font que
+        # ranger une valeur et émettre un signal, que Qt remet au fil d'interface.
+        self.mpv.observe_property("time-pos", self._sur_position)
+        self.mpv.observe_property("duration", self._sur_duree)
+        self.mpv.observe_property("pause", self._sur_pause)
+        self.mpv.observe_property("track-list", self._sur_pistes)
+        self.mpv.observe_property("eof-reached", self._sur_fin)
+        self.mpv.event_callback("file-loaded")(lambda _evenement: self._fichier_charge.emit())
+        self.mpv.event_callback("end-file")(self._sur_fin_de_fichier)
+
+    def createRenderer(self) -> RenduMpv:
+        return RenduMpv(self)
+
+    # --- Rappels mpv (fil de mpv) ---
+
+    def _sur_position(self, _nom, valeur) -> None:
+        if valeur is not None and abs(valeur - self._position) >= PAS_POSITION_S:
+            self._position = valeur
+            self.positionChanged.emit()
+
+    def _sur_duree(self, _nom, valeur) -> None:
+        self._duree = valeur or 0.0
+        self.dureeChanged.emit()
+
+    def _sur_pause(self, _nom, valeur) -> None:
+        self._en_pause = bool(valeur)
+        self.enPauseChanged.emit()
+
+    def _sur_pistes(self, _nom, pistes) -> None:
+        son, sous_titres = [], []
+        for piste in pistes or []:
+            libelle = " · ".join(str(v) for v in (piste.get("lang"), piste.get("title"), piste.get("codec")) if v)
+            entree = {"id": piste["id"], "libelle": libelle or f"Piste {piste['id']}", "choisie": bool(piste.get("selected"))}
+            if piste["type"] == "audio":
+                son.append(entree)
+            elif piste["type"] == "sub":
+                sous_titres.append(entree)
+        self._pistes_son, self._sous_titres = son, sous_titres
+        self.pistesChanged.emit()
+
+    def _sur_fin(self, _nom, valeur) -> None:
+        if valeur:
+            self.fini.emit()
+
+    def _sur_fin_de_fichier(self, evenement) -> None:
+        raison = str(evenement.as_dict().get("reason", b"")).lower()
+        if "error" in raison:
+            self._echec_ouverture.emit()
+
+    # --- Garde-fous (fil d'interface) ---
+
+    @Slot()
+    def _apres_chargement(self) -> None:
+        # La reprise ne vaut que pour le fichier qu'on vient d'ouvrir.
+        self.mpv["start"] = "none"
+        pistes = self.mpv.track_list or []
+        self._pistes_son_a_essayer = [p["id"] for p in pistes if p["type"] == "audio" and not p.get("selected")]
+        self._choisir_sous_titres(pistes)
+        self._minuterie_verification.start()
+
+    def _choisir_sous_titres(self, pistes: list[dict]) -> None:
+        """Applique la règle d'affichage des sous-titres au fichier qui vient de s'ouvrir."""
+        regle = self._reglages.get("st_afficher", "toujours")
+        if regle == "si_etranger":
+            # Son déjà en français : pas de sous-titres. Langue inconnue ou étrangère : on les montre.
+            langue_son = next((p.get("lang") or "" for p in pistes if p["type"] == "audio" and p.get("selected")), "")
+            regle = "jamais" if langue_son.lower().startswith("fr") else "toujours"
+        self.mpv["sid"] = "no" if regle == "jamais" else "auto"
+
+    # --- Réglages d'image, de son et de sous-titres ---
+
+    def _ecrire_ombrage(self) -> str:
+        """Écrit l'ombrage du regard en vigueur et rend son chemin (vide si l'image reste telle quelle)."""
+        regard = regard_effectif(self._reglages)
+        if not a_besoin_d_ombrage(regard):
+            return ""
+        texte = texte_ombrage(regard, moitie=self._comparaison)
+        # Un nom par contenu : mpv ne recharge un ombrage que si son chemin change.
+        DOSSIER_OMBRAGES.mkdir(exist_ok=True)
+        fichier = DOSSIER_OMBRAGES / (hashlib.sha1(texte.encode()).hexdigest()[:16] + ".glsl")
+        if not fichier.exists():
+            fichier.write_text(texte, encoding="utf-8")
+        return str(fichier)
+
+    def _poser_options(self) -> None:
+        for nom, valeur in options_mpv(self._reglages, self._ecrire_ombrage()).items():
+            # Reposer une option inchangée peut relancer le décodeur ou la chaîne de son : on ne pose que ce qui change.
+            if self._options_posees.get(nom) == valeur:
+                continue
+            self._options_posees[nom] = valeur
+            # Pose sans attendre la réponse de mpv. Une pose bloquante depuis le fil d'interface peut figer
+            # l'appli pour de bon : mpv attend le fil de rendu, qui attend lui-même le fil d'interface
+            # (constaté en ouvrant les curseurs pendant la lecture).
+            self.mpv.command_async("set", nom, str(valeur), callback=lambda erreur, _resultat, nom=nom, valeur=valeur: self._noter_refus(nom, valeur, erreur))
+
+    def _noter_refus(self, nom: str, valeur, erreur) -> None:
+        """Appelé par mpv après chaque pose. Une option refusée est signalée une seule fois dans la console."""
+        if erreur and nom not in self._options_refusees:
+            self._options_refusees.add(nom)
+            print(f"Option mpv refusée : {nom}={valeur!r} ({erreur})", file=sys.stderr)
+
+    @Slot("QVariantMap")
+    def appliquer(self, reglages: dict) -> None:
+        """Pose les réglages en vigueur pour le titre en cours. Sans effet de coupure sur la lecture."""
+        self._reglages = dict(reglages)
+        self._poser_options()
+
+    @Slot(bool)
+    def comparer(self, actif: bool) -> None:
+        """Tant que c'est actif, l'image est montrée sans son regard, pour juger de la différence."""
+        if actif != self._comparaison:
+            self._comparaison = actif
+            self._poser_options()
+
+    def _get_image_etroite(self) -> bool:
+        return self._image_etroite
+
+    imageEtroite = Property(bool, _get_image_etroite, notify=cheminChanged)
+
+    def _get_sortie_son(self) -> str:
+        return str(self.mpv.audio_device or "auto")
+
+    sortieSon = Property(str, _get_sortie_son, constant=True)
+
+    @Slot()
+    def _verifier_image_et_son(self) -> None:
+        """Vérifie qu'une image et du son sortent vraiment ; essaie les autres pistes son sinon."""
+        if not self._chemin:
+            return
+        pistes = self.mpv.track_list or []
+        a_du_son = any(p["type"] == "audio" for p in pistes)
+        a_de_l_image = any(p["type"] == "video" and not p.get("albumart") for p in pistes)
+        # Image nettement moins large qu'un écran 16/9 (4/3, vidéo de téléphone) : l'interface peut proposer de remplir.
+        proportion = (self.mpv.video_params or {}).get("aspect") or 0
+        etroite = a_de_l_image and 0 < proportion < PROPORTION_ETROITE
+        if etroite != self._image_etroite:
+            self._image_etroite = etroite
+            self.cheminChanged.emit()
+        if a_de_l_image and not self.mpv.video_params:
+            codec = next((p.get("codec") for p in pistes if p["type"] == "video"), "inconnu")
+            self.alerte.emit(f"L'image de ce fichier n'a pas pu être décodée (format {codec}). Le son continue.")
+        if a_du_son and not self.mpv.audio_params:
+            if self._pistes_son_a_essayer:
+                # Une piste illisible ne doit pas rendre le film muet : on passe à la suivante.
+                self.mpv.aid = self._pistes_son_a_essayer.pop(0)
+                self._minuterie_verification.start()
+                return
+            codec = next((p.get("codec") for p in pistes if p["type"] == "audio"), "inconnu")
+            self.alerte.emit(f"Le son de ce fichier n'a pas pu être décodé (format {codec}).")
+
+    @Slot()
+    def _signaler_echec(self) -> None:
+        if self._chemin:
+            self.alerte.emit("Ce fichier n'a pas pu être ouvert. Il est peut-être incomplet, ou le disque est injoignable.")
+
+    @Slot()
+    def _enregistrer_position(self) -> None:
+        if self._chemin and self._duree > 0 and not self._en_pause:
+            self.a_enregistrer.emit(self._chemin, self._position, self._duree)
+
+    # --- Commandes offertes à l'interface ---
+
+    @Slot(str, float)
+    def ouvrir(self, chemin: str, reprise_s: float) -> None:
+        """Lit un fichier, à partir de reprise_s secondes."""
+        self._enregistrer_position()
+        self._chemin, self._reprise_s = chemin, reprise_s
+        self._position = reprise_s
+        self.cheminChanged.emit()
+        if self.contexte_rendu is None:
+            self._ouverture_en_attente = True
+            return
+        self._ouvrir_maintenant()
+
+    @Slot()
+    def _ouvrir_en_attente(self) -> None:
+        if self._ouverture_en_attente:
+            self._ouverture_en_attente = False
+            self._ouvrir_maintenant()
+
+    def _ouvrir_maintenant(self) -> None:
+        self.mpv["start"] = f"{self._reprise_s:.1f}" if self._reprise_s > 0 else "none"
+        self.mpv.pause = False
+        self.mpv.play(self._chemin)
+
+    @Slot()
+    def basculerPause(self) -> None:
+        if self._chemin:
+            self.mpv.pause = not self._en_pause
+
+    @Slot(float)
+    def allerA(self, secondes: float) -> None:
+        if self._chemin and self._duree > 0:
+            self.mpv.seek(max(0.0, min(secondes, self._duree - 1)), "absolute")
+
+    @Slot(float)
+    def sauter(self, secondes: float) -> None:
+        self.allerA(self._position + secondes)
+
+    @Slot()
+    def arreter(self) -> None:
+        """Arrête la lecture en notant la position de reprise."""
+        if not self._chemin:
+            return
+        if self._duree > 0:
+            self.a_enregistrer.emit(self._chemin, self._position, self._duree)
+        self._minuterie_verification.stop()
+        self._chemin = ""
+        self.mpv.stop()
+        self.cheminChanged.emit()
+
+    @Slot()
+    def pisteSonSuivante(self) -> None:
+        self.mpv.command("cycle", "aid")
+
+    @Slot()
+    def sousTitresSuivants(self) -> None:
+        self.mpv.command("cycle", "sid")
+
+    # --- État exposé à l'interface ---
+
+    position = Property(float, lambda self: self._position, notify=positionChanged)
+    duree = Property(float, lambda self: self._duree, notify=dureeChanged)
+    enPause = Property(bool, lambda self: self._en_pause, notify=enPauseChanged)
+    chemin = Property(str, lambda self: self._chemin, notify=cheminChanged)
+    pistesSon = Property("QVariantList", lambda self: self._pistes_son, notify=pistesChanged)
+    sousTitres = Property("QVariantList", lambda self: self._sous_titres, notify=pistesChanged)
+
+    # --- Fermeture ---
+
+    def liberer_rendu(self) -> None:
+        """À appeler dans le fil de rendu, avant fermer() : mpv plante si on l'arrête avec son contexte de dessin."""
+        if self.contexte_rendu is not None:
+            self.contexte_rendu.free()
+            self.contexte_rendu = None
+
+    def fermer(self) -> None:
+        self._enregistrer_position()
+        self.mpv.terminate()

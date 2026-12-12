@@ -1,0 +1,23 @@
+# Environnement et bibliothèques locales (se réinstallent)
+banc_qml/.venv/
+banc_qml/libmpv/
+__pycache__/
+*.pyc
+
+# Données de l'utilisateur et fichiers d'essai fabriqués
+appli/donnees/
+essais/echantillons/
+essais/echantillons_etroits/
+essais/capture_*.png
+essais/compat_resultats.md
+.impeccable/review/
+
+# Gros fichiers d'essai et sorties de banc
+*.mp4
+*.mkv
+essais/sortie_err*.txt
+essais/vignettes*/
+banc_qml/capture*.png
+banc_qml/images/
+banc_qml/jaquettes/
+essais/sortie_out.txt

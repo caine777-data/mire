@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<!--
+  Maquette cliquable de la médiathèque (nom provisoire).
+  Sert à valider l'ergonomie et le style avant d'écrire l'appli en QML :
+  rien ici n'est du code de production, les données sont factices.
+  Un seul fichier, sans dépendance ni accès réseau.
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette Mire</title>
+<style>
+/* --- Couleurs de la direction « Mire » (habillage d'antenne).
+       Six encres de mire codent les rayons ; le blanc de crête ne signale que le présent (lecture, focus). --- */
+:root {
+  --fond: #0c0c0c; --surface: #141414; --surface-2: #1f1f1f; --trait: #2e2e2e;
+  --texte: #d9d9d2; --texte-2: #a2a29b; --crete: #f6f6f0; --sur-crete: #0c0c0c;
+  --gris: #bdbdb6; --jaune: #e4cf1c; --cyan: #1cc4d2; --vert: #33c04d; --magenta: #d443bd; --rouge: #e6432e; --bleu: #3a5be0;
+  /* Le rayon courant donne sa couleur à l'habillage ; l'accent est le blanc de crête. */
+  --rayon: var(--gris); --sur-rayon: #0c0c0c; --accent: var(--crete); --sur-accent: var(--sur-crete);
+  --voile: rgba(10, 10, 10, .8);
+  font-size: 15px;
+}
+:root.clair {
+  --fond: #e6e6df; --surface: #f3f3ee; --surface-2: #d6d6ce; --trait: #b5b5ac;
+  --texte: #0c0c0c; --texte-2: #4b4b47; --crete: #0c0c0c; --sur-crete: #f6f6f0;
+}
+/* Affichage canapé : tout est exprimé en rem, il suffit donc d'agrandir la base. */
+/* Base 24 px : le petit texte (0,8 rem) reste au-dessus des 18 px que demande
+   Microsoft pour une télé (12 epx, à multiplier par 1,5 en HTML). */
+:root.canape { font-size: 24px; }
+/* Zone sûre : rien d'important dans les 5 % du bord, que certaines télés rognent
+   (règle commune à Android TV et Fire TV). */
+.canape main { padding: 5vh 5vw; }
+.canape nav { padding-top: 5vh; padding-bottom: 5vh; }
+
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--fond); color: var(--texte); font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+       line-height: 1.5; height: 100vh; overflow: hidden; display: grid;
+       grid-template-columns: 13rem 1fr; grid-template-rows: 1fr auto; }
+.canape body { grid-template-columns: 4.6rem 1fr; }
+button, input, select { font: inherit; color: inherit; }
+button { background: none; border: 0; cursor: pointer; }
+h1 { font-size: 1.9rem; font-weight: 650; letter-spacing: -.01em; }
+h2 { font-size: 1.15rem; font-weight: 600; margin: 2rem 0 .8rem; }
+svg { width: 1.35rem; height: 1.35rem; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Focus toujours visible : indispensable au clavier et à la télécommande. */
+:focus-visible { outline: .2rem solid var(--accent); outline-offset: .15rem; border-radius: .5rem; }
+
+/* --- Rail de navigation --- */
+nav { grid-row: 1; background: var(--surface); border-right: 1px solid var(--trait); padding: 1.2rem .7rem; display: flex; flex-direction: column; gap: .2rem; }
+.marque { font-weight: 700; letter-spacing: .14em; font-size: .8rem; color: var(--texte-2); padding: .3rem .8rem 1.2rem; }
+nav button { display: flex; align-items: center; gap: .8rem; padding: .7rem .8rem; border-radius: .6rem; color: var(--texte-2); min-height: 2.9rem; text-align: left; }
+nav button:hover { background: var(--surface-2); color: var(--texte); }
+nav button.actif { color: var(--texte); background: var(--surface-2); box-shadow: inset .2rem 0 0 var(--accent); }
+.canape nav span, .canape .marque { display: none; }
+.canape nav button { justify-content: center; }
+.etat-nas { margin-top: auto; font-size: .78rem; color: var(--texte-2); padding: .8rem; display: flex; gap: .5rem; align-items: center; }
+.etat-nas i { width: .55rem; height: .55rem; border-radius: 50%; background: #d8a23c; flex: none; }
+.canape .etat-nas b { display: none; }
+
+/* --- Zone principale --- */
+main { grid-row: 1; overflow-y: auto; overflow-x: hidden; padding: 1.4rem 2.2rem 3rem; scroll-behavior: smooth; }
+.entete { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-bottom: 1.6rem; }
+.champ { flex: 1; max-width: 34rem; display: flex; align-items: center; gap: .6rem; background: var(--surface); border: 1px solid var(--trait); border-radius: .7rem; padding: 0 .9rem; min-height: 2.9rem; color: var(--texte-2); }
+.champ input { flex: 1; background: none; border: 0; outline: 0; color: var(--texte); min-width: 0; }
+.bascule { margin-left: auto; display: flex; background: var(--surface); border: 1px solid var(--trait); border-radius: .7rem; padding: .2rem; }
+.bascule button { display: flex; gap: .45rem; align-items: center; padding: .45rem .8rem; border-radius: .5rem; color: var(--texte-2); min-height: 2.5rem; font-size: .9rem; }
+.bascule button.actif { background: var(--surface-2); color: var(--texte); }
+.rond { width: 2.9rem; height: 2.9rem; border-radius: .7rem; border: 1px solid var(--trait); background: var(--surface); display: grid; place-items: center; }
+.vue { display: none; } .vue.visible { display: block; animation: entree .2s ease-out; }
+@keyframes entree { from { opacity: 0; transform: translateY(.4rem); } }
+
+/* --- Cartes --- */
+.rangee { display: grid; grid-auto-flow: column; grid-auto-columns: 10rem; gap: 1rem; overflow-x: auto; padding: .4rem .3rem 1rem; margin: 0 -.3rem; scrollbar-width: none; }
+.grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 1.4rem 1rem; }
+.carte { text-align: left; border-radius: .6rem; transition: transform .15s ease-out; }
+/* Agrandissement de 5 % au focus (valeur médiane conseillée par Google pour la télé) ;
+   l'écart entre cartes évite que la carte agrandie recouvre ses voisines. */
+.carte:hover, .carte:focus-visible { transform: scale(1.05); }
+.titre-rangee { display: flex; align-items: baseline; gap: 1rem; } .titre-rangee .lien { font-size: .88rem; margin-left: auto; }
+.jaquette { aspect-ratio: 2 / 3; border-radius: .55rem; position: relative; overflow: hidden; display: flex; align-items: flex-end; padding: .8rem;
+            font-weight: 700; font-size: 1.05rem; line-height: 1.15; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.5); box-shadow: 0 .4rem 1.2rem rgba(0,0,0,.28); }
+.jaquette.paysage { aspect-ratio: 16 / 9; }
+.jaquette.carre { aspect-ratio: 1; }
+.jaquette .vu { position: absolute; top: .5rem; right: .5rem; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: rgba(0,0,0,.55); display: grid; place-items: center; }
+.jaquette .vu svg { width: .85rem; height: .85rem; stroke-width: 3; }
+.avance { position: absolute; left: 0; right: 0; bottom: 0; height: .28rem; background: rgba(255,255,255,.25); }
+.avance i { display: block; height: 100%; background: var(--accent); }
+.legende { padding: .5rem .1rem 0; font-size: .9rem; } .legende small { display: block; color: var(--texte-2); font-size: .8rem; }
+.reprendre { grid-auto-columns: 21rem; }
+.tuiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1rem; }
+.tuile { background: var(--surface); border: 1px solid var(--trait); border-radius: .8rem; padding: 1rem 1.1rem; display: flex; gap: .9rem; align-items: center; text-align: left; min-height: 4.6rem; }
+.tuile:hover { background: var(--surface-2); } .tuile small { color: var(--texte-2); display: block; font-size: .82rem; }
+.pastille { width: 2.6rem; height: 2.6rem; border-radius: .6rem; background: var(--surface-2); display: grid; place-items: center; color: var(--accent); flex: none; }
+
+/* --- Onglets, filtres, boutons --- */
+.onglets { display: flex; gap: .3rem; border-bottom: 1px solid var(--trait); margin-bottom: 1rem; }
+.onglets button { padding: .7rem 1rem; color: var(--texte-2); border-bottom: .16rem solid transparent; min-height: 2.9rem; }
+.onglets button.actif { color: var(--texte); border-color: var(--accent); }
+.filtres { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: 1.4rem; }
+.puce { border: 1px solid var(--trait); border-radius: 2rem; padding: .35rem .9rem; font-size: .88rem; color: var(--texte-2); min-height: 2.3rem; }
+.puce.actif { background: var(--texte); color: var(--fond); border-color: var(--texte); }
+.tri { margin-left: auto; color: var(--texte-2); font-size: .88rem; }
+.bouton { display: inline-flex; align-items: center; gap: .6rem; padding: .7rem 1.2rem; border-radius: .7rem; border: 1px solid var(--trait); background: var(--surface); min-height: 2.9rem; font-weight: 550; }
+.bouton:hover { background: var(--surface-2); }
+.bouton.principal { background: var(--accent); color: var(--sur-accent); border-color: transparent; }
+
+/* --- Fiche --- */
+.fiche { display: grid; grid-template-columns: 15rem 1fr; gap: 2.2rem; align-items: start; }
+.fiche p { color: var(--texte-2); max-width: 44rem; margin: .8rem 0 1.2rem; }
+.meta { color: var(--texte-2); font-size: .92rem; margin-top: .3rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.pistes { display: grid; grid-template-columns: auto 1fr; gap: .5rem 1.2rem; font-size: .92rem; margin-top: 1.6rem; align-items: center; }
+.pistes dt { color: var(--texte-2); } .lien { color: var(--accent); text-decoration: underline; text-underline-offset: .2em; }
+
+/* --- Listes (playlists, résultats) --- */
+.deux { display: grid; grid-template-columns: 17rem 1fr; gap: 2rem; }
+.liste button, .ligne { display: flex; align-items: center; gap: .8rem; width: 100%; padding: .6rem .7rem; border-radius: .6rem; text-align: left; min-height: 3.1rem; }
+.liste button:hover, .ligne:hover { background: var(--surface); }
+.liste button.actif { background: var(--surface-2); }
+.liste small, .ligne small { color: var(--texte-2); display: block; font-size: .8rem; }
+.ligne { border-bottom: 1px solid var(--trait); border-radius: 0; cursor: grab; }
+.ligne.deplace { opacity: .4; }
+.ligne .duree { margin-left: auto; color: var(--texte-2); font-variant-numeric: tabular-nums; font-size: .88rem; }
+.ligne .poignee { color: var(--texte-2); }
+.regle { background: var(--surface); border: 1px solid var(--trait); border-radius: .8rem; padding: .9rem 1rem; margin: 1rem 0; display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; font-size: .92rem; color: var(--texte-2); }
+.regle b { background: var(--surface-2); color: var(--texte); border-radius: .4rem; padding: .15rem .55rem; font-weight: 550; }
+.resultat { display: grid; grid-template-columns: 9rem 1fr auto; gap: 1rem; align-items: center; padding: .7rem; border-radius: .7rem; width: 100%; text-align: left; }
+.resultat:hover { background: var(--surface); }
+.resultat q { quotes: "« " " »"; color: var(--texte-2); display: block; }
+mark { background: none; color: var(--accent); font-weight: 600; }
+.instant { font-variant-numeric: tabular-nums; border: 1px solid var(--trait); border-radius: .5rem; padding: .2rem .6rem; font-size: .88rem; }
+
+/* --- Mini-lecteur audio : la musique reste pilotable depuis tous les écrans --- */
+footer { grid-column: 1 / 3; background: var(--surface); border-top: 1px solid var(--trait); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: .55rem 1.2rem; gap: 1rem; position: relative; }
+footer .titre { display: flex; gap: .8rem; align-items: center; min-width: 0; } footer small { color: var(--texte-2); display: block; font-size: .8rem; }
+footer .jaquette { width: 2.9rem; padding: 0; flex: none; box-shadow: none; }
+footer .commandes { display: flex; gap: .3rem; align-items: center; } footer .droite { justify-self: end; display: flex; gap: .3rem; }
+.touche { width: 2.9rem; height: 2.9rem; border-radius: 50%; display: grid; place-items: center; }
+.touche:hover { background: var(--surface-2); } .touche.grosse { background: var(--texte); color: var(--fond); }
+footer > i { position: absolute; left: 0; top: -1px; height: .16rem; width: 37%; background: var(--accent); }
+
+/* --- Lecteur vidéo plein écran (toujours sombre, quel que soit le thème) --- */
+#lecteur { position: fixed; inset: 0; background: #000; z-index: 10; display: none; color: #eceef2; --trait: #3a3e48; --texte-2: #b9bdc6; --surface-2: rgba(255,255,255,.14); }
+#lecteur.visible { display: block; }
+#scene { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; }
+/* Image factice au format 4/3 pour montrer les réglages Original, Remplir, Étirer. */
+#image, #image-origine { height: 100%; aspect-ratio: 4 / 3; transition: transform .25s ease-out, filter .25s;
+         background: radial-gradient(60% 45% at 68% 30%, #f6c58a 0, transparent 60%), radial-gradient(90% 60% at 30% 95%, #1b3a4b 0, transparent 70%), linear-gradient(170deg, #36506b, #151b28 70%); }
+#scene.remplir #image { transform: scale(1.34); }
+#scene.etirer #image { transform: scaleX(1.34); }
+#scene.vives #image { filter: saturate(1.55) contrast(1.06); }
+#scene.cinema #image { filter: contrast(1.08) sepia(.14); }
+#grain { position: absolute; inset: 0; opacity: 0; pointer-events: none; mix-blend-mode: overlay; transition: opacity .25s;
+         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"); }
+#scene.cinema #grain { opacity: .55; }
+#soustitre { position: absolute; left: 0; right: 0; bottom: 9.5rem; text-align: center; font-size: 1.5rem; text-shadow: 0 2px 8px #000; }
+.habillage { position: absolute; left: 0; right: 0; padding: 1.2rem 2rem; transition: opacity .25s; }
+.haut { top: 0; background: linear-gradient(#000c, transparent); display: flex; gap: 1rem; align-items: center; }
+.bas { bottom: 0; background: linear-gradient(transparent, #000d); padding-top: 3rem; }
+/* Au repos (souris immobile trois secondes), l'habillage s'efface pour laisser l'image seule. */
+#lecteur.repos .habillage { opacity: 0; } #lecteur.repos { cursor: none; }
+.fil { position: relative; height: .4rem; background: rgba(255,255,255,.25); border-radius: .2rem; margin: .6rem 0 .3rem; cursor: pointer; }
+.fil > i { position: absolute; inset: 0 58% 0 0; background: var(--accent); border-radius: .2rem; }
+.fil > i::after { content: ""; position: absolute; right: -.5rem; top: -.3rem; width: 1rem; height: 1rem; border-radius: 50%; background: #fff; }
+.fil b { position: absolute; top: -.25rem; width: .16rem; height: .9rem; background: #fff; opacity: .7; }
+.fil em { position: absolute; top: -1.15rem; width: .6rem; height: .6rem; border-radius: 50%; background: var(--accent); transform: translateX(-50%); }
+.temps { display: flex; justify-content: space-between; font-size: .85rem; color: var(--texte-2); font-variant-numeric: tabular-nums; }
+.barre { display: flex; align-items: center; gap: .3rem; margin-top: .5rem; } .barre .vide { flex: 1; }
+.barre .touche.grosse { background: #fff; color: #000; width: 3.4rem; height: 3.4rem; }
+.volet { position: absolute; top: 4.5rem; right: 1.5rem; bottom: 9rem; width: 23rem; max-width: calc(100% - 3rem); background: var(--voile); backdrop-filter: blur(18px);
+         border: 1px solid var(--trait); border-radius: 1rem; padding: 1.2rem; overflow-y: auto; display: none; }
+.volet.visible { display: block; animation: entree .18s ease-out; }
+.volet h3 { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--texte-2); margin: 1.1rem 0 .5rem; font-weight: 600; }
+.volet h3:first-child { margin-top: 0; }
+.choix { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: rgba(255,255,255,.08); border-radius: .6rem; padding: .2rem; gap: .2rem; }
+.choix button { padding: .5rem .3rem; border-radius: .45rem; font-size: .86rem; min-height: 2.6rem; color: var(--texte-2); }
+.choix button.actif { background: #fff; color: #000; font-weight: 600; }
+
+/* ================= Habillage « Mire » =================
+   Cette couche donne son identité à la maquette : angles vifs, filets, typographie
+   d'antenne, couleur du rayon courant, blanc de crête pour ce qui joue. */
+@font-face { font-family: "Unbounded"; src: url("assets/fonts/unbounded-latin.woff2") format("woff2"); font-weight: 200 900; }
+@font-face { font-family: "Schibsted Grotesk"; src: url("assets/fonts/schibsted-grotesk-latin.woff2") format("woff2"); font-weight: 400 900; }
+body { font-family: "Schibsted Grotesk", "Segoe UI", sans-serif; }
+* { border-radius: 0 !important; }
+::selection { background: var(--crete); color: var(--sur-crete); }
+main, .volet { scrollbar-color: var(--trait) transparent; scrollbar-width: thin; }
+h1, h2, .marque { font-family: "Unbounded", sans-serif; }
+h1 { font-weight: 700; font-size: 2.2rem; letter-spacing: -.03em; color: var(--crete); }
+h2 { font-weight: 600; font-size: 1.05rem; border-top: 1px solid var(--trait); padding-top: 1.1rem; margin-top: 1.6rem; color: var(--crete); }
+
+/* Barres de mire : marque, bandeau de rayon (la barre du rayon courant s'élargit), écran d'attente. */
+.barres { display: flex; height: .45rem; } .barres i { flex: 1; transition: flex .3s cubic-bezier(.2, .8, .2, 1); } .barres i.actif { flex: 5; }
+#bandeau { margin: -1.4rem -2.2rem 1.4rem; height: .55rem; }
+.canape #bandeau { margin: -5vh -5vw 1.6rem; }
+
+/* Rail : le libellé reste toujours visible (la couleur seule ne suffit pas à nommer un rayon). */
+.canape body { grid-template-columns: 12.5rem 1fr; }
+.canape nav span, .canape .marque { display: revert; } .canape nav button { justify-content: flex-start; }
+.marque { font-weight: 800; font-size: 1.45rem; letter-spacing: -.02em; color: var(--crete); padding: .2rem .8rem .5rem; }
+nav .barres { margin: 0 .8rem 1.2rem; }
+nav button i { width: .8rem; height: .8rem; flex: none; }
+nav button.actif { background: var(--rayon); color: var(--sur-rayon); font-weight: 700; box-shadow: none; }
+nav button.actif i { background: var(--sur-rayon) !important; }
+.attente { margin-top: auto; border: 1px solid var(--trait); }
+.attente .barres { height: 2.2rem; margin: 0; } .attente p { font-size: .76rem; line-height: 1.35; padding: .5rem .6rem; color: var(--texte-2); }
+
+/* Cartes : pas d'ombre, un liseré à la couleur du rayon d'origine. */
+.jaquette { box-shadow: none; }
+.carte .jaquette { border-bottom: .3rem solid var(--rc, transparent); }
+.avance { bottom: 0; background: rgba(0, 0, 0, .55); }
+.bouton.principal { background: var(--rayon); color: var(--sur-rayon); }
+.pastille { background: var(--rouge); color: #0c0c0c; }
+.onglets button.actif, .lien { color: var(--crete); }
+mark { background: var(--bleu); color: #fff; padding: 0 .25em; font-weight: 500; }
+
+/* Rayon vide ou en attente : la mire, comme à l'antenne quand il n'y a rien à diffuser. */
+
+/* Lecture en cours : barre blanche en bas de tous les écrans. */
+footer { background: var(--crete); color: var(--sur-crete); border: 0; }
+footer small { color: inherit; opacity: .72; } footer > i { background: var(--sur-crete); top: 0; height: .2rem; }
+footer .touche.grosse { background: var(--sur-crete); color: var(--crete); } footer .touche:hover { background: rgba(128, 128, 128, .3); }
+footer .jaquette { border: 0; }
+
+/* Lecteur : anneau « vous êtes ici » sur la barre de lecture, signets en carrés jaunes. */
+#lecteur { --crete: #f6f6f0; --accent: #f6f6f0; }
+.fil > i::after { width: 1.3rem; height: 1.3rem; top: -.45rem; right: -.65rem; background: #000; border: .25rem solid #f6f6f0; box-sizing: border-box; border-radius: 50%; }
+.fil em { background: var(--jaune); width: .55rem; height: .55rem; }
+
+/* --- Corrections de relecture --- */
+/* Le blanc plein ne sert qu'au présent : barre de lecture, lecture/pause, position, focus.
+   Titres et liens reprennent la couleur du texte ; la sélection prend l'encre du rayon ou un filet. */
+h1, h2, .marque, .lien, .onglets button.actif { color: var(--texte); }
+h1 { font-size: 2.6rem; line-height: 1.12; }
+.puce.actif { background: var(--rayon); color: var(--sur-rayon); border-color: var(--rayon); }
+.choix button.actif { background: transparent; color: #f6f6f0; outline: 1px solid #f6f6f0; outline-offset: -1px; font-weight: 600; }
+.volet h3 { text-transform: none; letter-spacing: 0; font-size: .9rem; color: #d9d9d2; }
+/* Jauge de reprise : toujours claire, elle est posée sur une image et non sur le thème. */
+.avance i { background: #f6f6f0; }
+/* Pictogrammes aux bouts carrés, comme le reste de l'habillage. */
+svg { stroke-linecap: square; stroke-linejoin: miter; }
+
+/* Barre du bas : piste lisible et anneau « vous êtes ici », comme dans le lecteur. */
+footer > i { left: 0; right: 0; width: auto; top: 0; height: .3rem; background: color-mix(in srgb, var(--sur-crete) 22%, transparent); }
+footer > i::before { content: ""; position: absolute; inset: 0 63% 0 0; background: var(--sur-crete); }
+footer > i::after { content: ""; position: absolute; left: calc(37% - .55rem); top: -.4rem; width: 1.1rem; height: 1.1rem; box-sizing: border-box; border-radius: 50%; background: var(--crete); border: .24rem solid var(--sur-crete); }
+footer :focus-visible { outline-color: var(--sur-crete); }
+.code-temps { font-variant-numeric: tabular-nums; font-size: .88rem; align-self: center; margin-right: .6rem; }
+
+/* L'encre informe là où les contenus sont mêlés (accueil, playlists, recherche) ; dans la grille
+   d'un rayon elle répéterait le rail, donc pas de liseré. Les signets sont des marques de
+   l'utilisateur, pas un rayon : carré au filet, sans encre. */
+#zone-grille .carte .jaquette { border-bottom: 0; }
+.encre { width: .7rem; height: .7rem; flex: none; } .origine { display: flex; align-items: center; gap: .5rem; }
+.fil em { background: #0c0c0c; border: .12rem solid #f6f6f0; box-sizing: border-box; }
+
+/* Cartes alignées par le haut : une légende sur deux lignes ne décale plus sa jaquette. */
+.carte { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 0; }
+.rangee { align-items: start; padding-block: 1.1rem; }
+/* La carte en focus grossit de 5 % et porte un contour : on lui garde de la marge au défilement,
+   sinon le contour est rogné par le bord de la rangée ou caché par la barre du bas. */
+.carte { scroll-margin: 1.6rem; }
+#vue-playlists .deux > div:first-child h1 { font-size: 1.05rem; font-weight: 600; letter-spacing: 0; }
+.attente p { font-size: .8rem; }
+
+/* Rayon vide : la mire d'attente. Barres, échelle de gris, cartouche portant le message. */
+.mire-attente { grid-column: 1 / -1; position: relative; display: grid; grid-template-rows: 1fr 3.2rem; height: calc(100vh - 17rem); min-height: 22rem; border: 1px solid var(--trait); }
+.mire-attente .barres { height: auto; } .echelle { display: flex; } .echelle i { flex: 1; }
+.cartouche { position: absolute; left: 50%; top: 44%; translate: -50% -50%; width: min(30rem, 80%); background: #0c0c0c; color: #d9d9d2; border: 1px solid #f6f6f0; padding: 1.5rem 1.8rem; display: grid; gap: .9rem; justify-items: start; }
+.cartouche strong { font-family: "Unbounded", sans-serif; font-weight: 700; font-size: 1.5rem; letter-spacing: -.02em; color: #f6f6f0; }
+
+/* Thème clair : un filet garde lisibles les encres claires (gris, jaune, cyan) sur fond clair. */
+.clair nav button i, .clair .barres i, .clair .encre { outline: 1px solid rgba(0, 0, 0, .4); outline-offset: -1px; }
+
+/* Canapé : la zone sûre de 5 % couvre aussi le rail et la barre du bas, pas seulement le contenu. */
+.canape body { grid-template-columns: calc(12.5rem + 5vw) 1fr; }
+.canape nav { padding-left: 5vw; }
+.canape main { padding: 5vh 5vw 5vh 2.2rem; }
+.canape #bandeau { margin: -5vh -5vw 1.6rem -2.2rem; }
+.canape footer { padding: .8rem 5vw 5vh; }
+
+/* --- Seconde relecture --- */
+/* Barre du bas : la piste descend dans la barre, sinon la partie lue (noire) se confond avec la page au-dessus. */
+footer { padding-top: 1.25rem; }
+footer > i { top: .5rem; left: 1.2rem; right: 1.2rem; height: .22rem; }
+footer > i::after { top: -.44rem; }
+.canape footer > i { left: 5vw; right: 5vw; }
+
+/* Lecteur : mêmes neutres que l'appli, volet opaque au filet. Plus de verre dépoli ni de gris bleuté. */
+#lecteur { color: #d9d9d2; --trait: #2e2e2e; --texte-2: #a2a29b; --surface-2: #1f1f1f; }
+.volet { background: #0c0c0c; backdrop-filter: none; -webkit-backdrop-filter: none; border: 1px solid #2e2e2e; }
+.choix { background: transparent; border: 1px solid #2e2e2e; }
+/* Le bouton d'un volet ouvert reste marqué, pour savoir d'où vient le volet. */
+#lecteur:has(#volet-reglages.visible) [data-volet="volet-reglages"],
+#lecteur:has(#volet-file.visible) [data-volet="volet-file"] { outline: 1px solid #f6f6f0; outline-offset: -1px; }
+
+/* Canapé : aucun texte secondaire sous 1 rem (24 px), lisible à trois mètres ;
+   et trois vignettes « Reprendre » entières dans la zone sûre. */
+.canape small, .canape .puce, .canape .attente p, .canape .tri, .canape .code-temps, .canape .meta { font-size: 1rem; }
+.canape .legende, .canape .lien, .canape .duree, .canape .instant, .canape #vue-recherche .jaquette,.canape [aria-label="Affichage"] button { font-size: 1rem; }
+.canape #zone-reprendre { grid-auto-columns: calc((100% - 2rem) / 3); }
+
+::placeholder { color: var(--texte-2); opacity: 1; }
+.puce svg { width: .9em; height: .9em; vertical-align: -.1em; margin-right: .25em; }
+
+/* --- Ouverture en mire --- */
+/* Les barres couvrent l'écran le temps du chargement, puis se replient pour devenir le bandeau du haut. */
+.marque { cursor: pointer; text-align: left; }
+#ouverture { position: fixed; inset: 0; z-index: 30; display: none; pointer-events: none; }
+#ouverture.joue { display: block; }
+#ouverture .barres { position: absolute; inset: 0; height: auto; transform-origin: top; animation: repli .5s .75s cubic-bezier(.7, 0, .2, 1) forwards; }
+#ouverture strong { position: absolute; left: 6vw; bottom: 8vh; font-family: "Unbounded", sans-serif; font-weight: 800; font-size: 19vw; line-height: .9; letter-spacing: -.04em;
+  color: #0c0c0c; animation: sortie-nom .3s .7s ease-in forwards; }
+@keyframes repli { to { transform: scaleY(.008); } }
+@keyframes sortie-nom { to { opacity: 0; translate: 0 -4vh; } }
+
+/* --- Écran de veille (canapé) --- */
+/* Mire assombrie et cartouche qui change de place : une image fixe et vive marquerait une dalle OLED. */
+#veille { position: fixed; inset: 0; z-index: 25; background: #000; display: grid; grid-template-rows: 1fr 12vh; }
+#veille[hidden] { display: none; }
+#veille .barres, #veille .echelle { height: auto; opacity: .45; }
+#veille .cartouche { width: min(34rem, 70%); left: var(--x, 50%); top: var(--y, 45%); transition: left 2s ease-in-out, top 2s ease-in-out; gap: .5rem; }
+#veille .cartouche strong { font-size: 3.2rem; }
+.horloge { font-family: "Unbounded", sans-serif; font-weight: 600; font-size: 4.6rem; line-height: 1; font-variant-numeric: tabular-nums; color: #f6f6f0; }
+.horloge small { font-size: .45em; opacity: .7; }
+
+/* --- Réglages --- */
+/* Réglages n'est pas un rayon : pas d'encre, un carré au filet. */
+.entree-reglages { margin-top: auto; } .entree-reglages + .attente { margin-top: .6rem; }
+nav .entree-reglages i { background: transparent; outline: 1px solid var(--texte-2); outline-offset: -1px; }
+nav .entree-reglages.actif { background: var(--surface-2); color: var(--texte); font-weight: 700; }
+.reglages { display: grid; grid-template-columns: 13rem minmax(0, 46rem); gap: 2.4rem; margin-top: 1.4rem; align-items: start; }
+.sommaire { display: grid; gap: .2rem; position: sticky; top: 0; }
+.sommaire button { text-align: left; padding: .7rem .9rem; min-height: 2.9rem; color: var(--texte-2); border-left: 0; }
+.sommaire button.actif { color: var(--texte); background: var(--surface-2); font-weight: 700; }
+.section { display: none; } .section.visible { display: block; }
+.section h2 { margin: 0 0 1rem; } .section h3 { font-family: "Unbounded", sans-serif; font-size: .85rem; font-weight: 600; margin: 2rem 0 .6rem; color: var(--texte); }
+.source, .reglage-ligne { display: flex; align-items: center; gap: .8rem; padding: .7rem 0; border-bottom: 1px solid var(--trait); flex-wrap: wrap; }
+.source > div:first-of-type, .reglage-ligne > span { flex: 1 1 14rem; min-width: 0; }
+.source small, .reglage-ligne small { display: block; color: var(--texte-2); font-size: .82rem; margin-top: .15rem; max-width: 34rem; }
+.reglage-ligne .choix { flex: 0 1 auto; } .reglage-ligne .choix button { padding-inline: .9rem; white-space: nowrap; }
+.reglage-ligne .encre { display: inline-block; margin-right: .4rem; }
+/* État d'une source : le libellé porte le sens, le carré le rappelle. */
+.etat { font-size: .85rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .45rem; }
+.etat::before { content: ""; width: .6rem; height: .6rem; background: var(--vert); }
+.etat.veille::before { background: transparent; outline: 1px solid var(--texte-2); outline-offset: -1px; }
+.etat.absent { color: var(--rouge); } .etat.absent::before { background: var(--rouge); }
+.section .actions { display: flex; gap: .6rem; margin: 1.2rem 0; flex-wrap: wrap; }
+.champ-adresse { display: grid; gap: .4rem; margin-top: 1rem; font-size: .9rem; color: var(--texte-2); }
+.champ-adresse input { background: var(--surface); border: 1px solid var(--trait); color: var(--texte); padding: .7rem .9rem; font: inherit; max-width: 26rem; }
+.note { color: var(--texte-2); font-size: .88rem; margin: 1rem 0 0; max-width: 40rem; }
+/* Réglages hors lecteur : option choisie à l'encre neutre de l'accueil, le blanc reste au présent. */
+#vue-reglages .choix button.actif { background: var(--gris); color: #0c0c0c; outline: 0; }
+.apercu { height: 9rem; background: linear-gradient(165deg, #2c4a5e, #0f1820); display: grid; align-items: end; justify-items: center; padding-bottom: 1.4rem; margin-bottom: .8rem; border-bottom: 1.2rem solid #000; }
+.apercu span { color: #fff; font-size: 1.15rem; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000; padding: .1rem .5rem; }
+.apercu.petit span { font-size: .9rem; } .apercu.grand span { font-size: 1.45rem; } .apercu.tres-grand span { font-size: 1.8rem; }
+.apercu.jaune span { color: #e4cf1c; } .apercu.bandeau span { background: #000; text-shadow: none; }
+.apercu.bande { padding-bottom: 0; } .apercu.bande span { translate: 0 1.25rem; font-size: .8rem; }
+
+/* --- Lecteur : provenance d'un réglage, comparaison, proposition --- */
+.volet { overflow-y: auto; scrollbar-width: none; } .volet .reglage { margin-bottom: 1.1rem; }
+.volet .reglage h3, .volet > h3 { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; }
+.origine { font-size: .78rem; font-weight: 400; color: #a2a29b; }
+.reglage.modifie .origine { color: #f6f6f0; }
+.portee { display: none; gap: 1rem; margin-top: .5rem; } .reglage.modifie .portee { display: flex; }
+.portee button { font-size: .82rem; color: #d9d9d2; text-decoration: underline; text-underline-offset: .2em; min-height: 2rem; }
+.choix.deux-rangs { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+.volet details { margin-top: .5rem; font-size: .85rem; } .volet summary { cursor: pointer; color: #a2a29b; min-height: 2rem; }
+.curseur { display: grid; grid-template-columns: 6rem 1fr; align-items: center; gap: .6rem; margin: .3rem 0; } .curseur input { accent-color: #f6f6f0; }
+#comparer { width: 100%; justify-content: center; margin-bottom: .4rem; color: #d9d9d2; border: 1px solid #2e2e2e; }
+.decalage { display: flex; align-items: center; gap: .5rem; padding: .4rem 0; font-size: .9rem; }
+.decalage span { flex: 1; } .decalage small { display: block; color: #a2a29b; font-size: .78rem; } .decalage output { min-width: 4.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+#scene.vieux #image { filter: contrast(1.12) saturate(.8) blur(.3px); } #scene.anime #image { filter: saturate(1.25) contrast(1.12); }
+/* Comparaison : moitié droite sans aucun réglage, filet au milieu. */
+#image-origine { position: absolute; left: 50%; top: 0; translate: -50% 0; clip-path: inset(0 0 0 50%); display: none; }
+.repere { position: absolute; top: 5rem; display: none; background: #0c0c0c; color: #f6f6f0; padding: .3rem .7rem; font-size: .85rem; border: 1px solid #f6f6f0; }
+.repere.gauche { right: calc(50% + 1rem); } .repere.droite { left: calc(50% + 1rem); }
+#scene.compare #image-origine, #scene.compare .repere { display: block; }
+#scene.compare #grain { clip-path: inset(0 50% 0 0); }
+#scene.compare::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #f6f6f0; }
+#proposition { position: absolute; left: 50%; top: 4.6rem; translate: -50% 0; background: #0c0c0c; border: 1px solid #f6f6f0; color: #d9d9d2; padding: .8rem 1rem; display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; max-width: min(44rem, 90%); z-index: 2; }
+#proposition small { flex-basis: 100%; color: #a2a29b; font-size: .8rem; } #proposition.traitee { display: none; }
+#proposition .bouton { color: #d9d9d2; border: 1px solid #2e2e2e; }
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+
+<nav aria-label="Navigation principale">
+  <button class="marque" id="rejouer" title="Rejouer l'ouverture">Mire</button>
+  <div class="barres" data-barres></div>
+  <button data-vue="accueil" data-cle="accueil" class="actif"><i style="background:var(--gris)"></i><span>Accueil</span></button>
+  <button data-rayon="Films" data-cle="Films"><i style="background:var(--jaune)"></i><span>Films</span></button>
+  <button data-rayon="Séries" data-cle="Séries"><i style="background:var(--cyan)"></i><span>Séries</span></button>
+  <button data-rayon="Vidéos perso" data-cle="Vidéos perso"><i style="background:var(--vert)"></i><span>Vidéos perso</span></button>
+  <button data-rayon="Musique" data-cle="Musique"><i style="background:var(--magenta)"></i><span>Musique</span></button>
+  <button data-vue="playlists" data-cle="playlists"><i style="background:var(--rouge)"></i><span>Playlists</span></button>
+  <button data-vue="recherche" data-cle="recherche"><i style="background:var(--bleu)"></i><span>Recherche</span></button>
+  <button class="entree-reglages" data-vue="reglages" data-cle="reglages"><i></i><span>Réglages</span></button>
+  <div class="attente" title="Le NAS dort : la bibliothèque reste consultable, il se réveillera à la lecture."><div class="barres" data-barres></div><p>NAS en veille. La bibliothèque reste consultable.</p></div>
+</nav>
+
+<main id="principal">
+  <div class="barres" id="bandeau" data-barres aria-hidden="true"></div>
+  <div class="entete">
+    <label class="champ"><svg data-i="loupe"></svg><input id="saisie" placeholder="Un titre, une étiquette ou une phrase entendue" aria-label="Rechercher"></label>
+    <div class="bascule" role="group" aria-label="Affichage">
+      <button id="mode-bureau" class="actif"><svg data-i="souris"></svg>Bureau</button>
+      <button id="mode-canape"><svg data-i="tele"></svg>Canapé</button>
+    </div>
+    <button class="rond" id="theme" aria-label="Thème clair ou sombre"><svg data-i="soleil"></svg></button>
+  </div>
+
+  <section class="vue visible" id="vue-accueil">
+    <!-- Reprendre est la première chose à l'écran : c'est la plainte n° 1 contre les applis de streaming.
+         « Retirer des titres » évite que la rangée s'encombre de vidéos abandonnées. -->
+    <div class="titre-rangee"><h1>Reprendre</h1><button class="lien">Retirer des titres</button></div>
+    <div class="rangee reprendre" id="zone-reprendre"></div>
+    <h2>Ajoutés récemment</h2>
+    <div class="rangee" id="zone-recents"></div>
+    <h2>Vos playlists</h2>
+    <div class="tuiles" id="zone-tuiles"></div>
+  </section>
+
+  <section class="vue" id="vue-bibliotheque">
+    <h1 id="rayon-titre" style="margin-bottom:1rem"></h1>
+    <div class="filtres" id="filtres"></div>
+    <div class="grille" id="zone-grille"></div>
+  </section>
+
+  <section class="vue" id="vue-fiche">
+    <button class="bouton" data-retour style="margin-bottom:1.4rem"><svg data-i="retour"></svg>Retour au rayon</button>
+    <div class="fiche">
+      <div class="jaquette" id="fiche-jaquette"></div>
+      <div>
+        <h1 id="fiche-titre"></h1>
+        <div class="meta" id="fiche-meta"></div>
+        <p id="fiche-resume">Un éclusier à la retraite reprend du service pour une dernière traversée, le long d'un canal que plus personne n'emprunte.</p>
+        <div class="actions">
+          <button class="bouton principal" data-lire><svg data-i="lecture"></svg><span id="fiche-lire">Reprendre à 52 min</span></button>
+          <button class="bouton"><svg data-i="file"></svg>Lire ensuite</button>
+          <button class="bouton"><svg data-i="plus"></svg>Ajouter à une playlist</button>
+        </div>
+        <dl class="pistes">
+          <dt>Audio</dt><dd>Français 5.1, anglais stéréo</dd>
+          <dt>Sous-titres</dt><dd>Aucun dans le fichier. <button class="lien">Les générer sur ce poste</button></dd>
+          <dt>Étiquettes</dt><dd><button class="puce">drame</button> <button class="puce">à revoir</button> <button class="puce"><svg data-i="plus"></svg>étiquette</button></dd>
+          <dt>Signets</dt><dd id="fiche-signets"><button class="puce">0:14:02 La première écluse</button> <button class="puce">1:03:40 L'orage</button></dd>
+          <dt>Emplacement</dt><dd>NAS, dossier Films</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section class="vue" id="vue-playlists">
+    <div class="deux">
+      <div>
+        <h1 style="margin-bottom:1rem">Playlists</h1>
+        <div class="liste" id="liste-playlists"></div>
+        <button class="bouton" style="margin-top:1rem"><svg data-i="plus"></svg>Nouvelle playlist</button>
+      </div>
+      <div>
+        <h1 id="pl-titre"></h1>
+        <div class="meta" id="pl-meta"></div>
+        <div class="regle" id="pl-regle"></div>
+        <div class="actions" style="margin:1rem 0"><button class="bouton principal" data-lire><svg data-i="lecture"></svg>Lire</button><button class="bouton">Aléatoire</button><button class="bouton">Garder hors ligne</button></div>
+        <div id="pl-contenu"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="vue" id="vue-recherche">
+    <h1>« on se retrouve à la gare »</h1>
+    <h2>Dans ce qui est dit</h2>
+    <div id="zone-paroles"></div>
+    <h2>Dans les titres et les étiquettes</h2>
+    <div class="meta">Aucun titre ne correspond.</div>
+  </section>
+  <section class="vue" id="vue-reglages">
+    <h1>Réglages</h1>
+    <div class="reglages">
+      <div class="sommaire" role="tablist" aria-label="Sections des réglages">
+        <button class="actif" data-section="sources">Sources</button>
+        <button data-section="lecture">Lecture</button>
+        <button data-section="soustitres">Sous-titres</button>
+        <button data-section="image-son">Image et son</button>
+        <button data-section="bibliotheque">Bibliothèque</button>
+      </div>
+
+      <div class="section visible" id="section-sources">
+        <h2>Où sont vos fichiers</h2>
+        <div class="source"><i class="encre" style="background:var(--jaune)"></i><div>\\NAS-SALON\video\Films<small>Rayon Films · 312 titres</small></div><span class="etat ok">En ligne</span><button class="bouton">Retirer</button></div>
+        <div class="source"><i class="encre" style="background:var(--vert)"></i><div>\\NAS-SALON\photo\Vidéos famille<small>Rayon Vidéos perso · 148 titres</small></div><span class="etat veille">En veille</span><button class="bouton">Réveiller</button><button class="bouton">Retirer</button></div>
+        <div class="source"><i class="encre" style="background:var(--magenta)"></i><div>D:\Musique<small>Rayon Musique · 2 140 titres</small></div><span class="etat ok">En ligne</span><button class="bouton">Retirer</button></div>
+        <div class="source"><i class="encre" style="background:var(--cyan)"></i><div>\\VIEUX-PC\series<small>Rayon Séries · vu pour la dernière fois le 2 novembre</small></div><span class="etat absent">Injoignable</span><button class="bouton">Réessayer</button><button class="bouton">Retirer</button></div>
+        <div class="actions">
+          <button class="bouton principal" id="chercher-reseau">Chercher sur le réseau</button>
+          <button class="bouton">Ajouter un dossier de ce poste</button>
+        </div>
+        <div id="trouves" hidden>
+          <h3>Trouvé sur votre réseau</h3>
+          <div class="source"><div>NAS-SALON<small>Synology · partages : video, music, photo</small></div><span class="etat ok">Déjà ajouté</span><button class="bouton">Voir les partages</button></div>
+          <div class="source"><div>FREEBOX<small>Disque de la box · partage : Disque dur</small></div><button class="bouton">Voir les partages</button></div>
+          <label class="champ-adresse">Ou saisissez une adresse<input type="text" placeholder="\\serveur\partage" aria-label="Adresse d'un partage réseau"></label>
+          <p class="note">Si un partage demande un identifiant, il est rangé dans le trousseau de Windows ou du Mac, jamais dans Mire.</p>
+        </div>
+        <h3>Quand le NAS dort</h3>
+        <div class="reglage-ligne"><span>Le réveiller à l'ouverture de Mire</span><div class="choix"><button class="actif">Oui</button><button>Non</button></div></div>
+        <div class="reglage-ligne"><span>Chercher les nouveaux fichiers</span><div class="choix"><button class="actif">À l'ouverture</button><button>Toutes les heures</button><button>À la demande</button></div></div>
+      </div>
+
+      <div class="section" id="section-lecture">
+        <h2>Lecture</h2>
+        <div class="reglage-ligne"><span>Un titre déjà commencé</span><div class="choix"><button class="actif">Reprend où j'en étais</button><button>Me demande</button><button>Repart du début</button></div></div>
+        <div class="reglage-ligne"><span>Un titre compte comme vu</span><div class="choix"><button>À 90 %</button><button class="actif">À 95 %</button><button>À la fin</button></div></div>
+        <div class="reglage-ligne"><span>Enchaîner le titre suivant</span><div class="choix"><button class="actif">Non</button><button>Séries seulement</button><button>Toujours</button></div></div>
+        <div class="reglage-ligne"><span>Sauts arrière et avant</span><div class="choix"><button>5 s et 15 s</button><button class="actif">10 s et 30 s</button><button>30 s et 60 s</button></div></div>
+        <div class="reglage-ligne"><span>Langue du son</span><div class="choix"><button class="actif">Français d'abord</button><button>Version originale</button><button>Celle du fichier</button></div></div>
+        <div class="reglage-ligne"><span>Décodage<small>La carte graphique soulage le processeur. Si une image s'affiche mal, passez au processeur.</small></span><div class="choix"><button class="actif">Automatique</button><button>Processeur</button></div></div>
+      </div>
+
+      <div class="section" id="section-soustitres">
+        <h2>Sous-titres</h2>
+        <div class="apercu" id="apercu-st"><span>On se retrouve à la gare.</span></div>
+        <div class="reglage-ligne"><span>Les afficher</span><div class="choix"><button>Toujours</button><button class="actif">Si le son n'est pas en français</button><button>Jamais</button></div></div>
+        <div class="reglage-ligne"><span>Langue</span><div class="choix"><button class="actif">Français</button><button>Anglais</button></div></div>
+        <div class="reglage-ligne"><span>Taille</span><div class="choix" data-apercu="taille"><button data-c="petit">Petite</button><button class="actif" data-c="">Moyenne</button><button data-c="grand">Grande</button><button data-c="tres-grand">Très grande</button></div></div>
+        <div class="reglage-ligne"><span>Style</span><div class="choix" data-apercu="style"><button class="actif" data-c="">Blanc bordé</button><button data-c="jaune">Jaune</button><button data-c="bandeau">Sur bandeau noir</button></div></div>
+        <div class="reglage-ligne"><span>Position</span><div class="choix" data-apercu="position"><button class="actif" data-c="">En bas de l'image</button><button data-c="bande">Dans la bande noire</button></div></div>
+        <h3>Quand le fichier n'en a pas</h3>
+        <div class="reglage-ligne"><span>Sous-titres générés sur ce poste<small>À partir du son, sans rien envoyer en ligne. Le mode précis prend environ quatre fois plus de temps.</small></span><div class="choix"><button class="actif">Rapide</button><button>Précis</button></div></div>
+        <p class="note">Le décalage que vous réglez pendant un film est retenu pour ce fichier.</p>
+      </div>
+
+      <div class="section" id="section-image-son">
+        <h2>Image et son</h2>
+        <p class="note">Un réglage vaut pour tout, pour un dossier, ou pour un seul titre. Le plus précis l'emporte, et le lecteur vous dit toujours d'où vient la valeur.</p>
+        <h3>Regard par défaut</h3>
+        <div class="reglage-ligne"><span><i class="encre" style="background:var(--jaune)"></i> Films</span><div class="choix"><button class="actif">Naturelle</button><button>Cinéma</button><button>Vive</button></div></div>
+        <div class="reglage-ligne"><span><i class="encre" style="background:var(--cyan)"></i> Séries</span><div class="choix"><button class="actif">Naturelle</button><button>Cinéma</button><button>Vive</button></div></div>
+        <div class="reglage-ligne"><span><i class="encre" style="background:var(--vert)"></i> Vidéos perso</span><div class="choix"><button>Naturelle</button><button class="actif">Vive</button><button>Vieux film</button></div></div>
+        <h3>Mire propose, vous décidez</h3>
+        <div class="reglage-ligne"><span>Vidéo entrelacée (vieux caméscope, TNT)<small>Supprime l'effet de peigne sur les mouvements.</small></span><div class="choix"><button class="actif">Corriger seule</button><button>Proposer</button><button>Ne rien faire</button></div></div>
+        <div class="reglage-ligne"><span>Image 4/3 ou bandes noires</span><div class="choix"><button>Remplir seule</button><button class="actif">Proposer</button><button>Ne rien faire</button></div></div>
+        <div class="reglage-ligne"><span>Film HDR sur un écran ordinaire<small>Ramène les couleurs à ce que l'écran sait afficher.</small></span><div class="choix"><button class="actif">Corriger seule</button><button>Ne rien faire</button></div></div>
+        <h3>Son</h3>
+        <div class="reglage-ligne"><span>Même volume d'un fichier à l'autre</span><div class="choix"><button class="actif">Oui</button><button>Non</button></div></div>
+        <div class="reglage-ligne"><span>Mode nuit<small>Rapproche les murmures et les explosions.</small></span><div class="choix"><button>Jamais</button><button class="actif">Après 22 h</button><button>Toujours</button></div></div>
+        <div class="reglage-ligne"><span>Film en 5.1 sur deux enceintes</span><div class="choix"><button class="actif">Garder les voix devant</button><button>Mélange simple</button></div></div>
+        <h3>Décalage du son par sortie</h3>
+        <div class="source"><div>Haut-parleurs du PC<small>Sortie actuelle</small></div><span class="etat ok">0 ms</span></div>
+        <div class="source"><div>Casque Bluetooth<small>Réglé pendant « Minuit, quai 9 »</small></div><span class="etat veille">+ 180 ms</span><button class="bouton">Remettre à zéro</button></div>
+        <h3>Réglages particuliers</h3>
+        <div class="source"><div>14 titres et 2 dossiers ont leurs propres réglages<small>Dossier « Vidéos famille » : Vieux film · « Les Marées de fer » : Cinéma, voix renforcées…</small></div><button class="bouton">Voir la liste</button><button class="bouton">Tout remettre au général</button></div>
+      </div>
+
+      <div class="section" id="section-bibliotheque">
+        <h2>Bibliothèque</h2>
+        <div class="reglage-ligne"><span>Où ranger la bibliothèque<small>Sur le NAS, vos positions de lecture et vos playlists suivent sur tous vos postes.</small></span><div class="choix"><button class="actif">Sur ce poste</button><button>Sur le NAS, partagée</button></div></div>
+        <div class="source"><div>Sauvegarde<small>Dernière : hier à 21 h 04, sur \\NAS-SALON\video\.mire</small></div><button class="bouton">Sauvegarder maintenant</button><button class="bouton">Restaurer</button></div>
+        <div class="source"><div>Playlists<small>3 playlists, 16 éléments</small></div><button class="bouton">Exporter</button><button class="bouton">Importer</button></div>
+        <div class="source"><div>Vignettes<small>1,2 Go sur ce poste. Elles se refont seules.</small></div><button class="bouton">Vider</button></div>
+        <h3>Vie privée</h3>
+        <div class="reglage-ligne"><span>Chercher les jaquettes et résumés en ligne<small>Envoie seulement le titre et l'année du film. Rien d'autre ne sort de chez vous.</small></span><div class="choix"><button class="actif">Non</button><button>Oui</button></div></div>
+        <p class="note">Mire 0.1 · Icare &amp; Dédale. Aucun compte, aucun serveur.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <i></i>
+  <div class="titre"><div class="jaquette carre" style="background:linear-gradient(140deg,#3b6b7a,#141c2b)"></div><div><div>Les Heures bleues</div><small>Trio Arvèse · playlist Soir calme</small></div></div>
+  <div class="commandes">
+    <button class="touche" aria-label="Précédent"><svg data-i="precedent"></svg></button>
+    <button class="touche grosse" aria-label="Pause"><svg data-i="pause"></svg></button>
+    <button class="touche" aria-label="Suivant"><svg data-i="suivant"></svg></button>
+  </div>
+  <div class="droite"><span class="code-temps">02:17 / 06:12 · fin à <span data-fin="235"></span></span>
+    <button class="touche" aria-label="Égaliseur"><svg data-i="curseurs"></svg></button>
+    <button class="touche" aria-label="File d'attente"><svg data-i="file"></svg></button>
+    <button class="touche" aria-label="Volume"><svg data-i="volume"></svg></button>
+  </div>
+</footer>
+
+<div id="lecteur" role="dialog" aria-label="Lecteur vidéo">
+  <div id="scene"><div id="image"></div><div id="image-origine"></div><div id="grain"></div><span class="repere gauche">Réglée</span><span class="repere droite">D'origine</span></div>
+  <div id="proposition"><span>Cette vidéo est en 4/3. Remplir l'écran ?</span><button class="bouton" data-proposer="remplir">Remplir</button><button class="bouton" data-proposer="">Garder les bandes</button><small>Votre choix sera retenu pour ce dossier.</small></div>
+  <div id="soustitre">On se retrouve à la gare.</div>
+  <div class="habillage haut">
+    <button class="touche" id="fermer" aria-label="Retour"><svg data-i="retour"></svg></button>
+    <div><div style="font-weight:600">La Dernière Écluse</div><small style="color:var(--texte-2)">Chapitre 4 · L'orage</small></div>
+  </div>
+  <div class="habillage bas">
+    <div class="fil" title="Traits : chapitres. Points : vos signets.">
+      <i></i><b style="left:12%"></b><b style="left:31%"></b><b style="left:55%"></b><b style="left:78%"></b><em style="left:11%"></em><em style="left:50%"></em>
+    </div>
+    <div class="temps"><span>0:52:10</span><span>reste 1:15:50 · fin à <span data-fin="4550"></span></span></div>
+    <div class="barre">
+      <button class="touche" aria-label="Chapitre précédent"><svg data-i="precedent"></svg></button>
+      <button class="touche" aria-label="Reculer de 10 secondes"><svg data-i="recul"></svg></button>
+      <button class="touche grosse" aria-label="Pause"><svg data-i="pause"></svg></button>
+      <button class="touche" aria-label="Avancer de 10 secondes"><svg data-i="avance"></svg></button>
+      <button class="touche" aria-label="Chapitre suivant"><svg data-i="suivant"></svg></button>
+      <button class="touche" aria-label="Volume"><svg data-i="volume"></svg></button>
+      <span class="vide"></span>
+      <button class="touche" aria-label="Poser un signet"><svg data-i="signet"></svg></button>
+      <button class="touche" data-volet="volet-reglages" aria-label="Image et son"><svg data-i="curseurs"></svg></button>
+      <button class="touche" data-volet="volet-file" aria-label="File d'attente"><svg data-i="file"></svg></button>
+      <button class="touche" aria-label="Plein écran"><svg data-i="plein"></svg></button>
+    </div>
+  </div>
+
+  <aside class="volet" id="volet-reglages" aria-label="Image et son">
+    <button class="bouton" id="comparer" title="Maintenez pour couper l'image en deux : réglée à gauche, d'origine à droite">Comparer avec l'origine (maintenir)</button>
+
+    <div class="reglage">
+      <h3>Image <span class="origine">Réglage général</span></h3>
+      <div class="choix deux-rangs" data-scene="image"><button class="actif" data-c="">Naturelle</button><button data-c="cinema">Cinéma</button><button data-c="vives">Vive</button><button data-c="vieux">Vieux film</button><button data-c="anime">Animation</button></div>
+      <details><summary>Affiner</summary>
+        <label class="curseur">Luminosité<input type="range" value="50"></label>
+        <label class="curseur">Contraste<input type="range" value="50"></label>
+        <label class="curseur">Couleur<input type="range" value="50"></label>
+        <label class="curseur">Netteté<input type="range" value="30"></label>
+        <label class="curseur">Grain<input type="range" value="0"></label>
+      </details>
+      <div class="portee"><button data-portee="dossier">Appliquer au dossier</button><button data-portee="general">Revenir au général</button></div>
+    </div>
+
+    <div class="reglage">
+      <h3>Format <span class="origine">Réglage général</span></h3>
+      <div class="choix" data-scene="format"><button class="actif" data-c="">Original</button><button data-c="remplir">Remplir</button><button data-c="etirer">Étirer</button></div>
+      <div class="portee"><button data-portee="dossier">Appliquer au dossier</button><button data-portee="general">Revenir au général</button></div>
+    </div>
+
+    <div class="reglage">
+      <h3>Dialogues <span class="origine">Réglage général</span></h3>
+      <div class="choix"><button class="actif">Normal</button><button>Voix renforcées</button><button>Mode nuit</button></div>
+      <div class="portee"><button data-portee="dossier">Appliquer au dossier</button><button data-portee="general">Revenir au général</button></div>
+    </div>
+
+    <div class="reglage">
+      <h3>Égaliseur <span class="origine">Réglage général</span></h3>
+      <div class="choix"><button class="actif">Neutre</button><button>Graves</button><button>Voix</button><button>Classique</button></div>
+      <div class="portee"><button data-portee="dossier">Appliquer au dossier</button><button data-portee="general">Revenir au général</button></div>
+    </div>
+
+    <div class="reglage">
+      <h3>Sous-titres <span class="origine">Pour ce titre</span></h3>
+      <div class="choix" data-soustitre><button data-c="0">Aucun</button><button class="actif" data-c="1">Français</button><button data-c="1">Traduire…</button></div>
+    </div>
+
+    <h3>Décalages</h3>
+    <div class="decalage"><span>Son<small>Retenu pour : Haut-parleurs du PC</small></span><button class="touche" aria-label="Son plus tôt">−</button><output>0 ms</output><button class="touche" aria-label="Son plus tard">+</button></div>
+    <div class="decalage"><span>Sous-titres<small>Retenu pour ce fichier</small></span><button class="touche" aria-label="Sous-titres plus tôt">−</button><output>0 ms</output><button class="touche" aria-label="Sous-titres plus tard">+</button></div>
+  </aside>
+  <aside class="volet" id="volet-file" aria-label="File d'attente">
+    <h3>En cours</h3>
+    <div class="ligne" style="cursor:default"><svg data-i="film"></svg><div>La Dernière Écluse<small>reste 1 h 15</small></div></div>
+    <h3>Ensuite</h3>
+    <div id="file-contenu"></div>
+    <h3>À la fin de la file</h3>
+    <div class="choix"><button class="actif">S'arrêter</button><button>Enchaîner des suggestions</button></div>
+  </aside>
+</div>
+
+<div id="ouverture" aria-hidden="true"><div class="barres" data-barres></div><strong>Mire</strong></div>
+<div id="veille" role="dialog" aria-label="Écran de veille" hidden>
+  <div class="barres" data-barres></div><div class="echelle" id="veille-gris"></div>
+  <div class="cartouche"><strong>Mire</strong><div class="horloge" id="veille-heure"></div>
+    <p>En pause : Les Heures bleues, Trio Arvèse.<br>Une touche pour reprendre.</p></div>
+</div>
+<script>
+/* Maquette : données factices et interactions minimales (changement d'écran, bascules, glisser-déposer). */
+
+// --- Icônes au trait, dessinées dans une grille de 24 ---
+const ICONES = {
+  accueil: '<path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  grille: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  liste: '<path d="M3 6h12M3 12h12M3 18h8"/><path d="m17 14 5 3-5 3z"/>',
+  loupe: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+  reglages: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+  lecture: '<path d="m7 4 13 8-13 8z" fill="currentColor"/>',
+  pause: '<path d="M8 5v14M16 5v14" stroke-width="3"/>',
+  suivant: '<path d="m5 5 10 7-10 7z"/><path d="M19 5v14"/>',
+  precedent: '<path d="m19 5-10 7 10 7z"/><path d="M5 5v14"/>',
+  recul: '<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v4h4"/><path d="M10 10v5M13.5 10h2v5h-2z" stroke-width="1.4"/>',
+  avance: '<path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M20 4v4h-4"/><path d="M9 10v5M12.5 10h2v5h-2z" stroke-width="1.4"/>',
+  volume: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9a4 4 0 0 1 0 6"/>',
+  curseurs: '<path d="M4 6h10M18 6h2M4 12h3M11 12h9M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  file: '<path d="M3 6h13M3 12h13M3 18h8"/><path d="M19 15v6M16 18h6"/>',
+  plein: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  retour: '<path d="M15 5 8 12l7 7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  poignee: '<path d="M9 6h0M15 6h0M9 12h0M15 12h0M9 18h0M15 18h0" stroke-width="3"/>',
+  film: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
+  note: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  signet: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  soleil: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/>',
+  tele: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8"/>',
+  souris: '<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3"/>',
+  coche: '<path d="m5 12 5 5 9-10"/>',
+  regles: '<path d="M4 5h16l-6 8v6l-4-2v-4z"/>',
+};
+const poserIcones = racine => racine.querySelectorAll('svg[data-i]').forEach(s => {
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = ICONES[s.dataset.i];
+});
+
+// --- Données factices (titres inventés) ---
+const FILMS = [
+  ['La Dernière Écluse', 2019, '2 h 08', 205, 41, false], ['Les Marées de fer', 2021, '1 h 54', 18, 0, true],
+  ['Un hiver à Lisbonne', 2016, '1 h 41', 340, 0, false], ['Le Verger des ombres', 2023, '2 h 22', 110, 0, true],
+  ['Minuit, quai 9', 2011, '1 h 36', 255, 0, false], ['Cendres et Mistral', 2018, '2 h 03', 30, 0, true],
+  ["L'Horloger de Brive", 2009, '1 h 48', 48, 0, false], ['Trois jours de brume', 2022, '1 h 59', 190, 0, false],
+  ['La Ligne des crêtes', 2014, '2 h 11', 150, 0, true], ['Opéra pour un phare', 2020, '1 h 44', 285, 0, false],
+  ['Le Sel des jours', 2017, '1 h 52', 5, 0, true], ['Nord du silence', 2024, '2 h 16', 225, 0, false],
+];
+const PERSO = [
+  ['Noël chez Mamie', '24 déc. 2023', '12 min', 8], ['Randonnée au lac', '15 août 2024', '6 min', 160],
+  ['Spectacle de fin d\'année', '28 juin 2024', '48 min', 300], ['Cours : prise en main de Pod', '3 oct. 2025', '31 min', 215],
+  ['Anniversaire, les 10 ans', '9 mars 2025', '18 min', 40], ['Timelapse du jardin', '2 mai 2025', '2 min', 95],
+];
+const ALBUMS = [['Les Heures bleues', 'Trio Arvèse', 200], ['Routes du sud', 'Maëlle Cazal', 25], ['Onze variations', 'Quatuor Lièvre', 280], ['Nuit claire', 'Sorgue', 240]];
+const PLAYLISTS = [
+  { nom: 'Soir calme', regle: null, meta: '9 éléments, vidéo et musique · 3 h 12', elements: [['note', 'Les Heures bleues', 'Trio Arvèse', '6:12'], ['film', 'Timelapse du jardin', 'Vidéo perso', '2:04'], ['note', 'Onze variations, n° 3', 'Quatuor Lièvre', '4:48'], ['film', 'Un hiver à Lisbonne', 'Film', '1:41:00'], ['note', 'Nuit claire', 'Sorgue', '5:31']] },
+  { nom: 'Courts à voir', regle: ['Tout ce qui est', 'non vu', 'dure', 'moins de 30 min', 'et porte l\'étiquette', 'cours'], meta: 'Par règles, se met à jour seule · 4 éléments · 1 h 02', elements: [['film', 'Cours : prise en main de Pod', 'Vidéo perso', '31:00'], ['film', 'Cours : sous-titrer une vidéo', 'Vidéo perso', '14:20'], ['film', 'Cours : exporter un quiz', 'Vidéo perso', '9:05'], ['film', 'Cours : rogner une vidéo', 'Vidéo perso', '7:40']] },
+  { nom: 'Famille', regle: null, meta: '3 éléments · 1 h 18', elements: [['film', 'Noël chez Mamie', 'Vidéo perso', '12:10'], ['film', 'Anniversaire, les 10 ans', 'Vidéo perso', '18:00'], ['film', 'Spectacle de fin d\'année', 'Vidéo perso', '48:00']] },
+];
+const PAROLES = [
+  ['La Dernière Écluse', 205, '0:52:08', 'Demain, sept heures. <mark>On se retrouve à la gare</mark>, et pas un mot à ton frère.'],
+  ['Minuit, quai 9', 255, '1:12:44', 'Si tu changes d\'avis, <mark>on se retrouve à la gare</mark> avant le dernier train.'],
+  ['Anniversaire, les 10 ans', 40, '0:03:15', 'Allez, <mark>on se retrouve à la gare</mark> de Muret pour aller chercher Papi.'],
+];
+
+// --- Fabrication des cartes ---
+const degrade = t => `background:radial-gradient(70% 50% at 75% 15%,hsl(${t + 35} 60% 55% / .55),transparent 70%),linear-gradient(165deg,hsl(${t} 42% 34%),hsl(${t + 40} 48% 11%))`;
+const carteFilm = ([titre, annee, duree, teinte, avance, vu]) => `
+  <button class="carte" style="--rc:var(--jaune)" data-fiche="${titre}" data-teinte="${teinte}" data-meta="${annee} · ${duree}" data-avance="${avance}" data-vu="${vu}">
+    <div class="jaquette" style="${degrade(teinte)}">${titre}
+      ${vu ? '<span class="vu" title="Vu"><svg data-i="coche"></svg></span>' : ''}
+      ${avance ? `<span class="avance"><i style="width:${avance}%"></i></span>` : ''}</div>
+    <div class="legende">${titre}<small>${annee} · ${duree}</small></div></button>`;
+const cartePerso = ([titre, date, duree, teinte]) => `
+  <button class="carte" style="--rc:var(--vert)" data-lire><div class="jaquette paysage" style="${degrade(teinte)}"></div>
+    <div class="legende">${titre}<small>${date} · ${duree}</small></div></button>`;
+const carteAlbum = ([titre, artiste, teinte]) => `
+  <button class="carte" style="--rc:var(--magenta)"><div class="jaquette carre" style="${degrade(teinte)}">${titre}</div>
+    <div class="legende">${titre}<small>${artiste}</small></div></button>`;
+const ligne = ([icone, titre, sous, duree]) => `
+  <div class="ligne" draggable="true" tabindex="0"><svg class="poignee" data-i="poignee"></svg><i class="encre" style="background:var(--${sous === 'Film' ? 'jaune' : sous === 'Vidéo perso' ? 'vert' : 'magenta'})"></i><svg data-i="${icone}"></svg>
+    <div>${titre}<small>${sous}</small></div><span class="duree">${duree}</span></div>`;
+const $ = id => document.getElementById(id);
+
+// --- Accueil ---
+$('zone-reprendre').innerHTML = [
+  ['La Dernière Écluse', 'reste 1 h 15', 205, 41, 'jaune'], ['Cours : prise en main de Pod', 'reste 9 min', 215, 71, 'vert'], ['Spectacle de fin d\'année', 'reste 40 min', 300, 17, 'vert'],
+].map(([t, r, h, a, c]) => `<button class="carte" style="--rc:var(--${c})" data-lire><div class="jaquette paysage" style="${degrade(h)}">${t}<span class="avance"><i style="width:${a}%"></i></span></div><div class="legende">${t}<small>${r}</small></div></button>`).join('');
+$('zone-recents').innerHTML = [carteFilm(FILMS[1]), cartePerso(PERSO[1]), carteFilm(FILMS[2]), carteAlbum(ALBUMS[1]), carteFilm(FILMS[3]), carteFilm(FILMS[4]), cartePerso(PERSO[5]), carteFilm(FILMS[5])].join('');
+$('zone-tuiles').innerHTML = PLAYLISTS.map((p, i) => `<button class="tuile" data-playlist="${i}"><span class="pastille"><svg data-i="${p.regle ? 'regles' : 'liste'}"></svg></span><span>${p.nom}<small>${p.meta}</small></span></button>`).join('');
+
+// --- Bibliothèque : un onglet par nature de contenu, les vidéos perso au même rang que les films ---
+const ONGLETS = {
+  'Films': { cartes: () => FILMS.map(carteFilm), filtres: ['Tous', 'Non vus', 'drame', 'aventure', 'à revoir'] },
+  'Séries': { cartes: () => [], filtres: ['Toutes', 'En cours', 'Terminées'] },
+  'Vidéos perso': { cartes: () => PERSO.map(cartePerso), filtres: ['Toutes', '2025', '2024', '2023', 'famille', 'cours', 'sans étiquette'] },
+  'Musique': { cartes: () => ALBUMS.map(carteAlbum), filtres: ['Albums', 'Artistes', 'Titres'] },
+};
+let rayonCourant = 'Films';
+const GRIS = ['#0c0c0c', '#2b2b2b', '#4a4a4a', '#6a6a6a', '#8b8b8b', '#adadad', '#d0d0d0', '#f6f6f0'];
+const mireVide = nom => `<div class="mire-attente"><div class="barres" data-barres></div><div class="echelle">${GRIS.map(g => `<i style="background:${g}"></i>`).join('')}</div>
+  <div class="cartouche"><strong>${nom}</strong><p>Ce rayon est vide. Ajoutez un dossier de votre disque ou de votre NAS : les titres apparaîtront ici.</p><button class="bouton principal"><svg data-i="plus"></svg>Ajouter un dossier</button></div></div>`;
+function montrerOnglet(nom) {
+  rayonCourant = nom;
+  $('rayon-titre').textContent = nom;
+  $('filtres').innerHTML = ONGLETS[nom].filtres.map((f, i) => `<button class="puce ${i ? '' : 'actif'}">${f}</button>`).join('') + '<span class="tri">Tri : ajout récent</span>';
+  $('zone-grille').innerHTML = ONGLETS[nom].cartes().join('') || mireVide(nom);
+  const vide = !ONGLETS[nom].cartes().length;
+  $('filtres').style.display = vide ? 'none' : '';
+  poserBarres($('zone-grille'));
+  // Dans la mire d'un rayon vide, la barre du rayon domine les autres.
+  if (vide) $('zone-grille').querySelector('.barres').children[Object.keys(RAYONS).indexOf(nom)].classList.add('actif');
+  poserIcones($('vue-bibliotheque'));
+}
+
+// --- Playlists ---
+function montrerPlaylist(rang) {
+  const p = PLAYLISTS[rang];
+  $('liste-playlists').innerHTML = PLAYLISTS.map((q, i) => `<button class="${i === rang ? 'actif' : ''}" data-playlist="${i}"><svg data-i="${q.regle ? 'regles' : 'liste'}"></svg><span>${q.nom}<small>${q.regle ? 'Par règles' : 'Manuelle'}</small></span></button>`).join('');
+  $('pl-titre').textContent = p.nom; $('pl-meta').textContent = p.meta;
+  // Une règle se lit comme une phrase : mots en gras = parties modifiables d'un clic.
+  $('pl-regle').style.display = p.regle ? 'flex' : 'none';
+  $('pl-regle').innerHTML = (p.regle || []).map((m, i) => i % 2 ? `<b>${m}</b>` : m).join(' ') + ' <button class="lien" style="margin-left:auto">Modifier</button>';
+  $('pl-contenu').innerHTML = p.elements.map(ligne).join('');
+  poserIcones($('vue-playlists'));
+}
+montrerPlaylist(0);
+$('file-contenu').innerHTML = PLAYLISTS[0].elements.slice(0, 4).map(ligne).join('');
+
+// --- Recherche dans les paroles ---
+$('zone-paroles').innerHTML = PAROLES.map(([t, h, instant, phrase]) => `<button class="resultat" data-lire><div class="jaquette paysage" style="${degrade(h)};font-size:.8rem;padding:.5rem">${t}</div><div><div class="origine"><i class="encre" style="background:var(--${t.startsWith('Anniversaire') ? 'vert' : 'jaune'})"></i>${t}</div><q>${phrase}</q></div><span class="instant">${instant}</span></button>`).join('');
+
+// --- Navigation entre écrans ---
+// Clé de rayon -> [encre de la mire, couleur du texte posé dessus]. L'ordre est celui des barres.
+const RAYONS = { accueil: ['gris'], Films: ['jaune'], 'Séries': ['cyan'], 'Vidéos perso': ['vert'], Musique: ['magenta'], playlists: ['rouge'], recherche: ['bleu', '#fff'] };
+const poserBarres = racine => racine.querySelectorAll('[data-barres]').forEach(z => z.innerHTML = Object.values(RAYONS).map(([e]) => `<i style="background:var(--${e})"></i>`).join(''));
+function colorerRayon(cle) {
+  const [encre, sur = '#0c0c0c'] = RAYONS[cle];
+  document.documentElement.style.setProperty('--rayon', `var(--${encre})`);
+  document.documentElement.style.setProperty('--sur-rayon', sur);
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('actif', b.dataset.cle === cle));
+  [...$('bandeau').children].forEach((barre, i) => barre.classList.toggle('actif', i === Object.keys(RAYONS).indexOf(cle)));
+}
+function montrerVue(nom) {
+  document.querySelectorAll('.vue').forEach(v => v.classList.toggle('visible', v.id === 'vue-' + nom));
+  colorerRayon(RAYONS[nom] ? nom : rayonCourant);
+  // Réglages n'est pas un rayon : le bandeau garde le dernier rayon, seule l'entrée du rail s'allume.
+  if (nom === 'reglages') document.querySelectorAll('nav button').forEach(b => b.classList.toggle('actif', b.dataset.cle === 'reglages'));
+  $('principal').scrollTop = 0;
+}
+const ouvrirLecteur = () => { $('lecteur').classList.add('visible'); $('fermer').focus(); reveiller(); };
+const fermerLecteur = () => { $('lecteur').classList.remove('visible'); fermerVolets(); };
+const fermerVolets = () => document.querySelectorAll('.volet').forEach(v => v.classList.remove('visible'));
+
+document.addEventListener('click', e => {
+  const c = s => e.target.closest(s);
+  let b;
+  if ((b = c('[data-rayon]'))) { montrerOnglet(b.dataset.rayon); montrerVue('bibliotheque'); }
+  else if (c('[data-retour]')) montrerVue('bibliotheque');
+  else if ((b = c('[data-vue]'))) montrerVue(b.dataset.vue);
+  else if ((b = c('[data-playlist]'))) { montrerPlaylist(+b.dataset.playlist); montrerVue('playlists'); }
+  else if ((b = c('[data-fiche]'))) {
+    $('fiche-titre').textContent = b.dataset.fiche; $('fiche-meta').textContent = b.dataset.meta + (+b.dataset.avance ? ' · Vu à ' + b.dataset.avance + ' %' : b.dataset.vu === 'true' ? ' · Vu' : '');
+    // Le bouton et les signets suivent l'état du titre : reprise seulement s'il est entamé.
+    $('fiche-lire').textContent = +b.dataset.avance ? 'Reprendre à 52 min' : b.dataset.vu === 'true' ? 'Revoir' : 'Lire';
+    $('fiche-resume').hidden = $('fiche-signets').hidden = $('fiche-signets').previousElementSibling.hidden = b.dataset.fiche !== 'La Dernière Écluse';
+    $('fiche-jaquette').style.cssText = degrade(+b.dataset.teinte); $('fiche-jaquette').textContent = b.dataset.fiche;
+    montrerVue('fiche');
+  }
+  else if (c('[data-lire]')) ouvrirLecteur();
+  else if (c('#fermer')) fermerLecteur();
+  else if ((b = c('[data-volet]'))) { const v = $(b.dataset.volet), ouvert = v.classList.contains('visible'); fermerVolets(); v.classList.toggle('visible', !ouvert); }
+  else if ((b = c('[data-section]'))) {
+    document.querySelectorAll('[data-section]').forEach(x => x.classList.toggle('actif', x === b));
+    document.querySelectorAll('.section').forEach(s => s.classList.toggle('visible', s.id === 'section-' + b.dataset.section));
+  }
+  else if (c('#chercher-reseau')) $('trouves').hidden = false;
+  else if ((b = c('[data-proposer]'))) {
+    // Accepter la proposition règle le format et le dit dans le volet, avec sa provenance.
+    $('proposition').classList.add('traitee');
+    const cible = document.querySelector(`[data-scene="format"] [data-c="${b.dataset.proposer}"]`);
+    cible.click(); cible.closest('.reglage').querySelector('.origine').textContent = 'Pour le dossier « Films »';
+  }
+  else if ((b = c('[data-portee]'))) {
+    const bloc = b.closest('.reglage');
+    if (b.dataset.portee === 'general') { bloc.querySelector('.choix button').click(); bloc.classList.remove('modifie'); bloc.querySelector('.origine').textContent = 'Réglage général'; }
+    else bloc.querySelector('.origine').textContent = 'Pour le dossier « Films »';
+  }
+  else if ((b = c('.choix button'))) {
+    // Dans le lecteur, toucher un réglage le rend propre à ce titre ; on peut ensuite l'étendre ou y renoncer.
+    const bloc = b.closest('.reglage');
+    if (bloc && bloc.querySelector('.portee')) { bloc.classList.add('modifie'); bloc.querySelector('.origine').textContent = 'Pour ce titre'; }
+    if (b.parentElement.dataset.apercu) { const a = $('apercu-st'); b.parentElement.querySelectorAll('button').forEach(x => x.dataset.c && a.classList.remove(x.dataset.c)); if (b.dataset.c) a.classList.add(b.dataset.c); }
+    const groupe = b.parentElement;
+    groupe.querySelectorAll('button').forEach(x => x.classList.toggle('actif', x === b));
+    // Les réglages d'image agissent sur l'image factice, pour juger l'effet tout de suite.
+    if (groupe.dataset.scene) { const scene = $('scene'); groupe.querySelectorAll('button').forEach(x => x.dataset.c && scene.classList.remove(x.dataset.c)); if (b.dataset.c) scene.classList.add(b.dataset.c); }
+    if ('soustitre' in groupe.dataset) $('soustitre').style.display = b.dataset.c === '1' ? '' : 'none';
+  }
+  else if ((b = c('.filtres .puce'))) b.parentElement.querySelectorAll('.puce').forEach(x => x.classList.toggle('actif', x === b));
+});
+$('saisie').addEventListener('focus', () => montrerVue('recherche'));
+// Comparaison avant/après : tant que le bouton est maintenu.
+['pointerdown', 'keydown'].forEach(e => $('comparer').addEventListener(e, () => $('scene').classList.add('compare')));
+['pointerup', 'pointerleave', 'keyup', 'blur'].forEach(e => $('comparer').addEventListener(e, () => $('scene').classList.remove('compare')));
+
+// --- Bascules d'affichage et de thème ---
+function choisirMode(canape) {
+  document.documentElement.classList.toggle('canape', canape);
+  $('mode-canape').classList.toggle('actif', canape); $('mode-bureau').classList.toggle('actif', !canape);
+}
+$('mode-bureau').onclick = () => choisirMode(false);
+$('mode-canape').onclick = () => choisirMode(true);
+$('theme').onclick = () => document.documentElement.classList.toggle('clair');
+
+// --- Lecteur : l'habillage s'efface après trois secondes sans mouvement ---
+let minuterie;
+function reveiller() {
+  $('lecteur').classList.remove('repos'); clearTimeout(minuterie);
+  minuterie = setTimeout(() => { if (!document.querySelector('.volet.visible')) $('lecteur').classList.add('repos'); }, 3000);
+}
+['mousemove', 'keydown', 'click'].forEach(t => $('lecteur').addEventListener(t, reveiller));
+
+// --- Clavier et télécommande : les flèches vont à l'élément le plus proche dans la direction voulue ---
+const DIRECTIONS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (document.querySelector('.volet.visible')) fermerVolets(); else if ($('lecteur').classList.contains('visible')) fermerLecteur(); return; }
+  const sens = DIRECTIONS[e.key];
+  if (!sens || e.target.tagName === 'INPUT') return;
+  const zone = $('lecteur').classList.contains('visible') ? $('lecteur') : document.body;
+  const depart = (document.activeElement && document.activeElement !== document.body ? document.activeElement : zone.querySelector('button')).getBoundingClientRect();
+  const centre = r => [r.left + r.width / 2, r.top + r.height / 2];
+  const [x0, y0] = centre(depart);
+  let meilleur = null, meilleurCout = Infinity;
+  zone.querySelectorAll('button, [tabindex="0"]').forEach(el => {
+    if (el === document.activeElement || !el.offsetParent || (zone === document.body && el.closest('#lecteur'))) return;
+    const [x, y] = centre(el.getBoundingClientRect());
+    const avant = (x - x0) * sens[0] + (y - y0) * sens[1];      // distance dans le sens demandé
+    const ecart = Math.abs((x - x0) * sens[1]) + Math.abs((y - y0) * sens[0]);  // décalage latéral, pénalisé
+    if (avant < 8) return;
+    const cout = avant + ecart * 2.5;
+    if (cout < meilleurCout) { meilleurCout = cout; meilleur = el; }
+  });
+  if (meilleur) { e.preventDefault(); meilleur.focus(); meilleur.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+});
+
+// --- Playlists : réordonner par glisser-déposer ---
+let deplacee = null;
+document.addEventListener('dragstart', e => { deplacee = e.target.closest('.ligne'); deplacee && deplacee.classList.add('deplace'); });
+document.addEventListener('dragend', () => { deplacee && deplacee.classList.remove('deplace'); deplacee = null; });
+document.addEventListener('dragover', e => {
+  const cible = e.target.closest('.ligne');
+  if (!deplacee || !cible || cible === deplacee || cible.parentElement !== deplacee.parentElement) return;
+  e.preventDefault();
+  const r = cible.getBoundingClientRect();
+  cible.parentElement.insertBefore(deplacee, e.clientY < r.top + r.height / 2 ? cible : cible.nextSibling);
+});
+
+montrerOnglet('Films');
+poserBarres(document);
+colorerRayon('accueil');
+
+// --- Heure de fin : heure courante plus le temps restant, comme un conducteur d'antenne ---
+const deuxChiffres = n => String(n).padStart(2, '0');
+function poserHeures() {
+  const maintenant = new Date();
+  document.querySelectorAll('[data-fin]').forEach(z => {
+    const fin = new Date(maintenant.getTime() + z.dataset.fin * 1000);
+    z.textContent = deuxChiffres(fin.getHours()) + ':' + deuxChiffres(fin.getMinutes());
+  });
+  $('veille-heure').innerHTML = deuxChiffres(maintenant.getHours()) + ':' + deuxChiffres(maintenant.getMinutes()) + '<small>:' + deuxChiffres(maintenant.getSeconds()) + '</small>';
+}
+poserHeures(); setInterval(poserHeures, 1000);
+
+// --- Ouverture en mire : jouée au lancement et en cliquant sur le nom ---
+function jouerOuverture() {
+  // Sans animation demandée par le système, on affiche l'accueil directement.
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const o = $('ouverture'); o.classList.remove('joue'); void o.offsetWidth; o.classList.add('joue');
+  setTimeout(() => o.classList.remove('joue'), 1300);
+}
+$('rejouer').addEventListener('click', jouerOuverture);
+
+// --- Écran de veille : en canapé, après un temps sans action ; toute action le ferme ---
+const DELAI_VEILLE_MS = 60000;  // une minute dans la maquette ; plusieurs minutes dans l'appli
+const PLACES_VEILLE = [['50%', '45%'], ['32%', '36%'], ['66%', '56%'], ['38%', '60%'], ['62%', '34%']];
+let minuterieVeille, placeVeille = 0;
+$('veille-gris').innerHTML = GRIS.map(g => `<i style="background:${g}"></i>`).join('');
+function montrerVeille() { $('veille').hidden = false; }
+function armerVeille() {
+  $('veille').hidden = true; clearTimeout(minuterieVeille);
+  // Pas de veille au bureau, ni pendant une lecture vidéo.
+  if (document.documentElement.classList.contains('canape') && getComputedStyle($('lecteur')).display === 'none') minuterieVeille = setTimeout(montrerVeille, DELAI_VEILLE_MS);
+}
+['pointermove', 'pointerdown', 'keydown', 'wheel'].forEach(e => addEventListener(e, armerVeille, true));
+setInterval(() => { placeVeille = (placeVeille + 1) % PLACES_VEILLE.length; $('veille').style.setProperty('--x', PLACES_VEILLE[placeVeille][0]); $('veille').style.setProperty('--y', PLACES_VEILLE[placeVeille][1]); }, 20000);
+
+// --- Ouverture directe d'un état par l'adresse, pour montrer ou capturer une vue précise ---
+// Exemples : ?rayon=Films   ?vue=playlists   ?lecteur=reglages   ?mode=canape&theme=clair
+const demande = new URLSearchParams(location.search);
+if (demande.get('mode') === 'canape') choisirMode(true);
+if (demande.get('theme') === 'clair') document.documentElement.classList.add('clair');
+if (ONGLETS[demande.get('rayon')]) { montrerOnglet(demande.get('rayon')); montrerVue('bibliotheque'); }
+if (demande.get('vue') === 'fiche') document.querySelector('[data-fiche="La Dernière Écluse"]').click();
+else if ($('vue-' + demande.get('vue'))) montrerVue(demande.get('vue'));
+// ?focus=N pose le focus sur la N-ième carte, pour montrer l'état de focus sans clavier.
+if (demande.get('section')) document.querySelector('[data-section="' + demande.get('section') + '"]')?.click();
+if (demande.has('comparer')) { $('scene').classList.add('compare', 'cinema'); $('proposition').classList.add('traitee'); }
+if (demande.has('focus')) document.querySelectorAll('.vue.visible .carte, .vue:not([hidden]) .carte')[+demande.get('focus') || 0]?.focus();
+armerVeille();
+if (demande.has('veille')) montrerVeille();
+if (![...demande.keys()].length || demande.has('ouverture')) jouerOuverture();
+if (demande.has('lecteur')) {
+  ouvrirLecteur();
+  if (demande.get('lecteur') === 'reglages') $('volet-reglages').classList.add('visible');
+}
+poserIcones(document);
+</script>
+</body>
+</html>

@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-12T00:00:00Z",
+  "title": "Design System: Mire",
+  "extensions": {
+    "colorMeta": {
+      "crete": { "role": "primary", "displayName": "Blanc de crête", "canonical": "#f6f6f0", "tonalRamp": ["oklch(15% 0.004 105)", "oklch(27% 0.005 105)", "oklch(39% 0.006 105)", "oklch(51% 0.007 105)", "oklch(63% 0.007 105)", "oklch(75% 0.007 105)", "oklch(87% 0.006 105)", "oklch(97% 0.005 105)"] },
+      "sur-crete": { "role": "primary", "displayName": "Noir sur crête", "canonical": "#0c0c0c", "tonalRamp": ["oklch(15% 0.01 285)", "oklch(26% 0.012 285)", "oklch(38% 0.012 285)", "oklch(50% 0.012 285)", "oklch(62% 0.01 285)", "oklch(74% 0.008 285)", "oklch(86% 0.006 285)", "oklch(95% 0.004 285)"] },
+      "gris": { "role": "secondary", "displayName": "Gris de mire (accueil)", "canonical": "#bdbdb6", "tonalRamp": ["oklch(15% 0.004 105)", "oklch(27% 0.006 105)", "oklch(39% 0.008 105)", "oklch(51% 0.009 105)", "oklch(63% 0.009 105)", "oklch(79% 0.009 105)", "oklch(88% 0.007 105)", "oklch(95% 0.005 105)"] },
+      "jaune": { "role": "secondary", "displayName": "Jaune de mire (films)", "canonical": "#e4cf1c", "tonalRamp": ["oklch(15% 0.03 102)", "oklch(28% 0.06 102)", "oklch(42% 0.09 102)", "oklch(56% 0.12 102)", "oklch(70% 0.15 102)", "oklch(84% 0.17 102)", "oklch(91% 0.1 102)", "oklch(96% 0.05 102)"] },
+      "cyan": { "role": "secondary", "displayName": "Cyan de mire (séries)", "canonical": "#1cc4d2", "tonalRamp": ["oklch(15% 0.03 205)", "oklch(27% 0.05 205)", "oklch(39% 0.07 205)", "oklch(51% 0.09 205)", "oklch(63% 0.11 205)", "oklch(75% 0.12 205)", "oklch(87% 0.07 205)", "oklch(95% 0.03 205)"] },
+      "vert": { "role": "secondary", "displayName": "Vert de mire (vidéos perso)", "canonical": "#33c04d", "tonalRamp": ["oklch(15% 0.04 146)", "oklch(27% 0.08 146)", "oklch(39% 0.12 146)", "oklch(51% 0.15 146)", "oklch(61% 0.18 146)", "oklch(71% 0.19 146)", "oklch(86% 0.1 146)", "oklch(95% 0.04 146)"] },
+      "magenta": { "role": "secondary", "displayName": "Magenta de mire (musique)", "canonical": "#d443bd", "tonalRamp": ["oklch(15% 0.05 338)", "oklch(27% 0.1 338)", "oklch(39% 0.15 338)", "oklch(51% 0.2 338)", "oklch(62% 0.23 338)", "oklch(74% 0.16 338)", "oklch(86% 0.09 338)", "oklch(95% 0.03 338)"] },
+      "rouge": { "role": "secondary", "displayName": "Rouge de mire (playlists)", "canonical": "#e6432e", "tonalRamp": ["oklch(15% 0.05 31)", "oklch(27% 0.09 31)", "oklch(39% 0.14 31)", "oklch(51% 0.18 31)", "oklch(62% 0.21 31)", "oklch(74% 0.14 31)", "oklch(86% 0.08 31)", "oklch(95% 0.03 31)"] },
+      "bleu": { "role": "secondary", "displayName": "Bleu de mire (recherche)", "canonical": "#3a5be0", "tonalRamp": ["oklch(15% 0.06 268)", "oklch(27% 0.11 268)", "oklch(39% 0.16 268)", "oklch(50% 0.2 268)", "oklch(62% 0.16 268)", "oklch(74% 0.11 268)", "oklch(86% 0.06 268)", "oklch(95% 0.02 268)"] },
+      "sur-rayon": { "role": "secondary", "displayName": "Texte sur encre", "canonical": "#0c0c0c" },
+      "sur-rayon-bleu": { "role": "secondary", "displayName": "Texte sur le bleu", "canonical": "#ffffff" },
+      "fond": { "role": "neutral", "displayName": "Noir d'antenne", "canonical": "#0c0c0c", "tonalRamp": ["oklch(15% 0.01 285)", "oklch(26% 0.012 285)", "oklch(38% 0.012 285)", "oklch(50% 0.012 285)", "oklch(62% 0.01 285)", "oklch(74% 0.008 285)", "oklch(86% 0.006 285)", "oklch(95% 0.004 285)"] },
+      "surface": { "role": "neutral", "displayName": "Surface", "canonical": "#141414" },
+      "surface-2": { "role": "neutral", "displayName": "Surface haute", "canonical": "#1f1f1f" },
+      "trait": { "role": "neutral", "displayName": "Filet", "canonical": "#2e2e2e" },
+      "texte": { "role": "neutral", "displayName": "Texte", "canonical": "#d9d9d2" },
+      "texte-2": { "role": "neutral", "displayName": "Texte secondaire", "canonical": "#a2a29b" },
+      "clair-fond": { "role": "neutral", "displayName": "Fond (thème clair)", "canonical": "#e6e6df" },
+      "clair-surface": { "role": "neutral", "displayName": "Surface (thème clair)", "canonical": "#f3f3ee" },
+      "clair-surface-2": { "role": "neutral", "displayName": "Surface haute (thème clair)", "canonical": "#d6d6ce" },
+      "clair-trait": { "role": "neutral", "displayName": "Filet (thème clair)", "canonical": "#b5b5ac" },
+      "clair-texte": { "role": "neutral", "displayName": "Texte (thème clair)", "canonical": "#0c0c0c" },
+      "clair-texte-2": { "role": "neutral", "displayName": "Texte secondaire (thème clair)", "canonical": "#4b4b47" },
+      "clair-crete": { "role": "primary", "displayName": "Crête inversée (thème clair)", "canonical": "#0c0c0c" },
+      "clair-sur-crete": { "role": "primary", "displayName": "Texte sur crête (thème clair)", "canonical": "#f6f6f0" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Titre d'écran", "purpose": "Un par vue : « Reprendre », nom du rayon, titre de la fiche. Blanc de crête." },
+      "headline": { "displayName": "Titre de section", "purpose": "Surmonté d'un filet d'un pixel avec 1.1rem d'écart. Blanc de crête." },
+      "title": { "displayName": "Marque", "purpose": "Le nom en tête du rail, seul autre emploi d'Unbounded." },
+      "body": { "displayName": "Texte courant", "purpose": "Tout le reste : libellés, boutons (graisse 550), entrée active du rail (700)." },
+      "label": { "displayName": "Légende", "purpose": "Légendes, durées, métadonnées, puces, de 0.8rem à 0.92rem. Chiffres tabulaires pour les durées." }
+    },
+    "shadows": [],
+    "motion": [
+      { "name": "barre-rayon", "value": "flex .3s cubic-bezier(.2, .8, .2, 1)", "purpose": "La barre du rayon courant s'élargit (de 1 à 5 parts) au changement de rayon." },
+      { "name": "entree-vue", "value": "opacity 0 -> 1, translateY(.4rem) -> 0, .2s ease-out", "purpose": "Entrée d'une vue ; .18s pour un volet du lecteur." },
+      { "name": "focus-vignette", "value": "transform scale(1.05) .15s ease-out", "purpose": "Agrandissement d'une vignette au survol et au focus." },
+      { "name": "repos-lecteur", "value": "opacity .25s", "purpose": "L'habillage du lecteur s'efface après trois secondes sans geste." },
+      { "name": "mouvements-reduits", "value": "animation: none; transition: none", "purpose": "Tout mouvement est supprimé sous prefers-reduced-motion: reduce." }
+    ],
+    "breakpoints": [],
+    "modes": [
+      { "name": "bureau", "value": "font-size: 15px", "purpose": "Affichage par défaut, à la souris. Rail de 13rem." },
+      { "name": "canape", "value": "font-size: 24px; marges sûres 5vh 5vw", "purpose": "Télé à trois mètres, flèches ou télécommande. Même structure, rail de 12.5rem." },
+      { "name": "clair", "value": "classe .clair sur la racine", "purpose": "Inverse les neutres et la crête ; les encres ne changent pas ; le lecteur reste sombre." }
+    ],
+    "focus": { "value": "outline: .2rem solid var(--crete); outline-offset: .15rem", "purpose": "Focus visible sur tout élément, à angles vifs." },
+    "overlay": { "value": "rgba(8, 9, 12, .78) + backdrop-filter: blur(18px)", "purpose": "Voile des volets du lecteur plein écran, seulement par-dessus la vidéo." }
+  },
+  "components": [
+    {
+      "name": "Barres de mire",
+      "kind": "custom",
+      "description": "Motif de marque : sept aplats jointifs dans l'ordre des rayons. Ici en bandeau, la barre du rayon courant élargie.",
+      "html": "<div class=\"ds-barres\"><i style=\"background:var(--gris,#bdbdb6)\"></i><i class=\"ds-actif\" style=\"background:var(--jaune,#e4cf1c)\"></i><i style=\"background:var(--cyan,#1cc4d2)\"></i><i style=\"background:var(--vert,#33c04d)\"></i><i style=\"background:var(--magenta,#d443bd)\"></i><i style=\"background:var(--rouge,#e6432e)\"></i><i style=\"background:var(--bleu,#3a5be0)\"></i></div>",
+      "css": ".ds-barres { display: flex; height: .55rem; width: 100%; } .ds-barres i { flex: 1; transition: flex .3s cubic-bezier(.2, .8, .2, 1); } .ds-barres i.ds-actif, .ds-barres:hover i:hover { flex: 5; } .ds-barres:hover i.ds-actif:not(:hover) { flex: 1; } @media (prefers-reduced-motion: reduce) { .ds-barres i { transition: none; } }"
+    },
+    {
+      "name": "Rail de navigation",
+      "kind": "nav",
+      "refersTo": "rail-item",
+      "description": "Entrées de rayon avec pastille carrée ; l'entrée active prend l'encre du rayon.",
+      "html": "<nav class=\"ds-rail\"><button><i style=\"background:var(--gris,#bdbdb6)\"></i><span>Accueil</span></button><button class=\"ds-actif\"><i></i><span>Films</span></button><button><i style=\"background:var(--cyan,#1cc4d2)\"></i><span>Séries</span></button><button><i style=\"background:var(--magenta,#d443bd)\"></i><span>Musique</span></button></nav>",
+      "css": ".ds-rail { display: flex; flex-direction: column; gap: .2rem; width: 13rem; padding: 1.2rem .7rem; background: var(--surface, #141414); border-right: 1px solid var(--trait, #2e2e2e); font-family: \"Schibsted Grotesk\", \"Segoe UI\", sans-serif; } .ds-rail button { display: flex; align-items: center; gap: .8rem; padding: .7rem .8rem; min-height: 2.9rem; background: none; border: 0; border-radius: 0; color: var(--texte-2, #a2a29b); font: inherit; text-align: left; cursor: pointer; } .ds-rail button i { width: .8rem; height: .8rem; flex: none; } .ds-rail button:hover { background: var(--surface-2, #1f1f1f); color: var(--texte, #d9d9d2); } .ds-rail button.ds-actif { background: var(--jaune, #e4cf1c); color: #0c0c0c; font-weight: 700; } .ds-rail button.ds-actif i { background: #0c0c0c; } .ds-rail button:focus-visible { outline: .2rem solid var(--crete, #f6f6f0); outline-offset: .15rem; }"
+    },
+    {
+      "name": "Bouton principal",
+      "kind": "button",
+      "refersTo": "bouton-principal",
+      "description": "Action principale d'un groupe ; fond à l'encre du rayon courant (ici le jaune des films).",
+      "html": "<button class=\"ds-bouton-principal\"><svg viewBox=\"0 0 24 24\"><path d=\"M7 4l13 8-13 8z\"/></svg>Reprendre à 52 min</button>",
+      "css": ".ds-bouton-principal { display: inline-flex; align-items: center; gap: .6rem; padding: .7rem 1.2rem; min-height: 2.9rem; background: var(--jaune, #e4cf1c); color: #0c0c0c; border: 1px solid transparent; border-radius: 0; font-family: \"Schibsted Grotesk\", \"Segoe UI\", sans-serif; font-weight: 550; cursor: pointer; } .ds-bouton-principal svg { width: 1.35rem; height: 1.35rem; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .ds-bouton-principal:focus-visible { outline: .2rem solid var(--crete, #f6f6f0); outline-offset: .15rem; }"
+    },
+    {
+      "name": "Bouton secondaire",
+      "kind": "button",
+      "refersTo": "bouton",
+      "description": "Actions d'appoint à côté du bouton principal.",
+      "html": "<button class=\"ds-bouton\">Lire ensuite</button>",
+      "css": ".ds-bouton { display: inline-flex; align-items: center; gap: .6rem; padding: .7rem 1.2rem; min-height: 2.9rem; background: var(--surface, #141414); color: var(--texte, #d9d9d2); border: 1px solid var(--trait, #2e2e2e); border-radius: 0; font-family: \"Schibsted Grotesk\", \"Segoe UI\", sans-serif; font-weight: 550; cursor: pointer; } .ds-bouton:hover { background: var(--surface-2, #1f1f1f); } .ds-bouton:focus-visible { outline: .2rem solid var(--crete, #f6f6f0); outline-offset: .15rem; }"
+    },
+    {
+      "name": "Puce",
+      "kind": "chip",
+      "refersTo": "puce",
+      "description": "Filtre de rayon, étiquette ou signet ; la puce choisie s'inverse.",
+      "html": "<div class=\"ds-puces\"><button class=\"ds-puce ds-actif\">Tous</button><button class=\"ds-puce\">Non vus</button><button class=\"ds-puce\">drame</button></div>",
+      "css": ".ds-puces { display: flex; gap: .5rem; } .ds-puce { padding: .35rem .9rem; min-height: 2.3rem; background: none; border: 1px solid var(--trait, #2e2e2e); border-radius: 0; color: var(--texte-2, #a2a29b); font-family: \"Schibsted Grotesk\", \"Segoe UI\", sans-serif; font-size: .88rem; cursor: pointer; } .ds-puce.ds-actif { background: var(--texte, #d9d9d2); color: var(--fond, #0c0c0c); border-color: var(--texte, #d9d9d2); } .ds-puce:focus-visible { outline: .2rem solid var(--crete, #f6f6f0); outline-offset: .15rem; }"
+    },
+    {
+      "name": "Champ de recherche",
+      "kind": "input",
+      "refersTo": "champ",
+      "description": "Champ unique de l'en-tête : titre, étiquette ou phrase entendue.",
+      "html": "<label class=\"ds-champ\"><svg viewBox=\"0 0 24 24\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M20 20l-4-4\"/></svg><input placeholder=\"Un titre, une étiquette ou une phrase entendue\" aria-label=\"Rechercher\"></label>",
+      "css": ".ds-champ { display: flex; align-items: center; gap: .6rem; max-width: 34rem; min-height: 2.9rem; padding: 0 .9rem; background: var(--surface, #141414); border: 1px solid var(--trait, #2e2e2e); border-radius: 0; color: var(--texte-2, #a2a29b); font-family: \"Schibsted Grotesk\", \"Segoe UI\", sans-serif; } .ds-champ svg { width: 1.35rem; height: 1.35rem; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; } .ds-champ input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--texte, #d9d9d2); font: inherit; } .ds-champ:focus-within { outline: .2rem solid var(--crete, #f6f6f0); outline-offset: .15rem; }"
+    },
+    {
+      "name": "Vignette avec jauge",
+      "kind": "card",
+      "description": "Jaquette sans ombre, liseré bas à l'encre du rayon d'origine, jauge d'avancement blanche, légende dessous.",
+      "html": "<button class=\"ds-carte\"><div class=\"ds-jaquette\">Les Écluses<span class=\"ds-avance\"><i></i></span></div><div class=\"ds-legende\">Les Écluses<small>Reste 48 min</small></div></button>",
+      "css": ".ds-carte { width: 21rem; max-width: 100%; padding: 0; background: none; border: 0; text-align: left; color: var(--texte, #d9d9d2); font-family: \"Schibsted Grotesk\", \"Segoe UI\", sans-serif; cursor: pointer; transition: transform .15s ease-out; } .ds-carte:hover, .ds-carte:focus-visible { transform: scale(1.05); } .ds-carte:focus-visible { outline: .2rem solid var(--crete, #f6f6f0); outline-offset: .15rem; } .ds-jaquette { position: relative; aspect-ratio: 16 / 9; display: flex; align-items: flex-end; padding: .8rem; overflow: hidden; background: linear-gradient(170deg, #36506b, #151b28 70%); border-bottom: .3rem solid var(--jaune, #e4cf1c); color: #fff; font-weight: 700; font-size: 1.05rem; line-height: 1.15; text-shadow: 0 1px 6px rgba(0,0,0,.5); } .ds-avance { position: absolute; left: 0; right: 0; bottom: 0; height: .28rem; background: rgba(0,0,0,.55); } .ds-avance i { display: block; width: 52%; height: 100%; background: var(--crete, #f6f6f0); } .ds-legende { padding: .5rem .1rem 0; font-size: .9rem; } .ds-legende small { display: block; color: var(--texte-2, #a2a29b); font-size: .8rem; } @media (prefers-reduced-motion: reduce) { .ds-carte { transition: none; } }"
+    },
+    {
+      "name": "Barre de lecture en cours",
+      "kind": "custom",
+      "refersTo": "barre-lecture",
+      "description": "Seule surface blanche de crête : ce qui joue, en bas de tous les écrans, avec l'avancement en trait noir au bord haut.",
+      "html": "<div class=\"ds-lecture\"><i></i><div class=\"ds-lecture-titre\">Nocturne en la<small>Trio Varenne · Salon bleu</small></div><button class=\"ds-touche\" aria-label=\"Pause\"><svg viewBox=\"0 0 24 24\"><path d=\"M8 5v14M16 5v14\"/></svg></button></div>",
+      "css": ".ds-lecture { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .55rem 1.2rem; background: var(--crete, #f6f6f0); color: var(--sur-crete, #0c0c0c); font-family: \"Schibsted Grotesk\", \"Segoe UI\", sans-serif; } .ds-lecture > i { position: absolute; left: 0; top: 0; height: .2rem; width: 37%; background: var(--sur-crete, #0c0c0c); } .ds-lecture small { display: block; font-size: .8rem; opacity: .72; } .ds-touche { width: 2.9rem; height: 2.9rem; display: grid; place-items: center; background: var(--sur-crete, #0c0c0c); color: var(--crete, #f6f6f0); border: 0; border-radius: 0; cursor: pointer; } .ds-touche svg { width: 1.35rem; height: 1.35rem; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; } .ds-touche:focus-visible { outline: .2rem solid var(--sur-crete, #0c0c0c); outline-offset: .15rem; }"
+    },
+    {
+      "name": "Fil de lecture et anneau",
+      "kind": "custom",
+      "description": "Dans le lecteur plein écran : partie lue en blanc de crête, anneau « vous êtes ici », signet en carré.",
+      "html": "<div class=\"ds-fil\"><i></i><em style=\"left:22%\"></em></div>",
+      "css": ".ds-fil { position: relative; height: .4rem; margin: 1.6rem 1rem 1rem; background: rgba(255,255,255,.25); } .ds-fil > i { position: absolute; inset: 0 58% 0 0; background: #f6f6f0; } .ds-fil > i::after { content: \"\"; position: absolute; right: -.65rem; top: -.45rem; width: 1.3rem; height: 1.3rem; box-sizing: border-box; background: #000; border: .25rem solid #f6f6f0; border-radius: 50%; } .ds-fil em { position: absolute; top: -1.15rem; width: .55rem; height: .55rem; background: var(--jaune, #e4cf1c); transform: translateX(-50%); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "La mire d'antenne",
+    "overview": "Mire habille un lecteur de fichiers personnels comme une chaîne de télévision habille son antenne. Le fond est un noir d'antenne, presque sans teinte. Sept barres de mire, toujours dans le même ordre, donnent une couleur à chaque rayon : gris pour l'accueil, jaune pour les films, cyan pour les séries, vert pour les vidéos personnelles, magenta pour la musique, rouge pour les playlists, bleu pour la recherche. On sait où l'on est par la couleur, et le libellé le confirme toujours.\n\nLe blanc de crête est réservé au présent. La barre de lecture en cours, posée en bas de tous les écrans, est la seule surface blanche de l'interface. Le même blanc porte le focus, les jauges d'avancement et l'état choisi d'un réglage. Les titres et les liens l'emploient en texte, jamais en aplat.\n\nLa forme est sèche : angles vifs partout, filets d'un pixel, aucune ombre portée. La mire elle-même revient comme motif de marque sous le nom, comme bandeau de rayon en haut de la zone principale, comme écran d'attente quand le NAS dort et comme illustration d'un rayon vide.",
+    "keyCharacteristics": [
+      "Sept encres de mire, une par rayon, dans un ordre fixe.",
+      "Blanc de crête en aplat pour ce qui joue, et pour rien d'autre.",
+      "Angles vifs, filets d'un pixel, aucune ombre portée.",
+      "Unbounded pour les titres et la marque, Schibsted Grotesk pour tout le reste.",
+      "Une seule structure pour le bureau (base 15 px) et le canapé (base 24 px, marges sûres de 5 %).",
+      "Thème clair par inversion des neutres et de la crête ; les encres ne changent pas."
+    ],
+    "rules": [
+      { "name": "La règle du blanc de crête", "body": "En aplat, le blanc de crête désigne ce qui joue ou ce qui a la main : barre de lecture, focus, jauge, état choisi. Aucune autre surface n'est blanche.", "section": "colors" },
+      { "name": "La règle des encres", "body": "Une encre égale un rayon, toujours le même, dans l'ordre gris, jaune, cyan, vert, magenta, rouge, bleu. Une encre ne sert ni de décor ni d'état (le rouge ne veut pas dire erreur).", "section": "colors" },
+      { "name": "La règle du rayon courant", "body": "L'habillage prend la couleur du rayon affiché : entrée active du rail et bouton principal passent à cette encre, la barre correspondante du bandeau s'élargit.", "section": "colors" },
+      { "name": "La règle des deux voix", "body": "Unbounded ne sert qu'aux titres d'écran, aux titres de section et à la marque. Boutons, libellés, légendes et données sont en Schibsted Grotesk.", "section": "typography" },
+      { "name": "La règle du libellé", "body": "Une couleur ne nomme jamais seule un rayon : le libellé du rail reste affiché dans les deux affichages, canapé compris.", "section": "typography" },
+      { "name": "La règle des deux distances", "body": "L'affichage canapé n'est pas une autre mise en page : même structure, base portée de 15 à 24 px, et marges sûres de 5 % de la hauteur et de la largeur autour de la zone principale et en haut et bas du rail. En QML, une seule unité d'échelle doit piloter toutes les dimensions.", "section": "layout" },
+      { "name": "La règle zéro ombre", "body": "Aucune ombre portée sur aucune surface. L'état se dit par la couleur, le filet ou l'échelle.", "section": "elevation" },
+      { "name": "La règle de l'anneau", "body": "Le seul rond de l'interface est l'anneau « vous êtes ici » sur le fil de lecture du lecteur : 1.3rem, cœur noir, bord blanc de crête de 0.25rem.", "section": "shapes" }
+    ],
+    "dos": [
+      "Do garder les sept barres dans l'ordre gris, jaune, cyan, vert, magenta, rouge, bleu, sans écart entre elles.",
+      "Do teindre l'entrée active du rail et le bouton principal avec l'encre du rayon affiché, texte noir d'antenne, blanc sur le bleu.",
+      "Do réserver l'aplat blanc de crête à la barre de lecture en cours, au focus, aux jauges et à l'état choisi.",
+      "Do donner à chaque vignette le liseré de son rayon d'origine, y compris dans les rangées mixtes de l'accueil.",
+      "Do exprimer toutes les dimensions dans une seule unité d'échelle : 15 px au bureau, 24 px en canapé, avec 5 % de marge sûre en canapé.",
+      "Do montrer la mire quand il n'y a rien à diffuser : rayon vide, NAS en veille.",
+      "Do garder un focus visible partout (contour de 0.2rem) et supprimer les mouvements quand le système le demande."
+    ],
+    "donts": [
+      "Don't arrondir un angle : le seul rond est l'anneau du fil de lecture.",
+      "Don't poser une ombre portée sur une surface.",
+      "Don't employer une encre comme décor ou comme état : le rouge désigne les playlists, pas une erreur.",
+      "Don't laisser une couleur nommer seule un rayon : le libellé reste affiché.",
+      "Don't employer Unbounded ailleurs que dans les titres d'écran, les titres de section et la marque.",
+      "Don't descendre sous 0.8rem pour un texte.",
+      "Don't éclaircir le lecteur vidéo en thème clair : il reste sombre."
+    ]
+  }
+}

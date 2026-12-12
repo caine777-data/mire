@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<!--
+  Planche de comparaison : trois directions visuelles pour le même écran d'accueil.
+  Sert uniquement à choisir une direction ; les contenus sont inventés.
+  Chaque écran est dessiné en em sur une base qui suit sa largeur (unité cqw),
+  donc les trois restent comparables à toute taille de fenêtre.
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trois directions visuelles</title>
+<style>
+@font-face { font-family: "Unbounded"; src: url("assets/fonts/unbounded-latin.woff2") format("woff2"); font-weight: 200 900; }
+@font-face { font-family: "Schibsted Grotesk"; src: url("assets/fonts/schibsted-grotesk-latin.woff2") format("woff2"); font-weight: 400 900; }
+@font-face { font-family: "Overpass"; src: url("assets/fonts/overpass-latin.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Barlow Condensed"; src: url("assets/fonts/barlow-condensed-400-latin.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Barlow Condensed"; src: url("assets/fonts/barlow-condensed-700-latin.woff2") format("woff2"); font-weight: 700; }
+
+* { box-sizing: border-box; margin: 0; }
+body { background: #e8e6e0; color: #1a1a1d; font-family: "Schibsted Grotesk", sans-serif; line-height: 1.5; padding: 2.5rem clamp(1rem, 4vw, 4rem) 5rem; }
+::selection { background: #1a1a1d; color: #e8e6e0; }
+.page { max-width: 1400px; margin: auto; }
+.page > h1 { font-size: 2rem; letter-spacing: -.02em; }
+.page > p { max-width: 65ch; margin: .6rem 0 0; color: #4a4a50; }
+section { margin-top: 4rem; }
+section h2 { font-size: 1.6rem; letter-spacing: -.01em; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .4rem 2.5rem; margin: .5rem 0 1.2rem; color: #3a3a40; }
+.notes b { color: #1a1a1d; }
+
+/* --- Cadre commun des trois écrans --- */
+.ecran { container-type: inline-size; aspect-ratio: 16 / 9; position: relative; overflow: hidden; box-shadow: 0 1.2rem 3rem -1rem rgba(0,0,0,.45); }
+.int { position: absolute; inset: 0; font-size: 1.25cqw; display: grid; grid-template-columns: 13em 1fr; grid-template-rows: 1fr 4em; }
+.int nav { grid-row: 1; padding: 1.4em 1em; display: flex; flex-direction: column; gap: .25em; }
+.int nav a { display: flex; align-items: center; gap: .7em; padding: .55em .7em; }
+.int main { padding: 0 2em; overflow: hidden; }
+.int footer { grid-column: 1 / 3; display: flex; align-items: center; gap: 1.2em; padding: 0 1.4em; }
+.int svg.g { width: 1.3em; height: 1.3em; fill: currentColor; }
+.rang { display: flex; gap: 1em; }
+.j { --h: 200; aspect-ratio: 2 / 3; flex: 0 0 8.2em; display: flex; align-items: flex-end; padding: .6em; color: #fff; font-weight: 700; line-height: 1.1; font-size: .92em;
+     background: radial-gradient(70% 50% at 75% 15%, hsl(calc(var(--h) + 35) 60% 55% / .55), transparent 70%), linear-gradient(165deg, hsl(var(--h) 42% 34%), hsl(calc(var(--h) + 40) 48% 11%)); }
+.j.large { aspect-ratio: 16 / 9; flex-basis: 17em; }
+.chiffres { font-variant-numeric: tabular-nums; }
+/* Quand la jaquette est dans une enveloppe (fiche, étiquette), c'est l'enveloppe qui fixe la largeur. */
+.rang > div:not(.j) { flex: 0 0 17em; } .rang > div:not(.j) > .j { width: 100%; }
+.tranches .rang > .sortie { flex-basis: 4.9em; }
+
+/* ============ 1. MIRE : habillage d'antenne. Aucun arrondi, filets fins, six encres de la mire. ============ */
+.mire { --gris: #bdbdb6; --jaune: #e4cf1c; --cyan: #1cc4d2; --vert: #33c04d; --magenta: #d443bd; --rouge: #e6432e; --bleu: #3a5be0; --blanc: #f6f6f0;
+        background: #0b0b10; color: #d9d9d2; font-family: "Schibsted Grotesk", sans-serif; }
+.mire nav { border-right: 1px solid #2a2a31; }
+.mire .marque { font-family: "Unbounded"; font-weight: 800; font-size: 1.5em; letter-spacing: -.02em; color: var(--blanc); padding: 0 .45em; }
+.mire .barres { display: flex; height: .5em; margin: .5em .7em 1.3em; } .mire .barres i { flex: 1; }
+.mire nav a i { width: .8em; height: .8em; }
+.mire nav a.actif { background: var(--gris); color: #0b0b10; font-weight: 700; }
+.mire nav a.actif i { background: #0b0b10 !important; }
+.mire .attente { margin-top: auto; border: 1px solid #2a2a31; }
+.mire .attente .barres { height: 2.6em; margin: 0; }
+.mire .attente p { font-size: .72em; padding: .5em .6em; line-height: 1.35; }
+.mire h3 { font-family: "Unbounded"; font-weight: 700; font-size: 2.7em; letter-spacing: -.03em; color: var(--blanc); margin: .55em 0 .35em; }
+.mire h4 { font-family: "Unbounded"; font-weight: 600; font-size: 1.15em; color: var(--blanc); margin: 1.5em 0 .6em; padding-top: .9em; border-top: 1px solid #2a2a31; }
+.mire .fiche { display: grid; grid-template-columns: auto 1fr auto; gap: .5em; align-items: center; padding-top: .5em; font-size: .85em; }
+.mire .fiche i { width: .75em; height: .75em; } .mire .fiche span:last-child { color: #9a9a94; }
+/* Le blanc de crête est réservé à ce qui est en cours de lecture, et à rien d'autre. */
+.mire .jauge { height: .32em; background: #2a2a31; margin-top: .45em; } .mire .jauge b { display: block; height: 100%; background: var(--blanc); }
+.mire .j { border-bottom: .3em solid var(--jaune); } .mire .j.perso { border-color: var(--vert); } .mire .j.large { border: 0; }
+.mire footer { background: var(--blanc); color: #0b0b10; font-weight: 600; }
+.mire footer small { font-weight: 400; display: block; font-size: .78em; }
+.mire footer .fil { flex: 1; height: .28em; background: #c4c4bc; } .mire footer .fil b { display: block; width: 37%; height: 100%; background: #0b0b10; }
+
+/* ============ 2. LIGNES : plan de réseau émaillé. Bleu nuit, porcelaine, quatre encres de ligne. ============ */
+.lignes { --porcelaine: #f3f0e6; --rouge: #e63a2e; --cobalt: #3f7bff; --ambre: #f4a71e; --vert: #22ab5e;
+          background: #0f1a3c; color: #c9cfe6; font-family: "Overpass", sans-serif; }
+.lignes nav { border-right: 2px solid #26335f; }
+.lignes .marque { font-weight: 800; font-size: 1.5em; color: var(--porcelaine); padding: 0 .45em 1em; }
+.lignes nav a i { width: 1.5em; height: 1.5em; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: .8em; color: #0f1a3c; background: var(--porcelaine); }
+.lignes nav a.actif { background: var(--porcelaine); color: #0f1a3c; font-weight: 700; border-radius: 2em; }
+.lignes nav a.actif i { background: #0f1a3c; color: var(--porcelaine); }
+.lignes h3 { font-weight: 800; font-size: 2.5em; color: var(--porcelaine); margin: .6em 0 0; }
+.lignes h4 { font-weight: 700; font-size: 1.15em; color: var(--porcelaine); margin: .6em 0 .6em; }
+.lignes svg.plan { width: 100%; display: block; margin-top: -.4em; }
+.lignes svg.plan text { font-family: "Overpass"; fill: var(--porcelaine); }
+.lignes .j { border: .16em solid var(--porcelaine); border-radius: .5em; flex-basis: 7.4em; }
+.lignes footer { border-top: 2px solid #26335f; color: var(--porcelaine); font-weight: 700; }
+.lignes footer small { font-weight: 400; display: block; font-size: .78em; color: #c9cfe6; }
+
+/* ============ 3. TRANCHES : étagère du vidéo-club. Boîtiers vus par la tranche. ============ */
+.tranches { background: #16120f; color: #d8cfc2; font-family: "Barlow Condensed", sans-serif; font-size-adjust: none; }
+.tranches .int { font-size: 1.4cqw; }
+.tranches nav { background: #1f1a15; }
+.tranches .marque { font-weight: 700; font-size: 1.7em; letter-spacing: .06em; text-transform: uppercase; color: #f3e9d6; padding: 0 .4em .7em; }
+.tranches nav a { font-size: 1.05em; } .tranches nav a.actif { background: #f3e9d6; color: #16120f; font-weight: 700; }
+.tranches h3 { font-weight: 700; font-size: 2.6em; text-transform: uppercase; letter-spacing: .01em; color: #f3e9d6; margin: .35em 0 .2em; line-height: 1; }
+.tranches h4 { font-weight: 700; font-size: 1.1em; text-transform: uppercase; letter-spacing: .08em; margin: .9em 0 .3em; }
+.tranches .j { flex-basis: 5.6em; font-family: "Barlow Condensed"; text-transform: uppercase; font-size: .95em; box-shadow: .25em .35em .8em rgba(0,0,0,.5); }
+.tranches .sortie { position: relative; } .tranches .sortie em { position: absolute; top: -.1em; right: .5em; background: #f3e9d6; color: #16120f; font-style: normal; font-weight: 700; font-size: .8em; padding: .5em .35em .2em; }
+.etagere { display: flex; align-items: flex-end; gap: .12em; height: 9.6em; border-bottom: .35em solid #3a2f25; box-shadow: 0 .9em .9em -.7em rgba(0,0,0,.8); padding: 0 .3em; }
+.dos { position: relative; height: 100%; display: flex; align-items: center; justify-content: center; color: #fff; border-top: .7em solid rgba(255,255,255,.28); }
+.dos span { writing-mode: vertical-rl; transform: rotate(180deg); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; font-size: .9em; white-space: nowrap; }
+.dos.neuf::after { content: "NEUF"; position: absolute; bottom: .5em; left: 50%; translate: -50%; width: 2.4em; height: 2.4em; border-radius: 50%; background: #f1c81f; color: #16120f; font-weight: 700; font-size: .55em; display: grid; place-items: center; rotate: -12deg; }
+/* Vidéos personnelles : cassette noire à étiquette blanche, comme un enregistrement maison. */
+.dos.perso { background: #0a0908 !important; border-top-color: #2a2622; height: 82%; }
+.dos.perso span { background: #f3e9d6; color: #16120f; padding: .5em .12em; font-weight: 400; }
+.tranches footer { background: #1f1a15; color: #f3e9d6; font-size: 1.1em; }
+.tranches footer small { display: block; font-size: .8em; color: #d8cfc2; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Trois directions pour le même écran</h1>
+  <p>Même accueil, mêmes contenus inventés, même ergonomie (rail à gauche, « Reprendre » en tête, lecture en cours en bas). Seuls changent la couleur, la typographie, la densité et un geste de signature par direction.</p>
+
+  <section>
+    <h2>1. Mire</h2>
+    <div class="notes">
+      <p><b>Idée.</b> L'habillage d'antenne : les six encres de la mire codent les rayons, le blanc est réservé à ce qui est en lecture.</p>
+      <p><b>Signature.</b> La mire sert d'écran d'attente (NAS en veille, chargement, rayon vide) et de marque.</p>
+      <p><b>Risque.</b> Six couleurs vives à tenir dans l'habillage pour ne pas concurrencer les jaquettes.</p>
+    </div>
+    <div class="ecran mire"><div class="int">
+      <nav>
+        <div class="marque">Mire</div>
+        <div class="barres" data-barres></div>
+        <a class="actif"><i></i>Accueil</a>
+        <a><i style="background:var(--jaune)"></i>Films</a>
+        <a><i style="background:var(--cyan)"></i>Séries</a>
+        <a><i style="background:var(--vert)"></i>Vidéos perso</a>
+        <a><i style="background:var(--magenta)"></i>Musique</a>
+        <a><i style="background:var(--rouge)"></i>Playlists</a>
+        <a><i style="background:var(--bleu)"></i>Recherche</a>
+        <div class="attente"><div class="barres" data-barres></div><p>NAS en veille. La bibliothèque reste consultable.</p></div>
+      </nav>
+      <main>
+        <h3>Reprendre</h3>
+        <div class="rang">
+          <div><div class="j large" style="--h:205"></div><div class="fiche"><i style="background:var(--jaune)"></i><span>La Dernière Écluse</span><span class="chiffres">reste 1 h 15</span></div><div class="jauge"><b style="width:41%"></b></div></div>
+          <div><div class="j large" style="--h:215"></div><div class="fiche"><i style="background:var(--vert)"></i><span>Cours : prise en main de Pod</span><span class="chiffres">reste 9 min</span></div><div class="jauge"><b style="width:71%"></b></div></div>
+          <div><div class="j large" style="--h:300"></div><div class="fiche"><i style="background:var(--vert)"></i><span>Spectacle de fin d'année</span><span class="chiffres">reste 40 min</span></div><div class="jauge"><b style="width:17%"></b></div></div>
+        </div>
+        <h4>Ajoutés récemment</h4>
+        <div class="rang" data-affiches="mire"></div>
+      </main>
+      <footer><span data-touches></span><div>Les Heures bleues<small>Trio Arvèse · playlist Soir calme</small></div><div class="fil"><b></b></div><span class="chiffres">2:17 / 6:12</span></footer>
+    </div></div>
+  </section>
+
+  <section>
+    <h2>2. Lignes</h2>
+    <div class="notes">
+      <p><b>Idée.</b> Le plan de réseau émaillé : chaque titre en cours est une ligne, chaque chapitre une station.</p>
+      <p><b>Signature.</b> « Reprendre » se lit comme un plan : l'anneau blanc dit où vous en êtes, le terminus ce qu'il reste.</p>
+      <p><b>Risque.</b> Très parlant pour la reprise et les playlists, plus décoratif dès qu'on arrive sur la grille de jaquettes.</p>
+    </div>
+    <div class="ecran lignes"><div class="int">
+      <nav>
+        <div class="marque">Entracte</div>
+        <a class="actif"><i>A</i>Accueil</a>
+        <a><i style="background:var(--rouge)">F</i>Films</a>
+        <a><i style="background:var(--cobalt)">S</i>Séries</a>
+        <a><i style="background:var(--vert)">V</i>Vidéos perso</a>
+        <a><i style="background:var(--ambre)">M</i>Musique</a>
+        <a><i>P</i>Playlists</a>
+        <a><i>R</i>Recherche</a>
+      </nav>
+      <main>
+        <h3>Reprendre</h3>
+        <svg class="plan" viewBox="0 0 1000 250" role="img" aria-label="Trois titres en cours, dessinés comme des lignes">
+          <g fill="none" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M40 60H940" stroke="#e63a2e" opacity=".3"/><path d="M40 60H410" stroke="#e63a2e"/>
+            <path d="M40 60l70 70H940" stroke="#22ab5e" opacity=".3"/><path d="M40 60l70 70H700" stroke="#22ab5e"/>
+            <path d="M40 60l140 140H940" stroke="#3f7bff" opacity=".3"/><path d="M40 60l140 140H320" stroke="#3f7bff"/>
+          </g>
+          <g fill="#f3f0e6">
+            <circle cx="40" cy="60" r="13"/><circle cx="40" cy="60" r="6" fill="#0f1a3c"/>
+            <circle cx="190" cy="60" r="5"/><circle cx="330" cy="60" r="5"/><circle cx="560" cy="60" r="5"/><circle cx="760" cy="60" r="5"/><circle cx="940" cy="60" r="8"/>
+            <circle cx="300" cy="130" r="5"/><circle cx="520" cy="130" r="5"/><circle cx="940" cy="130" r="8"/>
+            <circle cx="430" cy="200" r="5"/><circle cx="640" cy="200" r="5"/><circle cx="800" cy="200" r="5"/><circle cx="940" cy="200" r="8"/>
+          </g>
+          <g fill="#0f1a3c" stroke="#f3f0e6" stroke-width="5"><circle cx="410" cy="60" r="11"/><circle cx="700" cy="130" r="11"/><circle cx="320" cy="200" r="11"/></g>
+          <g font-size="17" font-weight="700"><text x="60" y="36">La Dernière Écluse</text><text x="130" y="112">Cours : prise en main de Pod</text><text x="200" y="182">Spectacle de fin d'année</text></g>
+          <g font-size="14" text-anchor="end"><text x="940" y="38">reste 1 h 15</text><text x="940" y="112">reste 9 min</text><text x="940" y="182">reste 40 min</text></g>
+          <g font-size="13" opacity=".8"><text x="410" y="88" text-anchor="middle">L'orage</text><text x="700" y="158" text-anchor="middle">Exporter</text><text x="320" y="228" text-anchor="middle">Acte I</text></g>
+        </svg>
+        <h4>Ajoutés récemment</h4>
+        <div class="rang" data-affiches="lignes"></div>
+      </main>
+      <footer><span data-touches></span><div>Les Heures bleues<small>Trio Arvèse · ligne Soir calme, 3 arrêts restants</small></div>
+        <svg viewBox="0 0 400 30" style="flex:1;height:2em"><path d="M10 15H390" stroke="#f4a71e" stroke-width="6" stroke-linecap="round" opacity=".3"/><path d="M10 15H150" stroke="#f4a71e" stroke-width="6" stroke-linecap="round"/><g fill="#f3f0e6"><circle cx="10" cy="15" r="5"/><circle cx="240" cy="15" r="4"/><circle cx="320" cy="15" r="4"/><circle cx="390" cy="15" r="6"/></g><circle cx="150" cy="15" r="8" fill="#0f1a3c" stroke="#f3f0e6" stroke-width="4"/></svg>
+      </footer>
+    </div></div>
+  </section>
+
+  <section>
+    <h2>3. Tranches</h2>
+    <div class="notes">
+      <p><b>Idée.</b> L'étagère du vidéo-club : la collection se voit par la tranche des boîtiers.</p>
+      <p><b>Signature.</b> L'épaisseur d'une tranche dit la durée, sa couleur le genre ; les vidéos perso sont des cassettes à étiquette blanche.</p>
+      <p><b>Risque.</b> La piste la plus attendue, nostalgique ; des titres verticaux se lisent mal depuis un canapé.</p>
+    </div>
+    <div class="ecran tranches"><div class="int">
+      <nav>
+        <div class="marque">Séance</div>
+        <a class="actif">Accueil</a><a>Films</a><a>Séries</a><a>Vidéos perso</a><a>Musique</a><a>Playlists</a><a>Recherche</a>
+      </nav>
+      <main>
+        <h3>Reprendre</h3>
+        <div class="rang" style="gap:1.4em">
+          <div class="sortie"><div class="j" style="--h:205">La Dernière Écluse</div><em>52 MIN</em></div>
+          <div class="sortie"><div class="j" style="--h:215">Prise en main de Pod</div><em>22 MIN</em></div>
+          <div class="sortie"><div class="j" style="--h:300">Spectacle de fin d'année</div><em>8 MIN</em></div>
+        </div>
+        <h4>Films</h4><div class="etagere" data-dos="films"></div>
+        <h4>Vidéos perso</h4><div class="etagere" style="height:7.4em" data-dos="perso"></div>
+      </main>
+      <footer><span data-touches></span><div>Les Heures bleues<small>Trio Arvèse · playlist Soir calme</small></div></footer>
+    </div></div>
+  </section>
+</div>
+
+<script>
+// Contenus factices communs aux trois écrans, pour que seule la direction change.
+const AFFICHES = [['Les Marées de fer', 18], ['Un hiver à Lisbonne', 340], ['Le Verger des ombres', 110], ['Minuit, quai 9', 255], ['Cendres et Mistral', 30], ["L'Horloger de Brive", 48], ['Trois jours de brume', 190], ['Noël chez Mamie', 8, 'perso'], ['La Ligne des crêtes', 150]];
+document.querySelectorAll('[data-affiches]').forEach(z => z.innerHTML = AFFICHES.map(([t, h, c]) => `<div class="j ${c || ''}" style="--h:${h}">${t}</div>`).join(''));
+
+const ENCRES = ['--gris', '--jaune', '--cyan', '--vert', '--magenta', '--rouge', '--bleu'];
+document.querySelectorAll('[data-barres]').forEach(z => z.innerHTML = ENCRES.map(e => `<i style="background:var(${e})"></i>`).join(''));
+
+const TOUCHES = '<svg class="g" viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg> <svg class="g" viewBox="0 0 24 24" style="width:1.8em;height:1.8em"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg> <svg class="g" viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>';
+document.querySelectorAll('[data-touches]').forEach(z => { z.innerHTML = TOUCHES; z.style.cssText = 'display:flex;align-items:center;gap:.5em'; });
+
+// Tranches : [titre, largeur en em (la durée), couleur de genre, pastille « neuf »].
+const GENRES = { aventure: '#d2602b', drame: '#7a2536', comedie: '#c99a14', sf: '#2a5ca3', polar: '#34343a', doc: '#3d7a53' };
+const DOS = [['Les Marées de fer', 2.1, 'aventure'], ['Un hiver à Lisbonne', 1.8, 'drame', 1], ['Le Verger des ombres', 2.7, 'drame'], ['Minuit, quai 9', 1.7, 'polar'], ['Cendres et Mistral', 2.3, 'aventure'], ["L'Horloger de Brive", 2, 'comedie'], ['Trois jours de brume', 2.2, 'polar', 1], ['La Ligne des crêtes', 2.5, 'doc'], ['Opéra pour un phare', 1.9, 'drame'], ['Le Sel des jours', 2.1, 'comedie'], ['Nord du silence', 2.6, 'sf', 1], ['La Dernière Écluse', 2.4, 'drame'], ['Quatre saisons à Sète', 1.8, 'doc'], ['Le Passeur de lunes', 2.2, 'sf'], ['Midi moins une', 1.7, 'comedie'], ['La Combe aux loups', 2.3, 'aventure']];
+const PERSO = ['Noël chez Mamie', 'Randonnée au lac', 'Spectacle 2024', 'Cours Pod', 'Les 10 ans', 'Jardin', 'Été 2023', 'Mariage Léa', 'Ski 2022', 'Fête des voisins'];
+document.querySelector('[data-dos="films"]').innerHTML = DOS.map(([t, l, g, n]) => `<div class="dos ${n ? 'neuf' : ''}" style="flex:0 0 ${l}em;background:${GENRES[g]}"><span>${t}</span></div>`).join('');
+document.querySelector('[data-dos="perso"]').innerHTML = PERSO.map(t => `<div class="dos perso" style="flex:0 0 1.9em"><span>${t}</span></div>`).join('');
+</script>
+</body>
+</html>

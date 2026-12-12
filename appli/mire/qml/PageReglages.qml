@@ -1,0 +1,338 @@
+// Page Réglages : cinq sections, une seule visible à la fois.
+// Chaque choix s'applique tout de suite et s'enregistre ; il n'y a pas de bouton « Valider ».
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Dialogs
+
+Item {
+    id: page
+    property string section: "sources"
+    property string rayonCible: "Films"
+    property var sources: []
+    property var postes: []
+    property string posteVu: ""
+    property var partages: []
+    property string etatReseau: ""
+    property real marge: 0            // zone sûre à droite (affichage canapé)
+    signal demanderDossier(string rayon, string depart)
+
+    readonly property var sections: [
+        { cle: "sources", nom: "Sources" }, { cle: "lecture", nom: "Lecture" }, { cle: "soustitres", nom: "Sous-titres" },
+        { cle: "image-son", nom: "Image et son" }, { cle: "bibliotheque", nom: "Bibliothèque" }
+    ]
+    readonly property var rayonsDeFichiers: ["Films", "Séries", "Vidéos perso", "Musique"]
+    readonly property var regards: [{ v: "naturelle", t: "Naturelle" }, { v: "cinema", t: "Cinéma" }, { v: "vive", t: "Vive" }, { v: "vieux", t: "Vieux film" }]
+
+    property var etats: ({})              // chemin d'une source -> { joignable, hote, mac }, rempli en fil de fond
+    property string messageBibliotheque: ""
+    function relireSources() { sources = bibliotheque.dossiers(); verifierSources() }
+    function verifierSources() { reseau.verifierSources(sources.map(s => s.chemin)) }
+    // Adresse matérielle retenue quand le poste répondait : c'est elle qui permet de le réveiller plus tard.
+    function macConnue(hote) { reglages.version; return hote ? reglages.valeur("mac@" + hote.toLowerCase()) || "" : "" }
+    Timer { id: recontrole; interval: 20000; onTriggered: page.verifierSources() }
+    Component.onCompleted: relireSources()
+    onVisibleChanged: if (visible) relireSources()
+    Connections { target: bibliotheque; function onDossiersChanged() { page.relireSources() } }
+    Connections {
+        target: reseau
+        function onPostesTrouves(trouves) {
+            page.postes = trouves
+            page.etatReseau = trouves.length ? "" : "Aucun poste du réseau ne partage de fichiers en ce moment. S'il est éteint, saisissez son nom ou son adresse ci-dessous."
+        }
+        function onEtatsTrouves(etats) {
+            page.etats = etats
+            for (const chemin in etats) {
+                const e = etats[chemin]
+                if (e.mac && page.macConnue(e.hote) !== e.mac) reglages.regler("mac@" + e.hote.toLowerCase(), e.mac)
+            }
+        }
+        function onPartagesTrouves(poste, noms) {
+            page.posteVu = poste
+            page.partages = noms
+            page.etatReseau = noms.length ? "" : "Aucun partage visible sur « " + poste + " ». Vérifiez le nom, ou ouvrez-le une fois dans l'Explorateur pour vous y identifier."
+        }
+    }
+
+    component Rubrique: Titre { taille: 0.95 * Jetons.u; graisse: 600; topPadding: 2 * Jetons.u; bottomPadding: 0.5 * Jetons.u }
+    component Note: Texte { color: Jetons.texte2; taille: 0.9 * Jetons.u; wrapMode: Text.WordWrap; elide: Text.ElideNone; topPadding: 0.8 * Jetons.u }
+
+    Titre { id: titre; text: "Réglages"; taille: 2.6 * Jetons.u }
+
+    // --- Sommaire ---
+    Column {
+        id: sommaire
+        anchors { left: parent.left; top: titre.bottom; topMargin: 1.4 * Jetons.u }
+        width: 13 * Jetons.u
+        spacing: 0.2 * Jetons.u
+        Repeater {
+            model: page.sections
+            Rectangle {
+                id: entree
+                required property var modelData
+                readonly property bool actif: page.section === modelData.cle
+                width: sommaire.width; height: 2.9 * Jetons.u
+                activeFocusOnTab: true
+                color: actif || survolEntree.hovered ? Jetons.surface2 : "transparent"
+                border.width: activeFocus ? 0.2 * Jetons.u : 0
+                border.color: Jetons.crete
+                Texte { anchors { left: parent.left; leftMargin: 0.9 * Jetons.u; verticalCenter: parent.verticalCenter }
+                    text: entree.modelData.nom; graisse: entree.actif ? 700 : 500; color: entree.actif ? Jetons.texte : Jetons.texte2 }
+                HoverHandler { id: survolEntree; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: page.section = entree.modelData.cle }
+                Keys.onReturnPressed: page.section = modelData.cle
+            }
+        }
+    }
+
+    // --- Section visible ---
+    Flickable {
+        anchors { left: sommaire.right; leftMargin: 2.4 * Jetons.u; right: parent.right; top: sommaire.top; bottom: parent.bottom }
+        contentHeight: corps.height + 3 * Jetons.u
+        clip: true
+        Column {
+            id: corps
+            width: Math.min(48 * Jetons.u, parent.width - page.marge)
+
+            // ---------- Sources ----------
+            Column {
+                visible: page.section === "sources"
+                width: parent.width
+                Titre { text: "Où sont vos fichiers"; bottomPadding: 0.6 * Jetons.u }
+                Note { visible: page.sources.length === 0; width: parent.width; text: "Aucun dossier pour l'instant. Ajoutez-en un ci-dessous : Mire le parcourt et range ses titres dans le rayon choisi." }
+                Repeater {
+                    model: page.sources
+                    Item {
+                        id: source
+                        required property var modelData
+                        readonly property var etatConnu: page.etats[modelData.chemin]
+                        readonly property bool enLigne: etatConnu !== undefined && etatConnu.joignable
+                        readonly property string mac: etatConnu !== undefined && !etatConnu.joignable ? page.macConnue(etatConnu.hote) : ""
+                        readonly property string libelle: etatConnu === undefined ? "Vérification…" : enLigne ? "En ligne" : mac ? "Endormi ou éteint" : "Injoignable"
+                        width: corps.width; height: 3.9 * Jetons.u
+                        Rectangle { id: encre; width: 0.7 * Jetons.u; height: width; anchors.verticalCenter: parent.verticalCenter; color: Jetons.rayon(source.modelData.rayon).encre }
+                        Column {
+                            anchors { left: encre.right; leftMargin: 0.7 * Jetons.u; right: etat.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
+                            Texte { width: parent.width; text: source.modelData.chemin; elide: Text.ElideMiddle }
+                            Texte { width: parent.width; color: Jetons.texte2; taille: 0.87 * Jetons.u
+                                text: "Rayon " + source.modelData.rayon + " · " + source.modelData.nombre + (source.modelData.nombre > 1 ? " titres" : " titre") }
+                        }
+                        // L'état se lit dans le libellé ; le carré ne fait que le rappeler.
+                        Row {
+                            id: etat
+                            anchors { right: actions.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
+                            spacing: 0.45 * Jetons.u
+                            // Plein : en ligne. Vide au filet : endormi ou en cours de vérification. Rouge : injoignable.
+                            Rectangle { width: 0.6 * Jetons.u; height: width; anchors.verticalCenter: parent.verticalCenter
+                                color: source.enLigne ? "#33c04d" : source.libelle === "Injoignable" ? "#e6432e" : "transparent"
+                                border.width: source.enLigne || source.libelle === "Injoignable" ? 0 : 1; border.color: Jetons.texte2 }
+                            Texte { text: source.libelle; taille: 0.9 * Jetons.u; color: source.libelle === "Injoignable" ? "#e6432e" : Jetons.texte }
+                        }
+                        Row {
+                            id: actions
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            spacing: 0.5 * Jetons.u
+                            Bouton { visible: source.mac !== ""; texte: "Réveiller"
+                                onClique: { page.etatReseau = reseau.reveiller(source.mac) ? "Réveil envoyé. Nouvelle vérification dans vingt secondes." : "Le réveil n'a pas pu être envoyé."; recontrole.restart() } }
+                            Bouton { visible: source.etatConnu !== undefined && !source.enLigne && source.mac === ""; texte: "Réessayer"; onClique: page.verifierSources() }
+                            Bouton { texte: "Retirer"; onClique: bibliotheque.retirerDossier(source.modelData.chemin) }
+                        }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
+                    }
+                }
+                Note { visible: page.sources.length > 0; width: parent.width; text: "Retirer une source l'enlève de Mire, avec les positions de lecture de ses titres. Les fichiers ne sont pas touchés." }
+
+                Rubrique { text: "Ajouter une source" }
+                Row {
+                    spacing: Jetons.u
+                    Texte { text: "Ranger dans"; anchors.verticalCenter: parent.verticalCenter }
+                    Choix { options: page.rayonsDeFichiers.map(r => ({ v: r, t: r })); valeur: page.rayonCible; onChoisi: v => page.rayonCible = v }
+                }
+                Item { width: 1; height: 0.8 * Jetons.u }
+                Row {
+                    spacing: 0.6 * Jetons.u
+                    Bouton { texte: "Choisir un dossier"; principal: true; encre: Jetons.rayon(page.rayonCible).encre; surEncre: Jetons.rayon(page.rayonCible).surEncre
+                        onClique: page.demanderDossier(page.rayonCible, "") }
+                    Bouton { texte: "Chercher sur le réseau"; onClique: { page.etatReseau = "Recherche en cours…"; reseau.chercherPostes() } }
+                }
+
+                Rubrique { text: "NAS ou autre poste" }
+                Row {
+                    spacing: 0.6 * Jetons.u
+                    TextField {
+                        id: nomPoste
+                        width: 22 * Jetons.u; height: 2.9 * Jetons.u
+                        placeholderText: "NAS-SALON ou 192.168.1.20"
+                        font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
+                        color: Jetons.texte; leftPadding: 0.9 * Jetons.u
+                        background: Rectangle { color: Jetons.surface; border.width: nomPoste.activeFocus ? 0.2 * Jetons.u : 1; border.color: nomPoste.activeFocus ? Jetons.crete : Jetons.trait }
+                        onAccepted: voirPartages.clique()
+                    }
+                    Bouton { id: voirPartages; texte: "Voir ses partages"
+                        onClique: if (nomPoste.text.trim()) { page.etatReseau = "Recherche en cours…"; page.partages = []; reseau.chercherPartages(nomPoste.text) } }
+                }
+                Note { visible: page.etatReseau !== ""; width: parent.width; text: page.etatReseau }
+                Flow {
+                    visible: page.postes.length > 0
+                    width: parent.width; spacing: 0.5 * Jetons.u; topPadding: 0.8 * Jetons.u
+                    Repeater {
+                        model: page.postes
+                        Bouton { required property var modelData; texte: modelData.nom || modelData.adresse
+                            onClique: { nomPoste.text = texte; page.etatReseau = "Recherche en cours…"; page.partages = []; reseau.chercherPartages(texte) } }
+                    }
+                }
+                Repeater {
+                    model: page.partages
+                    Item {
+                        id: partage
+                        required property string modelData
+                        width: corps.width; height: 3.6 * Jetons.u
+                        Texte { anchors { left: parent.left; right: ouvrir.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
+                            text: "\\\\" + page.posteVu + "\\" + partage.modelData }
+                        Bouton { id: ouvrir; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            texte: "Y choisir un dossier"; onClique: page.demanderDossier(page.rayonCible, "file://" + page.posteVu + "/" + encodeURIComponent(partage.modelData)) }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
+                    }
+                }
+                Note { width: parent.width; text: "Si un partage demande un identifiant, c'est le système qui le garde dans son trousseau, jamais Mire. Le réveil d'un poste endormi demande que le « réveil par le réseau » soit activé sur ce poste." }
+
+                Rubrique { text: "Nouveaux fichiers" }
+                Row {
+                    spacing: Jetons.u
+                    Bouton { texte: "Chercher maintenant"; onClique: bibliotheque.relireDossiers() }
+                    Texte { anchors.verticalCenter: parent.verticalCenter; color: Jetons.texte2; text: "Mire le fait aussi à chaque ouverture." }
+                }
+            }
+
+            // ---------- Lecture ----------
+            Column {
+                visible: page.section === "lecture"
+                width: parent.width
+                Titre { text: "Lecture"; bottomPadding: 0.6 * Jetons.u }
+                LigneReglage { titre: "Un titre déjà commencé"; cle: "reprise"; options: [{ v: "reprendre", t: "Reprend où j'en étais" }, { v: "debut", t: "Repart du début" }] }
+                LigneReglage { titre: "Un titre compte comme vu"; cle: "part_vu"; options: [{ v: 0.9, t: "À 90 %" }, { v: 0.95, t: "À 95 %" }, { v: 0.99, t: "À la fin" }] }
+                LigneReglage { titre: "Enchaîner le titre suivant"; aide: "La musique s'enchaîne toujours."; cle: "enchainer"
+                    options: [{ v: "non", t: "Non" }, { v: "series", t: "Séries seulement" }, { v: "toujours", t: "Toujours" }] }
+                LigneReglage { titre: "Saut en arrière"; cle: "saut_arriere"; options: [{ v: 5, t: "5 s" }, { v: 10, t: "10 s" }, { v: 30, t: "30 s" }] }
+                LigneReglage { titre: "Saut en avant"; cle: "saut_avant"; options: [{ v: 15, t: "15 s" }, { v: 30, t: "30 s" }, { v: 60, t: "60 s" }] }
+                LigneReglage { titre: "Langue du son"; aide: "Quand le fichier a plusieurs pistes."; cle: "langue_son"; options: [{ v: "fr", t: "Français d'abord" }, { v: "fichier", t: "Celle du fichier" }] }
+                LigneReglage { titre: "Décodage"; aide: "La carte graphique soulage le processeur. Si une image s'affiche mal, passez au processeur."; cle: "decodage"
+                    options: [{ v: "auto", t: "Automatique" }, { v: "processeur", t: "Processeur" }] }
+            }
+
+            // ---------- Sous-titres ----------
+            Column {
+                visible: page.section === "soustitres"
+                width: parent.width
+                Titre { text: "Sous-titres"; bottomPadding: 0.6 * Jetons.u }
+                // Aperçu : une fausse image et sa bande noire, pour juger taille, style et position avant de lancer un film.
+                Rectangle {
+                    id: apercu
+                    readonly property string taille: { reglages.version; return reglages.valeur("st_taille") }
+                    readonly property string style: { reglages.version; return reglages.valeur("st_style") }
+                    readonly property bool dansLaBande: { reglages.version; return reglages.valeur("st_position") === "bande" }
+                    readonly property real hauteurBande: 2.4 * Jetons.u
+                    width: parent.width; height: 12 * Jetons.u
+                    color: "#000000"
+                    clip: true
+                    Rectangle { width: parent.width; height: parent.height - apercu.hauteurBande
+                        gradient: Gradient { GradientStop { position: 0; color: "#35505f" } GradientStop { position: 1; color: "#121c24" } } }
+                    Rectangle {
+                        anchors.centerIn: phrase
+                        visible: apercu.style === "bandeau"
+                        width: phrase.width + Jetons.u; height: phrase.height + 0.3 * Jetons.u
+                        color: "#d0000000"
+                    }
+                    Texte {
+                        id: phrase
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: apercu.dansLaBande ? parent.height - apercu.hauteurBande + (apercu.hauteurBande - height) / 2 : parent.height - apercu.hauteurBande - height - 0.8 * Jetons.u
+                        text: "On se retrouve à la gare."
+                        // Dans la bande noire, la place est comptée : la taille y est plafonnée, comme le fera le lecteur.
+                        taille: Math.min(apercu.dansLaBande ? 1.3 * Jetons.u : 99 * Jetons.u, ({ petite: 0.95, moyenne: 1.25, grande: 1.6, tres_grande: 2.0 })[apercu.taille] * Jetons.u)
+                        graisse: 600
+                        color: apercu.style === "jaune" ? "#e4cf1c" : "#ffffff"
+                        style: apercu.style === "bandeau" ? Text.Normal : Text.Outline
+                        styleColor: "#000000"
+                    }
+                }
+                Item { width: 1; height: 0.6 * Jetons.u }
+                LigneReglage { titre: "Les afficher"; cle: "st_afficher"; options: [{ v: "toujours", t: "Toujours" }, { v: "si_etranger", t: "Si le son n'est pas en français" }, { v: "jamais", t: "Jamais" }] }
+                LigneReglage { titre: "Langue"; cle: "st_langue"; options: [{ v: "fr", t: "Français" }, { v: "en", t: "Anglais" }] }
+                LigneReglage { titre: "Taille"; cle: "st_taille"; options: [{ v: "petite", t: "Petite" }, { v: "moyenne", t: "Moyenne" }, { v: "grande", t: "Grande" }, { v: "tres_grande", t: "Très grande" }] }
+                LigneReglage { titre: "Style"; cle: "st_style"; options: [{ v: "blanc", t: "Blanc bordé" }, { v: "jaune", t: "Jaune" }, { v: "bandeau", t: "Sur bandeau noir" }] }
+                LigneReglage { titre: "Position"; cle: "st_position"; options: [{ v: "image", t: "En bas de l'image" }, { v: "bande", t: "Dans la bande noire" }] }
+                Note { width: parent.width; text: "La taille et le style valent pour les sous-titres en texte. Ceux qui sont dessinés dans le fichier (DVD, Blu-ray) gardent leur aspect. Le décalage se règle pendant le film et reste attaché au fichier." }
+            }
+
+            // ---------- Image et son ----------
+            Column {
+                visible: page.section === "image-son"
+                width: parent.width
+                Titre { text: "Image et son"; bottomPadding: 0.2 * Jetons.u }
+                Note { width: parent.width; text: "Un réglage vaut pour tout, pour un dossier, ou pour un seul titre. Le plus précis l'emporte, et le lecteur dit toujours d'où vient la valeur." }
+                Rubrique { text: "Regard par défaut" }
+                LigneReglage { titre: "Films"; encre: Jetons.rayon("Films").encre; cle: "image@Films"; options: page.regards }
+                LigneReglage { titre: "Séries"; encre: Jetons.rayon("Séries").encre; cle: "image@Séries"; options: page.regards }
+                LigneReglage { titre: "Vidéos perso"; encre: Jetons.rayon("Vidéos perso").encre; cle: "image@Vidéos perso"; options: page.regards }
+                Rubrique { text: "Mire propose, vous décidez" }
+                LigneReglage { titre: "Vidéo entrelacée (vieux caméscope, TNT)"; aide: "Supprime l'effet de peigne sur les mouvements."; cle: "desentrelacer"
+                    options: [{ v: "seule", t: "Corriger seule" }, { v: "non", t: "Ne rien faire" }] }
+                LigneReglage { titre: "Image plus étroite que l'écran (4/3)"; cle: "proposer_format"; options: [{ v: "proposer", t: "Proposer de remplir" }, { v: "non", t: "Ne rien faire" }] }
+                Rubrique { text: "Son" }
+                LigneReglage { titre: "Même volume d'un fichier à l'autre"; cle: "volume_egal"; options: [{ v: true, t: "Oui" }, { v: false, t: "Non" }] }
+                Rubrique { text: "Réglages particuliers" }
+                Item {
+                    readonly property var compte: { reglages.version; return reglages.particuliers() }
+                    width: corps.width; height: 3.9 * Jetons.u
+                    Texte { anchors { left: parent.left; right: remettre.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
+                        text: parent.compte.titres + parent.compte.dossiers === 0 ? "Aucun titre ni dossier n'a de réglage à lui."
+                            : parent.compte.titres + " titre(s) et " + parent.compte.dossiers + " dossier(s) ont leurs propres réglages." }
+                    Bouton { id: remettre; visible: parent.compte.titres + parent.compte.dossiers > 0; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        texte: "Tout remettre au général"; onClique: reglages.toutRemettreAuGeneral() }
+                }
+            }
+
+            // ---------- Bibliothèque ----------
+            Column {
+                visible: page.section === "bibliotheque"
+                width: parent.width
+                Titre { text: "Bibliothèque"; bottomPadding: 0.6 * Jetons.u }
+                Texte { text: "Emplacement sur ce poste" }
+                Texte { width: parent.width; color: Jetons.texte2; text: application.dossierDonnees; elide: Text.ElideMiddle }
+                Rubrique { text: "Sauvegarde" }
+                Note { width: parent.width; text: "Positions de lecture, playlists et réglages, copiés dans un dossier « Sauvegarde Mire » à l'endroit choisi (votre NAS, par exemple). Vos fichiers ne sont pas copiés." }
+                Item { width: 1; height: 0.8 * Jetons.u }
+                Row {
+                    spacing: 0.6 * Jetons.u
+                    Bouton { texte: "Sauvegarder"; onClique: { choixDossierBibliotheque.action = "sauvegarder"; choixDossierBibliotheque.open() } }
+                    Bouton { texte: "Restaurer"; onClique: { choixDossierBibliotheque.action = "restaurer"; choixDossierBibliotheque.open() } }
+                }
+                Rubrique { text: "Playlists en fichiers" }
+                Note { width: parent.width; text: "Une liste .m3u8 par playlist, lisible aussi par VLC ou Kodi." }
+                Item { width: 1; height: 0.8 * Jetons.u }
+                Row {
+                    spacing: 0.6 * Jetons.u
+                    Bouton { texte: "Exporter"; onClique: { choixDossierBibliotheque.action = "exporter"; choixDossierBibliotheque.open() } }
+                    Bouton { texte: "Importer une liste"; onClique: choixListe.open() }
+                }
+                Note { visible: page.messageBibliotheque !== ""; width: parent.width; color: Jetons.texte; text: page.messageBibliotheque }
+                FolderDialog {
+                    id: choixDossierBibliotheque
+                    property string action
+                    title: action === "restaurer" ? "Dossier où se trouve la sauvegarde" : action === "exporter" ? "Dossier où écrire les listes" : "Dossier où ranger la sauvegarde"
+                    onAccepted: page.messageBibliotheque = action === "sauvegarder" ? bibliotheque.sauvegarder(selectedFolder)
+                        : action === "restaurer" ? bibliotheque.restaurer(selectedFolder) : bibliotheque.exporterPlaylists(selectedFolder)
+                }
+                FileDialog {
+                    id: choixListe
+                    title: "Liste de lecture à importer"
+                    nameFilters: ["Listes de lecture (*.m3u *.m3u8)"]
+                    onAccepted: page.messageBibliotheque = bibliotheque.importerPlaylist(selectedFile)
+                }
+                Rubrique { text: "Vie privée" }
+                Note { width: parent.width; text: "Mire ne se connecte à rien. Les affiches viennent des images posées près de vos fichiers (poster.jpg, folder.jpg) ; à défaut, d'une image tirée de la vidéo." }
+                Note { width: parent.width; text: "Mire " + application.version + " · Icare & Dédale" }
+            }
+        }
+    }
+}

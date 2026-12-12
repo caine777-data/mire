@@ -1,0 +1,28 @@
+// Fil de lecture : piste, partie lue, et l'anneau « vous êtes ici », seule courbe de l'habillage.
+import QtQuick
+
+Item {
+    id: fil
+    property real part: 0            // entre 0 et 1
+    property bool clair: false       // vrai sur la barre blanche du bas
+    signal chercher(real part)
+    implicitHeight: 1.2 * Jetons.u
+
+    readonly property color plein: clair ? Jetons.fond : Jetons.crete
+    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 0.22 * Jetons.u; color: fil.plein; opacity: 0.25 }
+    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width * fil.part; height: 0.22 * Jetons.u; color: fil.plein }
+    Rectangle {
+        x: parent.width * fil.part - width / 2
+        anchors.verticalCenter: parent.verticalCenter
+        width: 1.1 * Jetons.u; height: width; radius: width / 2
+        color: fil.clair ? Jetons.crete : Jetons.fond
+        border.width: 0.24 * Jetons.u
+        border.color: fil.plein
+    }
+    MouseArea {
+        anchors.fill: parent
+        anchors.margins: -0.5 * Jetons.u
+        cursorShape: Qt.PointingHandCursor
+        onClicked: mouse => fil.chercher(Math.max(0, Math.min(1, (mouse.x - 0.5 * Jetons.u) / fil.width)))
+    }
+}

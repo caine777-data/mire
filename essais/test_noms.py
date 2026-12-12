@@ -1,0 +1,63 @@
+"""
+Essais de l'analyse des noms de fichiers, sur des noms tels qu'on en rencontre.
+
+Lancement : python test_noms.py   (code de sortie 1 si un cas échoue)
+Pour ajouter un cas réel qui se trompe : une ligne de plus dans CAS, puis corriger noms.py.
+"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "appli"))
+from mire.noms import analyser  # noqa: E402
+
+# (nom sans extension, dossiers parents du plus proche au plus lointain, titre, année, saison, épisode, titre d'épisode)
+CAS = [
+    # --- Films chargés d'étiquettes ---
+    ("Blade.Runner.2049.2017.MULTi.2160p.UHD.BluRay.x265.HDR.Atmos-EQUIPE", (), "Blade Runner 2049", 2017, None, None, ""),
+    ("Le.Fabuleux.Destin.d.Amelie.Poulain.2001.FRENCH.1080p.BluRay.x264", (), "Le Fabuleux Destin d Amelie Poulain", 2001, None, None, ""),
+    ("1917.2019.TRUEFRENCH.1080p.WEB-DL.H264", (), "1917", 2019, None, None, ""),
+    ("2001.A.Space.Odyssey.1968.REMASTERED.1080p.BluRay.DTS.x264", (), "2001 A Space Odyssey", 1968, None, None, ""),
+    ("Alien (1979) [1080p] [BluRay] [5.1]", (), "Alien", 1979, None, None, ""),
+    ("Les Tontons flingueurs (1963)", (), "Les Tontons flingueurs", 1963, None, None, ""),
+    ("Inception_2010_VOSTFR_BDRip_XviD", (), "Inception", 2010, None, None, ""),
+    ("Dune.Part.Two.2024.2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-GRP", (), "Dune Part Two", 2024, None, None, ""),
+    ("Seven.1995.EXTENDED.720p.HDLight.AC3.5.1", (), "Seven", 1995, None, None, ""),
+    ("Le.Grand.Bleu.1988.Version.Longue.1080p", (), "Le Grand Bleu", 1988, None, None, ""),
+    ("WALL-E.2008.MULTi.1080p", (), "WALL-E", 2008, None, None, ""),
+    ("Spider-Man.No.Way.Home.2021.1080p.x265", (), "Spider-Man No Way Home", 2021, None, None, ""),
+    ("OSS 117 - Rio ne répond plus (2009) 1080p", (), "OSS 117 - Rio ne répond plus", 2009, None, None, ""),
+    ("[EQUIPE] Princesse Mononoke (1997) [BD 1080p HEVC FLAC]", (), "Princesse Mononoke", 1997, None, None, ""),
+    ("Mon film de vacances", (), "Mon film de vacances", None, None, None, ""),
+    ("Amelie", (), "Amelie", None, None, None, ""),
+    ("Fahrenheit 451 (1966)", (), "Fahrenheit 451", 1966, None, None, ""),
+    ("E.T. the Extra-Terrestrial 1982 1080p", (), "E T the Extra-Terrestrial", 1982, None, None, ""),
+    # --- Séries ---
+    ("Kaamelott.S02E14.FRENCH.DVDRip.XviD", (), "Kaamelott", None, 2, 14, ""),
+    ("Le.Bureau.des.Legendes.S01E03.Les.Imprudences.1080p.WEB.H264", (), "Le Bureau des Legendes", None, 1, 3, "Les Imprudences"),
+    ("Breaking Bad - S05E16 - Felina (1080p BluRay x265)", (), "Breaking Bad", None, 5, 16, "Felina"),
+    ("the.wire.1x05.the.pager.dvdrip", (), "the wire", None, 1, 5, "the pager"),
+    ("Doctor.Who.2005.S01E01.Rose.720p.BluRay", (), "Doctor Who", 2005, 1, 1, "Rose"),
+    ("S01E02", ("Saison 1", "Engrenages"), "Engrenages", None, 1, 2, ""),
+    ("Episode 7", ("Saison 3", "Dix pour cent (2015)"), "Dix pour cent", 2015, 3, 7, ""),
+    ("Kaamelott Saison 1 Episode 12", (), "Kaamelott", None, 1, 12, ""),
+    ("The.Mandalorian.S02E08.MULTi.2160p.WEB.DV.HDR.DDP5.1.Atmos.H265", (), "The Mandalorian", None, 2, 8, ""),
+    ("s03e01 - Le retour", ("S03", "Mafiosa"), "Mafiosa", None, 3, 1, "Le retour"),
+]
+
+
+def main() -> int:
+    echecs = 0
+    for nom, dossiers, titre, annee, saison, episode, titre_episode in CAS:
+        r = analyser(nom, dossiers)
+        obtenu = (r.titre, r.annee, r.saison, r.episode, r.titre_episode)
+        attendu = (titre, annee, saison, episode, titre_episode)
+        if obtenu != attendu:
+            echecs += 1
+            print(f"ÉCHEC  {nom}\n   attendu {attendu}\n   obtenu  {obtenu}")
+    print(f"{len(CAS) - echecs} noms compris sur {len(CAS)}.")
+    return 1 if echecs else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

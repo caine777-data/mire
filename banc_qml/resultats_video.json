@@ -1,0 +1,22 @@
+{
+  "frequence_ecran_hz": 120.0,
+  "interface": {
+    "images": 1800,
+    "images_par_seconde": 119.8,
+    "intervalle_p99_ms": 10.24,
+    "pire_intervalle_ms": 52.4,
+    "saccades": 4
+  },
+  "rendu_python": {
+    "appels": 1019,
+    "duree_moyenne_ms": 1.21,
+    "duree_max_ms": 17.87
+  },
+  "mpv": {
+    "definition": "3840x2160",
+    "decodage_materiel": "nvdec",
+    "cadence_estimee": 60.0,
+    "images_perdues_affichage": 0,
+    "images_perdues_decodeur": 0
+  }
+}

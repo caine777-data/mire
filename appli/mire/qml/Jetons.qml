@@ -1,0 +1,45 @@
+// Jetons de l'habillage Mire : couleurs, tailles, polices, rayons.
+// Un seul endroit pour ces valeurs ; elles viennent de DESIGN.md.
+pragma Singleton
+import QtQuick
+
+QtObject {
+    // Deux distances d'usage : bureau (15 px) et canapé (24 px). Toutes les tailles en découlent.
+    property bool canape: false
+    readonly property real u: canape ? 24 : 15
+
+    readonly property color fond: "#0c0c0c"
+    readonly property color surface: "#141414"
+    readonly property color surface2: "#1f1f1f"
+    readonly property color trait: "#2e2e2e"
+    readonly property color texte: "#d9d9d2"
+    readonly property color texte2: "#a2a29b"
+    // Blanc de crête : réservé à ce qui joue et au focus.
+    readonly property color crete: "#f6f6f0"
+
+    // Une encre par rayon, jamais employée comme décor.
+    readonly property var rayons: [
+        { cle: "accueil", nom: "Accueil", encre: "#bdbdb6", surEncre: "#0c0c0c" },
+        { cle: "Films", nom: "Films", encre: "#e4cf1c", surEncre: "#0c0c0c" },
+        { cle: "Séries", nom: "Séries", encre: "#1cc4d2", surEncre: "#0c0c0c" },
+        { cle: "Vidéos perso", nom: "Vidéos perso", encre: "#33c04d", surEncre: "#0c0c0c" },
+        { cle: "Musique", nom: "Musique", encre: "#d443bd", surEncre: "#0c0c0c" },
+        { cle: "playlists", nom: "Playlists", encre: "#e6432e", surEncre: "#0c0c0c" },
+        { cle: "recherche", nom: "Recherche", encre: "#3a5be0", surEncre: "#ffffff" }
+    ]
+    function rayon(cle) { return rayons.find(r => r.cle === cle) || rayons[0] }
+
+    property FontLoader chargeurTitre: FontLoader { source: "../polices/Unbounded.ttf" }
+    property FontLoader chargeurTexte: FontLoader { source: "../polices/SchibstedGrotesk.ttf" }
+    readonly property string policeTitre: chargeurTitre.name
+    readonly property string policeTexte: chargeurTexte.name
+
+    // Vrai pendant qu'une carte est glissée : fait apparaître le volet des playlists.
+    property bool glisse: false
+
+    function duree(secondes) {
+        const s = Math.max(0, Math.round(secondes)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60)
+        const deux = n => String(n).padStart(2, "0")
+        return h > 0 ? h + ":" + deux(m) + ":" + deux(s % 60) : m + ":" + deux(s % 60)
+    }
+}

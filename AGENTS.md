@@ -1,0 +1,229 @@
+# MEDIATHEQUE (nom provisoire) : fiche de reprise
+
+Lecteur vidéo et audio personnel, Windows et Mac, façon PowerDVD / home cinéma,
+avec médiathèque, playlists, lecture depuis disque local et NAS (chemins réseau).
+Claude architecte. État au 2026-12-12 : étude technique faite, rien de l'appli n'est codé.
+
+## Décision technique (mesurée, voir banc_qml)
+
+**PySide6 + Qt Quick (QML) + libmpv**, deux affichages dans la même appli :
+bureau (souris) et canapé (gros caractères, flèches, télécommande).
+
+- Tauri écarté : son greffon mpv est « non testé » sur Mac.
+- Flutter non mesuré : compiler pour Windows exige Visual Studio (outils C++), absent du poste.
+- Mesures QML sur le poste (écran 120 Hz, RTX 5070 Ti) :
+  - grille de 500 jaquettes en défilement rapide : 120 i/s en médiane, 3 à 6 saccades par passe de 8 s ;
+  - vidéo 4K 60 i/s dans la scène, bandeau et barre animés par-dessus : 119,9 i/s,
+    2 à 4 saccades en 15 s, rendu vidéo 1,2 à 1,5 ms par image, décodage nvdec, 0 à 1 image perdue.
+
+## Pièges relevés (à respecter dans l'appli)
+
+1. Imposer OpenGL à Qt Quick avant de créer la fenêtre (`QQuickWindow.setGraphicsApi`) : mpv ne dessine dans la scène que par OpenGL.
+2. `render(block_for_target_time=False)` : sinon mpv fait attendre chaque image jusqu'à 14 ms et gèle l'interface.
+3. N'ouvrir un fichier qu'une fois le contexte de rendu mpv créé, sinon mpv abandonne la piste vidéo (image noire, son seul).
+4. Ne jamais appeler depuis Python une fonction Qt qui attend le fil de rendu (`grabWindow`) : blocage mutuel avec le verrou de Python. Utiliser `grabToImage` côté QML.
+5. À la fermeture, libérer le contexte de rendu mpv dans le fil de rendu avant d'arrêter mpv, sinon plantage. Non fait dans le banc (sortie par `os._exit`).
+6. libmpv-2.dll vient des builds shinchiro (GitHub, mpv-winbuild-cmake), non signée ; la recherche des fonctions OpenGL du banc passe par WGL, donc Windows seulement.
+
+## Points ouverts
+
+- Mac jamais testé (OpenGL y est déprécié mais présent ; à valider tôt, par GitHub Actions ou un vrai Mac).
+- Un gel d'environ 0,4 s revient une fois par passe dans le banc de la grille, même fenêtre immobile ; absent du banc vidéo. Cause non trouvée (RustDesk et Claude tournaient).
+- Sens vertical de l'image à vérifier sur une vraie vidéo (la mire d'essai ne permet pas de trancher).
+- Mesures faites avec Python 3.14 et PySide6 6.12.1.
+
+## Fonctions retenues par Cédric (tout garder)
+
+Socle : médiathèque avec jaquettes et métadonnées, lecture, reprise.
+1. Vidéos personnelles bien traitées (vignettes auto, date de tournage, étiquettes libres).
+2. Sous-titres générés en local (Whisper) et traduction.
+3. Recherche dans ce qui est dit.
+4. Dialogues audibles (volume égalisé, mode nuit).
+5. Playlists mixtes vidéo + son, glisser-déposer, file d'attente.
+6. Playlists par règles écrites en clair.
+7. Extraits (signets, export sans réencodage).
+8. Bibliothèque partagée posée sur le NAS, sans serveur.
+9. Mode déplacement (playlist épinglée hors ligne).
+10. Tolérance à la veille du NAS (index SQLite local).
+11. Égaliseur pour la musique.
+12. Réglages d'image : grain cinéma, couleurs rehaussées, étirer ou rogner le 4/3.
+
+Première version proposée : socle + points 1, 5, 8, 10. Playlists au format M3U8.
+
+## Fichiers
+
+- `banc_qml/banc.py`, `Banc.qml` : banc de la grille (résultats dans `resultats.json`).
+- `banc_qml/banc_video.py`, `BancVideo.qml` : banc vidéo (résultats dans `resultats_video.json`, preuve `capture_video.png`).
+- `banc_qml/libmpv/`, `jaquettes/`, `essai_4k60.mp4`, `.venv/` : matériel d'essai, à ne pas versionner.
+
+## Maquette (2026-12-12, en attente de validation par Cédric)
+
+`maquette/index.html` : un seul fichier, cliquable, données factices. Aperçu : configuration
+`mediatheque-maquette` (port 8150) dans `ClaudeCode\.claude\launch.json`.
+
+Direction proposée :
+- Interface neutre et sombre, les jaquettes apportent la couleur ; un seul accent cuivre (progression, élément choisi, action principale). Thème clair disponible.
+- Rail de 5 entrées (Accueil, Bibliothèque, Playlists, Recherche, Réglages) ; « Reprendre » en premier à l'accueil.
+- Vidéos perso au même rang que Films, Séries, Musique. Mini-lecteur audio présent sur tous les écrans.
+- Lecteur : habillage qui s'efface après 3 s, chapitres et signets sur la barre, volet « Image et son » (dialogues, image, format 4/3, sous-titres, égaliseur), file d'attente, pas d'enchaînement automatique par défaut.
+- Playlist par règles écrite comme une phrase ; réordonnancement par glisser-déposer.
+- Canapé : même structure, base 24 px, marges de 5 %, focus cuivre agrandi de 5 %, navigation aux flèches.
+- Règles suivies : Microsoft « Designing for Xbox and TV » (tailles), Android TV et Fire TV (zone sûre, focus).
+
+Retour de Cédric : ergonomie correcte, mais style jugé « design IA ». Refonte visuelle en cours avec la skill `impeccable`
+(fiche produit dans `PRODUCT.md` : diffusion publique, aucun usage dominant, nom à trouver).
+`maquette/directions.html` compare trois directions sur le même accueil : Mire (habillage d'antenne, tirée au sort par la skill,
+recommandée), Lignes (plan de réseau), Tranches (étagère de vidéo-club). Polices libres dans `maquette/assets/fonts`.
+Noms proposés : Mire, Séance, Entracte.
+
+**Décision de Cédric (2026-12-12) : direction Mire**, avec l'anneau « vous êtes ici » repris de Lignes pour la position de
+lecture ; Tranches gardée pour plus tard comme simple mode d'affichage de la bibliothèque. Le nom « Mire » va avec (accord de
+principe, à confirmer).
+
+`maquette/index.html` est passée en Mire : noir d'antenne, six encres de mire (gris accueil, jaune films, cyan séries,
+vert vidéos perso, magenta musique, rouge playlists, bleu recherche), blanc de crête réservé à la lecture en cours et au focus,
+angles vifs, filets, Unbounded (titres) et Schibsted Grotesk (texte). Le rail liste les rayons ; un bandeau de sept barres
+élargit celle du rayon courant ; la mire sert d'écran de rayon vide et d'état du NAS.
+Contrat de direction : `.impeccable/surfaces/maquette-index-html.md`. `DESIGN.md` et `.impeccable/design.json` décrivent le système (lire la section « Révisions après relecture »).
+Le relecteur de la skill a demandé huit corrections, toutes appliquées et recapturées (`.impeccable/review/`) ; pas de
+seconde relecture. Restent ouverts : l'accueil gris (le premier écran est le moins coloré), une horloge ou un moment
+« ident » à grande échelle, les vraies jaquettes. Une vue s'ouvre par l'adresse : `?rayon=Films`, `?vue=playlists`,
+`?lecteur=reglages`, `?mode=canape`, `?theme=clair`.
+Détecteur : un seul signalement, le halo de la fausse image vidéo du lecteur (contenu factice, laissé tel quel).
+
+## À reprendre sur la maquette (noté le 2026-12-12, avant redémarrage du PC)
+
+- Décision de Cédric : **l'accueil reste gris** (ne pas le coloriser).
+- Pas de seconde relecture par la skill impeccable après les huit corrections : à relancer
+  (agent `impeccable:impeccable-finish-reviewer`, captures dans `.impeccable/review/`).
+- Focus aux flèches en affichage canapé : contrôlé le 2026-12-12 (contour blanc, carte agrandie de 5 %) ; le contour
+  était rogné par la rangée et la barre du bas, corrigé (`scroll-margin` sur `.carte`). Vue de contrôle : `?mode=canape&focus=6`.
+- Seconde relecture (2026-12-12) : huit retouches demandées et appliquées (piste de la barre du bas, lecteur aux neutres
+  Mire avec volet opaque, collision de classe `.vide`, textes secondaires à 1 rem en canapé, trois vignettes entières en
+  canapé, placeholder, données factices cohérentes, icône plus). Vérifié à l'écran : fiche, lecteur, accueil. Canapé et thème clair
+  recontrôlés le 2026-12-12 (mesures en 1920x1080 : trois vignettes, rail et barre du bas dans la zone sûre ; textes à
+  24 px au moins, sauf le titre dessiné sur la miniature d'un résultat de recherche). Pas de troisième relecture.
+- Ajouts validés par Cédric le 2026-12-12 : heure de fin (« fin à 22:47 ») dans la barre du bas et le lecteur ; ouverture
+  en mire (barres plein écran et nom en grand, qui se replient en bandeau ; rejouable en cliquant sur « Mire », `?ouverture`) ;
+  écran de veille en canapé après une minute sans action (`?mode=canape&veille`), mire assombrie et cartouche mobile
+  contre le marquage des dalles OLED.
+- Serveur de la maquette : configuration `mediatheque-maquette` (port 8150) dans `ClaudeCode\.claude\launch.json`.
+
+## Suite
+
+Recueillir les retours de Cédric sur la maquette Mire, puis prototype : grille sur un dossier du NAS, lecture avec reprise, une playlist par glisser-déposer.
+
+## Prototype QML (2026-12-12) : dossier `appli/`
+
+Lancement : `banc_qml\.venv\Scripts\python.exe appli\lancer.py` (la DLL de mpv reste dans `banc_qml\libmpv`).
+Données du prototype dans `appli\donnees\` (base `mire.sqlite`, vignettes) : supprimer ce dossier remet tout à zéro.
+
+- `appli/lancer.py` : entrée, OpenGL imposé, liaisons, variables d'essai `MIRE_CAPTURE`, `MIRE_QUITTER`, `MIRE_VUE`,
+  `MIRE_LIRE`, `MIRE_DOSSIER` (capture automatique d'une vue, sans clic).
+- `appli/mire/lecteur.py` : élément QML `LecteurMpv` (rendu repris du banc), état de lecture, reprise, garde-fous
+  « image sans le son » (vérification 2,5 s après l'ouverture, essai des autres pistes son, message clair).
+- `appli/mire/bibliotheque.py` : dossiers par rayon, parcours en fil de fond, base SQLite, reprise et « vu » (95 %),
+  playlists, vignettes et durées par libmpv (`vo=image`, sans ffmpeg).
+- `appli/mire/qml/` : `Jetons.qml` (singleton des valeurs de DESIGN.md), `Principal.qml`, `Carte.qml`, `Barres.qml`,
+  `Fil.qml` (anneau), `Bouton.qml`, `Texte.qml`, `Titre.qml`. Polices TTF dans `appli/mire/polices` (converties par
+  `essais/convertir_polices.py`).
+
+Vérifié par captures (`essais/capture_*.png`) : accueil, rayon Films, lecture d'une vidéo avec habillage, heure de fin,
+position de reprise écrite en base, sortie avec code 0.
+**Non vérifié** : glisser-déposer vers une playlist, vue Playlists, barre de lecture audio, affichage canapé, navigation
+aux flèches, dossier réel du NAS, Mac.
+
+Pièges nouveaux :
+- Sens de l'image : `setMirrorVertically(False)` avec `flip_y=False` (vérifié sur une mire horodatée ; le banc avait l'inverse).
+- Fermeture : `sceneGraphInvalidated` n'est pas émis avant la fin de la boucle Qt, donc le contexte de rendu de mpv est
+  encore vivant ; `mpv.terminate()` plante alors (0xC0000409). Le prototype enregistre tout puis sort par `os._exit`. À reprendre.
+- QML : pas de `;` après un groupe `anchors { }` ; pas d'identifiant du fichier dans un composant en ligne (d'où le singleton
+  `Jetons`) ; `font.letterSpacing` lié à `font.pixelSize` fait une boucle (propriété `taille`) ; `grabToImage` ne marche pas
+  sur `contentItem` (item `scene`).
+- Vignettes : deux conteneurs sans image (M2TS et TS entrelacé des échantillons), à creuser.
+- Écarts avec la maquette, à faire : ouverture en mire, écran de veille, fiche d'un titre, réglages, thème clair, pictogrammes
+  (boutons en texte pour l'instant), recherche « dans ce qui est dit ».
+
+## Compatibilité des formats (exigence de Cédric : lire un maximum de fichiers, image ET son)
+
+`essais/compat_formats.py` fabrique 46 échantillons (H.264, HEVC 10 bits, AV1, VP9, MPEG-2, Xvid, DivX 3, WMV, ProRes,
+DNxHD… avec AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, Opus, WMA… en MKV, MP4, AVI, MOV, TS, M2TS, VOB, WebM…) et vérifie
+que libmpv décode l'image et le son de chacun. Résultat du 2026-12-12 : 46 sur 46 (`essais/compat_resultats.md`).
+Limites : échantillons synthétiques courts ; non couverts faute d'encodeur : VC-1, RealVideo, DTS-HD MA, Atmos, Dolby Vision.
+À refaire avec de vrais fichiers de Cédric.
+
+## Demande en attente : réglages (2026-12-12)
+
+Cédric veut un bouton Réglages : adresse du NAS ou détection sur le réseau, options de sous-titres, base de données, et une
+vraie réflexion sur l'amélioration d'image et de son, avec un choix général ou par vidéo « plaisant et vraiment utile », en
+cherchant ce qui manque aux autres applis. Proposition faite dans la conversation (cinq sections, réglages à trois niveaux
+avec provenance affichée, comparaison avant/après), validée par Cédric puis maquettée : `?vue=reglages` (`&section=sources|lecture|soustitres|image-son|bibliotheque`), volet du lecteur `?lecteur=reglages`, comparaison `?lecteur&comparer`.
+Attendre son retour sur cette maquette avant de coder les réglages dans le prototype.
+Question de Cédric sur le saut des génériques et le regroupement des séries façon Plex : faisable sans service en ligne
+(regroupement par nom de fichier `S01E02` ; génériques repérés par empreinte sonore commune aux épisodes, ou chapitres du fichier). À proposer.
+
+## État au 2026-12-12 (prototype 0.2.0) : réglages, séries, affiches locales
+
+Fait et vérifié :
+- `appli\mire\noms.py` : titre, année, saison, épisode tirés du nom de fichier, étiquettes écartées (1080p, x265, MULTi, équipe…).
+  Essai `essais\test_noms.py` : 28 noms sur 28. Un nom réel mal compris = une ligne de plus dans CAS, puis corriger.
+- `bibliotheque.py` : épisodes regroupés par série (carte `serie:<nom>`, `montrerSerie`), épisode égaré chez les films renvoyé au rayon Séries,
+  affiches locales (`poster|folder|cover|affiche` + image du même nom) jamais remplacées par une vignette, sources (`dossiers`, `retirerDossier`,
+  `relireDossiers`), colonnes ajoutées aux bases existantes. Essai `essais\test_bibliotheque.py` : conforme.
+- `reglages.py` : trois niveaux (titre > dossier > rayon `cle@Rayon` > général), fichier `donnees\reglages.json`, décalage du son par sortie,
+  des sous-titres par fichier. `reglages_mpv.py` : traduction pure vers les options mpv. `ombrages\grain.glsl` : grain du regard Cinéma.
+  Essai `essais\test_reglages.py` : niveaux + toutes les valeurs posées sur un vrai mpv, conforme.
+- `reseau.py` : postes et partages par `net view` (Windows seulement), en fil de fond.
+- QML : `Choix.qml`, `LigneReglage.qml`, `PageReglages.qml` (5 sections), `VoletImageSon.qml` (provenance, « Appliquer au dossier »,
+  « Revenir au général », image d'origine tant qu'on maintient, décalages), proposition « remplir l'écran » sur image étroite.
+  Captures : `essais\capture_reglages.png`, `capture_reglages_image.png`, `capture_volet.png`, `capture_cinema.png`.
+- Essais d'écran : variables `MIRE_SECTION` (section des réglages) et `MIRE_VOLET=1` (ouvre le volet en lecture). Ne pas mettre
+  `MIRE_VUE=reglages` avec `MIRE_DOSSIER` : le dossier serait rangé dans un rayon « reglages ».
+
+Pièges rencontrés :
+- `loudnorm` fige la lecture plusieurs secondes à chaque saut (il retient 3 s de son) : remplacé par `dynaudnorm` doux.
+- Composants QML en fichier séparé : ne pas y citer `fenetre` ou `lecteur`, passer par des propriétés et des signaux.
+- Scripts PowerShell : ne pas nommer une fonction `R` (alias de Invoke-History).
+
+Écarts avec la maquette, à dire à Cédric :
+- Comparaison : toute l'image repasse à l'origine tant qu'on maintient (pas d'image coupée en deux).
+- Pas de curseurs « Affiner », pas d'aperçu des sous-titres, pas d'état « En veille » ni de réveil du NAS, pas de base partagée sur le NAS,
+  ni sauvegarde ni export. Recherche réseau : Windows seulement, et Windows n'annonce souvent aucun poste (saisir le nom du NAS).
+- Non vérifié à la main : clics dans le volet, proposition 4/3 (aucun échantillon étroit), sous-titres stylés, partages d'un vrai NAS, Mac.
+
+Demandes de Cédric en attente (rien de codé) :
+- Jaquettes et métadonnées en ligne (TMDB pour films et séries, MusicBrainz + Cover Art Archive pour la musique) : il faut une clé TMDB
+  créée par Cédric (gratuite, usage non commercial, mention obligatoire). Prévoir « Ce n'est pas le bon film » sur la fiche.
+- Passer le générique des séries (empreinte sonore commune aux épisodes, ou chapitres du fichier).
+- Chaînes thématiques façon télévision : pistes proposées le 2026-12-12, attendre son choix.
+
+## État au 2026-12-12, suite (prototype 0.3.0) : écarts avec la maquette comblés
+
+Fait et vérifié :
+- Comparaison coupée en deux : le regard d'image passe par un ombrage écrit à la demande (`reglages_mpv.texte_ombrage`, fichiers dans
+  `%TEMP%\mire_ombrages`), appliqué à la moitié gauche tant que le bouton est tenu, filet blanc au milieu, étiquettes « Réglée » / « D'origine ».
+  `appli\mire\ombrages\grain.glsl` a été supprimé (remplacé par cet ombrage). Capture `essais\capture_comparaison.png`.
+- Curseurs « Affiner » (luminosité, contraste, couleur, netteté, grain) : clé `affiner`, ajoutée au regard, mêmes niveaux que lui. `qml\Curseur.qml`.
+- Aperçu des sous-titres dans Réglages (taille, style, position). Capture `capture_reglages_soustitres.png`.
+- Réseau (`reseau.py`, réécrit) : recherche des postes par le port 445 sur les 254 adresses voisines (essayé sur le réseau de Cédric :
+  4 postes en 6,6 s, partages listés), état des sources vérifié en fil de fond, adresse matérielle relevée par `arp -a` quand le poste
+  répond et gardée dans les réglages (`mac@<hote>`), bouton « Réveiller » (paquet Wake-on-LAN) quand la source ne répond plus.
+- Sauvegarde et restauration (dossier « Sauvegarde Mire » : base + réglages), export des playlists en `.m3u8`, import d'une liste.
+  Couverts par `essais\test_bibliotheque.py`.
+- Essais d'écran par de vrais clics : `MIRE_GESTES` (`appli\mire\essais_gestes.py`), `MIRE_DELAI_CAPTURE`, `MIRE_DONNEES` (dossier de
+  données à part). Échantillon 4/3 : `essais\echantillons_etroits\`. Vérifiés ainsi : clic sur un regard, ouverture des curseurs, clic sur
+  un curseur, comparaison tenue, proposition « remplir l'écran » et clic « Remplir » (retenu pour le dossier).
+
+Pièges rencontrés :
+- Poser une option mpv de façon bloquante depuis le fil d'interface peut figer l'appli (constaté une fois) : `_poser_options` passe par
+  `command_async`. Les autres appels bloquants du lecteur (pause, saut, `sid`) n'ont pas été revus.
+- Un objet QML passé à un slot `QVariant` arrive en `QJSValue` : le ramener par `toVariant()` avant de l'enregistrer.
+- PowerShell : `.Replace(a, @'…'@ -replace …)` et `f a 'x' + 'y'` passent des arguments en trop ; préférer l'outil Edit pour les insertions.
+
+Reste ouvert :
+- Bibliothèque partagée sur le NAS : NON faite, à dessein. Une base SQLite ouverte par deux postes sur un partage réseau se corrompt.
+  Proposition à faire valider : synchronisation (positions et playlists fusionnées à l'ouverture et à la fermeture), pas base commune.
+- Réveil du NAS : paquet construit et envoyé, mais non essayé sur un poste réellement endormi. Mac : rien d'essayé (`smbutil` à vérifier).
+- Demandes de Cédric à enchaîner : jaquettes en ligne (clé TMDB de l'éditeur embarquée, les utilisateurs n'ont rien à faire),
+  chaînes thématiques (choix arrêté : grille d'antenne calée sur l'horloge + thèmes automatiques, à maquetter d'abord),
+  dépôt GitHub privé `caine777-data`, système de mise à jour (modèle PodAdmin).

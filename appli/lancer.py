@@ -1,0 +1,113 @@
+"""
+Mire, prototype : point d'entrée.
+
+Prépare libmpv et OpenGL, relie le lecteur à la bibliothèque, charge l'interface
+QML et ferme le tout dans l'ordre. Lancement : python lancer.py
+
+Variables d'essai (facultatives) :
+  MIRE_CAPTURE=chemin.png  enregistre une capture de la fenêtre après quelques secondes
+  MIRE_QUITTER=1           quitte après la capture
+  MIRE_VUE=Films           ouvre directement un rayon
+  MIRE_LIRE=1              lance le premier titre du rayon ouvert
+  MIRE_DOSSIER=chemin      ajoute ce dossier au rayon de MIRE_VUE (ou Films)
+"""
+
+import os
+import sys
+from pathlib import Path
+
+DOSSIER = Path(__file__).parent
+# En attendant l'installateur, la DLL de mpv reste dans le dossier du banc d'essai.
+DOSSIER_LIBMPV = DOSSIER.parent / "banc_qml" / "libmpv"
+# python-mpv cherche libmpv-2.dll dans le PATH au moment de l'import.
+os.environ["PATH"] = str(DOSSIER_LIBMPV) + os.pathsep + os.environ["PATH"]
+
+from PySide6.QtCore import QCoreApplication, Qt, QUrl  # noqa: E402  (après la modification du PATH)
+from PySide6.QtGui import QGuiApplication  # noqa: E402
+from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType  # noqa: E402
+from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
+
+from mire.bibliotheque import Bibliotheque  # noqa: E402
+from mire.essais_gestes import programmer_gestes  # noqa: E402
+from mire.lecteur import LecteurMpv  # noqa: E402
+from mire.reglages import Reglages  # noqa: E402
+from mire.reseau import Reseau  # noqa: E402
+
+# Prototype : les données restent à côté du code. L'appli diffusée les rangera
+# dans le dossier de données de l'utilisateur.
+# MIRE_DONNEES : dossier de données à part, pour les essais (la vraie bibliothèque n'est pas touchée).
+DOSSIER_DONNEES = Path(os.environ.get("MIRE_DONNEES") or DOSSIER / "donnees")
+VERSION = "0.3.0"
+
+
+def main() -> int:
+    # mpv ne sait dessiner dans la scène que par OpenGL : on impose ce moteur
+    # à Qt Quick, qui prendrait Direct3D par défaut sous Windows.
+    QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_UseDesktopOpenGL)
+    QQuickWindow.setGraphicsApi(QSGRendererInterface.GraphicsApi.OpenGL)
+    application = QGuiApplication(sys.argv)
+    application.setApplicationName("Mire")
+    qmlRegisterType(LecteurMpv, "Mire", 1, 0, "LecteurMpv")
+
+    DOSSIER_DONNEES.mkdir(parents=True, exist_ok=True)
+    bibliotheque = Bibliotheque(DOSSIER_DONNEES)
+    reglages = Reglages(DOSSIER_DONNEES / "reglages.json", lambda chemin: bibliotheque.infos(chemin).get("rayon", ""))
+    reseau = Reseau()
+
+    def suivre_seuil_vu() -> None:
+        bibliotheque.part_vu = float(reglages.valeur("part_vu"))
+
+    reglages.change.connect(suivre_seuil_vu)
+    bibliotheque.restauree.connect(reglages.relire)
+    suivre_seuil_vu()
+
+    moteur = QQmlApplicationEngine()
+    contexte = moteur.rootContext()
+    contexte.setContextProperty("bibliotheque", bibliotheque)
+    contexte.setContextProperty("reglages", reglages)
+    contexte.setContextProperty("reseau", reseau)
+    contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES)})
+    for nom in ("rayon", "reprendre", "recents", "elements", "playlists"):
+        contexte.setContextProperty("modele" + nom.capitalize(), getattr(bibliotheque, "modele_" + nom))
+    contexte.setContextProperty("essai", {
+        "capture": os.environ.get("MIRE_CAPTURE", ""),
+        "quitter": os.environ.get("MIRE_QUITTER", "") == "1",
+        "vue": os.environ.get("MIRE_VUE", ""),
+        "lire": os.environ.get("MIRE_LIRE", "") == "1",
+        "section": os.environ.get("MIRE_SECTION", ""),
+        "volet": os.environ.get("MIRE_VOLET", "") == "1",
+        "delaiCapture": int(os.environ.get("MIRE_DELAI_CAPTURE", "0")),
+    })
+    moteur.load(QUrl.fromLocalFile(str(DOSSIER / "mire" / "qml" / "Principal.qml")))
+    if not moteur.rootObjects():
+        print("L'interface (Principal.qml) n'a pas pu être chargée.", file=sys.stderr)
+        return 1
+
+    fenetre = moteur.rootObjects()[0]
+    lecteur = fenetre.findChild(LecteurMpv, "lecteur")
+    lecteur.a_enregistrer.connect(bibliotheque.noterPosition)
+    programmer_gestes(fenetre, os.environ.get("MIRE_GESTES", ""))
+    if os.environ.get("MIRE_DOSSIER"):
+        bibliotheque.ajouterDossier(QUrl.fromLocalFile(os.environ["MIRE_DOSSIER"]), os.environ.get("MIRE_VUE", "Films"))
+
+    def signaler_affichage() -> None:
+        # mpv cale sa cadence sur les affichages réels de l'écran.
+        if lecteur.contexte_rendu is not None:
+            lecteur.contexte_rendu.report_swap()
+
+    # Connexion directe : ce signal est émis par le fil de rendu, où mpv attend d'être prévenu.
+    fenetre.frameSwapped.connect(signaler_affichage, Qt.ConnectionType.DirectConnection)
+
+    code = application.exec()
+    # La position de reprise a été notée à la fermeture de la fenêtre (onClosing).
+    bibliotheque.fermer()
+    # Sortie immédiate : Qt ne rend pas la main au fil de rendu avant la fin du processus,
+    # donc le contexte de dessin de mpv est encore vivant ici, et arrêter mpv dans cet état
+    # fait planter (0xC0000409, constaté). Tout est enregistré : on laisse le système reprendre le reste.
+    # TODO: démonter mpv proprement (libérer le contexte dans le fil de rendu) avant la diffusion.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
+
+if __name__ == "__main__":
+    sys.exit(main())

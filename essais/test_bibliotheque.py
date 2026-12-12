@@ -1,0 +1,121 @@
+"""
+Essai de la bibliothèque sur une arborescence fabriquée : noms chargés d'étiquettes,
+épisodes à regrouper, affiche posée dans un dossier.
+
+Lancement : python test_bibliotheque.py   (code de sortie 1 si un contrôle échoue)
+Utilise un échantillon du banc de compatibilité comme faux film.
+"""
+
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+ICI = Path(__file__).parent
+sys.path.insert(0, str(ICI.parent / "appli"))
+import os  # noqa: E402
+
+os.environ["PATH"] = str(ICI.parent / "banc_qml" / "libmpv") + os.pathsep + os.environ["PATH"]
+
+from PySide6.QtCore import QCoreApplication, QTimer, QUrl  # noqa: E402
+
+from mire.bibliotheque import Bibliotheque  # noqa: E402
+
+ECHANTILLON = ICI / "echantillons" / "cas_01.mkv"
+FICHIERS = [
+    "Films/Blade.Runner.2049.2017.MULTi.2160p.UHD.BluRay.x265-EQUIPE.mkv",
+    "Films/Alien (1979) [1080p] [BluRay].mkv",
+    "Films/Kaamelott.S01E03.FRENCH.DVDRip.XviD.mkv",          # un épisode égaré chez les films
+    "Séries/Engrenages/Saison 1/S01E01.mkv",
+    "Séries/Engrenages/Saison 1/S01E02.mkv",
+    "Séries/Engrenages/Saison 2/S02E01.mkv",
+]
+ATTENTE_MAX_MS = 60000
+
+
+def main() -> int:
+    appli = QCoreApplication(sys.argv)
+    racine = Path(tempfile.mkdtemp(prefix="mire_essai_"))
+    for relatif in FICHIERS:
+        (racine / relatif).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ECHANTILLON, racine / relatif)
+    affiche = racine / "Séries" / "Engrenages" / "poster.jpg"
+    affiche.write_bytes(b"\xff\xd8\xff\xd9")   # il suffit que le fichier existe : on ne l'ouvre pas ici
+
+    (racine / "donnees_essai").mkdir()
+    biblio = Bibliotheque(racine / "donnees_essai")
+    recus = []
+    biblio.parcoursFini.connect(lambda dossier, nombre: recus.append(nombre))
+    biblio.ajouterDossier(QUrl.fromLocalFile(str(racine / "Films")), "Films")
+    biblio.ajouterDossier(QUrl.fromLocalFile(str(racine / "Séries")), "Séries")
+
+    echecs = []
+
+    def controler() -> None:
+        if len(recus) < 2:
+            return
+        minuterie.stop()
+        biblio.montrerRayon("Films")
+        films = sorted(l["titre"] for l in biblio.modele_rayon._lignes)
+        if films != ["Alien", "Blade Runner 2049"]:
+            echecs.append(f"Films : {films}")
+        biblio.montrerRayon("Séries")
+        series = {l["titre"]: l for l in biblio.modele_rayon._lignes}
+        if sorted(series) != ["Engrenages", "Kaamelott"]:
+            echecs.append(f"Séries : {sorted(series)}")
+        elif series["Engrenages"]["sousTitre"] != "2 saisons · 3 épisodes" or "poster.jpg" not in series["Engrenages"]["vignette"]:
+            echecs.append(f"Carte Engrenages : {series['Engrenages']}")
+        biblio.montrerSerie("Engrenages")
+        episodes = [l["titre"] for l in biblio.modele_rayon._lignes]
+        if episodes != ["S01E01", "S01E02", "S02E01"]:
+            echecs.append(f"Épisodes : {episodes}")
+        sources = biblio.dossiers()
+        if [s["nombre"] for s in sources] != [3, 3]:
+            echecs.append(f"Sources : {sources}")
+        # Playlist, export en fichier, sauvegarde, puis restauration après une perte.
+        chemins_episodes = biblio.cheminsRayon()
+        identifiant = biblio.creerPlaylist("Soir calme")
+        for chemin in chemins_episodes[:2]:
+            biblio.ajouterAPlaylist(identifiant, chemin)
+        depot = racine / "depot"
+        depot.mkdir()
+        biblio.exporterPlaylists(QUrl.fromLocalFile(str(depot)))
+        liste = depot / "Soir calme.m3u8"
+        if not liste.is_file() or len(liste.read_text(encoding="utf-8").splitlines()) != 3:
+            echecs.append("Export de la playlist en .m3u8")
+        message = biblio.sauvegarder(QUrl.fromLocalFile(str(depot)))
+        if not (depot / "Sauvegarde Mire" / "mire.sqlite").is_file():
+            echecs.append(f"Sauvegarde : {message}")
+        biblio._base.execute("DELETE FROM elements")
+        biblio._base.execute("DELETE FROM playlists")
+        biblio._base.commit()
+        biblio.restaurer(QUrl.fromLocalFile(str(depot)))
+        biblio.ouvrirPlaylist(identifiant)
+        if biblio.cheminsPlaylist() != chemins_episodes[:2]:
+            echecs.append(f"Restauration : playlist relue {biblio.cheminsPlaylist()}")
+        message = biblio.importerPlaylist(QUrl.fromLocalFile(str(liste)))
+        if "2 titre(s) sur 2" not in message:
+            echecs.append(f"Import de la liste : {message}")
+        # Le chemin est rendu tel que la bibliothèque l'a rangé, comme le fera la page Réglages.
+        biblio.retirerDossier(next(s["chemin"] for s in sources if s["rayon"] == "Films"))
+        if len(biblio.dossiers()) != 1:
+            echecs.append("Le retrait d'une source n'a pas été pris en compte")
+        appli.quit()
+
+    minuterie = QTimer()
+    minuterie.timeout.connect(controler)
+    minuterie.start(200)
+    QTimer.singleShot(ATTENTE_MAX_MS, lambda: (echecs.append("Parcours trop long"), appli.quit()))
+    appli.exec()
+
+    for echec in echecs:
+        print("ÉCHEC ", echec)
+    print("Bibliothèque : " + ("tout est conforme." if not echecs else f"{len(echecs)} contrôle(s) en échec."))
+    sys.stdout.flush()
+    biblio.fermer()
+    # Sortie directe : le fil des vignettes peut encore tenir un lecteur mpv ouvert.
+    os._exit(1 if echecs else 0)
+
+
+if __name__ == "__main__":
+    main()

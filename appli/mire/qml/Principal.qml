@@ -1,0 +1,816 @@
+// Fenêtre principale de Mire : rail des rayons, vues (accueil, rayon, playlists, recherche),
+// barre de lecture, lecteur vidéo plein cadre. La vidéo mpv est dessinée sous l'interface.
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Dialogs
+import Mire
+
+ApplicationWindow {
+    id: fenetre
+    width: 1440
+    height: 900
+    visible: true
+    title: "Mire"
+    color: "#000000"
+
+    // Menus et champs de Qt aux couleurs de l'habillage.
+    palette.window: Jetons.surface
+    palette.windowText: Jetons.texte
+    palette.base: Jetons.surface
+    palette.text: Jetons.texte
+    palette.button: Jetons.surface
+    palette.buttonText: Jetons.texte
+    palette.highlight: Jetons.crete
+    palette.highlightedText: Jetons.fond
+    palette.placeholderText: Jetons.texte2
+    palette.light: Jetons.surface2
+    palette.midlight: Jetons.surface2
+    palette.mid: Jetons.trait
+    palette.dark: Jetons.trait
+
+    // --- Navigation ---
+    property string vue: "accueil"       // clé d'un rayon de Jetons.rayons
+    readonly property var rayonCourant: Jetons.rayon(vue)
+    readonly property int rangRayon: Jetons.rayons.findIndex(r => r.cle === vue)
+    readonly property bool vueRayon: ["Films", "Séries", "Vidéos perso", "Musique"].includes(vue)
+    readonly property real marge: Jetons.canape ? width * 0.05 : 2.2 * Jetons.u   // zone sûre de 5 % sur une télé
+    readonly property real margeV: Jetons.canape ? height * 0.05 : 1.4 * Jetons.u
+
+    property string serieOuverte: ""     // série dont on regarde les épisodes, dans le rayon Séries
+
+    function aller(cle) {
+        vue = cle
+        serieOuverte = ""
+        if (vueRayon) bibliotheque.montrerRayon(cle)
+        else if (cle === "recherche") bibliotheque.chercher(saisie.text)
+    }
+
+    // --- Lecture : une file de chemins, lue dans l'ordre ---
+    property var file: []
+    property int rangFile: -1
+    property var enCours: ({})
+    property bool videoOuverte: false
+    property string messageAlerte: ""
+
+    function lire(chemins, rang) {
+        if (!chemins.length) return
+        file = chemins
+        rangFile = rang
+        lancer()
+    }
+    function lancer() {
+        enCours = bibliotheque.infos(file[rangFile])
+        videoOuverte = enCours.genre === "video"
+        propositionTraitee = false
+        appliquerReglages()
+        lecteur.ouvrir(enCours.chemin, reglages.valeur("reprise") === "debut" ? 0 : enCours.reprise)
+        habillage.montrer()
+    }
+    // --- Réglages : posés avant l'ouverture, puis à chaque changement pendant la lecture ---
+    property bool propositionTraitee: false
+    property bool compare: false         // vrai tant que le bouton de comparaison est tenu
+    readonly property int sautArriere: { reglages.version; return reglages.valeur("saut_arriere") }
+    readonly property int sautAvant: { reglages.version; return reglages.valeur("saut_avant") }
+    function appliquerReglages() {
+        if (enCours.chemin) lecteur.appliquer(reglages.effectifs(enCours.chemin, lecteur.sortieSon))
+    }
+    function finDeTitre() {
+        // La musique s'enchaîne toujours ; pour la vidéo, c'est le réglage « Enchaîner » qui décide.
+        const regle = reglages.valeur("enchainer")
+        if (enCours.genre !== "video" || regle === "toujours" || (regle === "series" && enCours.rayon === "Séries")) suivant()
+        else arreterLecture()
+    }
+    function ouvrirCarte(chemin, rang) {
+        if (chemin.startsWith("serie:")) { serieOuverte = chemin.slice(6); bibliotheque.montrerSerie(serieOuverte) }
+        // À la racine du rayon Séries, la grille mêle séries et vidéos isolées : on lit le titre seul.
+        else if (vue === "Séries" && !serieOuverte) lire([chemin], 0)
+        else lire(bibliotheque.cheminsRayon(), rang)
+    }
+    function choisirDossier(rayon, depart) {
+        choixDossier.rayon = rayon
+        if (depart) choixDossier.currentFolder = depart
+        choixDossier.open()
+    }
+    Connections { target: reglages; function onChange() { fenetre.appliquerReglages() } }
+    function suivant() {
+        if (rangFile + 1 < file.length) { rangFile++; lancer() }
+        else arreterLecture()
+    }
+    function precedent() {
+        if (rangFile > 0) { rangFile--; lancer() }
+    }
+    function arreterLecture() {
+        lecteur.arreter()
+        videoOuverte = false
+        enCours = ({})
+    }
+    function heureDeFin() {
+        const fin = new Date(Date.now() + (lecteur.duree - lecteur.position) * 1000)
+        return String(fin.getHours()).padStart(2, "0") + ":" + String(fin.getMinutes()).padStart(2, "0")
+    }
+
+    onClosing: lecteur.arreter()   // note la position de reprise avant de fermer
+
+    // --- Vidéo : dessinée sous toute l'interface ---
+    // Racine de la scène : sert aussi aux captures d'essai (la fenêtre elle-même ne se capture pas depuis QML).
+    Item { id: scene; anchors.fill: parent }
+
+    LecteurMpv {
+        id: lecteur
+        parent: scene
+        z: 0
+        objectName: "lecteur"
+        anchors.fill: parent
+        onFini: fenetre.finDeTitre()
+        onAlerte: function (message) { fenetre.messageAlerte = message; effacerAlerte.restart() }
+    }
+    Timer { id: effacerAlerte; interval: 9000; onTriggered: fenetre.messageAlerte = "" }
+
+    // --- Raccourcis ---
+    Shortcut { sequence: "Space"; enabled: lecteur.chemin !== "" && !saisie.activeFocus; onActivated: lecteur.basculerPause() }
+    Shortcut { sequence: "Left"; enabled: fenetre.videoOuverte; onActivated: { lecteur.sauter(-fenetre.sautArriere); habillage.montrer() } }
+    Shortcut { sequence: "Right"; enabled: fenetre.videoOuverte; onActivated: { lecteur.sauter(fenetre.sautAvant); habillage.montrer() } }
+    Shortcut { sequence: "Escape"; enabled: fenetre.videoOuverte; onActivated: fenetre.arreterLecture() }
+    Shortcut { sequence: "F11"; onActivated: fenetre.visibility = fenetre.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }
+
+    FolderDialog {
+        id: choixDossier
+        property string rayon: "Films"
+        title: "Dossier à ajouter au rayon " + rayon
+        onAccepted: bibliotheque.ajouterDossier(selectedFolder, rayon)
+    }
+
+    // Menu d'une carte : même service que le glisser-déposer, au clavier ou au clic droit.
+    Menu {
+        id: menuCarte
+        property string chemin: ""
+        Instantiator {
+            model: modelePlaylists
+            delegate: MenuItem {
+                required property int identifiant
+                required property string nom
+                text: "Ajouter à « " + nom + " »"
+                onTriggered: bibliotheque.ajouterAPlaylist(identifiant, menuCarte.chemin)
+            }
+            onObjectAdded: (rang, objet) => menuCarte.insertItem(rang, objet)
+            onObjectRemoved: (rang, objet) => menuCarte.removeItem(objet)
+        }
+        MenuItem {
+            text: "Nouvelle playlist avec ce titre"
+            onTriggered: bibliotheque.ajouterAPlaylist(bibliotheque.creerPlaylist("Nouvelle playlist"), menuCarte.chemin)
+        }
+    }
+
+    // ================= Interface de la bibliothèque =================
+    Rectangle {
+        id: appli
+        parent: scene
+        z: 1
+        anchors.fill: parent
+        color: Jetons.fond
+        visible: !fenetre.videoOuverte
+
+        // --- Rail des rayons ---
+        Rectangle {
+            id: rail
+            z: 3
+            width: 12.5 * Jetons.u + (Jetons.canape ? fenetre.marge : 0)
+            anchors { left: parent.left; top: parent.top; bottom: pied.top }
+            color: Jetons.surface
+
+            Column {
+                anchors { fill: parent; leftMargin: Jetons.canape ? fenetre.marge : 0.6 * Jetons.u; rightMargin: 0.6 * Jetons.u; topMargin: fenetre.margeV }
+                spacing: 0.25 * Jetons.u
+                Titre { text: "Mire"; graisse: 800; taille: 1.45 * Jetons.u; leftPadding: 0.6 * Jetons.u }
+                Barres { width: 5 * Jetons.u; height: 0.3 * Jetons.u; x: 0.6 * Jetons.u }
+                Item { width: 1; height: 0.9 * Jetons.u }
+                Repeater {
+                    model: Jetons.rayons
+                    Rectangle {
+                        id: entree
+                        required property var modelData
+                        readonly property bool actif: fenetre.vue === modelData.cle
+                        width: parent.width
+                        height: 2.6 * Jetons.u
+                        activeFocusOnTab: true
+                        color: actif ? modelData.encre : survolEntree.hovered ? Jetons.surface2 : "transparent"
+                        Rectangle {
+                            id: pastille
+                            x: 0.7 * Jetons.u
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 0.7 * Jetons.u; height: width
+                            color: entree.actif ? entree.modelData.surEncre : entree.modelData.encre
+                        }
+                        Texte {
+                            anchors { left: pastille.right; leftMargin: 0.7 * Jetons.u; right: parent.right; verticalCenter: parent.verticalCenter }
+                            text: entree.modelData.nom
+                            graisse: entree.actif ? 700 : 500
+                            color: entree.actif ? entree.modelData.surEncre : Jetons.texte
+                        }
+                        Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: entree.activeFocus }
+                        HoverHandler { id: survolEntree; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: fenetre.aller(entree.modelData.cle) }
+                        Keys.onReturnPressed: fenetre.aller(modelData.cle)
+                    }
+                }
+            }
+            // Réglages : en bas du rail, carré au filet (ce n'est pas un rayon, il n'a pas d'encre).
+            Rectangle {
+                id: entreeReglages
+                readonly property bool actif: fenetre.vue === "reglages"
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: Jetons.canape ? fenetre.marge : 0.6 * Jetons.u; rightMargin: 0.6 * Jetons.u; bottomMargin: 0.8 * Jetons.u }
+                height: 2.6 * Jetons.u
+                activeFocusOnTab: true
+                color: actif || survolReglages.hovered ? Jetons.surface2 : "transparent"
+                border.width: activeFocus ? 0.2 * Jetons.u : 0
+                border.color: Jetons.crete
+                Rectangle { id: carreReglages; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: "transparent"; border.width: 1; border.color: Jetons.texte2 }
+                Texte { anchors { left: carreReglages.right; leftMargin: 0.7 * Jetons.u; verticalCenter: parent.verticalCenter }
+                    text: "Réglages"; graisse: entreeReglages.actif ? 700 : 500 }
+                HoverHandler { id: survolReglages; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: fenetre.aller("reglages") }
+                Keys.onReturnPressed: fenetre.aller("reglages")
+            }
+        }
+
+        // --- Contenu ---
+        Item {
+            id: contenu
+            anchors { left: rail.right; right: parent.right; top: parent.top; bottom: pied.top }
+            clip: true
+
+            Barres { id: bandeau; width: parent.width; height: 0.55 * Jetons.u; actif: fenetre.rangRayon }
+
+            // Barre d'outils : recherche, mode d'affichage.
+            Row {
+                id: outils
+                anchors { left: parent.left; right: parent.right; top: bandeau.bottom; leftMargin: 2.2 * Jetons.u; rightMargin: fenetre.marge; topMargin: fenetre.margeV }
+                spacing: 0.6 * Jetons.u
+                TextField {
+                    id: saisie
+                    width: Math.min(32 * Jetons.u, parent.width - 22 * Jetons.u)
+                    height: 2.9 * Jetons.u
+                    placeholderText: "Un titre ou un dossier"
+                    font.family: Jetons.policeTexte
+                    font.pixelSize: Jetons.u
+                    color: Jetons.texte
+                    leftPadding: 0.9 * Jetons.u
+                    background: Rectangle { color: Jetons.surface; border.width: saisie.activeFocus ? 0.2 * Jetons.u : 1; border.color: saisie.activeFocus ? Jetons.crete : Jetons.trait }
+                    onTextEdited: fenetre.aller("recherche")
+                }
+                Item { width: parent.width - saisie.width - modeBureau.width - modeCanape.width - 3 * parent.spacing; height: 1 }
+                Bouton { id: modeBureau; texte: "Bureau"; principal: !Jetons.canape; onClique: Jetons.canape = false }
+                Bouton { id: modeCanape; texte: "Canapé"; principal: Jetons.canape; onClique: Jetons.canape = true }
+            }
+
+            // ---------- Accueil ----------
+            Flickable {
+                visible: fenetre.vue === "accueil"
+                anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
+                contentHeight: accueil.height + 2 * Jetons.u
+                clip: true
+                Column {
+                    id: accueil
+                    width: parent.width
+                    spacing: 1.2 * Jetons.u
+
+                    Titre { visible: listeReprendre.count > 0; text: "Reprendre"; taille: 2.6 * Jetons.u }
+                    ListView {
+                        id: listeReprendre
+                        visible: count > 0
+                        width: parent.width
+                        height: 19 * Jetons.u * 9 / 16 + 4.2 * Jetons.u
+                        orientation: ListView.Horizontal
+                        spacing: Jetons.u
+                        model: modeleReprendre
+                        delegate: Carte {
+                            paysage: true
+                            // En canapé, trois vignettes entières tiennent dans la zone sûre.
+                            largeur: Jetons.canape ? (listeReprendre.width - fenetre.marge - 2 * Jetons.u) / 3 : 19 * Jetons.u
+                            y: 0.6 * Jetons.u
+                            enFocus: ListView.isCurrentItem && listeReprendre.activeFocus
+                            onOuvrir: fenetre.lire([chemin], 0)
+                            onMenu: { menuCarte.chemin = chemin; menuCarte.popup() }
+                        }
+                        activeFocusOnTab: true
+                        Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
+                    }
+
+                    Titre { visible: listeRecents.count > 0; text: "Ajoutés récemment"; taille: (listeReprendre.count > 0 ? 1.05 : 2.6) * Jetons.u }
+                    ListView {
+                        id: listeRecents
+                        visible: count > 0
+                        width: parent.width
+                        height: 15 * Jetons.u + 4.2 * Jetons.u
+                        orientation: ListView.Horizontal
+                        spacing: Jetons.u
+                        model: modeleRecents
+                        delegate: Carte {
+                            y: 0.6 * Jetons.u
+                            enFocus: ListView.isCurrentItem && listeRecents.activeFocus
+                            onOuvrir: fenetre.lire([chemin], 0)
+                            onMenu: { menuCarte.chemin = chemin; menuCarte.popup() }
+                        }
+                        activeFocusOnTab: true
+                        Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
+                    }
+
+                    // Bibliothèque vide : la mire d'attente dit quoi faire.
+                    Item {
+                        visible: listeRecents.count === 0
+                        width: parent.width - fenetre.marge
+                        height: contenu.height - 12 * Jetons.u
+                        Barres { anchors.fill: parent }
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: Math.min(32 * Jetons.u, parent.width * 0.8)
+                            height: accueilVide.height + 3 * Jetons.u
+                            color: Jetons.fond
+                            border.width: 1
+                            border.color: Jetons.crete
+                            Column {
+                                id: accueilVide
+                                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 1.8 * Jetons.u }
+                                spacing: 0.9 * Jetons.u
+                                Titre { text: "Mire"; color: Jetons.crete; taille: 1.5 * Jetons.u }
+                                Texte { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Votre bibliothèque est vide. Ouvrez un rayon, puis ajoutez un dossier de votre disque ou de votre NAS." }
+                                Bouton { texte: "Ouvrir le rayon Films"; principal: true; onClique: fenetre.aller("Films") }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------- Réglages ----------
+            PageReglages {
+                id: pageReglages
+                visible: fenetre.vue === "reglages"
+                anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
+                marge: fenetre.marge
+                onDemanderDossier: (rayon, depart) => fenetre.choisirDossier(rayon, depart)
+            }
+
+            // ---------- Rayon et recherche ----------
+            Item {
+                visible: fenetre.vueRayon || fenetre.vue === "recherche"
+                anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
+
+                Titre {
+                    id: titreRayon
+                    text: fenetre.vue === "recherche" ? "« " + saisie.text + " »" : fenetre.serieOuverte || fenetre.rayonCourant.nom
+                    taille: 2.6 * Jetons.u
+                }
+                Bouton {
+                    visible: fenetre.vueRayon && grille.count > 0
+                    anchors { right: parent.right; rightMargin: fenetre.marge; verticalCenter: titreRayon.verticalCenter }
+                    texte: fenetre.serieOuverte ? "Toutes les séries" : "Ajouter un dossier"
+                    onClique: fenetre.serieOuverte ? fenetre.aller("Séries") : fenetre.choisirDossier(fenetre.vue, "")
+                }
+                GridView {
+                    id: grille
+                    readonly property bool paysage: fenetre.vue === "Vidéos perso"
+                    readonly property real largeurCarte: (paysage ? 16 : 10) * Jetons.u
+                    anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u; rightMargin: fenetre.marge - Jetons.u }
+                    visible: count > 0
+                    clip: true
+                    cellWidth: largeurCarte + 1.1 * Jetons.u
+                    cellHeight: (paysage ? 9 : fenetre.vue === "Musique" ? 10 : 15) * Jetons.u + 5 * Jetons.u
+                    model: modeleRayon
+                    activeFocusOnTab: true
+                    delegate: Item {
+                        id: case_
+                        required property var model
+                        required property int index
+                        width: grille.cellWidth
+                        height: grille.cellHeight
+                        Carte {
+                            x: 0.5 * Jetons.u; y: 0.7 * Jetons.u
+                            chemin: case_.model.chemin; titre: case_.model.titre; sousTitre: case_.model.sousTitre
+                            rayon: case_.model.rayon; genre: case_.model.genre; avance: case_.model.avance
+                            vu: case_.model.vu; vignette: case_.model.vignette; duree: case_.model.duree; index: case_.index
+                            paysage: grille.paysage
+                            largeur: grille.largeurCarte
+                            montrerEncre: fenetre.vue === "recherche"
+                            enFocus: case_.GridView.isCurrentItem && grille.activeFocus
+                            onOuvrir: fenetre.ouvrirCarte(chemin, case_.index)
+                            onMenu: { menuCarte.chemin = chemin; menuCarte.popup() }
+                        }
+                    }
+                    Keys.onReturnPressed: if (currentItem) fenetre.ouvrirCarte(currentItem.model.chemin, currentIndex)
+                }
+                // Rayon vide : la mire d'attente occupe le rayon, la barre du rayon domine.
+                Item {
+                    visible: grille.count === 0
+                    anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u; rightMargin: fenetre.marge; bottomMargin: 1.4 * Jetons.u }
+                    Barres { anchors.fill: parent; actif: fenetre.rangRayon }
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: Math.min(30 * Jetons.u, parent.width * 0.8)
+                        height: rayonVide.height + 3 * Jetons.u
+                        color: Jetons.fond
+                        border.width: 1
+                        border.color: Jetons.crete
+                        Column {
+                            id: rayonVide
+                            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 1.8 * Jetons.u }
+                            spacing: 0.9 * Jetons.u
+                            Titre { text: fenetre.vue === "recherche" ? "Recherche" : fenetre.rayonCourant.nom; color: Jetons.crete; taille: 1.5 * Jetons.u }
+                            Texte {
+                                width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                                text: fenetre.vue === "recherche" ? "Aucun titre ne correspond." : "Ce rayon est vide. Ajoutez un dossier de votre disque ou de votre NAS : les titres apparaîtront ici."
+                            }
+                            Bouton {
+                                visible: fenetre.vueRayon
+                                texte: "Ajouter un dossier"; principal: true
+                                encre: fenetre.rayonCourant.encre; surEncre: fenetre.rayonCourant.surEncre
+                                onClique: fenetre.choisirDossier(fenetre.vue, "")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------- Playlists ----------
+            Item {
+                id: vuePlaylists
+                property int choisie: 0
+                property string nomChoisie: ""
+                visible: fenetre.vue === "playlists"
+                anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; rightMargin: fenetre.marge; topMargin: 1.2 * Jetons.u }
+
+                Column {
+                    id: colonnePlaylists
+                    width: 17 * Jetons.u
+                    spacing: 0.5 * Jetons.u
+                    Titre { text: "Playlists"; taille: 1.05 * Jetons.u; bottomPadding: 0.4 * Jetons.u }
+                    Repeater {
+                        model: modelePlaylists
+                        Rectangle {
+                            id: lignePlaylist
+                            required property int identifiant
+                            required property string nom
+                            required property int nombre
+                            readonly property bool actif: vuePlaylists.choisie === identifiant
+                            width: parent.width
+                            height: 3.2 * Jetons.u
+                            color: actif ? Jetons.surface2 : "transparent"
+                            border.width: 1
+                            border.color: Jetons.trait
+                            Texte { x: 0.8 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.6 * Jetons.u; text: lignePlaylist.nom; graisse: 600 }
+                            Texte { x: 0.8 * Jetons.u; y: 1.7 * Jetons.u; text: lignePlaylist.nombre + (lignePlaylist.nombre > 1 ? " éléments" : " élément"); color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u }
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            TapHandler { onTapped: { vuePlaylists.choisie = lignePlaylist.identifiant; vuePlaylists.nomChoisie = lignePlaylist.nom; bibliotheque.ouvrirPlaylist(lignePlaylist.identifiant) } }
+                        }
+                    }
+                    TextField {
+                        id: nomPlaylist
+                        width: parent.width
+                        height: 2.9 * Jetons.u
+                        placeholderText: "Nom d'une nouvelle playlist"
+                        font.family: Jetons.policeTexte
+                        font.pixelSize: Jetons.u
+                        color: Jetons.texte
+                        leftPadding: 0.8 * Jetons.u
+                        background: Rectangle { color: Jetons.surface; border.width: 1; border.color: nomPlaylist.activeFocus ? Jetons.crete : Jetons.trait }
+                        onAccepted: creer.clique()
+                    }
+                    Bouton {
+                        id: creer
+                        texte: "Créer la playlist"
+                        onClique: {
+                            const nom = nomPlaylist.text.trim() || "Nouvelle playlist"
+                            vuePlaylists.choisie = bibliotheque.creerPlaylist(nom)
+                            vuePlaylists.nomChoisie = nom
+                            nomPlaylist.text = ""
+                        }
+                    }
+                }
+
+                Item {
+                    anchors { left: colonnePlaylists.right; leftMargin: 2.2 * Jetons.u; right: parent.right; top: parent.top; bottom: parent.bottom }
+                    Titre { id: titrePlaylist; text: vuePlaylists.choisie ? vuePlaylists.nomChoisie : "Choisissez une playlist"; taille: 2.6 * Jetons.u }
+                    Row {
+                        id: actionsPlaylist
+                        anchors { top: titrePlaylist.bottom; topMargin: Jetons.u }
+                        spacing: 0.6 * Jetons.u
+                        visible: listeElements.count > 0
+                        Bouton { texte: "Lire"; principal: true; encre: fenetre.rayonCourant.encre; onClique: fenetre.lire(bibliotheque.cheminsPlaylist(), 0) }
+                    }
+                    Texte {
+                        visible: vuePlaylists.choisie > 0 && listeElements.count === 0
+                        anchors { top: titrePlaylist.bottom; topMargin: Jetons.u; left: parent.left; right: parent.right }
+                        wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Jetons.texte2
+                        text: "Cette playlist est vide. Dans un rayon, faites glisser un titre vers le volet qui apparaît à droite, ou faites un clic droit sur le titre."
+                    }
+                    ListView {
+                        id: listeElements
+                        anchors { left: parent.left; right: parent.right; top: actionsPlaylist.bottom; bottom: parent.bottom; topMargin: Jetons.u }
+                        clip: true
+                        model: modeleElements
+                        delegate: Rectangle {
+                            id: element
+                            required property string chemin
+                            required property string titre
+                            required property string sousTitre
+                            required property string rayon
+                            required property real duree
+                            required property int index
+                            width: ListView.view.width
+                            height: 3.4 * Jetons.u
+                            color: survolElement.hovered ? Jetons.surface : "transparent"
+                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
+                            // Pastille à l'encre du rayon d'origine : une playlist mêle les rayons.
+                            Rectangle { id: origine; x: 0.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(element.rayon).encre }
+                            Texte { anchors { left: origine.right; leftMargin: 0.9 * Jetons.u; right: boutonsElement.left; rightMargin: Jetons.u }
+                y: 0.45 * Jetons.u; text: element.titre }
+                            Texte {
+                                anchors { left: origine.right; leftMargin: 0.9 * Jetons.u; right: boutonsElement.left; rightMargin: Jetons.u }
+                                y: 1.8 * Jetons.u; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u
+                                text: element.rayon + (element.duree > 0 ? " · " + Jetons.duree(element.duree) : "")
+                            }
+                            Row {
+                                id: boutonsElement
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                spacing: 0.3 * Jetons.u
+                                Bouton { texte: "Lire"; implicitHeight: 2.4 * Jetons.u; onClique: fenetre.lire(bibliotheque.cheminsPlaylist(), element.index) }
+                                Bouton { texte: "Monter"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.deplacerElement(element.index, element.index - 1) }
+                                Bouton { texte: "Descendre"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.deplacerElement(element.index, element.index + 1) }
+                                Bouton { texte: "Retirer"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.retirerElement(element.index) }
+                            }
+                            HoverHandler { id: survolElement }
+                        }
+                    }
+                }
+            }
+
+            // ---------- Volet de dépôt : apparaît pendant qu'on glisse une carte ----------
+            Rectangle {
+                visible: Jetons.glisse
+                z: 5
+                anchors { right: parent.right; top: bandeau.bottom; bottom: parent.bottom }
+                width: 20 * Jetons.u
+                color: Jetons.surface
+                border.width: 1
+                border.color: Jetons.crete
+                Column {
+                    anchors { fill: parent; margins: 1.2 * Jetons.u }
+                    spacing: 0.6 * Jetons.u
+                    Titre { text: "Déposer dans une playlist" }
+                    Repeater {
+                        model: modelePlaylists
+                        Rectangle {
+                            id: cible
+                            required property int identifiant
+                            required property string nom
+                            width: parent.width
+                            height: 3.4 * Jetons.u
+                            color: depot.containsDrag ? Jetons.rayon("playlists").encre : Jetons.surface2
+                            Texte { anchors { verticalCenter: parent.verticalCenter; left: parent.left; right: parent.right; margins: 0.9 * Jetons.u }
+                text: cible.nom; graisse: 600; color: depot.containsDrag ? Jetons.fond : Jetons.texte }
+                            DropArea {
+                                id: depot
+                                anchors.fill: parent
+                                onDropped: drop => { bibliotheque.ajouterAPlaylist(cible.identifiant, drop.text); drop.accept(); Jetons.glisse = false }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: parent.width
+                        height: 3.4 * Jetons.u
+                        color: depotNeuf.containsDrag ? Jetons.rayon("playlists").encre : "transparent"
+                        border.width: 1
+                        border.color: Jetons.trait
+                        Texte { anchors { verticalCenter: parent.verticalCenter; left: parent.left; right: parent.right; margins: 0.9 * Jetons.u }
+                text: "Nouvelle playlist"; color: depotNeuf.containsDrag ? Jetons.fond : Jetons.texte }
+                        DropArea {
+                            id: depotNeuf
+                            anchors.fill: parent
+                            onDropped: drop => { bibliotheque.ajouterAPlaylist(bibliotheque.creerPlaylist("Nouvelle playlist"), drop.text); drop.accept(); Jetons.glisse = false }
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- Barre de lecture : la seule grande surface claire, pour ce qui joue ---
+        Rectangle {
+            id: pied
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: lecteur.chemin !== "" ? 4.6 * Jetons.u + (Jetons.canape ? fenetre.margeV : 0) : 0
+            visible: height > 0
+            color: Jetons.crete
+
+            Fil {
+                id: filPied
+                clair: true
+                anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Jetons.canape ? fenetre.marge : 1.2 * Jetons.u; rightMargin: Jetons.canape ? fenetre.marge : 1.2 * Jetons.u }
+                part: lecteur.duree > 0 ? lecteur.position / lecteur.duree : 0
+                onChercher: part => lecteur.allerA(part * lecteur.duree)
+            }
+            Item {
+                anchors { left: filPied.left; right: filPied.right; top: filPied.bottom }
+                height: 3.2 * Jetons.u
+                // Pastille à l'encre du rayon de ce qui joue.
+                Rectangle { id: origineEnCours; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(fenetre.enCours.rayon || "accueil").encre; border.width: 1; border.color: "#66000000" }
+                Column {
+                    anchors { left: origineEnCours.right; leftMargin: 0.8 * Jetons.u; verticalCenter: parent.verticalCenter }
+                    width: parent.width / 3
+                    Texte { width: parent.width; text: fenetre.enCours.titre || ""; color: Jetons.fond; graisse: 600 }
+                    Texte { width: parent.width; text: fenetre.enCours.sousTitre || ""; color: Jetons.fond; opacity: 0.72; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u }
+                }
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 0.4 * Jetons.u
+                    Bouton { clair: true; texte: "Précédent"; visible: fenetre.file.length > 1; onClique: fenetre.precedent() }
+                    Bouton { principal: true; encre: Jetons.fond; surEncre: Jetons.crete; texte: lecteur.enPause ? "Lecture" : "Pause"; onClique: lecteur.basculerPause() }
+                    Bouton { clair: true; texte: "Suivant"; visible: fenetre.file.length > 1; onClique: fenetre.suivant() }
+                    Bouton { clair: true; texte: "Arrêter"; onClique: fenetre.arreterLecture() }
+                }
+                Texte {
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    color: Jetons.fond
+                    font.features: ({ "tnum": 1 })
+                    text: Jetons.duree(lecteur.position) + " / " + Jetons.duree(lecteur.duree) + " · fin à " + fenetre.heureDeFin()
+                }
+            }
+        }
+    }
+
+    // ================= Lecteur vidéo : habillage par-dessus l'image =================
+    Item {
+        id: habillage
+        parent: scene
+        z: 2
+        anchors.fill: parent
+        visible: fenetre.videoOuverte
+        property bool montre: true
+        function montrer() { montre = true; cacher.restart() }
+        // L'habillage s'efface après trois secondes sans geste, pour laisser l'image seule.
+        Timer { id: cacher; interval: 3000; onTriggered: if (!lecteur.enPause && !voletReglages.visible) habillage.montre = false }
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: habillage.montre ? Qt.ArrowCursor : Qt.BlankCursor
+            onPositionChanged: habillage.montrer()
+            onClicked: { lecteur.basculerPause(); habillage.montrer() }
+            onDoubleClicked: fenetre.visibility = fenetre.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+        }
+
+        // Haut : retour et titre, dans un cartouche opaque.
+        Row {
+            visible: habillage.montre
+            x: fenetre.marge; y: fenetre.margeV
+            spacing: 0
+            Rectangle {
+                width: retour.width; height: retour.height; color: Jetons.fond
+                Bouton { id: retour; texte: "Retour"; onClique: fenetre.arreterLecture() }
+            }
+            Rectangle {
+                height: retour.height
+                width: titreVideo.implicitWidth + 2.2 * Jetons.u
+                color: Jetons.fond
+                Rectangle { id: encreVideo; x: 0.8 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(fenetre.enCours.rayon || "accueil").encre }
+                Titre { id: titreVideo; anchors { left: encreVideo.right; leftMargin: 0.7 * Jetons.u; verticalCenter: parent.verticalCenter }
+                text: fenetre.enCours.titre || "" }
+            }
+        }
+
+        // Message quand une piste ne peut pas être lue : on dit laquelle, on ne reste pas muet.
+        Rectangle {
+            visible: fenetre.messageAlerte !== ""
+            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: fenetre.margeV + 4 * Jetons.u }
+            width: Math.min(46 * Jetons.u, parent.width * 0.8)
+            height: texteAlerte.implicitHeight + 1.6 * Jetons.u
+            color: Jetons.fond
+            border.width: 1
+            border.color: Jetons.crete
+            Texte { id: texteAlerte; anchors { fill: parent; margins: 0.8 * Jetons.u }
+                wrapMode: Text.WordWrap; elide: Text.ElideNone; text: fenetre.messageAlerte }
+        }
+
+        // Bas : fil de lecture, temps, commandes.
+        Rectangle {
+            visible: habillage.montre
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: 7.4 * Jetons.u + fenetre.margeV
+            color: "#e60c0c0c"
+            Fil {
+                id: filVideo
+                anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: fenetre.marge; rightMargin: fenetre.marge; topMargin: 0.9 * Jetons.u }
+                part: lecteur.duree > 0 ? lecteur.position / lecteur.duree : 0
+                onChercher: part => lecteur.allerA(part * lecteur.duree)
+            }
+            Texte { anchors { left: filVideo.left; top: filVideo.bottom; topMargin: 0.2 * Jetons.u }
+                text: Jetons.duree(lecteur.position); font.features: ({ "tnum": 1 }) }
+            Texte {
+                anchors { right: filVideo.right; top: filVideo.bottom; topMargin: 0.2 * Jetons.u }
+                font.features: ({ "tnum": 1 })
+                text: "reste " + Jetons.duree(lecteur.duree - lecteur.position) + " · fin à " + fenetre.heureDeFin()
+            }
+            Row {
+                anchors { left: filVideo.left; top: filVideo.bottom; topMargin: 2 * Jetons.u }
+                spacing: 0.4 * Jetons.u
+                Bouton { principal: true; texte: lecteur.enPause ? "Lecture" : "Pause"; onClique: lecteur.basculerPause() }
+                Bouton { texte: "− " + fenetre.sautArriere + " s"; onClique: lecteur.sauter(-fenetre.sautArriere) }
+                Bouton { texte: "+ " + fenetre.sautAvant + " s"; onClique: lecteur.sauter(fenetre.sautAvant) }
+                Bouton { texte: "Précédent"; visible: fenetre.file.length > 1; onClique: fenetre.precedent() }
+                Bouton { texte: "Suivant"; visible: fenetre.file.length > 1; onClique: fenetre.suivant() }
+            }
+            Row {
+                anchors { right: filVideo.right; top: filVideo.bottom; topMargin: 2 * Jetons.u }
+                spacing: 0.4 * Jetons.u
+                Bouton {
+                    readonly property var choisie: lecteur.pistesSon.find(p => p.choisie)
+                    visible: lecteur.pistesSon.length > 0
+                    texte: "Son : " + (choisie ? choisie.libelle : "coupé") + (lecteur.pistesSon.length > 1 ? "  (" + lecteur.pistesSon.length + " pistes)" : "")
+                    onClique: lecteur.pisteSonSuivante()
+                }
+                Bouton {
+                    readonly property var choisis: lecteur.sousTitres.find(p => p.choisie)
+                    visible: lecteur.sousTitres.length > 0
+                    texte: "Sous-titres : " + (choisis ? choisis.libelle : "aucun")
+                    onClique: lecteur.sousTitresSuivants()
+                }
+                Bouton { texte: "Image et son"; principal: voletReglages.visible; onClique: voletReglages.visible = !voletReglages.visible }
+                Bouton { texte: "Plein écran"; onClique: fenetre.visibility = fenetre.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }
+            }
+        }
+    }
+
+    // Volet Image et son : à droite de l'image, au-dessus de la barre de commandes.
+    VoletImageSon {
+        id: voletReglages
+        parent: habillage
+        visible: false
+        chemin: fenetre.enCours.chemin || ""
+        sortie: lecteur.sortieSon
+        anchors { right: parent.right; top: parent.top; bottom: parent.bottom; rightMargin: fenetre.marge; topMargin: fenetre.margeV; bottomMargin: 8.2 * Jetons.u + fenetre.margeV }
+        onComparer: actif => { lecteur.comparer(actif); fenetre.compare = actif }
+    }
+    // Étiquettes de la comparaison : posées de part et d'autre du filet que dessine le lecteur au milieu de l'image.
+    Repeater {
+        model: [{ texte: "Réglée", cote: -1 }, { texte: "D'origine", cote: 1 }]
+        Rectangle {
+            required property var modelData
+            parent: habillage
+            visible: fenetre.compare
+            x: parent.width / 2 + (modelData.cote < 0 ? -width - Jetons.u : Jetons.u)
+            y: fenetre.margeV + 4 * Jetons.u
+            width: etiquette.implicitWidth + 1.4 * Jetons.u; height: 2.2 * Jetons.u
+            color: Jetons.fond; border.width: 1; border.color: Jetons.crete
+            Texte { id: etiquette; anchors.centerIn: parent; text: parent.modelData.texte; color: Jetons.crete }
+        }
+    }
+    // Proposition : une image étroite (4/3) peut remplir l'écran. Le choix est retenu pour le dossier.
+    Rectangle {
+        id: proposition
+        parent: habillage
+        readonly property bool utile: {
+            reglages.version
+            return fenetre.videoOuverte && lecteur.imageEtroite && !fenetre.propositionTraitee && reglages.valeur("proposer_format") === "proposer"
+                && reglages.pour(fenetre.enCours.chemin || "", "format").niveau === "general"
+        }
+        function retenir(format) {
+            reglages.reglerTitre(fenetre.enCours.chemin, "format", format)
+            reglages.etendreAuDossier(fenetre.enCours.chemin, "format")
+            fenetre.propositionTraitee = true
+        }
+        visible: utile && !voletReglages.visible   // volet ouvert : le format se règle là, inutile de proposer par-dessus
+        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: fenetre.margeV + 4 * Jetons.u }
+        width: contenuProposition.width + 2 * Jetons.u
+        height: contenuProposition.height + 1.6 * Jetons.u
+        color: Jetons.fond
+        border.width: 1
+        border.color: Jetons.crete
+        MouseArea { anchors.fill: parent }
+        Column {
+            id: contenuProposition
+            anchors.centerIn: parent
+            spacing: 0.5 * Jetons.u
+            Row {
+                spacing: 0.7 * Jetons.u
+                Texte { anchors.verticalCenter: parent.verticalCenter; text: "Cette vidéo est plus étroite que l'écran. La faire remplir l'écran ?" }
+                Bouton { texte: "Remplir"; onClique: proposition.retenir("remplir") }
+                Bouton { texte: "Garder les bandes"; onClique: proposition.retenir("original") }
+            }
+            Texte { color: Jetons.texte2; taille: 0.85 * Jetons.u; text: "Votre choix sera retenu pour ce dossier." }
+        }
+    }
+
+    // --- Essais automatiques (variables MIRE_*, voir lancer.py) ---
+    Component.onCompleted: {
+        if (essai.vue) aller(essai.vue)
+        if (essai.section) pageReglages.section = essai.section
+    }
+    Timer { interval: 4500; running: essai.volet; onTriggered: voletReglages.visible = true }
+    Timer { interval: 3500; running: essai.lire; onTriggered: fenetre.lire(bibliotheque.cheminsRayon(), 0) }
+    Timer {
+        interval: essai.delaiCapture || (essai.lire ? 5500 : 8000)
+        running: essai.capture !== ""
+        onTriggered: scene.grabToImage(resultat => {
+            resultat.saveToFile(essai.capture)
+            if (essai.quitter) fenetre.close()
+        }, Qt.size(fenetre.width, fenetre.height))
+    }
+}

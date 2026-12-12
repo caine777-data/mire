@@ -1,0 +1,198 @@
+"""
+Réglages de Mire, à trois niveaux : général, dossier, titre.
+
+Le plus précis l'emporte (titre, puis dossier le plus proche, puis réglage du
+rayon, puis réglage général), et l'interface peut toujours dire d'où vient une
+valeur. Tout est rangé dans un fichier JSON lisible, à côté de la bibliothèque.
+Ce module ne connaît ni mpv ni l'interface : la traduction vers le lecteur est
+dans reglages_mpv.py.
+"""
+
+import json
+import os
+from collections.abc import Callable
+from pathlib import Path
+
+from PySide6.QtCore import Property, QObject, Signal, Slot
+
+DEFAUTS = {
+    # Lecture
+    "reprise": "reprendre",        # reprendre | debut
+    "part_vu": 0.95,
+    "enchainer": "non",            # non | series | toujours
+    "saut_arriere": 10,
+    "saut_avant": 30,
+    "langue_son": "fr",            # fr | fichier
+    "decodage": "auto",            # auto | processeur
+    # Sous-titres
+    "st_afficher": "si_etranger",  # toujours | si_etranger | jamais
+    "st_langue": "fr",
+    "st_taille": "moyenne",
+    "st_style": "blanc",
+    "st_position": "image",
+    # Image et son (ceux-là se règlent aussi par dossier et par titre)
+    "image": "naturelle",
+    "format": "original",
+    "dialogues": "normal",
+    "egaliseur": "neutre",
+    "affiner": {},                 # écarts des curseurs par rapport au regard : luminosite, contraste, couleur, nettete, grain
+    "volume_egal": True,
+    "desentrelacer": "seule",      # seule | non
+    "proposer_format": "proposer",  # proposer | non
+}
+PAR_TITRE = ("image", "affiner", "format", "dialogues", "egaliseur")
+NIVEAU_GENERAL, NIVEAU_DOSSIER, NIVEAU_TITRE = "general", "dossier", "titre"
+
+
+def _en_python(valeur):
+    """Un objet venu de QML (les curseurs « Affiner ») arrive enveloppé : on le ramène à un dictionnaire enregistrable."""
+    return valeur.toVariant() if hasattr(valeur, "toVariant") else valeur
+
+
+class Reglages(QObject):
+    """Lit, résout et enregistre les réglages. Exposé à QML sous le nom « reglages »."""
+
+    change = Signal()
+
+    def __init__(self, fichier: Path, rayon_de: Callable[[str], str], parent=None) -> None:
+        super().__init__(parent)
+        self._fichier = fichier
+        self._rayon_de = rayon_de
+        self._version = 0
+        self._donnees: dict = {}
+        self._lire()
+
+    def _lire(self) -> None:
+        self._donnees = {"general": {}, "dossiers": {}, "titres": {}, "decalages_son": {}}
+        if self._fichier.is_file():
+            # Un fichier abîmé ne doit pas empêcher l'appli de s'ouvrir : on repart des valeurs d'usine
+            # en gardant l'ancien fichier de côté pour qu'il reste récupérable.
+            try:
+                self._donnees.update(json.loads(self._fichier.read_text(encoding="utf-8-sig")))
+            except (json.JSONDecodeError, OSError):
+                self._fichier.replace(self._fichier.with_suffix(".abime.json"))
+
+    @Slot()
+    def relire(self) -> None:
+        """Relit le fichier après une restauration de sauvegarde."""
+        self._lire()
+        self._version += 1
+        self.change.emit()
+
+    # --- Écriture ---
+
+    def _enregistrer(self) -> None:
+        # Écriture dans un fichier voisin puis remplacement : une coupure ne laisse jamais un fichier à moitié écrit.
+        provisoire = self._fichier.with_suffix(".tmp")
+        provisoire.write_text(json.dumps(self._donnees, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(provisoire, self._fichier)
+        self._version += 1
+        self.change.emit()
+
+    @Property(int, notify=change)
+    def version(self) -> int:
+        """Compteur de modifications : QML s'y lie pour relire une valeur quand elle change."""
+        return self._version
+
+    # --- Réglage général ---
+
+    @Slot(str, result="QVariant")
+    def valeur(self, cle: str):
+        return self._donnees["general"].get(cle, DEFAUTS.get(cle.split("@")[0]))
+
+    @Slot(str, "QVariant")
+    def regler(self, cle: str, valeur) -> None:
+        self._donnees["general"][cle] = _en_python(valeur)
+        self._enregistrer()
+
+    # --- Réglage d'un titre, avec sa provenance ---
+
+    def _dossier_regle(self, chemin: str, cle: str) -> str:
+        """Dossier le plus proche du fichier qui porte ce réglage, ou chaîne vide."""
+        for parent in Path(chemin).parents:
+            if cle in self._donnees["dossiers"].get(str(parent), {}):
+                return str(parent)
+        return ""
+
+    @Slot(str, str, result="QVariantMap")
+    def pour(self, chemin: str, cle: str) -> dict:
+        """Valeur en vigueur pour ce fichier, et le niveau qui la donne."""
+        titre = self._donnees["titres"].get(chemin, {})
+        if cle in titre:
+            return {"valeur": titre[cle], "niveau": NIVEAU_TITRE, "dossier": ""}
+        if dossier := self._dossier_regle(chemin, cle):
+            return {"valeur": self._donnees["dossiers"][dossier][cle], "niveau": NIVEAU_DOSSIER, "dossier": Path(dossier).name}
+        # Un rayon peut avoir son propre défaut (« image@Films »), sinon le réglage général.
+        general = self._donnees["general"]
+        valeur = general.get(f"{cle}@{self._rayon_de(chemin)}", general.get(cle, DEFAUTS.get(cle)))
+        return {"valeur": valeur, "niveau": NIVEAU_GENERAL, "dossier": ""}
+
+    @Slot(str, str, "QVariant")
+    def reglerTitre(self, chemin: str, cle: str, valeur) -> None:
+        self._donnees["titres"].setdefault(chemin, {})[cle] = _en_python(valeur)
+        self._enregistrer()
+
+    @Slot(str, str)
+    def etendreAuDossier(self, chemin: str, cle: str) -> None:
+        """Le réglage en vigueur pour ce titre devient celui de tout son dossier."""
+        valeur = self.pour(chemin, cle)["valeur"]
+        self._donnees["dossiers"].setdefault(str(Path(chemin).parent), {})[cle] = valeur
+        self._retirer(self._donnees["titres"], chemin, cle)
+        self._enregistrer()
+
+    @Slot(str, str)
+    def revenirAuGeneral(self, chemin: str, cle: str) -> None:
+        """Oublie le réglage du titre et celui de son dossier pour cette clé."""
+        self._retirer(self._donnees["titres"], chemin, cle)
+        if dossier := self._dossier_regle(chemin, cle):
+            self._retirer(self._donnees["dossiers"], dossier, cle)
+        self._enregistrer()
+
+    @staticmethod
+    def _retirer(niveau: dict, nom: str, cle: str) -> None:
+        niveau.get(nom, {}).pop(cle, None)
+        if nom in niveau and not niveau[nom]:
+            del niveau[nom]
+
+    # --- Décalages : le son par sortie audio, les sous-titres par fichier ---
+
+    @Slot(str, result=int)
+    def decalageSon(self, sortie: str) -> int:
+        return int(self._donnees["decalages_son"].get(sortie, 0))
+
+    @Slot(str, int)
+    def reglerDecalageSon(self, sortie: str, millisecondes: int) -> None:
+        self._donnees["decalages_son"][sortie] = millisecondes
+        self._enregistrer()
+
+    @Slot(str, result=int)
+    def decalageSousTitres(self, chemin: str) -> int:
+        return int(self._donnees["titres"].get(chemin, {}).get("decalage_st", 0))
+
+    @Slot(str, int)
+    def reglerDecalageSousTitres(self, chemin: str, millisecondes: int) -> None:
+        if millisecondes:
+            self._donnees["titres"].setdefault(chemin, {})["decalage_st"] = millisecondes
+        else:
+            self._retirer(self._donnees["titres"], chemin, "decalage_st")
+        self._enregistrer()
+
+    # --- Vue d'ensemble ---
+
+    @Slot(str, str, result="QVariantMap")
+    def effectifs(self, chemin: str, sortie: str) -> dict:
+        """Tous les réglages en vigueur pour lire ce fichier sur cette sortie audio."""
+        reglages = {cle: self.valeur(cle) for cle in DEFAUTS}
+        reglages.update({cle: self.pour(chemin, cle)["valeur"] for cle in PAR_TITRE})
+        reglages["decalage_son_ms"] = self.decalageSon(sortie)
+        reglages["decalage_st_ms"] = self.decalageSousTitres(chemin)
+        return reglages
+
+    @Slot(result="QVariantMap")
+    def particuliers(self) -> dict:
+        return {"titres": len(self._donnees["titres"]), "dossiers": len(self._donnees["dossiers"])}
+
+    @Slot()
+    def toutRemettreAuGeneral(self) -> None:
+        self._donnees["titres"], self._donnees["dossiers"] = {}, {}
+        self._enregistrer()

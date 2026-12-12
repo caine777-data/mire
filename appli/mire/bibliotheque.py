@@ -1,0 +1,604 @@
+"""
+Bibliothèque : ce que Mire sait des fichiers de l'utilisateur.
+
+Parcourt les dossiers ajoutés (disque local ou partage réseau), range les
+fichiers par rayon, garde la position de reprise et les playlists dans une
+base SQLite, et fabrique les vignettes avec libmpv en tâche de fond.
+
+La base n'est lue et écrite que dans le fil d'interface. Les deux fils de fond
+(parcours des dossiers, vignettes) ne touchent qu'aux fichiers et rendent leurs
+résultats par signal.
+"""
+
+import hashlib
+import os
+import queue
+import shutil
+import sqlite3
+import threading
+import time
+from pathlib import Path
+
+import mpv
+from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QUrl, Signal, Slot
+
+from mire.noms import analyser
+
+EXTENSIONS_VIDEO = {
+    ".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".asf", ".flv", ".webm", ".ts", ".m2ts", ".mts",
+    ".mpg", ".mpeg", ".vob", ".ogv", ".3gp", ".divx", ".rm", ".rmvb", ".mxf", ".f4v",
+}
+EXTENSIONS_AUDIO = {
+    ".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".aiff", ".aif", ".wma", ".ac3", ".dts",
+    ".mka", ".mp2", ".ape", ".wv", ".alac", ".dsf",
+}
+RAYON_MUSIQUE = "Musique"
+RAYONS_VIDEO = ("Films", "Séries", "Vidéos perso")
+RAYON_SERIES = "Séries"
+RAYON_PERSO = "Vidéos perso"
+# Images posées à côté d'un film ou dans le dossier d'une série (convention de Kodi et Jellyfin).
+NOMS_AFFICHE = ("poster", "folder", "cover", "affiche")
+EXTENSIONS_IMAGE = (".jpg", ".jpeg", ".png", ".webp")
+NOM_SAUVEGARDE = "Sauvegarde Mire"
+PREFIXE_SERIE = "serie:"   # « chemin » d'une carte qui représente une série entière
+
+SEUIL_REPRISE_S = 30          # en dessous, on considère que le titre n'a pas été commencé
+PART_VU = 0.95                # au-delà de 95 %, le titre est tenu pour vu (le générique ne compte pas)
+LARGEUR_VIGNETTE = 480
+DELAI_MAX_VIGNETTE_S = 20     # un NAS endormi ou un fichier abîmé ne doit pas bloquer la file
+
+# Colonnes ajoutées après la première version, posées aussi sur les bases existantes.
+COLONNES_AJOUTEES = {
+    "annee": "INTEGER NOT NULL DEFAULT 0", "serie": "TEXT NOT NULL DEFAULT ''", "saison": "INTEGER NOT NULL DEFAULT 0",
+    "episode": "INTEGER NOT NULL DEFAULT 0", "affiche": "INTEGER NOT NULL DEFAULT 0",
+}
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS dossiers (chemin TEXT PRIMARY KEY, rayon TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS medias (
+    chemin TEXT PRIMARY KEY, titre TEXT NOT NULL, sous_titre TEXT NOT NULL, rayon TEXT NOT NULL,
+    genre TEXT NOT NULL, duree REAL NOT NULL DEFAULT 0, position REAL NOT NULL DEFAULT 0,
+    vu INTEGER NOT NULL DEFAULT 0, ajoute REAL NOT NULL, lu_le REAL NOT NULL DEFAULT 0,
+    vignette TEXT NOT NULL DEFAULT '', sonde INTEGER NOT NULL DEFAULT 0,
+    annee INTEGER NOT NULL DEFAULT 0, serie TEXT NOT NULL DEFAULT '', saison INTEGER NOT NULL DEFAULT 0,
+    episode INTEGER NOT NULL DEFAULT 0, affiche INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS playlists (id INTEGER PRIMARY KEY, nom TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS elements (playlist INTEGER NOT NULL, rang INTEGER NOT NULL, chemin TEXT NOT NULL);
+"""
+COLONNES = ("chemin", "titre", "sous_titre", "rayon", "genre", "duree", "position", "vu", "vignette")
+
+
+def titre_depuis_fichier(chemin: Path) -> str:
+    """Nom lisible pour une vidéo personnelle ou un morceau : le nom du fichier, sans y chercher un film."""
+    return " ".join(chemin.stem.replace(".", " ").replace("_", " ").split())
+
+
+def affiche_locale(fichier: Path, est_un_episode: bool) -> str:
+    """Cherche une image fournie par l'utilisateur : même nom que le fichier, ou poster/folder/cover dans le dossier."""
+    dossiers = [fichier.parent, fichier.parent.parent] if est_un_episode else [fichier.parent]
+    candidats = [fichier.with_suffix(e) for e in EXTENSIONS_IMAGE] + [fichier.with_name(fichier.stem + "-poster" + e) for e in EXTENSIONS_IMAGE]
+    candidats += [d / (nom + e) for d in dossiers for nom in NOMS_AFFICHE for e in EXTENSIONS_IMAGE]
+    return next((str(c) for c in candidats if c.is_file()), "")
+
+
+def decrire(chemin: str, rayon: str) -> dict:
+    """Fil de fond : tire d'un chemin tout ce qu'on peut savoir sans ouvrir le fichier."""
+    fichier = Path(chemin)
+    if fichier.suffix.lower() in EXTENSIONS_AUDIO:
+        # La musique va toujours au rayon Musique, quel que soit le rayon du dossier.
+        return {"chemin": chemin, "titre": titre_depuis_fichier(fichier), "sous_titre": fichier.parent.name, "rayon": RAYON_MUSIQUE,
+                "genre": "audio", "annee": 0, "serie": "", "saison": 0, "episode": 0, "vignette": affiche_locale(fichier, False)}
+    if rayon == RAYON_PERSO:
+        return {"chemin": chemin, "titre": titre_depuis_fichier(fichier), "sous_titre": fichier.parent.name, "rayon": rayon,
+                "genre": "video", "annee": 0, "serie": "", "saison": 0, "episode": 0, "vignette": ""}
+    identite = analyser(fichier.stem, (fichier.parent.name, fichier.parent.parent.name))
+    if identite.est_un_episode:
+        # Un épisode rejoint le rayon Séries même s'il traîne dans un dossier de films.
+        numero = f"S{identite.saison:02d}E{identite.episode:02d}"
+        return {"chemin": chemin, "titre": numero + (" · " + identite.titre_episode if identite.titre_episode else ""),
+                "sous_titre": identite.titre, "rayon": RAYON_SERIES, "genre": "video", "annee": identite.annee or 0,
+                "serie": identite.titre, "saison": identite.saison, "episode": identite.episode, "vignette": affiche_locale(fichier, True)}
+    return {"chemin": chemin, "titre": identite.titre, "sous_titre": str(identite.annee) if identite.annee else fichier.parent.name,
+            "rayon": rayon, "genre": "video", "annee": identite.annee or 0, "serie": "", "saison": 0, "episode": 0,
+            "vignette": affiche_locale(fichier, False)}
+
+
+class ModeleMedias(QAbstractListModel):
+    """Liste de médias pour une grille ou une rangée de l'interface."""
+
+    ROLES = {
+        Qt.ItemDataRole.UserRole + 1 + i: nom.encode()
+        for i, nom in enumerate(("chemin", "titre", "sousTitre", "rayon", "genre", "avance", "vu", "vignette", "duree"))
+    }
+    nombreChanged = Signal()
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._lignes: list[dict] = []
+
+    def rowCount(self, parent=QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self._lignes)
+
+    def roleNames(self):
+        return self.ROLES
+
+    def data(self, index, role):
+        if not index.isValid() or role not in self.ROLES:
+            return None
+        return self._lignes[index.row()][self.ROLES[role].decode()]
+
+    def charger(self, enregistrements: list[sqlite3.Row]) -> None:
+        self.beginResetModel()
+        self._lignes = [self._ligne(e) for e in enregistrements]
+        self.endResetModel()
+        self.nombreChanged.emit()
+
+    def rafraichir(self, enregistrement: sqlite3.Row) -> None:
+        """Met à jour la ligne d'un média déjà affiché (vignette arrivée, position notée)."""
+        for rang, ligne in enumerate(self._lignes):
+            if ligne["chemin"] == enregistrement["chemin"]:
+                self._lignes[rang] = self._ligne(enregistrement)
+                self.dataChanged.emit(self.index(rang), self.index(rang))
+
+    def chemins(self) -> list[str]:
+        return [ligne["chemin"] for ligne in self._lignes]
+
+    @staticmethod
+    def _ligne(e: sqlite3.Row) -> dict:
+        avance = e["position"] / e["duree"] if e["duree"] > 0 and e["position"] > SEUIL_REPRISE_S else 0.0
+        return {
+            "chemin": e["chemin"], "titre": e["titre"], "sousTitre": e["sous_titre"], "rayon": e["rayon"],
+            "genre": e["genre"], "avance": avance, "vu": bool(e["vu"]), "duree": e["duree"],
+            "vignette": QUrl.fromLocalFile(e["vignette"]).toString() if e["vignette"] else "",
+        }
+
+
+class ModelePlaylists(QAbstractListModel):
+    """Liste des playlists : identifiant, nom, nombre d'éléments."""
+
+    ROLES = {Qt.ItemDataRole.UserRole + 1: b"identifiant", Qt.ItemDataRole.UserRole + 2: b"nom", Qt.ItemDataRole.UserRole + 3: b"nombre"}
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._lignes: list[sqlite3.Row] = []
+
+    def rowCount(self, parent=QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self._lignes)
+
+    def roleNames(self):
+        return self.ROLES
+
+    def data(self, index, role):
+        if not index.isValid() or role not in self.ROLES:
+            return None
+        return self._lignes[index.row()][self.ROLES[role].decode()]
+
+    def charger(self, lignes: list[sqlite3.Row]) -> None:
+        self.beginResetModel()
+        self._lignes = lignes
+        self.endResetModel()
+
+
+class Bibliotheque(QObject):
+    """Point d'entrée de l'interface vers les dossiers, les médias et les playlists."""
+
+    parcoursFini = Signal(str, int)                 # dossier, nombre de fichiers trouvés
+    dossiersChanged = Signal()
+    restauree = Signal()                            # une sauvegarde vient d'être relue : les réglages sont à relire
+    _fichiers_trouves = Signal(str, str, list)      # dossier, rayon, chemins
+    _sonde_finie = Signal(str, str, float)          # chemin, vignette, durée
+    playlistChanged = Signal()
+
+    def __init__(self, dossier_donnees: Path, parent=None) -> None:
+        super().__init__(parent)
+        self._dossier_donnees = dossier_donnees
+        self._dossier_vignettes = dossier_donnees / "vignettes"
+        self._dossier_vignettes.mkdir(parents=True, exist_ok=True)
+        self._base = sqlite3.connect(dossier_donnees / "mire.sqlite")
+        self._base.row_factory = sqlite3.Row
+        self._base.executescript(SCHEMA)
+        self._ajouter_colonnes_manquantes()
+
+        self.modele_rayon = ModeleMedias(self)
+        self.modele_reprendre = ModeleMedias(self)
+        self.modele_recents = ModeleMedias(self)
+        self.modele_elements = ModeleMedias(self)
+        self.modele_playlists = ModelePlaylists(self)
+        self._modeles = (self.modele_rayon, self.modele_reprendre, self.modele_recents, self.modele_elements)
+        self._rayon_affiche = ""
+        self._serie_ouverte = ""
+        self.part_vu = PART_VU      # réglable : part du titre à partir de laquelle il compte comme vu
+        self._recherche = ""
+        self._playlist_ouverte = 0
+
+        self._fichiers_trouves.connect(self._ranger_fichiers)
+        self._sonde_finie.connect(self._noter_sonde)
+        self._file_sondes: queue.Queue[str | None] = queue.Queue()
+        threading.Thread(target=self._sonder_en_fond, daemon=True).start()
+
+        self._charger_accueil()
+        self._charger_playlists()
+        for ligne in self._base.execute("SELECT chemin FROM medias WHERE sonde = 0"):
+            self._file_sondes.put(ligne["chemin"])
+        # Au lancement, on repasse sur les dossiers connus : des fichiers ont pu arriver depuis.
+        for dossier in self._base.execute("SELECT chemin, rayon FROM dossiers").fetchall():
+            self._lancer_parcours(dossier["chemin"], dossier["rayon"])
+
+    def _ajouter_colonnes_manquantes(self) -> None:
+        """Une base créée par une version précédente garde ses données : on lui ajoute les colonnes arrivées depuis."""
+        presentes = {c["name"] for c in self._base.execute("PRAGMA table_info(medias)")}
+        for nom, definition in COLONNES_AJOUTEES.items():
+            if nom not in presentes:
+                self._base.execute(f"ALTER TABLE medias ADD COLUMN {nom} {definition}")
+        self._base.commit()
+    # --- Dossiers et parcours ---
+
+    @Slot(QUrl, str)
+    def ajouterDossier(self, adresse: QUrl, rayon: str) -> None:
+        """Ajoute un dossier (local ou réseau) à un rayon et lance son parcours."""
+        chemin = adresse.toLocalFile() or adresse.toString()
+        if rayon not in RAYONS_VIDEO and rayon != RAYON_MUSIQUE:
+            rayon = RAYONS_VIDEO[0]
+        self._base.execute("INSERT OR REPLACE INTO dossiers VALUES (?, ?)", (chemin, rayon))
+        self._base.commit()
+        self._lancer_parcours(chemin, rayon)
+
+    def _lancer_parcours(self, dossier: str, rayon: str) -> None:
+        threading.Thread(target=self._parcourir, args=(dossier, rayon), daemon=True).start()
+
+    def _parcourir(self, dossier: str, rayon: str) -> None:
+        """Fil de fond : liste les fichiers lisibles. Un dossier injoignable donne une liste vide, sans erreur."""
+        trouves = []
+        for racine, _dossiers, fichiers in os.walk(dossier, onerror=lambda _erreur: None):
+            for nom in fichiers:
+                if Path(nom).suffix.lower() in EXTENSIONS_VIDEO | EXTENSIONS_AUDIO:
+                    trouves.append(decrire(os.path.join(racine, nom), rayon))
+        self._fichiers_trouves.emit(dossier, rayon, trouves)
+
+    @Slot(str, str, list)
+    def _ranger_fichiers(self, dossier: str, rayon: str, fiches: list) -> None:
+        connus = {ligne["chemin"] for ligne in self._base.execute("SELECT chemin FROM medias")}
+        maintenant = time.time()
+        for fiche in fiches:
+            if fiche["chemin"] in connus:
+                continue
+            self._base.execute(
+                "INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, annee, serie, saison, episode, vignette, affiche) "
+                "VALUES (:chemin, :titre, :sous_titre, :rayon, :genre, :ajoute, :annee, :serie, :saison, :episode, :vignette, :affiche)",
+                {**fiche, "ajoute": maintenant, "affiche": int(bool(fiche["vignette"]))},
+            )
+            self._file_sondes.put(fiche["chemin"])
+        self._base.commit()
+        self._recharger()
+        self.parcoursFini.emit(dossier, len(fiches))
+        self.dossiersChanged.emit()
+
+    @Slot(result="QVariantList")
+    def dossiers(self) -> list[dict]:
+        """Sources déclarées, pour la page Réglages : chemin, rayon, nombre de titres. Leur état (en ligne ou non) est vérifié à part, en fil de fond (reseau.py) : un NAS éteint met de longues secondes à répondre."""
+        sources = []
+        for d in self._base.execute("SELECT chemin, rayon FROM dossiers ORDER BY rayon, chemin").fetchall():
+            nombre = self._base.execute("SELECT COUNT(*) FROM medias WHERE chemin LIKE ? ESCAPE '|'", (self._motif_sous(d["chemin"]),)).fetchone()[0]
+            sources.append({"chemin": d["chemin"], "rayon": d["rayon"], "nombre": nombre})
+        return sources
+
+    @staticmethod
+    def _motif_sous(dossier: str) -> str:
+        """Motif LIKE de tout ce qui se trouve sous un dossier (les caractères jokers du chemin sont neutralisés)."""
+        return dossier.replace("|", "||").replace("%", "|%").replace("_", "|_").rstrip("\\/") + "%"
+
+    @Slot(str)
+    def retirerDossier(self, dossier: str) -> None:
+        """Oublie une source et ses titres. Les fichiers eux-mêmes ne sont pas touchés."""
+        self._base.execute("DELETE FROM medias WHERE chemin LIKE ? ESCAPE '|'", (self._motif_sous(dossier),))
+        self._base.execute("DELETE FROM elements WHERE chemin NOT IN (SELECT chemin FROM medias)")
+        self._base.execute("DELETE FROM dossiers WHERE chemin = ?", (dossier,))
+        self._base.commit()
+        self._recharger()
+        self._charger_playlists()
+        self.dossiersChanged.emit()
+
+    @Slot()
+    def relireDossiers(self) -> None:
+        for d in self._base.execute("SELECT chemin, rayon FROM dossiers").fetchall():
+            self._lancer_parcours(d["chemin"], d["rayon"])
+    # --- Vignettes et durées (fil de fond) ---
+
+    def _sonder_en_fond(self) -> None:
+        """Ouvre chaque fichier avec libmpv pour en tirer une image et sa durée."""
+        dossier_sortie = self._dossier_vignettes / "_en_cours"
+        dossier_sortie.mkdir(exist_ok=True)
+        # « vo=image » écrit l'image décodée dans un fichier : pas besoin d'embarquer ffmpeg.
+        sonde = mpv.MPV(
+            vo="image", vo_image_format="jpg", vo_image_outdir=str(dossier_sortie), vo_image_jpeg_quality=85,
+            ao="null", aid="no", sid="no", frames=1, start="10%", hwdec="no",
+            vf=f"scale={LARGEUR_VIGNETTE}:-2", network_timeout=10,
+        )
+        durees: dict[str, float] = {}
+        sonde.observe_property("duration", lambda _nom, valeur: valeur and durees.__setitem__("valeur", valeur))
+        while (chemin := self._file_sondes.get()) is not None:
+            durees["valeur"] = 0.0
+            vignette = ""
+            # Image prise à 10 % du film ; certains conteneurs (TS, M2TS) ne savent pas s'y
+            # rendre sans durée connue : on retente alors depuis le début.
+            for depart in ("10%", "0"):
+                sonde["start"] = depart
+                try:
+                    sonde.play(chemin)
+                    sonde.wait_for_playback(timeout=DELAI_MAX_VIGNETTE_S)
+                except Exception:  # noqa: BLE001  (fichier abîmé, disque absent, délai dépassé : le média reste sans vignette)
+                    sonde.command("stop")
+                images = sorted(dossier_sortie.glob("*.jpg"))
+                if images:
+                    break
+            if images:
+                destination = self._dossier_vignettes / (hashlib.sha1(chemin.encode()).hexdigest() + ".jpg")
+                shutil.move(images[-1], destination)
+                vignette = str(destination)
+                for reste in images[:-1]:
+                    reste.unlink(missing_ok=True)
+            self._sonde_finie.emit(chemin, vignette, durees["valeur"])
+
+    @Slot(str, str, float)
+    def _noter_sonde(self, chemin: str, vignette: str, duree: float) -> None:
+        self._base.execute(
+            "UPDATE medias SET vignette = CASE WHEN affiche = 1 OR ? = '' THEN vignette ELSE ? END, duree = MAX(duree, ?), sonde = 1 WHERE chemin = ?",
+            (vignette, vignette, duree, chemin),
+        )
+        self._base.commit()
+        self._rafraichir_media(chemin)
+
+    # --- Lecture : reprise et « vu » ---
+
+    @Slot(str, float, float)
+    def noterPosition(self, chemin: str, position: float, duree: float) -> None:
+        vu = duree > 0 and position >= self.part_vu * duree
+        self._base.execute(
+            "UPDATE medias SET position = ?, duree = ?, vu = MAX(vu, ?), lu_le = ? WHERE chemin = ?",
+            # Un titre terminé repart du début la fois suivante.
+            (0.0 if vu else position, duree, int(vu), time.time(), chemin),
+        )
+        self._base.commit()
+        self._rafraichir_media(chemin)
+        self._charger_accueil()
+
+    @Slot(str, result="QVariantMap")
+    def infos(self, chemin: str) -> dict:
+        """Ce que l'interface doit savoir d'un média pour le lire : titre, genre, point de reprise."""
+        e = self._base.execute("SELECT * FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        if e is None:
+            return {}
+        reprise = e["position"] if e["position"] > SEUIL_REPRISE_S else 0.0
+        return {"chemin": chemin, "titre": e["titre"], "sousTitre": e["sous_titre"], "genre": e["genre"], "rayon": e["rayon"], "reprise": reprise}
+
+    # --- Ce que l'interface affiche ---
+
+    @Slot(str)
+    def montrerRayon(self, rayon: str) -> None:
+        self._rayon_affiche, self._recherche, self._serie_ouverte = rayon, "", ""
+        self._recharger()
+
+    @Slot(str)
+    def montrerSerie(self, serie: str) -> None:
+        """Ouvre une série : ses épisodes, dans l'ordre des saisons."""
+        self._rayon_affiche, self._recherche, self._serie_ouverte = RAYON_SERIES, "", serie
+        self._recharger()
+
+    def _series(self) -> list[dict]:
+        """Une carte par série : affiche du dossier si elle existe, sinon l'image du premier épisode."""
+        cartes = []
+        for s in self._base.execute(
+            "SELECT serie, COUNT(*) AS episodes, COUNT(DISTINCT saison) AS saisons, SUM(vu) AS vus FROM medias "
+            "WHERE rayon = ? AND serie != '' GROUP BY serie COLLATE NOCASE ORDER BY serie COLLATE NOCASE", (RAYON_SERIES,)
+        ).fetchall():
+            image = self._base.execute(
+                "SELECT vignette FROM medias WHERE serie = ? AND vignette != '' ORDER BY affiche DESC, saison, episode LIMIT 1", (s["serie"],)
+            ).fetchone()
+            saisons = f"{s['saisons']} saison" + ("s" if s["saisons"] > 1 else "")
+            episodes = f"{s['episodes']} épisode" + ("s" if s["episodes"] > 1 else "")
+            cartes.append({"chemin": PREFIXE_SERIE + s["serie"], "titre": s["serie"], "sous_titre": f"{saisons} · {episodes}",
+                           "rayon": RAYON_SERIES, "genre": "serie", "duree": 0.0, "position": 0.0,
+                           "vu": s["vus"] == s["episodes"], "vignette": image["vignette"] if image else ""})
+        return cartes
+
+    @Slot(str)
+    def chercher(self, texte: str) -> None:
+        self._rayon_affiche, self._recherche = "", texte.strip()
+        self._recharger()
+
+    def _recharger(self) -> None:
+        colonnes = ", ".join(COLONNES)
+        if self._recherche:
+            lignes = self._base.execute(
+                f"SELECT {colonnes} FROM medias WHERE titre LIKE ? OR sous_titre LIKE ? ORDER BY titre COLLATE NOCASE",
+                (f"%{self._recherche}%",) * 2,
+            ).fetchall()
+        elif self._rayon_affiche == RAYON_SERIES and self._serie_ouverte:
+            lignes = self._base.execute(
+                f"SELECT {colonnes} FROM medias WHERE serie = ? COLLATE NOCASE ORDER BY saison, episode", (self._serie_ouverte,)
+            ).fetchall()
+        elif self._rayon_affiche == RAYON_SERIES:
+            # Les vidéos du rayon sans numéro d'épisode restent visibles, après les séries.
+            lignes = self._series() + self._base.execute(
+                f"SELECT {colonnes} FROM medias WHERE rayon = ? AND serie = '' ORDER BY titre COLLATE NOCASE", (RAYON_SERIES,)
+            ).fetchall()
+        else:
+            lignes = self._base.execute(
+                f"SELECT {colonnes} FROM medias WHERE rayon = ? ORDER BY titre COLLATE NOCASE", (self._rayon_affiche,)
+            ).fetchall()
+        self.modele_rayon.charger(lignes)
+        self._charger_accueil()
+
+    def _charger_accueil(self) -> None:
+        colonnes = ", ".join(COLONNES)
+        self.modele_reprendre.charger(self._base.execute(
+            f"SELECT {colonnes} FROM medias WHERE position > ? AND vu = 0 ORDER BY lu_le DESC LIMIT 6", (SEUIL_REPRISE_S,)
+        ).fetchall())
+        self.modele_recents.charger(self._base.execute(f"SELECT {colonnes} FROM medias ORDER BY ajoute DESC, titre LIMIT 14").fetchall())
+
+    def _rafraichir_media(self, chemin: str) -> None:
+        e = self._base.execute(f"SELECT {', '.join(COLONNES)} FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        if e is not None:
+            for modele in self._modeles:
+                modele.rafraichir(e)
+
+    # --- Playlists ---
+
+    def _charger_playlists(self) -> None:
+        self.modele_playlists.charger(self._base.execute(
+            "SELECT p.id AS identifiant, p.nom AS nom, COUNT(e.chemin) AS nombre FROM playlists p "
+            "LEFT JOIN elements e ON e.playlist = p.id GROUP BY p.id ORDER BY p.nom COLLATE NOCASE"
+        ).fetchall())
+        self._charger_elements()
+
+    def _charger_elements(self) -> None:
+        colonnes = ", ".join("m." + c for c in COLONNES)
+        self.modele_elements.charger(self._base.execute(
+            f"SELECT {colonnes} FROM elements e JOIN medias m ON m.chemin = e.chemin WHERE e.playlist = ? ORDER BY e.rang",
+            (self._playlist_ouverte,),
+        ).fetchall())
+        self.playlistChanged.emit()
+
+    @Slot(str, result=int)
+    def creerPlaylist(self, nom: str) -> int:
+        identifiant = self._base.execute("INSERT INTO playlists (nom) VALUES (?)", (nom.strip() or "Nouvelle playlist",)).lastrowid
+        self._base.commit()
+        self._playlist_ouverte = identifiant
+        self._charger_playlists()
+        return identifiant
+
+    @Slot(int)
+    def ouvrirPlaylist(self, identifiant: int) -> None:
+        self._playlist_ouverte = identifiant
+        self._charger_elements()
+
+    @Slot(int, str)
+    def ajouterAPlaylist(self, identifiant: int, chemin: str) -> None:
+        rang = self._base.execute("SELECT COALESCE(MAX(rang), -1) + 1 FROM elements WHERE playlist = ?", (identifiant,)).fetchone()[0]
+        self._base.execute("INSERT INTO elements VALUES (?, ?, ?)", (identifiant, rang, chemin))
+        self._base.commit()
+        self._charger_playlists()
+
+    @Slot(int, int)
+    def deplacerElement(self, depuis: int, vers: int) -> None:
+        """Déplace un élément de la playlist ouverte, puis renumérote les rangs."""
+        chemins = self.modele_elements.chemins()
+        if not (0 <= depuis < len(chemins) and 0 <= vers < len(chemins)) or depuis == vers:
+            return
+        chemins.insert(vers, chemins.pop(depuis))
+        self._ecrire_elements(chemins)
+
+    @Slot(int)
+    def retirerElement(self, rang: int) -> None:
+        chemins = self.modele_elements.chemins()
+        if 0 <= rang < len(chemins):
+            del chemins[rang]
+            self._ecrire_elements(chemins)
+
+    def _ecrire_elements(self, chemins: list[str]) -> None:
+        self._base.execute("DELETE FROM elements WHERE playlist = ?", (self._playlist_ouverte,))
+        self._base.executemany("INSERT INTO elements VALUES (?, ?, ?)", [(self._playlist_ouverte, r, c) for r, c in enumerate(chemins)])
+        self._base.commit()
+        self._charger_playlists()
+
+    @Slot(result=int)
+    def playlistOuverte(self) -> int:
+        return self._playlist_ouverte
+
+    @Slot(result="QStringList")
+    def cheminsPlaylist(self) -> list[str]:
+        return self.modele_elements.chemins()
+
+    @Slot(result="QStringList")
+    def cheminsRayon(self) -> list[str]:
+        return self.modele_rayon.chemins()
+
+    # --- Sauvegarde, restauration, playlists en fichiers ---
+
+    @Slot(QUrl, result=str)
+    def sauvegarder(self, adresse: QUrl) -> str:
+        """Copie la bibliothèque et les réglages dans « Sauvegarde Mire » sous le dossier choisi. Rend un message pour l'écran."""
+        cible = Path(adresse.toLocalFile()) / NOM_SAUVEGARDE
+        try:
+            cible.mkdir(parents=True, exist_ok=True)
+            self._base.commit()
+            # Copie par SQLite lui-même : cohérente même si un parcours écrit au même moment.
+            copie = sqlite3.connect(cible / "mire.sqlite")
+            with copie:
+                self._base.backup(copie)
+            copie.close()
+            reglages = self._dossier_donnees / "reglages.json"
+            if reglages.is_file():
+                shutil.copy2(reglages, cible / "reglages.json")
+        except (OSError, sqlite3.Error) as erreur:
+            return f"La sauvegarde a échoué : {erreur}"
+        return f"Sauvegarde faite dans {cible}"
+
+    @Slot(QUrl, result=str)
+    def restaurer(self, adresse: QUrl) -> str:
+        """Remplace la bibliothèque et les réglages par ceux d'une sauvegarde. Les vignettes se refont seules."""
+        source = Path(adresse.toLocalFile())
+        if not (source / "mire.sqlite").is_file():
+            source = source / NOM_SAUVEGARDE
+        if not (source / "mire.sqlite").is_file():
+            return "Ce dossier ne contient pas de sauvegarde de Mire."
+        try:
+            sauvegarde = sqlite3.connect(source / "mire.sqlite")
+            with self._base:
+                sauvegarde.backup(self._base)
+            sauvegarde.close()
+            if (source / "reglages.json").is_file():
+                shutil.copy2(source / "reglages.json", self._dossier_donnees / "reglages.json")
+        except (OSError, sqlite3.Error) as erreur:
+            return f"La restauration a échoué : {erreur}"
+        self._ajouter_colonnes_manquantes()
+        # Les vignettes de la sauvegarde pointent peut-être vers un autre poste : on les refait.
+        self._base.execute("UPDATE medias SET vignette = '', sonde = 0 WHERE affiche = 0")
+        self._base.commit()
+        for ligne in self._base.execute("SELECT chemin FROM medias WHERE sonde = 0").fetchall():
+            self._file_sondes.put(ligne["chemin"])
+        self._playlist_ouverte = 0
+        self._recharger()
+        self._charger_playlists()
+        self._charger_elements()
+        self.dossiersChanged.emit()
+        self.restauree.emit()
+        return "Sauvegarde restaurée."
+
+    @Slot(QUrl, result=str)
+    def exporterPlaylists(self, adresse: QUrl) -> str:
+        """Écrit une liste .m3u8 par playlist : le format que lisent VLC, Kodi et la plupart des lecteurs."""
+        dossier = Path(adresse.toLocalFile())
+        playlists = self._base.execute("SELECT id, nom FROM playlists ORDER BY nom").fetchall()
+        try:
+            for playlist in playlists:
+                chemins = [e["chemin"] for e in self._base.execute("SELECT chemin FROM elements WHERE playlist = ? ORDER BY rang", (playlist["id"],))]
+                nom = "".join(c if c not in '<>:"/\\|?*' else "_" for c in playlist["nom"]).strip() or f"playlist {playlist['id']}"
+                (dossier / f"{nom}.m3u8").write_text("#EXTM3U\n" + "\n".join(chemins) + "\n", encoding="utf-8")
+        except OSError as erreur:
+            return f"L'export a échoué : {erreur}"
+        return f"{len(playlists)} playlist(s) écrite(s) dans {dossier}"
+
+    @Slot(QUrl, result=str)
+    def importerPlaylist(self, adresse: QUrl) -> str:
+        """Crée une playlist à partir d'un fichier .m3u ou .m3u8. Seuls les titres déjà connus de Mire sont repris."""
+        fichier = Path(adresse.toLocalFile())
+        try:
+            lignes = fichier.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+        except OSError as erreur:
+            return f"Ce fichier n'a pas pu être lu : {erreur}"
+        connus = {ligne["chemin"] for ligne in self._base.execute("SELECT chemin FROM medias")}
+        # Les chemins relatifs d'une liste se lisent depuis le dossier de la liste.
+        candidats = [ligne.strip() for ligne in lignes if ligne.strip() and not ligne.startswith("#")]
+        chemins = [c if c in connus else str(fichier.parent / c) for c in candidats]
+        chemins = [c for c in chemins if c in connus]
+        if not chemins:
+            return "Aucun titre de cette liste n'est dans votre bibliothèque."
+        identifiant = self.creerPlaylist(fichier.stem)
+        self._ecrire_elements(chemins)
+        return f"Playlist « {fichier.stem} » créée : {len(chemins)} titre(s) sur {len(candidats)}."
+
+    def fermer(self) -> None:
+        self._file_sondes.put(None)
+        self._base.commit()
+        self._base.close()

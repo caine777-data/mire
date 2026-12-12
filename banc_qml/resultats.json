@@ -1,0 +1,86 @@
+{
+  "frequence_ecran_hz": 120.0,
+  "demarrage_ms": null,
+  "passes": {
+    "aller": {
+      "images": 947,
+      "images_par_seconde": 113.6,
+      "intervalle_median_ms": 8.32,
+      "intervalle_p99_ms": 11.62,
+      "pire_intervalle_ms": 131.42,
+      "saccades": 6,
+      "pires_accrocs": [
+        [
+          2073,
+          131.4
+        ],
+        [
+          2425,
+          120.2
+        ],
+        [
+          2305,
+          117.4
+        ],
+        [
+          2188,
+          114.1
+        ],
+        [
+          1864,
+          13.8
+        ],
+        [
+          5896,
+          12.6
+        ]
+      ]
+    },
+    "retour": {
+      "images": 962,
+      "images_par_seconde": 113.7,
+      "intervalle_median_ms": 8.33,
+      "intervalle_p99_ms": 9.71,
+      "pire_intervalle_ms": 248.16,
+      "saccades": 3,
+      "pires_accrocs": [
+        [
+          3374,
+          248.2
+        ],
+        [
+          3597,
+          119.8
+        ],
+        [
+          3478,
+          103.9
+        ],
+        [
+          6153,
+          11.1
+        ],
+        [
+          3686,
+          10.9
+        ],
+        [
+          1653,
+          10.7
+        ]
+      ]
+    }
+  },
+  "mesure_qt": {
+    "aller": {
+      "images": 947,
+      "pire_intervalle_ms": 131.3,
+      "saccades": 4
+    },
+    "retour": {
+      "images": 961,
+      "pire_intervalle_ms": 248.3,
+      "saccades": 3
+    }
+  }
+}
