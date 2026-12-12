@@ -440,3 +440,15 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
   bouton « Actualiser » par rayon).
 - Vérifié : deux captures (rayon pendant la recherche de 18 films, Réglages une fois à jour) ; coupure du réseau et relance dans
   `essais/test_fiches.py` (sans réseau). NON VÉRIFIÉ : le clic réel sur « Relancer », l'affichage du message d'arrêt à l'écran.
+
+## 0.10.0 (2026-12-12) : nouveaux fichiers vus pendant que Mire tourne
+
+- `Bibliotheque.actualiser()` : parcours léger de chaque source (ne décrit que les fichiers inconnus), appelé par `Principal.qml`
+  quand la fenêtre revient au premier plan, puis toutes les 5 minutes tant qu'elle y reste hors lecture vidéo. Au moins 20 s entre
+  deux passages ; un dossier dont le parcours n'est pas fini n'est pas relancé (`_parcours_en_cours`).
+- Choix : pas de surveillance continue (`QFileSystemWatcher`), peu fiable sur un partage réseau et qui tiendrait le NAS éveillé.
+- Un fichier modifié depuis moins de 30 s est jugé en cours de copie et attend le passage suivant (`REPOS_FICHIER_S`).
+- Un passage sans nouveauté n'émet rien (ni `parcoursFini`, ni rechargement). Avec nouveauté : `parcoursFini`, donc fiches en
+  ligne et chaînes suivent. Les fichiers DISPARUS ne sont toujours pas retirés de la base (un NAS éteint ferait tout disparaître).
+- Vérifié : `essais/test_actualisation.py` (vrais fichiers copiés), démarrage de l'appli sans avertissement, huit essais conformes.
+  NON VÉRIFIÉ à l'écran : le retour de la fenêtre au premier plan qui fait apparaître une carte ; un vrai NAS.

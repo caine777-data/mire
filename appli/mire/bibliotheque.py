@@ -43,6 +43,10 @@ EXTENSIONS_IMAGE = (".jpg", ".jpeg", ".png", ".webp")
 NOM_SAUVEGARDE = "Sauvegarde Mire"
 PREFIXE_SERIE = "serie:"   # « chemin » d'une carte qui représente une série entière
 
+# Nouveaux fichiers pendant que Mire tourne (voir Bibliotheque.actualiser).
+PAUSE_ENTRE_PARCOURS_S = 20   # deux retours rapprochés à la fenêtre ne relancent pas deux parcours
+REPOS_FICHIER_S = 30          # un fichier modifié depuis moins longtemps est sans doute en cours de copie : on attend le passage suivant
+
 # États de la fiche en ligne d'un titre (colonne fiche_etat ; voir fiches.py).
 FICHE_A_CHERCHER = 0
 FICHE_TROUVEE = 1         # trouvée par la recherche automatique
@@ -94,6 +98,14 @@ def affiche_locale(fichier: Path, est_un_episode: bool) -> str:
     candidats = [fichier.with_suffix(e) for e in EXTENSIONS_IMAGE] + [fichier.with_name(fichier.stem + "-poster" + e) for e in EXTENSIONS_IMAGE]
     candidats += [d / (nom + e) for d in dossiers for nom in NOMS_AFFICHE for e in EXTENSIONS_IMAGE]
     return next((str(c) for c in candidats if c.is_file()), "")
+
+
+def en_cours_de_copie(chemin: str) -> bool:
+    """Vrai si le fichier vient d'être modifié : il est sans doute encore en train d'arriver, et illisible en entier."""
+    try:
+        return time.time() - os.path.getmtime(chemin) < REPOS_FICHIER_S
+    except OSError:
+        return True
 
 
 def decrire(chemin: str, rayon: str) -> dict:
@@ -205,7 +217,7 @@ class Bibliotheque(QObject):
     parcoursFini = Signal(str, int)                 # dossier, nombre de fichiers trouvés
     dossiersChanged = Signal()
     restauree = Signal()                            # une sauvegarde vient d'être relue : les réglages sont à relire
-    _fichiers_trouves = Signal(str, str, list)      # dossier, rayon, chemins
+    _fichiers_trouves = Signal(str, str, list, bool)    # dossier, rayon, fichiers décrits, parcours léger (nouveautés seules)
     _sonde_finie = Signal(str, str, float)          # chemin, vignette, durée
     playlistChanged = Signal()
     mediaMesure = Signal()                          # la durée d'un fichier vient d'être lue : les chaînes sont à recomposer
@@ -231,6 +243,8 @@ class Bibliotheque(QObject):
         self.part_vu = PART_VU      # réglable : part du titre à partir de laquelle il compte comme vu
         self._recherche = ""
         self._playlist_ouverte = 0
+        self._parcours_en_cours: set[str] = set()   # dossiers dont le parcours n'est pas fini (un NAS éteint répond très tard)
+        self._dernier_parcours = time.time()
 
         self._fichiers_trouves.connect(self._ranger_fichiers)
         self._sonde_finie.connect(self._noter_sonde)
@@ -283,20 +297,51 @@ class Bibliotheque(QObject):
         self._base.commit()
         self._lancer_parcours(chemin, rayon)
 
-    def _lancer_parcours(self, dossier: str, rayon: str) -> None:
-        threading.Thread(target=self._parcourir, args=(dossier, rayon), daemon=True).start()
+    @Slot()
+    def actualiser(self) -> None:
+        """Cherche les fichiers arrivés depuis le dernier passage, sans redécrire ceux qu'on connaît.
 
-    def _parcourir(self, dossier: str, rayon: str) -> None:
-        """Fil de fond : liste les fichiers lisibles. Un dossier injoignable donne une liste vide, sans erreur."""
+        Appelée quand la fenêtre revient au premier plan, puis de loin en loin (voir Principal.qml). On ne
+        surveille pas les dossiers en continu : sur un NAS, cela empêcherait ses disques de se mettre en veille.
+        Les fichiers disparus ne sont pas retirés : un NAS éteint ferait croire que tout a disparu.
+        """
+        if time.time() - self._dernier_parcours < PAUSE_ENTRE_PARCOURS_S:
+            return
+        self._dernier_parcours = time.time()
+        for dossier in self._base.execute("SELECT chemin, rayon FROM dossiers").fetchall():
+            self._lancer_parcours(dossier["chemin"], dossier["rayon"], leger=True)
+
+    def _lancer_parcours(self, dossier: str, rayon: str, leger: bool = False) -> None:
+        if dossier in self._parcours_en_cours:
+            return
+        self._parcours_en_cours.add(dossier)
+        connus = None
+        if leger:
+            connus = frozenset(ligne["chemin"] for ligne in self._base.execute("SELECT chemin FROM medias WHERE chemin LIKE ? ESCAPE '|'", (self._motif_sous(dossier),)))
+        threading.Thread(target=self._parcourir, args=(dossier, rayon, connus), daemon=True).start()
+
+    def _parcourir(self, dossier: str, rayon: str, connus: frozenset[str] | None = None) -> None:
+        """Fil de fond : liste les fichiers lisibles. Un dossier injoignable donne une liste vide, sans erreur.
+
+        Avec « connus » (parcours léger), seuls les fichiers nouveaux et au repos sont décrits.
+        """
         trouves = []
         for racine, _dossiers, fichiers in os.walk(dossier, onerror=lambda _erreur: None):
             for nom in fichiers:
-                if Path(nom).suffix.lower() in EXTENSIONS_VIDEO | EXTENSIONS_AUDIO:
-                    trouves.append(decrire(os.path.join(racine, nom), rayon))
-        self._fichiers_trouves.emit(dossier, rayon, trouves)
+                if Path(nom).suffix.lower() not in EXTENSIONS_VIDEO | EXTENSIONS_AUDIO:
+                    continue
+                chemin = os.path.join(racine, nom)
+                if connus is not None and (chemin in connus or en_cours_de_copie(chemin)):
+                    continue
+                trouves.append(decrire(chemin, rayon))
+        self._fichiers_trouves.emit(dossier, rayon, trouves, connus is not None)
 
-    @Slot(str, str, list)
-    def _ranger_fichiers(self, dossier: str, rayon: str, fiches: list) -> None:
+    @Slot(str, str, list, bool)
+    def _ranger_fichiers(self, dossier: str, rayon: str, fiches: list, leger: bool) -> None:
+        self._parcours_en_cours.discard(dossier)
+        if leger and not fiches:
+            # Rien de neuf : on ne dérange ni l'affichage, ni les chaînes, ni la recherche des fiches.
+            return
         connus = {ligne["chemin"] for ligne in self._base.execute("SELECT chemin FROM medias")}
         maintenant = time.time()
         for fiche in fiches:
@@ -678,6 +723,8 @@ class Bibliotheque(QObject):
         for ligne in self._base.execute("SELECT chemin FROM medias WHERE sonde = 0").fetchall():
             self._file_sondes.put(ligne["chemin"])
         self._playlist_ouverte = 0
+        self._parcours_en_cours: set[str] = set()   # dossiers dont le parcours n'est pas fini (un NAS éteint répond très tard)
+        self._dernier_parcours = time.time()
         self._recharger()
         self._charger_playlists()
         self._charger_elements()

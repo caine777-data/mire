@@ -28,6 +28,11 @@ ApplicationWindow {
     palette.mid: Jetons.trait
     palette.dark: Jetons.trait
 
+    // --- Nouveaux fichiers : on regarde quand la fenêtre revient devant, puis de loin en loin tant qu'elle y reste ---
+    readonly property int periodeActualisation: 5 * 60 * 1000       // millisecondes
+    onActiveChanged: if (active) bibliotheque.actualiser()
+    Timer { interval: fenetre.periodeActualisation; repeat: true; running: fenetre.active && !fenetre.videoOuverte; onTriggered: bibliotheque.actualiser() }
+
     // --- Navigation ---
     property string vue: "accueil"       // clé d'un rayon de Jetons.rayons
     readonly property var rayonCourant: Jetons.rayon(vue)
