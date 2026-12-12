@@ -9,8 +9,8 @@ même bibliothèque affichent la même grille sans rien échanger. La grille rep
 chaque jour, avec un nouveau tirage.
 
 Limites connues :
-  - « Ce jour-là » (numéro 7) n'est pas composée : la base ne connaît pas encore la date
-    de tournage des vidéos. Son numéro reste réservé.
+  - « Ce jour-là » se fie à la date du fichier (dernière modification), qui est le jour du
+    tournage pour une vidéo de caméra ou de téléphone, pas pour un fichier retravaillé depuis.
   - Genres, Cycle, Jeunesse et Séance de minuit attendent les fiches en ligne.
   - Un fichier dont la durée n'a pas encore été mesurée n'entre dans aucune chaîne.
 """
@@ -41,6 +41,10 @@ FILM_COURT_S = 90 * MINUTE_S            # Soir de semaine : moins de 1 h 30
 FORMAT_COURT_S = 30 * MINUTE_S
 ANCIENNETE_TIROIR_S = 365 * JOUR_S      # Le fond du tiroir : ajouté depuis plus d'un an
 EPISODES_MIN_MARATHON = 4
+# Ce jour-là : les vidéos perso tournées autour de cette date, les années passées. Le jour exact
+# donnerait trop peu : on prend la semaine qui l'entoure, et deux titres suffisent à ouvrir la chaîne.
+ECART_CE_JOUR_LA = 3            # jours avant et après
+TITRES_MIN_CE_JOUR_LA = 2
 # Pris en route à moins d'une minute du début : autant commencer au début.
 SEUIL_DEBUT_S = 60
 
@@ -51,7 +55,7 @@ SAMEDI = 5
 
 # Numéros fixes : une chaîne garde le sien même quand une autre manque.
 NUMERO_CINE, NUMERO_JAMAIS_VUS, NUMERO_SERIES, NUMERO_COURTS, NUMERO_SOUVENIRS = 1, 2, 3, 4, 5
-NUMERO_MUSIQUE, NUMERO_TIROIR, NUMERO_MARATHON, NUMERO_SEMAINE = 6, 8, 9, 10
+NUMERO_MUSIQUE, NUMERO_CE_JOUR_LA, NUMERO_TIROIR, NUMERO_MARATHON, NUMERO_SEMAINE = 6, 7, 8, 9, 10
 PREMIER_NUMERO_PERSO = 11
 
 NOMS_JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
@@ -121,6 +125,31 @@ def _emission(media: dict) -> Emission:
         return Emission(media["titre"], f"Vidéo perso, {media['sous_titre']}", RAYON_PERSO, piste)
     precision = f"Film, {media['annee']}" if media["annee"] else "Film"
     return Emission(media["titre"], precision, media["rayon"], piste)
+
+
+def _ecart_au_jour(jour: date, tournage: date) -> int:
+    """Nombre de jours entre le jour donné et l'anniversaire le plus proche du tournage."""
+    ecarts = []
+    for annee in (jour.year - 1, jour.year, jour.year + 1):
+        try:
+            anniversaire = tournage.replace(year=annee)
+        except ValueError:      # un 29 février, une année qui n'en a pas
+            anniversaire = date(annee, 2, 28)
+        ecarts.append(abs((anniversaire - jour).days))
+    return min(ecarts)
+
+
+def _souvenirs_du_jour(perso: list[dict], jour: date) -> list[Emission]:
+    """Les vidéos perso tournées autour de ce jour, une année passée, avec leur date en précision."""
+    emissions = []
+    for video in perso:
+        if not video["date_fichier"]:
+            continue
+        tournage = datetime.fromtimestamp(video["date_fichier"]).date()
+        if tournage.year < jour.year and _ecart_au_jour(jour, tournage) <= ECART_CE_JOUR_LA:
+            quand = f"{tournage.day} {NOMS_MOIS[tournage.month - 1]} {tournage.year}"
+            emissions.append(Emission(video["titre"], f"Vidéo perso, {quand}", RAYON_PERSO, (Piste(video["chemin"], video["duree"]),)))
+    return emissions
 
 
 def _albums(morceaux: list[dict]) -> list[Emission]:
@@ -199,6 +228,11 @@ def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: d
 
     # 6. Musique : des albums entiers.
     proposer(Chaine(NUMERO_MUSIQUE, "Musique", "Vos albums, en entier", RAYON_MUSIQUE, melange(_albums(morceaux), tirage(NUMERO_MUSIQUE))))
+
+    # 7. Ce jour-là.
+    souvenirs = melange(_souvenirs_du_jour(perso, jour), tirage(NUMERO_CE_JOUR_LA))
+    if len(souvenirs) >= TITRES_MIN_CE_JOUR_LA:
+        chaines.append(Chaine(NUMERO_CE_JOUR_LA, "Ce jour-là", "Vos vidéos perso de ces jours-ci, les années passées", RAYON_PERSO, souvenirs))
 
     # 8. Le fond du tiroir.
     anciens = [v for v in videos if _jamais_ouvert(v) and v["ajoute"] < minuit - ANCIENNETE_TIROIR_S]

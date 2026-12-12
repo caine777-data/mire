@@ -337,3 +337,14 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
   ouverture passée par une touche. Non vérifié : mode canapé, flèches entre blocs, vrai NAS, vraie bibliothèque, longue durée.
 - Connu, non traité : avertissement `QQuickItem::stackAfter` au lancement (antérieur aux chaînes) ; un fichier plus court que sa durée
   en base ferait boucler le retour à l'antenne ; en chaîne Musique, pas de bandeau ni de zapping (barre du bas ordinaire).
+
+## État au 2026-12-12, nuit (prototype 0.6.1) : chaîne « Ce jour-là »
+
+- Chaîne 7 « Ce jour-là » composée : vidéos perso dont la date de fichier tombe à trois jours près du jour courant, une année passée ;
+  deux titres suffisent (`ECART_CE_JOUR_LA`, `TITRES_MIN_CE_JOUR_LA` dans `chaines.py`). Règle choisie par Claude, à confirmer par Cédric.
+- Base : colonne `medias.date_fichier` (date de modification du fichier), lue au parcours pour le rayon Vidéos perso seulement ;
+  les titres déjà rangés la reçoivent au parcours suivant (au lancement).
+- Vérifié : essai automatique (dont 29 février et passage d'année) et capture de la grille avec trois fichiers datés à la main.
+- Suite : jaquettes et fiches en ligne (TMDB). Avant de coder, Cédric doit créer la clé TMDB (compte de l'éditeur) et décider si la
+  recherche en ligne est activée d'office ou proposée au premier lancement (elle envoie les titres des films à TMDB).
+- Restent aussi : mettre `DESIGN.md` à jour (ouverture, chaînes), réglage « Animation d'ouverture », bandeau et zapping en chaîne Musique.

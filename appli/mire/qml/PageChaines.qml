@@ -328,7 +328,7 @@ Item {
                 width: liste.width
                 height: suite.implicitHeight + 1.6 * Jetons.u
                 Texte { id: suite; x: 0.9 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; color: Jetons.texte2
-                    text: "À venir : Ce jour-là, puis, avec les fiches en ligne, Genres, Cycle, Jeunesse et Séance de minuit." }
+                    text: "À venir avec les fiches en ligne : les chaînes Genres, Cycle, Jeunesse et Séance de minuit." }
             }
         }
     }

@@ -55,6 +55,8 @@ COLONNES_PLAYLISTS = {"cle": "TEXT NOT NULL DEFAULT ''", "modifie": "REAL NOT NU
 COLONNES_AJOUTEES = {
     "annee": "INTEGER NOT NULL DEFAULT 0", "serie": "TEXT NOT NULL DEFAULT ''", "saison": "INTEGER NOT NULL DEFAULT 0",
     "episode": "INTEGER NOT NULL DEFAULT 0", "affiche": "INTEGER NOT NULL DEFAULT 0",
+    # Date du fichier (dernière modification) : pour une vidéo de caméra ou de téléphone, c'est le jour du tournage.
+    "date_fichier": "REAL NOT NULL DEFAULT 0",
 }
 
 SCHEMA = """
@@ -93,8 +95,13 @@ def decrire(chemin: str, rayon: str) -> dict:
         return {"chemin": chemin, "titre": titre_depuis_fichier(fichier), "sous_titre": fichier.parent.name, "rayon": RAYON_MUSIQUE,
                 "genre": "audio", "annee": 0, "serie": "", "saison": 0, "episode": 0, "vignette": affiche_locale(fichier, False)}
     if rayon == RAYON_PERSO:
+        # La date n'est lue que pour les vidéos perso (chaîne « Ce jour-là ») : c'est un appel de plus par fichier sur un NAS.
+        try:
+            date_fichier = fichier.stat().st_mtime
+        except OSError:
+            date_fichier = 0.0
         return {"chemin": chemin, "titre": titre_depuis_fichier(fichier), "sous_titre": fichier.parent.name, "rayon": rayon,
-                "genre": "video", "annee": 0, "serie": "", "saison": 0, "episode": 0, "vignette": ""}
+                "genre": "video", "annee": 0, "serie": "", "saison": 0, "episode": 0, "vignette": "", "date_fichier": date_fichier}
     identite = analyser(fichier.stem, (fichier.parent.name, fichier.parent.parent.name))
     if identite.est_un_episode:
         # Un épisode rejoint le rayon Séries même s'il traîne dans un dossier de films.
@@ -285,11 +292,14 @@ class Bibliotheque(QObject):
         maintenant = time.time()
         for fiche in fiches:
             if fiche["chemin"] in connus:
+                # Un titre rangé par une version qui ne notait pas la date du fichier la reçoit ici.
+                if fiche.get("date_fichier"):
+                    self._base.execute("UPDATE medias SET date_fichier = ? WHERE chemin = ? AND date_fichier = 0", (fiche["date_fichier"], fiche["chemin"]))
                 continue
             self._base.execute(
-                "INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, annee, serie, saison, episode, vignette, affiche) "
-                "VALUES (:chemin, :titre, :sous_titre, :rayon, :genre, :ajoute, :annee, :serie, :saison, :episode, :vignette, :affiche)",
-                {**fiche, "ajoute": maintenant, "affiche": int(bool(fiche["vignette"]))},
+                "INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, annee, serie, saison, episode, vignette, affiche, date_fichier) "
+                "VALUES (:chemin, :titre, :sous_titre, :rayon, :genre, :ajoute, :annee, :serie, :saison, :episode, :vignette, :affiche, :date_fichier)",
+                {"date_fichier": 0.0, **fiche, "ajoute": maintenant, "affiche": int(bool(fiche["vignette"]))},
             )
             self._file_sondes.put(fiche["chemin"])
         self._base.commit()
