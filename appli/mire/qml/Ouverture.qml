@@ -128,12 +128,14 @@ Rectangle {
                 text: "Mire"
                 color: "#d9d9d2"
                 font.family: Jetons.policeTitre
-                font.pixelSize: 0.09 * ouverture.petitCote
+                // « taille » à part : l'interlettrage en dépend sans boucle de liaison (comme dans Titre.qml).
+                readonly property real taille: 0.09 * ouverture.petitCote
+                font.pixelSize: taille
                 font.weight: 800
                 font.variableAxes: ({ "wght": 800 })
-                font.letterSpacing: -0.03 * font.pixelSize
+                font.letterSpacing: -0.03 * taille
                 opacity: ouverture.animee ? 0 : 1
-                property real decalage: ouverture.animee ? 0.35 * font.pixelSize : 0
+                property real decalage: ouverture.animee ? 0.35 * taille : 0
                 transform: Translate { y: nom.decalage }
                 SequentialAnimation {
                     running: ouverture.animee

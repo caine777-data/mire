@@ -40,7 +40,7 @@ def _normaliser(chemin: str) -> str:
     return unicodedata.normalize("NFC", chemin.replace("\\", "/")).casefold()
 
 
-def _sources(base: sqlite3.Connection) -> list[tuple[str, str]]:
+def sources_suivies(base: sqlite3.Connection) -> list[tuple[str, str]]:
     """Dossiers suivis, du plus long au plus court : une source rangée dans une autre l'emporte."""
     lignes = [(_normaliser(d["chemin"]).rstrip("/"), d["rayon"]) for d in base.execute("SELECT chemin, rayon FROM dossiers")]
     return sorted(lignes, key=lambda source: -len(source[0]))
@@ -61,7 +61,7 @@ def cle_portable(chemin: str, sources: list[tuple[str, str]]) -> str:
 
 def _index(base: sqlite3.Connection) -> dict[str, sqlite3.Row]:
     """Titres de ce poste, rangés par clé portable."""
-    sources = _sources(base)
+    sources = sources_suivies(base)
     index = {}
     for ligne in base.execute("SELECT chemin, lu_le FROM medias"):
         cle = cle_portable(ligne["chemin"], sources)
@@ -74,7 +74,7 @@ def _index(base: sqlite3.Connection) -> dict[str, sqlite3.Row]:
 
 def exporter(base: sqlite3.Connection) -> dict:
     """État de ce poste : positions des titres déjà lus, et playlists."""
-    sources = _sources(base)
+    sources = sources_suivies(base)
     positions = {}
     for ligne in base.execute("SELECT chemin, position, duree, vu, lu_le FROM medias WHERE lu_le > 0"):
         cle = cle_portable(ligne["chemin"], sources)

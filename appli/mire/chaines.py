@@ -1,0 +1,414 @@
+"""
+Chaînes thématiques : des chaînes de télévision composées avec les fichiers de l'utilisateur.
+
+Contient la composition des chaînes (quels titres, dans quel ordre), le calcul de la grille
+d'une journée, et la classe `Chaines` qui les sert à l'interface.
+
+Tout découle de la date du jour et du contenu de la bibliothèque : deux postes qui ont la
+même bibliothèque affichent la même grille sans rien échanger. La grille repart de minuit
+chaque jour, avec un nouveau tirage.
+
+Limites connues :
+  - « Ce jour-là » (numéro 7) n'est pas composée : la base ne connaît pas encore la date
+    de tournage des vidéos. Son numéro reste réservé.
+  - Genres, Cycle, Jeunesse et Séance de minuit attendent les fiches en ligne.
+  - Un fichier dont la durée n'a pas encore été mesurée n'entre dans aucune chaîne.
+"""
+
+import random
+import sqlite3
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+
+from PySide6.QtCore import QObject, Signal, Slot
+
+from .bibliotheque import RAYON_MUSIQUE, RAYON_PERSO, RAYON_SERIES, Bibliotheque
+from .synchro import cle_portable, sources_suivies
+
+RAYON_FILMS = "Films"
+# Clés d'encre de l'interface (Jetons.rayons) pour les chaînes qui n'ont pas la couleur d'un rayon.
+ENCRE_MELEE = "accueil"         # gris : contenus mêlés
+ENCRE_PERSO = "playlists"       # rouge : chaînes tirées des playlists
+
+JOUR_S = 24 * 3600
+MINUTE_S = 60
+# Une chaîne n'apparaît que si elle a de quoi tenir l'antenne sans tourner en rond.
+TITRES_MIN = 6
+DUREE_MIN_S = 4 * 3600
+FILM_LONG_S = 80 * MINUTE_S             # Ciné du soir : plus de 1 h 20
+FILM_COURT_S = 90 * MINUTE_S            # Soir de semaine : moins de 1 h 30
+FORMAT_COURT_S = 30 * MINUTE_S
+ANCIENNETE_TIROIR_S = 365 * JOUR_S      # Le fond du tiroir : ajouté depuis plus d'un an
+EPISODES_MIN_MARATHON = 4
+# Pris en route à moins d'une minute du début : autant commencer au début.
+SEUIL_DEBUT_S = 60
+
+# Jours d'émission, comptés comme datetime.weekday() : lundi = 0.
+JOURS_MARATHON = (5, 6)
+JOURS_SEMAINE = (0, 1, 2, 3)
+SAMEDI = 5
+
+# Numéros fixes : une chaîne garde le sien même quand une autre manque.
+NUMERO_CINE, NUMERO_JAMAIS_VUS, NUMERO_SERIES, NUMERO_COURTS, NUMERO_SOUVENIRS = 1, 2, 3, 4, 5
+NUMERO_MUSIQUE, NUMERO_TIROIR, NUMERO_MARATHON, NUMERO_SEMAINE = 6, 8, 9, 10
+PREMIER_NUMERO_PERSO = 11
+
+NOMS_JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+NOMS_MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
+
+
+@dataclass(frozen=True)
+class Piste:
+    """Un fichier à lire."""
+    chemin: str
+    duree: float        # secondes
+
+
+@dataclass(frozen=True)
+class Emission:
+    """Ce qui occupe un bloc de la grille : un film, un épisode, une vidéo, ou un album entier."""
+    titre: str
+    precision: str
+    rayon: str
+    pistes: tuple[Piste, ...]
+
+    @property
+    def duree(self) -> float:
+        return sum(piste.duree for piste in self.pistes)
+
+
+@dataclass
+class Chaine:
+    numero: int
+    nom: str
+    origine: str
+    encre: str
+    emissions: list[Emission] = field(default_factory=list)    # déjà dans l'ordre du jour
+    jours: tuple[int, ...] | None = None    # None : émet tous les jours
+    relache: str = ""                       # ce qu'affiche sa ligne les autres jours
+    perso: bool = False
+
+    def emet(self, jour: date) -> bool:
+        return self.jours is None or jour.weekday() in self.jours
+
+
+@dataclass(frozen=True)
+class Passage:
+    """Une émission à l'antenne : début et fin en secondes depuis minuit."""
+    emission: Emission
+    debut: float
+    fin: float
+
+
+# --- Composition des chaînes ---
+
+def _tient(emissions: list[Emission]) -> bool:
+    """Assez de matière pour une chaîne : six titres (les morceaux d'un album comptent chacun), ou quatre heures."""
+    return sum(len(e.pistes) for e in emissions) >= TITRES_MIN or sum(e.duree for e in emissions) >= DUREE_MIN_S
+
+
+def _jamais_ouvert(media: dict) -> bool:
+    return not media["vu"] and media["position"] == 0 and media["lu_le"] == 0
+
+
+def _emission(media: dict) -> Emission:
+    """Le bloc d'un titre vidéo, avec la précision qui dit d'où il vient."""
+    piste = (Piste(media["chemin"], media["duree"]),)
+    if media["rayon"] == RAYON_SERIES:
+        return Emission(f"{media['serie']}, {media['titre']}", f"Série, saison {media['saison']}", RAYON_SERIES, piste)
+    if media["rayon"] == RAYON_PERSO:
+        return Emission(media["titre"], f"Vidéo perso, {media['sous_titre']}", RAYON_PERSO, piste)
+    precision = f"Film, {media['annee']}" if media["annee"] else "Film"
+    return Emission(media["titre"], precision, media["rayon"], piste)
+
+
+def _albums(morceaux: list[dict]) -> list[Emission]:
+    """Les morceaux regroupés par dossier : un album passe en entier, dans l'ordre de ses fichiers."""
+    par_album: dict[str, list[dict]] = {}
+    for morceau in morceaux:
+        par_album.setdefault(morceau["sous_titre"], []).append(morceau)
+    albums = []
+    for nom, pistes in sorted(par_album.items()):
+        nombre = f"{len(pistes)} morceaux" if len(pistes) > 1 else "1 morceau"
+        albums.append(Emission(nom, f"Album, {nombre}", RAYON_MUSIQUE, tuple(Piste(p["chemin"], p["duree"]) for p in pistes)))
+    return albums
+
+
+def _saisons(episodes: list[dict]) -> dict[tuple[str, int], list[dict]]:
+    """Les épisodes rangés par série et saison, dans l'ordre de diffusion."""
+    saisons: dict[tuple[str, int], list[dict]] = {}
+    for episode in sorted(episodes, key=lambda e: (e["serie"].casefold(), e["saison"], e["episode"], e["cle"])):
+        saisons.setdefault((episode["serie"], episode["saison"]), []).append(episode)
+    return saisons
+
+
+def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: date) -> list[Chaine]:
+    """Les chaînes du jour, dans l'ordre de leurs numéros, chacune avec ses émissions dans l'ordre de passage.
+
+    medias : les lignes de la table medias, plus « cle » (nom du titre valable sur tous les postes).
+    playlists : (nom, chemins) dans l'ordre d'affichage.
+    Fonction pure : même entrée, même sortie, sur tous les postes.
+    """
+    # Seuls les titres mesurés comptent, triés par leur nom universel : l'ordre de départ
+    # ne dépend ainsi ni de la lettre du lecteur ni de l'ordre d'arrivée dans la base.
+    medias = sorted((m for m in medias if m["duree"] > 0), key=lambda m: (m["cle"], m["chemin"]))
+    videos = [m for m in medias if m["genre"] == "video"]
+    films = [m for m in videos if m["rayon"] == RAYON_FILMS]
+    episodes = [m for m in videos if m["rayon"] == RAYON_SERIES]
+    perso = [m for m in videos if m["rayon"] == RAYON_PERSO]
+    morceaux = [m for m in medias if m["genre"] == "audio"]
+    minuit = datetime.combine(jour, datetime.min.time()).timestamp()
+
+    def tirage(numero: int, repere: date = jour) -> random.Random:
+        return random.Random(repere.toordinal() * 100 + numero)
+
+    def melange(elements: list, hasard: random.Random) -> list:
+        elements = list(elements)
+        hasard.shuffle(elements)
+        return elements
+
+    chaines: list[Chaine] = []
+
+    def proposer(chaine: Chaine) -> None:
+        if _tient(chaine.emissions):
+            chaines.append(chaine)
+
+    # 1. Ciné du soir : les longs métrages, ceux qu'on n'a pas vus passent d'abord.
+    hasard = tirage(NUMERO_CINE)
+    longs = [f for f in films if f["duree"] > FILM_LONG_S]
+    ordre = melange([f for f in longs if not f["vu"]], hasard) + melange([f for f in longs if f["vu"]], hasard)
+    proposer(Chaine(NUMERO_CINE, "Ciné du soir", "Films de plus de 1 h 20, jamais vus d'abord", RAYON_FILMS, [_emission(f) for f in ordre]))
+
+    # 2. Jamais vus.
+    ordre = melange([v for v in videos if _jamais_ouvert(v)], tirage(NUMERO_JAMAIS_VUS))
+    proposer(Chaine(NUMERO_JAMAIS_VUS, "Jamais vus", "Ce que vous n'avez jamais ouvert", ENCRE_MELEE, [_emission(v) for v in ordre]))
+
+    # 3. Séries en continu : les saisons passent dans un ordre tiré au sort, leurs épisodes à la suite.
+    saisons = _saisons(episodes)
+    ordre = [e for saison in melange(list(saisons.values()), tirage(NUMERO_SERIES)) for e in saison]
+    proposer(Chaine(NUMERO_SERIES, "Séries en continu", "Vos séries, épisode après épisode", RAYON_SERIES, [_emission(e) for e in ordre]))
+
+    # 4. Formats courts.
+    ordre = melange([v for v in videos if v["duree"] < FORMAT_COURT_S], tirage(NUMERO_COURTS))
+    proposer(Chaine(NUMERO_COURTS, "Formats courts", "Tout ce qui dure moins de 30 minutes", ENCRE_MELEE, [_emission(v) for v in ordre]))
+
+    # 5. Souvenirs.
+    ordre = melange(perso, tirage(NUMERO_SOUVENIRS))
+    proposer(Chaine(NUMERO_SOUVENIRS, "Souvenirs", "Vos vidéos perso", RAYON_PERSO, [_emission(v) for v in ordre]))
+
+    # 6. Musique : des albums entiers.
+    proposer(Chaine(NUMERO_MUSIQUE, "Musique", "Vos albums, en entier", RAYON_MUSIQUE, melange(_albums(morceaux), tirage(NUMERO_MUSIQUE))))
+
+    # 8. Le fond du tiroir.
+    anciens = [v for v in videos if _jamais_ouvert(v) and v["ajoute"] < minuit - ANCIENNETE_TIROIR_S]
+    ordre = melange(anciens, tirage(NUMERO_TIROIR))
+    proposer(Chaine(NUMERO_TIROIR, "Le fond du tiroir", "Ajoutés depuis plus d'un an, jamais ouverts", ENCRE_MELEE, [_emission(v) for v in ordre]))
+
+    # 9. Marathon : une saison d'affilée, la même le samedi et le dimanche (tirage calé sur le samedi).
+    longues = [saison for saison in saisons.values() if len(saison) >= EPISODES_MIN_MARATHON]
+    if longues:
+        samedi = jour - timedelta(days=(jour.weekday() - SAMEDI) % 7)
+        saison = tirage(NUMERO_MARATHON, samedi).choice(longues)
+        chaines.append(Chaine(NUMERO_MARATHON, "Marathon", "Le week-end : une saison d'affilée", RAYON_SERIES,
+                              [_emission(e) for e in saison], jours=JOURS_MARATHON, relache="Reprend samedi"))
+
+    # 10. Soir de semaine.
+    ordre = melange([f for f in films if f["duree"] < FILM_COURT_S], tirage(NUMERO_SEMAINE))
+    proposer(Chaine(NUMERO_SEMAINE, "Soir de semaine", "Du lundi au jeudi : films de moins de 1 h 30", RAYON_FILMS,
+                    [_emission(f) for f in ordre], jours=JOURS_SEMAINE, relache="Reprend lundi"))
+
+    # 11 et suivants. Vos chaînes : une par playlist, dans l'ordre que vous lui avez donné,
+    # en partant chaque jour d'un autre titre.
+    par_chemin = {m["chemin"]: m for m in medias}
+    numero = PREMIER_NUMERO_PERSO
+    for nom, chemins in playlists:
+        titres = [par_chemin[c] for c in chemins if c in par_chemin]
+        emissions = [_emission(t) if t["genre"] == "video" else Emission(t["titre"], f"Morceau, {t['sous_titre']}", RAYON_MUSIQUE, (Piste(t["chemin"], t["duree"]),))
+                     for t in titres]
+        if _tient(emissions):
+            depart = tirage(numero).randrange(len(emissions))
+            chaines.append(Chaine(numero, nom, f"Votre playlist « {nom} »", ENCRE_PERSO, emissions[depart:] + emissions[:depart], perso=True))
+            numero += 1
+
+    return sorted(chaines, key=lambda chaine: chaine.numero)
+
+
+# --- Grille d'une journée ---
+
+def grille(chaine: Chaine, jusqua_s: float = JOUR_S) -> list[Passage]:
+    """Les passages de la chaîne, de minuit jusqu'à l'instant demandé (au plus la fin du jour).
+
+    Les émissions passent en boucle dans l'ordre du jour. Celle qui est à l'antenne à minuit
+    est coupée là : le jour suivant a sa propre grille.
+    """
+    passages: list[Passage] = []
+    if not chaine.emissions:
+        return passages
+    debut, rang, limite = 0.0, 0, min(jusqua_s, JOUR_S)
+    while debut < limite:
+        emission = chaine.emissions[rang % len(chaine.emissions)]
+        passages.append(Passage(emission, debut, min(debut + emission.duree, JOUR_S)))
+        debut += emission.duree
+        rang += 1
+    return passages
+
+
+def passage_a(chaine: Chaine, instant_s: float) -> Passage | None:
+    """Ce qui passe sur la chaîne à cet instant : le dernier passage commencé avant lui."""
+    passages = grille(chaine, min(max(instant_s, 0), JOUR_S - 1) + 1)
+    return passages[-1] if passages else None
+
+
+def point_de_lecture(passage: Passage, instant_s: float) -> tuple[int, float]:
+    """Où se trouve l'antenne dans ce passage : (rang de la piste, position dans la piste en secondes)."""
+    ecoule = max(0.0, instant_s - passage.debut)
+    for rang, piste in enumerate(passage.emission.pistes):
+        if ecoule < piste.duree:
+            return rang, ecoule
+        ecoule -= piste.duree
+    return len(passage.emission.pistes) - 1, 0.0
+
+
+# --- Service pour l'interface ---
+
+class Chaines(QObject):
+    """Sert la grille à l'interface. Les instants y sont comptés en minutes depuis minuit ;
+    au-delà de 1440, il s'agit du lendemain."""
+
+    change = Signal()       # la bibliothèque ou les playlists ont changé : la grille est à relire
+
+    def __init__(self, bibliotheque: Bibliotheque, horloge: Callable[[], datetime] = datetime.now, parent=None) -> None:
+        super().__init__(parent)
+        self._bibliotheque = bibliotheque
+        self._horloge = horloge
+        # Les chaînes d'un jour sont composées une fois : regarder un titre en cours de journée
+        # ne doit pas rebattre la grille qu'on a sous les yeux.
+        self._composees: dict[date, list[Chaine]] = {}
+        bibliotheque.parcoursFini.connect(self._oublier)
+        bibliotheque.playlistChanged.connect(self._oublier)
+        bibliotheque.restauree.connect(self._oublier)
+        bibliotheque.mediaMesure.connect(self._oublier)
+
+    def _oublier(self, *_) -> None:
+        self._composees.clear()
+        self.change.emit()
+
+    def _lire_base(self) -> tuple[list[dict], list[tuple[str, list[str]]]]:
+        base: sqlite3.Connection = self._bibliotheque.base
+        sources = sources_suivies(base)
+        medias = []
+        for ligne in base.execute("SELECT * FROM medias"):
+            media = dict(ligne)
+            media["cle"] = cle_portable(media["chemin"], sources)
+            medias.append(media)
+        playlists = []
+        for playlist in base.execute("SELECT id, nom FROM playlists ORDER BY nom COLLATE NOCASE, id").fetchall():
+            chemins = [e["chemin"] for e in base.execute("SELECT chemin FROM elements WHERE playlist = ? ORDER BY rang", (playlist["id"],))]
+            playlists.append((playlist["nom"], chemins))
+        return medias, playlists
+
+    def du_jour(self, jour: date) -> list[Chaine]:
+        if jour not in self._composees:
+            # On ne garde que le jour demandé et ses voisins : la veille ne sert plus.
+            self._composees = {j: c for j, c in self._composees.items() if abs((j - jour).days) <= 1}
+            self._composees[jour] = composer(*self._lire_base(), jour)
+        return self._composees[jour]
+
+    def _chaine(self, numero: int, jour: date) -> Chaine | None:
+        return next((c for c in self.du_jour(jour) if c.numero == numero), None)
+
+    def _passage(self, numero: int, minute: float) -> tuple[Passage, float] | None:
+        """Le passage de la chaîne à cette minute, et le décalage (en secondes) du jour où il se trouve."""
+        aujourdhui = self._horloge().date()
+        instant = minute * MINUTE_S
+        decalage = JOUR_S if instant >= JOUR_S else 0
+        jour = aujourdhui + timedelta(days=1) if decalage else aujourdhui
+        chaine = self._chaine(numero, jour)
+        if chaine is None or not chaine.emet(jour):
+            return None
+        passage = passage_a(chaine, instant - decalage)
+        return (passage, decalage) if passage else None
+
+    @staticmethod
+    def _decrire(passage: Passage, decalage: float) -> dict:
+        return {"debut": (passage.debut + decalage) / MINUTE_S, "fin": (passage.fin + decalage) / MINUTE_S,
+                "titre": passage.emission.titre, "precision": passage.emission.precision, "rayon": passage.emission.rayon}
+
+    @Slot(result=float)
+    def minute(self) -> float:
+        """L'heure qu'il est, en minutes depuis minuit."""
+        maintenant = self._horloge()
+        return maintenant.hour * 60 + maintenant.minute + maintenant.second / 60
+
+    @Slot(result=str)
+    def jourDit(self) -> str:
+        jour = self._horloge().date()
+        numero = "1er" if jour.day == 1 else str(jour.day)
+        return f"{NOMS_JOURS[jour.weekday()].capitalize()} {numero} {NOMS_MOIS[jour.month - 1]}"
+
+    @Slot(float, float, result="QVariantList")
+    def antenne(self, debut_min: float, duree_min: float) -> list[dict]:
+        """Les lignes de la grille pour la fenêtre demandée : une par chaîne, avec ses programmes visibles."""
+        aujourdhui = self._horloge().date()
+        demain = aujourdhui + timedelta(days=1)
+        debut, fin = debut_min * MINUTE_S, (debut_min + duree_min) * MINUTE_S
+        lignes = []
+        for chaine in self.du_jour(aujourdhui):
+            programmes = []
+            if chaine.emet(aujourdhui):
+                programmes += [self._decrire(p, 0) for p in grille(chaine, fin) if p.fin > debut]
+            suite = self._chaine(chaine.numero, demain) if fin > JOUR_S else None
+            if suite is not None and suite.emet(demain):
+                programmes += [self._decrire(p, JOUR_S) for p in grille(suite, fin - JOUR_S)]
+            lignes.append({"numero": chaine.numero, "nom": chaine.nom, "origine": chaine.origine, "encre": chaine.encre,
+                           "perso": chaine.perso, "relache": "" if chaine.emet(aujourdhui) else chaine.relache, "programmes": programmes})
+        return lignes
+
+    @Slot(int, float, result="QVariantMap")
+    def programme(self, numero: int, minute: float) -> dict:
+        """Le programme de la chaîne à cette minute ; vide si la chaîne n'émet pas."""
+        trouve = self._passage(numero, minute)
+        return self._decrire(*trouve) if trouve else {}
+
+    @Slot(int, float, result="QVariantMap")
+    def lecture(self, numero: int, debut_min: float) -> dict:
+        """De quoi lancer la chaîne dans le lecteur.
+
+        debut_min négatif : on prend l'antenne en cours de route. Sinon : le programme qui
+        commence à cette minute, depuis son début. Renvoie les chemins à lire, le rang du
+        premier et la position où le prendre, plus de quoi remplir le bandeau de chaîne.
+        """
+        en_direct = debut_min < 0
+        maintenant = self.minute()
+        # Un programme demandé « depuis le début » se retrouve par un instant situé juste après son début.
+        trouve = self._passage(numero, maintenant if en_direct else debut_min + 1 / MINUTE_S)
+        chaine = self._chaine(numero, self._horloge().date())
+        if trouve is None or chaine is None:
+            return {}
+        passage, decalage = trouve
+        rang, position = point_de_lecture(passage, maintenant * MINUTE_S - decalage) if en_direct else (0, 0.0)
+        if en_direct and rang == 0 and position < SEUIL_DEBUT_S:
+            position = 0.0
+        description = self._decrire(passage, decalage)
+        description.update({
+            "numero": numero, "nom": chaine.nom, "encre": chaine.encre, "enDirect": en_direct,
+            "chemins": [piste.chemin for piste in passage.emission.pistes], "rang": rang, "position": position,
+            # Ce qui suit à l'antenne ; hors direct on a quitté l'horaire, la suite est le retour sur la chaîne.
+            "ensuite": self.programme(numero, description["fin"] + 1 / MINUTE_S) if en_direct else {},
+        })
+        return description
+
+    @Slot(int, int, result=int)
+    def voisine(self, numero: int, pas: int) -> int:
+        """Numéro de la chaîne suivante (pas = 1) ou précédente (pas = -1) qui émet aujourd'hui.
+
+        Une chaîne en relâche est sautée : il n'y a rien à y prendre en route.
+        """
+        jour = self._horloge().date()
+        numeros = [c.numero for c in self.du_jour(jour) if c.emet(jour)]
+        if not numeros:
+            return 0
+        if numero not in numeros:
+            return numeros[0]
+        return numeros[(numeros.index(numero) + pas) % len(numeros)]

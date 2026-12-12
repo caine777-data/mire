@@ -10,11 +10,14 @@ Variables d'essai (facultatives) :
   MIRE_VUE=Films           ouvre directement un rayon
   MIRE_LIRE=1              lance le premier titre du rayon ouvert
   MIRE_DOSSIER=chemin      ajoute ce dossier au rayon de MIRE_VUE (ou Films)
+  MIRE_HEURE=21:07         fige l'horloge des chaînes ; MIRE_JOUR=2026-12-14 fige leur date
+  MIRE_CHAINE=1            lance cette chaîne en cours de route
   MIRE_OUVERTURE=aucune    saute l'animation d'ouverture (ou « reduite » : logo fixe, « complete »)
 """
 
 import os
 import sys
+from datetime import datetime
 from pathlib import Path
 
 DOSSIER = Path(__file__).parent
@@ -31,6 +34,7 @@ from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType  # noqa: E402
 from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
 
 from mire.bibliotheque import Bibliotheque  # noqa: E402
+from mire.chaines import Chaines  # noqa: E402
 from mire.essais_gestes import programmer_gestes  # noqa: E402
 from mire.lecteur import LecteurMpv  # noqa: E402
 from mire.maj import Veille  # noqa: E402
@@ -78,6 +82,16 @@ def mouvement_reduit() -> bool:
     return bool(lu) and not animations.value
 
 
+def horloge_des_chaines() -> datetime:
+    """L'heure que suivent les chaînes : l'heure réelle, sauf si MIRE_JOUR ou MIRE_HEURE la figent pour un essai."""
+    maintenant = datetime.now()
+    if os.environ.get("MIRE_JOUR"):
+        maintenant = datetime.combine(datetime.strptime(os.environ["MIRE_JOUR"], "%Y-%m-%d").date(), maintenant.time())
+    if os.environ.get("MIRE_HEURE"):
+        maintenant = datetime.combine(maintenant.date(), datetime.strptime(os.environ["MIRE_HEURE"], "%H:%M").time())
+    return maintenant
+
+
 def mode_ouverture() -> str:
     """Quelle ouverture jouer : "complete", "reduite" (logo fixe) ou "aucune".
 
@@ -105,6 +119,7 @@ def main() -> int:
     reseau = Reseau()
     synchro = Synchro(bibliotheque, reglages, DOSSIER_DONNEES)
     veille = Veille(VERSION, DOSSIER_DONNEES)
+    chaines = Chaines(bibliotheque, horloge_des_chaines)
 
     def suivre_seuil_vu() -> None:
         bibliotheque.part_vu = float(reglages.valeur("part_vu"))
@@ -120,6 +135,7 @@ def main() -> int:
     contexte.setContextProperty("reseau", reseau)
     contexte.setContextProperty("synchro", synchro)
     contexte.setContextProperty("veille", veille)
+    contexte.setContextProperty("chaines", chaines)
     contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES), "ouverture": mode_ouverture()})
     for nom in ("rayon", "reprendre", "recents", "elements", "playlists"):
         contexte.setContextProperty("modele" + nom.capitalize(), getattr(bibliotheque, "modele_" + nom))
@@ -130,6 +146,7 @@ def main() -> int:
         "lire": os.environ.get("MIRE_LIRE", "") == "1",
         "section": os.environ.get("MIRE_SECTION", ""),
         "volet": os.environ.get("MIRE_VOLET", "") == "1",
+        "chaine": int(os.environ.get("MIRE_CHAINE", "0")),
         "delaiCapture": int(os.environ.get("MIRE_DELAI_CAPTURE", "0")),
     })
     moteur.load(QUrl.fromLocalFile(str(DOSSIER / "mire" / "qml" / "Principal.qml")))

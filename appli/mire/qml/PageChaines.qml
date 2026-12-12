@@ -1,0 +1,335 @@
+// Vue Chaînes : la grille d'antenne, calée sur l'horloge. Une ligne par chaîne, un bloc par
+// programme (sa largeur dit sa durée), un trait pour « maintenant », et un panneau qui décrit
+// le programme choisi. Le calcul vient de chaines.py ; ici on ne fait que dessiner.
+// Les instants sont en minutes depuis minuit.
+import QtQuick
+
+Item {
+    id: page
+
+    // debut négatif : prendre l'antenne en cours de route ; sinon le programme qui commence à cette minute.
+    signal regarder(int numero, real debut)
+    property real marge: 2.2 * Jetons.u
+
+    readonly property int pasGraduation: 30
+    // Environ trois heures au bureau ; deux en canapé, où chaque bloc doit rester lisible à trois mètres.
+    readonly property int fenetreMin: Jetons.canape ? 120 : 180
+    readonly property real colonne: (Jetons.canape ? 10.5 : 15) * Jetons.u
+    readonly property int rafraichirMs: 30000
+
+    property real maintenant: 0
+    // La fenêtre démarre à la demi-heure qui précède : le trait « maintenant » reste près du bord gauche.
+    readonly property real debut: Math.floor(maintenant / pasGraduation) * pasGraduation
+    property var lignes: []
+    property var choix: null        // { numero, debut } du programme montré dans le panneau
+
+    readonly property var ligneChoisie: choix ? lignes.find(l => l.numero === choix.numero) || null : null
+    readonly property var programmeChoisi: ligneChoisie ? ligneChoisie.programmes.find(p => p.debut === choix.debut) || null : null
+
+    function part(minute) { return (Math.min(debut + fenetreMin, Math.max(debut, minute)) - debut) / fenetreMin }
+    function deux(n) { return String(n).padStart(2, "0") }
+    function heureCourte(m) { return deux(Math.floor(m / 60) % 24) + ":" + deux(Math.floor(m % 60)) }
+    function heureDite(m) { return (Math.floor(m / 60) % 24) + " h " + deux(Math.floor(m % 60)) }
+    function dureeDite(m) { m = Math.max(1, Math.round(m)); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + deux(m % 60) }
+    function minuscule(t) { return t.charAt(0).toLowerCase() + t.slice(1) }
+
+    function relire() {
+        maintenant = chaines.minute()
+        lignes = chaines.antenne(debut, fenetreMin)
+        // Un choix dont le programme est sorti de la fenêtre revient à ce qui passe sur la première chaîne à l'antenne.
+        if (programmeChoisi) return
+        const premiere = lignes.find(l => l.relache === "")
+        const enCours = premiere ? premiere.programmes.find(p => p.debut <= maintenant && maintenant < p.fin) : null
+        choix = enCours ? { numero: premiere.numero, debut: enCours.debut } : null
+    }
+    onVisibleChanged: if (visible) relire()
+    onFenetreMinChanged: if (visible) relire()
+    Connections { target: chaines; function onChange() { if (page.visible) page.relire() } }
+    // L'heure avance : le trait suit.
+    // On ne redemande la grille que lorsque la fenêtre change de demi-heure : la redessiner
+    // ferait perdre le focus posé sur un bloc.
+    function avancer() {
+        const minute = chaines.minute()
+        if (Math.floor(minute / pasGraduation) * pasGraduation !== debut) relire()
+        else maintenant = minute
+    }
+    Timer { interval: page.rafraichirMs; repeat: true; running: page.visible; onTriggered: page.avancer() }
+
+    // --- En-tête : titre, explication, panneau du programme choisi ---
+    Column {
+        id: tete
+        anchors { left: parent.left; right: parent.right; rightMargin: page.marge }
+        spacing: 0.7 * Jetons.u
+
+        Titre { text: "Chaînes"; taille: 2.6 * Jetons.u }
+        Texte {
+            width: Math.min(parent.width, 52 * Jetons.u)
+            color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone
+            text: page.lignes.length
+                ? "Mire compose ces chaînes avec vos fichiers. La grille se calcule à partir de la date du jour et de votre bibliothèque : elle est donc la même sur tous vos postes, sans rien envoyer en ligne."
+                : "Pas encore de chaîne. Une chaîne apparaît dès qu'un rayon a de quoi la tenir : six titres, ou quatre heures. Ajoutez un dossier à un rayon, et laissez à Mire le temps de mesurer la durée des fichiers."
+        }
+
+        Rectangle {
+            id: panneau
+            visible: page.programmeChoisi !== null
+            width: parent.width
+            height: Math.max(7.2 * Jetons.u, description.height + 1.8 * Jetons.u)
+            color: Jetons.surface
+            border.width: 1
+            border.color: Jetons.trait
+            readonly property var p: page.programmeChoisi || ({ debut: 0, fin: 0, titre: "", precision: "", rayon: "accueil" })
+            readonly property var ligne: page.ligneChoisie || ({ numero: 0, nom: "", origine: "", encre: "accueil", perso: false })
+            readonly property bool enCours: p.debut <= page.maintenant && page.maintenant < p.fin
+            // Un programme en cours se prend en cours de route, comme à la télévision, avec le début
+            // en second choix ; un programme à venir s'annonce et peut se lancer tout de suite.
+            readonly property string annonce: enCours
+                ? "En cours depuis " + page.heureDite(p.debut) + " · reste " + page.dureeDite(p.fin - page.maintenant) + " · fin à " + page.heureDite(p.fin)
+                : p.debut > page.maintenant
+                    ? "Commence à " + page.heureDite(p.debut) + ", dans " + page.dureeDite(p.debut - page.maintenant) + " · durée " + page.dureeDite(p.fin - p.debut)
+                    : "Terminé à " + page.heureDite(p.fin) + " · durée " + page.dureeDite(p.fin - p.debut)
+
+            Column {
+                id: description
+                anchors { left: parent.left; right: actions.left; verticalCenter: parent.verticalCenter; leftMargin: 1.1 * Jetons.u; rightMargin: 1.6 * Jetons.u }
+                spacing: 0.25 * Jetons.u
+                Row {
+                    width: parent.width
+                    spacing: 0.6 * Jetons.u
+                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(panneau.ligne.encre).encre }
+                    Texte {
+                        width: parent.width - 1.3 * Jetons.u
+                        color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.88) * Jetons.u
+                        text: "Chaîne " + panneau.ligne.numero + " · " + panneau.ligne.nom + " · " + (panneau.ligne.perso ? "chaîne perso" : "thème automatique")
+                            + (panneau.ligne.origine ? " : " + page.minuscule(panneau.ligne.origine) : "")
+                    }
+                }
+                Texte { width: parent.width; taille: 1.3 * Jetons.u; graisse: 700; text: panneau.p.titre }
+                Texte { width: parent.width; color: Jetons.texte2; text: panneau.p.precision + " · " + panneau.annonce }
+            }
+            Row {
+                id: actions
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: 1.1 * Jetons.u }
+                spacing: 0.6 * Jetons.u
+                // Le bouton principal prend l'encre de la chaîne ; aucune chaîne n'est bleue, le texte posé dessus reste noir.
+                Bouton {
+                    id: boutonPrincipal
+                    principal: true
+                    encre: Jetons.rayon(panneau.ligne.encre).encre
+                    texte: panneau.enCours ? "Prendre en cours de route" : "Regarder maintenant"
+                    onClique: page.regarder(page.choix.numero, panneau.enCours ? -1 : page.choix.debut)
+                }
+                Bouton { visible: panneau.enCours; texte: "Depuis le début"; onClique: page.regarder(page.choix.numero, page.choix.debut) }
+            }
+        }
+    }
+
+    // --- Grille ---
+    Rectangle {
+        id: antenne
+        visible: page.lignes.length > 0
+        anchors { left: parent.left; right: parent.right; top: tete.bottom; bottom: parent.bottom; rightMargin: page.marge; topMargin: 1.1 * Jetons.u; bottomMargin: 1.2 * Jetons.u }
+        color: "transparent"
+        border.width: 1
+        border.color: Jetons.trait
+        clip: true
+
+        // Échelle du temps : elle reste en haut pendant que les chaînes défilent.
+        Rectangle {
+            id: heures
+            z: 2
+            x: 1; y: 1
+            width: parent.width - 2
+            height: 2.3 * Jetons.u
+            color: Jetons.fond
+            Rectangle {
+                width: page.colonne; height: parent.height; color: Jetons.surface
+                Texte { anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 0.9 * Jetons.u; rightMargin: 0.5 * Jetons.u }
+                    color: Jetons.texte2; taille: 0.85 * Jetons.u; text: { page.maintenant; return chaines.jourDit() } }
+            }
+            Item {
+                id: echelle
+                x: page.colonne
+                width: parent.width - page.colonne
+                height: parent.height
+                // Largeur d'un libellé d'heure, en minutes de la fenêtre : sert à taire la graduation que le cartouche couvrirait.
+                readonly property real minutesParLibelle: page.fenetreMin * 3.4 * Jetons.u / Math.max(1, width)
+                Repeater {
+                    model: page.fenetreMin / page.pasGraduation
+                    Item {
+                        required property int index
+                        readonly property real minute: page.debut + index * page.pasGraduation
+                        readonly property bool masquee: page.maintenant - minute > -echelle.minutesParLibelle / 2 && page.maintenant - minute < echelle.minutesParLibelle * 1.3
+                        x: index * echelle.width / (page.fenetreMin / page.pasGraduation)
+                        height: echelle.height
+                        Rectangle { width: 1; height: parent.height; color: Jetons.trait }
+                        Texte { x: 0.5 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; visible: !parent.masquee
+                            color: Jetons.texte2; taille: 0.85 * Jetons.u; font.features: ({ "tnum": 1 }); text: page.heureCourte(parent.minute) }
+                    }
+                }
+                // Cartouche de l'heure courante : le blanc de crête, réservé au présent.
+                Rectangle {
+                    x: Math.max(0, Math.min(echelle.width - width, page.part(page.maintenant) * echelle.width - width / 2))
+                    y: 0.35 * Jetons.u
+                    width: heureCourante.implicitWidth + 0.8 * Jetons.u
+                    height: parent.height - 0.7 * Jetons.u
+                    color: Jetons.crete
+                    Texte { id: heureCourante; anchors.centerIn: parent; color: Jetons.fond; graisse: 700; taille: 0.8 * Jetons.u; font.features: ({ "tnum": 1 }); text: page.heureCourte(page.maintenant) }
+                }
+            }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
+        }
+
+        ListView {
+            id: liste
+            anchors { left: parent.left; right: parent.right; top: heures.bottom; bottom: parent.bottom; margins: 1; topMargin: 0 }
+            clip: true
+            model: page.lignes
+            boundsBehavior: Flickable.StopAtBounds
+
+            // Trait « maintenant » : derrière les blocs, pour ne pas barrer leur titre ; dans le programme
+            // en cours, c'est la fin de la jauge qui marque l'instant.
+            Rectangle {
+                parent: liste.contentItem
+                z: 0
+                x: page.colonne + page.part(page.maintenant) * (liste.width - page.colonne) - 1
+                width: 2
+                height: liste.contentHeight - (liste.footerItem ? liste.footerItem.height : 0)     // les lignes, pas la note du bas
+                color: Jetons.crete
+            }
+
+            delegate: Item {
+                id: ligne
+                required property var modelData
+                required property int index
+                // Chaîne aux contenus mêlés : chaque bloc porte l'encre du rayon d'où vient son titre.
+                readonly property bool melee: modelData.encre === "accueil" || modelData.encre === "playlists"
+                z: 1
+                width: liste.width
+                height: Math.max(3.9 * Jetons.u, nomChaine.height + 0.8 * Jetons.u)
+
+                // Bloc de cette ligne qui couvre la minute donnée : sert aux flèches haut et bas.
+                function blocA(minute) {
+                    for (let i = 0; i < blocs.count; i++) {
+                        const bloc = blocs.itemAt(i)
+                        if (bloc && bloc.visible && bloc.modelData.debut <= minute && minute < bloc.modelData.fin) return bloc
+                    }
+                    return null
+                }
+
+                Rectangle {
+                    width: page.colonne; height: parent.height; color: Jetons.surface
+                    Texte { id: numero; x: 0.9 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 1.7 * Jetons.u
+                        color: Jetons.texte2; font.features: ({ "tnum": 1 }); text: ligne.modelData.numero }
+                    Rectangle { id: encreChaine; anchors { left: numero.right; leftMargin: 0.5 * Jetons.u; verticalCenter: parent.verticalCenter }
+                        width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(ligne.modelData.encre).encre }
+                    Column {
+                        id: nomChaine
+                        anchors { left: encreChaine.right; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 0.7 * Jetons.u; rightMargin: 0.6 * Jetons.u }
+                        Texte { width: parent.width; text: ligne.modelData.nom }
+                        // En canapé la colonne se resserre : l'origine de la chaîne se lit dans le panneau.
+                        Texte { width: parent.width; visible: !Jetons.canape; color: Jetons.texte2; taille: 0.8 * Jetons.u
+                            wrapMode: Text.WordWrap; elide: Text.ElideNone; text: ligne.modelData.origine }
+                    }
+                    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Jetons.trait }
+                }
+
+                Item {
+                    id: piste
+                    x: page.colonne
+                    width: parent.width - page.colonne
+                    height: parent.height
+                    clip: true
+
+                    // Jour de relâche : la mire, comme à l'antenne quand il n'y a rien à diffuser.
+                    Item {
+                        visible: ligne.modelData.relache !== ""
+                        anchors { fill: parent; topMargin: 0.3 * Jetons.u; bottomMargin: 0.3 * Jetons.u }
+                        Barres { anchors.fill: parent; opaciteBarres: 0.3 }
+                        Rectangle {
+                            x: 0.6 * Jetons.u
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: texteRelache.implicitWidth + 1.2 * Jetons.u
+                            height: texteRelache.implicitHeight + 0.4 * Jetons.u
+                            color: Jetons.fond; border.width: 1; border.color: Jetons.trait
+                            Texte { id: texteRelache; anchors.centerIn: parent; taille: 0.85 * Jetons.u; text: ligne.modelData.relache }
+                        }
+                    }
+
+                    Repeater {
+                        id: blocs
+                        model: ligne.modelData.programmes
+                        Rectangle {
+                            id: bloc
+                            required property var modelData
+                            required property int index
+                            readonly property real gauche: page.part(modelData.debut)
+                            readonly property real droite: page.part(modelData.fin)
+                            readonly property bool passe: modelData.fin <= page.maintenant
+                            readonly property bool enCours: !passe && modelData.debut <= page.maintenant
+                            readonly property bool choisi: page.choix !== null && page.choix.numero === ligne.modelData.numero && page.choix.debut === modelData.debut
+                            function choisir() { page.choix = { numero: ligne.modelData.numero, debut: modelData.debut } }
+                            // Vers la ligne voisine : le bloc qui passe au même moment (au milieu de la partie visible de celui-ci).
+                            function allerLigne(pas) {
+                                const voisine = liste.itemAtIndex(ligne.index + pas)
+                                const milieu = (Math.max(page.debut, modelData.debut) + Math.min(page.debut + page.fenetreMin, modelData.fin)) / 2
+                                const cible = voisine ? voisine.blocA(milieu) : null
+                                if (cible) { liste.positionViewAtIndex(ligne.index + pas, ListView.Contain); cible.forceActiveFocus() }
+                            }
+
+                            visible: droite > gauche
+                            x: gauche * piste.width
+                            y: 0.3 * Jetons.u
+                            width: Math.max(0, (droite - gauche) * piste.width - 2)
+                            height: piste.height - 0.6 * Jetons.u
+                            activeFocusOnTab: true
+                            clip: true
+                            opacity: passe ? 0.5 : 1
+                            color: enCours || survol.hovered ? Jetons.surface2 : Jetons.surface
+                            border.width: activeFocus ? 0.2 * Jetons.u : 1
+                            border.color: activeFocus ? Jetons.crete : choisi ? Jetons.texte : enCours ? Jetons.texte2 : Jetons.trait
+
+                            Rectangle { visible: ligne.melee; x: 1; y: 1; width: 0.3 * Jetons.u; height: parent.height - 2; color: Jetons.rayon(bloc.modelData.rayon).encre }
+                            // Un bloc trop étroit pour être lu ne garde que ce qui tient ; le titre reste dans le panneau.
+                            Column {
+                                visible: bloc.width > 2.4 * Jetons.u
+                                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: (ligne.melee ? 0.9 : 0.6) * Jetons.u; rightMargin: 0.4 * Jetons.u }
+                                Texte { width: parent.width; taille: (Jetons.canape ? 1 : 0.9) * Jetons.u; graisse: bloc.enCours ? 700 : 400; text: bloc.modelData.titre }
+                                Texte { width: parent.width; visible: bloc.width > 4.4 * Jetons.u; color: Jetons.texte2; taille: 0.8 * Jetons.u
+                                    font.features: ({ "tnum": 1 }); text: page.heureCourte(bloc.modelData.debut) }
+                            }
+                            // Temps écoulé du programme en cours : la jauge s'arrête sous le trait « maintenant ».
+                            Rectangle {
+                                visible: bloc.enCours
+                                anchors.bottom: parent.bottom
+                                width: (page.part(page.maintenant) - bloc.gauche) * piste.width
+                                height: 0.28 * Jetons.u
+                                color: Jetons.crete
+                            }
+
+                            HoverHandler { id: survol; cursorShape: Qt.PointingHandCursor }
+                            // Le focus suffit à renseigner le panneau (télécommande) ; le clic amène en plus
+                            // le focus sur le bouton principal, pour valider d'une touche.
+                            onActiveFocusChanged: if (activeFocus) choisir()
+                            TapHandler { onTapped: { bloc.choisir(); boutonPrincipal.forceActiveFocus() } }
+                            Keys.onReturnPressed: { choisir(); boutonPrincipal.clique() }
+                            Keys.onEnterPressed: { choisir(); boutonPrincipal.clique() }
+                            Keys.onLeftPressed: { const voisin = blocs.itemAt(index - 1); if (voisin && voisin.visible) voisin.forceActiveFocus() }
+                            Keys.onRightPressed: { const voisin = blocs.itemAt(index + 1); if (voisin && voisin.visible) voisin.forceActiveFocus() }
+                            Keys.onUpPressed: allerLigne(-1)
+                            Keys.onDownPressed: allerLigne(1)
+                        }
+                    }
+                }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
+            }
+
+            footer: Item {
+                width: liste.width
+                height: suite.implicitHeight + 1.6 * Jetons.u
+                Texte { id: suite; x: 0.9 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; color: Jetons.texte2
+                    text: "À venir : Ce jour-là, puis, avec les fiches en ligne, Genres, Cycle, Jeunesse et Séance de minuit." }
+            }
+        }
+    }
+}

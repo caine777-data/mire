@@ -138,6 +138,8 @@ class LecteurMpv(QQuickFramebufferObject):
         self._image_etroite = False
         self._options_refusees: set[str] = set()
         self._options_posees: dict = {}
+        # Faux pour un titre pris en cours de route sur une chaîne : sa position n'est pas notée.
+        self._garde_trace = True
 
         # Sens vertical vérifié sur une mire horodatée : mpv dessine déjà dans le sens du tampon de Qt
         # (flip_y=False dans render), il ne faut donc pas de miroir ici.
@@ -310,7 +312,7 @@ class LecteurMpv(QQuickFramebufferObject):
 
     @Slot()
     def _enregistrer_position(self) -> None:
-        if self._chemin and self._duree > 0 and not self._en_pause:
+        if self._garde_trace and self._chemin and self._duree > 0 and not self._en_pause:
             self.a_enregistrer.emit(self._chemin, self._position, self._duree)
 
     # --- Commandes offertes à l'interface ---
@@ -348,6 +350,11 @@ class LecteurMpv(QQuickFramebufferObject):
         if self._chemin and self._duree > 0:
             self.mpv.seek(max(0.0, min(secondes, self._duree - 1)), "absolute")
 
+    @Slot(bool)
+    def garderTrace(self, oui: bool) -> None:
+        """Dit si la position du titre en cours doit être notée pour la reprise."""
+        self._garde_trace = oui
+
     @Slot(float)
     def sauter(self, secondes: float) -> None:
         self.allerA(self._position + secondes)
@@ -357,7 +364,7 @@ class LecteurMpv(QQuickFramebufferObject):
         """Arrête la lecture en notant la position de reprise."""
         if not self._chemin:
             return
-        if self._duree > 0:
+        if self._duree > 0 and self._garde_trace:
             self.a_enregistrer.emit(self._chemin, self._position, self._duree)
         self._minuterie_verification.stop()
         self._chemin = ""

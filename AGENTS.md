@@ -310,3 +310,30 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
 - Suite, ordre convenu avec Cédric : chaînes thématiques (`chaines.py` + vue + zapping), puis jaquettes et fiches en ligne (TMDB),
   saut des génériques, build Mac, et juste avant la première diffusion : libmpv LGPL, mentions de licences, nom à l'INPI.
 - Proposition en attente : un réglage « Animation d'ouverture : oui / non » dans les Réglages.
+
+## État au 2026-12-12, nuit (prototype 0.6.0) : chaînes thématiques
+
+- `appli/mire/chaines.py` : composition des chaînes (`composer`, fonction pure : médias + playlists + date), grille du jour (`grille`,
+  `passage_a`, `point_de_lecture`), service `Chaines` pour l'interface (`antenne`, `programme`, `lecture`, `voisine`, `minute`, `jourDit`).
+  Instants en minutes depuis minuit côté interface, en secondes dans le calcul. Tirage : `random.Random(date.toordinal() * 100 + numéro)`,
+  titres triés par clé portable (`synchro.cle_portable`), donc même grille sur tous les postes. La grille repart de minuit chaque jour.
+  Les chaînes d'un jour sont composées une fois (cache), recomposées après un parcours, une durée mesurée, une playlist modifiée.
+- Chaînes composées : 1 Ciné du soir, 2 Jamais vus, 3 Séries en continu, 4 Formats courts, 5 Souvenirs, 6 Musique (albums entiers = dossier),
+  8 Le fond du tiroir, 9 Marathon (samedi, dimanche ; même saison les deux jours), 10 Soir de semaine (lundi à jeudi), 11+ une par playlist.
+  Seuil : six titres (morceaux comptés un à un) ou quatre heures ; Marathon : une saison d'au moins quatre épisodes.
+  Pas encore : 7 Ce jour-là (il faut la date des fichiers en base), Genres, Cycle, Jeunesse, Séance de minuit (fiches en ligne).
+- Interface : `qml/PageChaines.qml` (grille, panneau, flèches entre blocs), entrée « Chaînes » dans le rail (pastille en mire),
+  dans `Principal.qml` : `chaineSuivie`, `ouvrirChaine`, `zapper` (raccourcis Haut et Bas pendant une vidéo de chaîne), bandeau de chaîne,
+  retour à l'antenne à la fin d'un titre (`finDeTitre`).
+- Décision prise, à confirmer par Cédric : un titre pris en cours de route ne laisse pas de trace (ni « Reprendre », ni « vu ») ;
+  lancé « depuis le début », il en laisse une (`lecteur.garderTrace`).
+- Correction au passage : la durée des morceaux de musique n'était jamais mesurée (la sonde coupait le son) ; elle l'est, et les
+  morceaux sans durée des anciennes bases sont repris au lancement. Signal `Bibliotheque.mediaMesure`.
+- Essais : `essais/test_chaines.py` (calcul, bibliothèque fictive) ; `essais/fabriquer_bibliotheque_chaines.py <dossier>` fabrique une
+  bibliothèque avec de vraies durées (ffmpeg, environ 15 minutes, 1 Go) ; variables `MIRE_HEURE=21:07`, `MIRE_JOUR=2026-12-14`,
+  `MIRE_CHAINE=1` ; `MIRE_GESTES` accepte `délai:touche:Up`. Pour voir les avertissements QML : `QT_FORCE_STDERR_LOGGING=1`.
+- Vérifié sur captures : grille du samedi et du lundi (relâches), passage de minuit, clic sur un programme à venir, « Regarder maintenant »
+  au clavier, prise en cours de route (compteur de la mire à la bonne seconde), zapping haut (vidéo) et bas (jusqu'à Musique),
+  ouverture passée par une touche. Non vérifié : mode canapé, flèches entre blocs, vrai NAS, vraie bibliothèque, longue durée.
+- Connu, non traité : avertissement `QQuickItem::stackAfter` au lancement (antérieur aux chaînes) ; un fichier plus court que sa durée
+  en base ferait boucler le retour à l'antenne ; en chaîne Musique, pas de bandeau ni de zapping (barre du bas ordinaire).

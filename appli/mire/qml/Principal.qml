@@ -54,16 +54,43 @@ ApplicationWindow {
 
     function lire(chemins, rang) {
         if (!chemins.length) return
+        // Ouvrir un titre par les voies ordinaires fait quitter la chaîne suivie.
+        chaineSuivie = ({})
         file = chemins
         rangFile = rang
         lancer()
     }
-    function lancer() {
+    // position : où prendre le titre, en secondes ; sans elle, le réglage « Reprise » décide.
+    function lancer(position) {
         enCours = bibliotheque.infos(file[rangFile])
         videoOuverte = enCours.genre === "video"
         propositionTraitee = false
         appliquerReglages()
-        lecteur.ouvrir(enCours.chemin, reglages.valeur("reprise") === "debut" ? 0 : enCours.reprise)
+        lecteur.ouvrir(enCours.chemin, position !== undefined ? position : reglages.valeur("reprise") === "debut" ? 0 : enCours.reprise)
+        // Un titre pris en cours de route sur une chaîne ne laisse pas de trace : zapper ne doit ni
+        // remplir « Reprendre » ni marquer des films comme vus. Posé après l'ouverture, car celle-ci
+        // note d'abord la position du titre précédent, selon la règle qui valait pour lui.
+        lecteur.garderTrace(chaineSuivie.enDirect !== true)
+        habillage.montrer()
+    }
+
+    // --- Chaînes : la chaîne suivie dans le lecteur (voir chaines.py) ---
+    // Vide hors chaîne. Sinon la description rendue par chaines.lecture : numéro, nom, encre, programme, suite.
+    property var chaineSuivie: ({})
+    readonly property bool enChaine: chaineSuivie.numero !== undefined
+    // debut négatif : on prend l'antenne en cours de route ; sinon le programme qui commence à cette minute, depuis le début.
+    function ouvrirChaine(numero, debut) {
+        const description = chaines.lecture(numero, debut)
+        if (description.numero === undefined) return
+        chaineSuivie = description
+        file = description.chemins
+        rangFile = description.rang
+        lancer(description.position)
+    }
+    // Haut et bas changent de chaîne, comme sur une télécommande.
+    function zapper(pas) {
+        const numero = chaines.voisine(chaineSuivie.numero, pas)
+        if (numero > 0 && numero !== chaineSuivie.numero) ouvrirChaine(numero, -1)
         habillage.montrer()
     }
     // --- Réglages : posés avant l'ouverture, puis à chaque changement pendant la lecture ---
@@ -75,6 +102,12 @@ ApplicationWindow {
         if (enCours.chemin) lecteur.appliquer(reglages.effectifs(enCours.chemin, lecteur.sortieSon))
     }
     function finDeTitre() {
+        if (enChaine) {
+            // Un album passe morceau après morceau ; après le dernier, ou après un film, on revient à l'antenne.
+            if (rangFile + 1 < file.length) { rangFile++; lancer(0) }
+            else ouvrirChaine(chaineSuivie.numero, -1)
+            return
+        }
         // La musique s'enchaîne toujours ; pour la vidéo, c'est le réglage « Enchaîner » qui décide.
         const regle = reglages.valeur("enchainer")
         if (enCours.genre !== "video" || regle === "toujours" || (regle === "series" && enCours.rayon === "Séries")) suivant()
@@ -101,6 +134,7 @@ ApplicationWindow {
     }
     function arreterLecture() {
         lecteur.arreter()
+        chaineSuivie = ({})
         videoOuverte = false
         enCours = ({})
     }
@@ -131,6 +165,9 @@ ApplicationWindow {
     Shortcut { sequence: "Left"; enabled: fenetre.videoOuverte; onActivated: { lecteur.sauter(-fenetre.sautArriere); habillage.montrer() } }
     Shortcut { sequence: "Right"; enabled: fenetre.videoOuverte; onActivated: { lecteur.sauter(fenetre.sautAvant); habillage.montrer() } }
     Shortcut { sequence: "Escape"; enabled: fenetre.videoOuverte; onActivated: fenetre.arreterLecture() }
+    // Volet ouvert, les flèches gardent leur rôle habituel : on doit pouvoir parcourir ses réglages.
+    Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.zapper(1) }
+    Shortcut { sequence: "Down"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.zapper(-1) }
     Shortcut { sequence: "F11"; onActivated: fenetre.visibility = fenetre.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }
 
     FolderDialog {
@@ -213,6 +250,22 @@ ApplicationWindow {
                         TapHandler { onTapped: fenetre.aller(entree.modelData.cle) }
                         Keys.onReturnPressed: fenetre.aller(modelData.cle)
                     }
+                }
+                // Chaînes n'est pas un rayon : aucune des sept encres ne lui revient. Sa pastille est une mire entière.
+                Rectangle {
+                    id: entreeChaines
+                    readonly property bool actif: fenetre.vue === "chaines"
+                    width: parent.width
+                    height: 2.6 * Jetons.u
+                    activeFocusOnTab: true
+                    color: actif || survolChaines.hovered ? Jetons.surface2 : "transparent"
+                    Barres { id: pastilleChaines; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width }
+                    Texte { anchors { left: pastilleChaines.right; leftMargin: 0.7 * Jetons.u; right: parent.right; verticalCenter: parent.verticalCenter }
+                        text: "Chaînes"; graisse: entreeChaines.actif ? 700 : 500 }
+                    Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: entreeChaines.activeFocus }
+                    HoverHandler { id: survolChaines; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: fenetre.aller("chaines") }
+                    Keys.onReturnPressed: fenetre.aller("chaines")
                 }
             }
             // Réglages : en bas du rail, carré au filet (ce n'est pas un rayon, il n'a pas d'encre).
@@ -343,6 +396,13 @@ ApplicationWindow {
             }
 
             // ---------- Réglages ----------
+            PageChaines {
+                visible: fenetre.vue === "chaines"
+                anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
+                marge: fenetre.marge
+                onRegarder: (numero, debut) => fenetre.ouvrirChaine(numero, debut)
+            }
+
             PageReglages {
                 id: pageReglages
                 visible: fenetre.vue === "reglages"
@@ -673,7 +733,40 @@ ApplicationWindow {
                 color: Jetons.fond
                 Rectangle { id: encreVideo; x: 0.8 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(fenetre.enCours.rayon || "accueil").encre }
                 Titre { id: titreVideo; anchors { left: encreVideo.right; leftMargin: 0.7 * Jetons.u; verticalCenter: parent.verticalCenter }
-                text: fenetre.enCours.titre || "" }
+                text: fenetre.enChaine ? fenetre.chaineSuivie.titre + "  ·  Chaîne " + fenetre.chaineSuivie.numero + " · " + fenetre.chaineSuivie.nom : fenetre.enCours.titre || "" }
+            }
+        }
+
+        // Bandeau de la chaîne suivie : s'efface au repos avec le reste de l'habillage.
+        Rectangle {
+            id: bandeauChaine
+            visible: habillage.montre && fenetre.enChaine
+            x: fenetre.marge
+            anchors { bottom: parent.bottom; bottomMargin: 8.4 * Jetons.u + fenetre.margeV }
+            width: Math.min(27 * Jetons.u, parent.width - 2 * fenetre.marge)
+            height: texteBandeau.height + 1.6 * Jetons.u
+            color: Jetons.fond
+            border.width: 1
+            border.color: Jetons.trait
+            readonly property var c: fenetre.chaineSuivie
+            function heureDite(m) { return (Math.floor(m / 60) % 24) + " h " + String(Math.floor(m % 60)).padStart(2, "0") }
+            MouseArea { anchors.fill: parent }      // un clic sur le bandeau ne met pas en pause
+            Rectangle { width: 0.5 * Jetons.u; height: parent.height; color: Jetons.rayon(bandeauChaine.c.encre || "accueil").encre }
+            Column {
+                id: texteBandeau
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 1.5 * Jetons.u; rightMargin: Jetons.u }
+                spacing: 0.2 * Jetons.u
+                Texte { width: parent.width; font.features: ({ "tnum": 1 }); text: (bandeauChaine.c.numero || "") + "  " + (bandeauChaine.c.nom || "") }
+                Texte { width: parent.width; taille: 1.3 * Jetons.u; graisse: 700; color: Jetons.crete; text: bandeauChaine.c.titre || "" }
+                Texte { width: parent.width; text: bandeauChaine.c.enDirect ? "Pris en cours de route · fin à " + bandeauChaine.heureDite(bandeauChaine.c.fin || 0) : "Depuis le début" }
+                // Hors direct, on a quitté l'horaire de la chaîne : la suite annoncée est le retour à l'antenne.
+                Texte {
+                    width: parent.width
+                    readonly property var ensuite: bandeauChaine.c.ensuite || ({})
+                    text: ensuite.titre !== undefined ? "Ensuite : " + ensuite.titre + ", à " + bandeauChaine.heureDite(ensuite.debut) : "Ensuite : retour sur la chaîne"
+                }
+                Item { width: 1; height: 0.3 * Jetons.u }
+                Texte { width: parent.width; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u; text: "Flèches haut et bas : changer de chaîne" }
             }
         }
 
@@ -865,6 +958,7 @@ ApplicationWindow {
         if (essai.section) pageReglages.section = essai.section
     }
     Timer { interval: 4500; running: essai.volet; onTriggered: voletReglages.visible = true }
+    Timer { interval: 3500; running: essai.chaine > 0; onTriggered: fenetre.ouvrirChaine(essai.chaine, -1) }
     Timer { interval: 3500; running: essai.lire; onTriggered: fenetre.lire(bibliotheque.cheminsRayon(), 0) }
     Timer {
         interval: essai.delaiCapture || (essai.lire ? 5500 : 8000)

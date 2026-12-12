@@ -46,6 +46,7 @@ PREFIXE_SERIE = "serie:"   # « chemin » d'une carte qui représente une série
 SEUIL_REPRISE_S = 30          # en dessous, on considère que le titre n'a pas été commencé
 PART_VU = 0.95                # au-delà de 95 %, le titre est tenu pour vu (le générique ne compte pas)
 LARGEUR_VIGNETTE = 480
+PAS_ATTENTE_DUREE_S = 0.02    # attente entre deux regards sur la durée d'un morceau
 DELAI_MAX_VIGNETTE_S = 20     # un NAS endormi ou un fichier abîmé ne doit pas bloquer la file
 
 # « cle » : nom universel d'une playlist, le même sur tous les postes synchronisés.
@@ -191,6 +192,7 @@ class Bibliotheque(QObject):
     _fichiers_trouves = Signal(str, str, list)      # dossier, rayon, chemins
     _sonde_finie = Signal(str, str, float)          # chemin, vignette, durée
     playlistChanged = Signal()
+    mediaMesure = Signal()                          # la durée d'un fichier vient d'être lue : les chaînes sont à recomposer
 
     def __init__(self, dossier_donnees: Path, parent=None) -> None:
         super().__init__(parent)
@@ -221,7 +223,8 @@ class Bibliotheque(QObject):
 
         self._charger_accueil()
         self._charger_playlists()
-        for ligne in self._base.execute("SELECT chemin FROM medias WHERE sonde = 0"):
+        # Les morceaux sans durée sont repris aussi : les versions d'avant la 0.6.0 ne savaient pas la mesurer.
+        for ligne in self._base.execute("SELECT chemin FROM medias WHERE sonde = 0 OR (genre = 'audio' AND duree = 0)"):
             self._file_sondes.put(ligne["chemin"])
         # Au lancement, on repasse sur les dossiers connus : des fichiers ont pu arriver depuis.
         for dossier in self._base.execute("SELECT chemin, rayon FROM dossiers").fetchall():
@@ -340,6 +343,19 @@ class Bibliotheque(QObject):
         while (chemin := self._file_sondes.get()) is not None:
             durees["valeur"] = 0.0
             vignette = ""
+            if Path(chemin).suffix.lower() in EXTENSIONS_AUDIO:
+                # Un morceau n'a pas d'image à saisir, et sans piste son choisie mpv n'ouvre rien :
+                # on lui rend le son (muet, sortie « null »), le temps de lire la durée, puis on arrête.
+                sonde["aid"] = "auto"
+                sonde["start"] = "0"
+                sonde.play(chemin)
+                limite = time.monotonic() + DELAI_MAX_VIGNETTE_S
+                while not durees["valeur"] and time.monotonic() < limite:
+                    time.sleep(PAS_ATTENTE_DUREE_S)
+                sonde.command("stop")
+                sonde["aid"] = "no"
+                self._sonde_finie.emit(chemin, "", durees["valeur"])
+                continue
             # Image prise à 10 % du film ; certains conteneurs (TS, M2TS) ne savent pas s'y
             # rendre sans durée connue : on retente alors depuis le début.
             for depart in ("10%", "0"):
@@ -368,6 +384,7 @@ class Bibliotheque(QObject):
         )
         self._base.commit()
         self._rafraichir_media(chemin)
+        self.mediaMesure.emit()
 
     # --- Lecture : reprise et « vu » ---
 
