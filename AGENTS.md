@@ -348,3 +348,31 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
 - Suite : jaquettes et fiches en ligne (TMDB). Avant de coder, Cédric doit créer la clé TMDB (compte de l'éditeur) et décider si la
   recherche en ligne est activée d'office ou proposée au premier lancement (elle envoie les titres des films à TMDB).
 - Restent aussi : mettre `DESIGN.md` à jour (ouverture, chaînes), réglage « Animation d'ouverture », bandeau et zapping en chaîne Musique.
+
+## Fiches en ligne (TMDB) : décisions et faits vérifiés le 2026-12-12, rien de codé
+
+- Cédric : la recherche en ligne est ACTIVÉE D'OFFICE (désactivable dans les Réglages). Le texte « Vie privée » des Réglages
+  (« Mire n'envoie rien ») devra dire que les titres des films et séries sont envoyés à TMDB pour trouver jaquettes et fiches.
+- API v3, lue dans la documentation officielle (developer.themoviedb.org) :
+  - Films : `GET https://api.themoviedb.org/3/search/movie`, paramètres `query` (obligatoire), `year`, `primary_release_year`, `language`
+    (défaut en-US, prendre fr-FR), `include_adult`, `page`. Résultats : `id`, `title`, `original_title`, `release_date`, `overview`,
+    `poster_path`, `genre_ids`, `popularity`, `vote_average`, `adult`.
+  - Séries : `GET https://api.themoviedb.org/3/search/tv`, `query`, `first_air_date_year`, `language`. Résultats : `id`, `name`,
+    `original_name`, `first_air_date`, `overview`, `poster_path`, `genre_ids`, `origin_country`.
+  - Genres : `GET /3/genre/movie/list?language=fr` rend `{"genres":[{"id":28,"name":"Action"}]}` ; la liste des séries n'a pas été vérifiée.
+  - Clé : en-tête `Authorization: Bearer <API Read Access Token>` (méthode par défaut) ou paramètre `api_key`.
+  - Images : `https://image.tmdb.org/t/p/{taille}{poster_path}` (exemple de la doc : `w500`) ; les tailles valides se lisent dans `/3/configuration`.
+  - Débit : environ 40 requêtes par seconde, respecter le code 429.
+  - Classification par âge (pour la chaîne Jeunesse) : point d'accès non trouvé dans les pages lues, à chercher.
+- Conditions d'utilisation, à faire trancher par Cédric avant la diffusion :
+  - gratuit pour un usage non commercial seulement (commercial = but principal de rapporter de l'argent) ; sinon accord écrit ;
+  - mention obligatoire dans « À propos » : « This product uses the TMDB API but is not endorsed or certified by TMDB. » plus le logo TMDB
+    (moins visible que celui de Mire, non modifié) ;
+  - interdit de garder en cache plus de 6 mois ce qui vient de TMDB : fiches et jaquettes devront être rafraîchies ;
+  - une seule clé embarquée pour tous les utilisateurs : les textes ne le disent ni permis ni interdit (licence « non-sublicensable ») ;
+    poser la question à TMDB, ou prévoir que chaque utilisateur saisisse sa propre clé.
+- Plan de code proposé : module `appli/mire/fiches.py` (requête, choix du meilleur résultat par titre et année, téléchargement de la
+  jaquette dans le dossier de données, fil de fond comme la sonde), colonnes `fiche_id`, `fiche_etat`, `resume`, `genres`, `fiche_le`
+  dans `medias`, réglage `fiches_en_ligne` (vrai par défaut), clé lue dans `MIRE_CLE_TMDB` ou un fichier hors dépôt et posée au build
+  par un secret, essai automatique avec réponses simulées. La jaquette de l'utilisateur (`affiche = 1`) garde la priorité.
+  Le bouton « Ce n'est pas le bon film » attend la fiche d'un titre, qui n'existe pas encore dans le prototype.
