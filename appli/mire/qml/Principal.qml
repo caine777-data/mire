@@ -917,7 +917,7 @@ ApplicationWindow {
                 Titre {
                     id: titreRayon
                     width: Math.min(implicitWidth, (boutonSansFiche.visible ? boutonSansFiche.x : boutonFrise.visible ? boutonFrise.x : boutonDossier.visible ? boutonDossier.x : parent.width) - 1.2 * Jetons.u)
-                    text: fenetre.vue === "recherche" ? "« " + saisie.text + " »" : fenetre.serieOuverte || fenetre.rayonCourant.nom
+                    text: fenetre.vue === "recherche" ? (saisie.text.trim() ? "« " + saisie.text + " »" : "Recherche") : fenetre.serieOuverte || fenetre.rayonCourant.nom
                     taille: 2.6 * Jetons.u
                     // En mode canapé les boutons de droite grossissent : le titre rétrécit plutôt que d'être coupé.
                     fontSizeMode: Text.HorizontalFit
@@ -1149,7 +1149,7 @@ ApplicationWindow {
                             Titre { text: fenetre.vue === "recherche" ? "Recherche" : fenetre.rayonCourant.nom; color: Jetons.crete; taille: 1.5 * Jetons.u }
                             Texte {
                                 width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
-                                text: fenetre.vue === "recherche" ? "Aucun titre ne correspond." : "Ce rayon est vide. Ajoutez un dossier de votre disque ou de votre NAS : les titres apparaîtront ici."
+                                text: fenetre.vue === "recherche" ? (saisie.text.trim() ? "Aucun titre ne correspond." : "Tapez un titre ou un nom de dossier dans le champ du haut.") : "Ce rayon est vide. Ajoutez un dossier de votre disque ou de votre NAS : les titres apparaîtront ici."
                             }
                             Bouton {
                                 visible: fenetre.vueRayon

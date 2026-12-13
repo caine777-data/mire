@@ -268,7 +268,7 @@ jobs:
         id: cache-libmpv
         with:
           path: prefixe
-          key: libmpv-lgpl-macos15-${{ env.MPV_VERSION }}-${{ env.FFMPEG_VERSION }}-1
+          key: libmpv-lgpl-macos15-${{ env.MPV_VERSION }}-${{ env.FFMPEG_VERSION }}-2
 
       - name: Compiler FFmpeg et libmpv (LGPL)
         if: steps.cache-libmpv.outputs.cache-hit != 'true'
@@ -285,12 +285,11 @@ jobs:
           git clone --depth 1 --branch "$MPV_VERSION" https://github.com/mpv-player/mpv.git mpv
           cd mpv
           export PKG_CONFIG_PATH="$PREFIXE/lib/pkgconfig:$PKG_CONFIG_PATH"
-          # Ni lecteur en ligne de commande, ni scripts, ni la partie Cocoa de mpv (sa fenêtre, son presse-papiers, écrits
-          # en partie en Swift) : Mire dessine dans sa propre fenêtre, par l'API de rendu, et n'a besoin que du son et du décodage.
+          # Ni lecteur en ligne de commande, ni scripts. La partie Cocoa de mpv (écrite en partie en Swift) reste : sans elle,
+          # la bibliothèque se compile mais ne se charge pas (il lui manque une fonction dont la sortie son a besoin), et sans Swift elle ne se compile pas.
           meson setup build --prefix="$PREFIXE" --buildtype=release -Dgpl=false -Dlibmpv=true -Dcplayer=false \
             -Dlua=disabled -Djavascript=disabled -Drubberband=disabled -Dcdda=disabled -Ddvdnav=disabled \
-            -Dlibbluray=disabled -Dlibarchive=disabled \
-            -Dcocoa=disabled
+            -Dlibbluray=disabled -Dlibarchive=disabled
           meson compile -C build
           meson install -C build
 
