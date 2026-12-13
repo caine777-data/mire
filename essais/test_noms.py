@@ -48,6 +48,7 @@ CAS = [
     ("Conjuring.Les.Dossiers.WarrenLight..JiM-", (), "Conjuring Les Dossiers Warren", None, None, None, ""),
     ("TheExorcistMULTi", (), "TheExorcist", None, None, None, ""),
     ("True Grit 2010", (), "True Grit", 2010, None, None, ""),
+    ("LEGO.Scooby.Doo.Haunted.Hollywood.2016{#^@#]@~#@&&&'.-", (), "LEGO Scooby Doo Haunted Hollywood", 2016, None, None, ""),
     # Le dossier nomme le film quand le fichier ne le fait pas.
     ("film", ("Silverado 1985 MULTI DVDRip x264",), "Silverado", 1985, None, None, ""),
     ("tbath-720p", ("The.Boy.and.the.Heron.2023.FRENCH.720p.BluRay.x264-EQUIPE",), "The Boy and the Heron", 2023, None, None, ""),

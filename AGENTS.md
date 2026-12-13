@@ -503,3 +503,14 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
 - Vérifié à l'écran par clics réels : choisir une fiche de film, « Aucune fiche », choisir une fiche de série, enchaînement, mode canapé.
 - NON FAIT : essai automatique de `titresSansFiche` ; correction du titre au clavier dans le champ (seul le bouton est essayé) ;
   navigation à la télécommande dans la page ; « Ce n'est pas la bonne série » depuis une série déjà reconnue.
+
+## 0.12.1 (2026-12-13) : Mire lancée sur le vrai NAS
+
+- `A:\Film d'animation` ajouté au rayon Films d'une base d'essai (rien écrit sur le NAS) : 142 films rangés, durées et vignettes
+  toutes lues et 131 fiches en moins de 100 s ; 11 titres dans la page « Sans fiche ».
+- Corrigé d'après cet essai : `proposer` retire aussi les premiers mots (« equipe-scooby doo monster of mexico » propose le bon film) ;
+  `noms.py` efface les restes de crochets (« 2016{#^@#]@~#@&&& »).
+- Vu : « atlantide » (sans année) a reçu la fiche d'un autre film du même titre. Seul « Ce n'est pas le bon film » le rattrape.
+- `test_synchro.py` a échoué une fois sur quatre passages (« état final non déposé », fichier .tmp disparu) : essai instable à
+  examiner, le code de synchro n'a pas été touché dans cette version.
+- NON FAIT : les 530 classiques et les séries dans l'appli elle-même ; lecture d'un film depuis le NAS dans cet essai.

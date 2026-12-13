@@ -338,10 +338,12 @@ class Fiches(QObject):
         def chercher_tout() -> None:
             mots = titre.split()
             try:
-                for retires in range(MOTS_RETIRES_MAX + 1):
-                    if retires and len(mots) - retires < MOTS_GARDES_MIN:
-                        break
-                    demande = " ".join(mots[:len(mots) - retires])
+                # Le titre entier, puis sans ses derniers mots, puis sans ses premiers (« equipe-scooby doo monster of mexico »).
+                coupes = [(0, r) for r in range(MOTS_RETIRES_MAX + 1)] + [(r, 0) for r in range(1, MOTS_RETIRES_MAX + 1)]
+                for debut, fin in coupes:
+                    if len(mots) - debut - fin < MOTS_GARDES_MIN:
+                        continue
+                    demande = " ".join(mots[debut:len(mots) - fin])
                     resultats = demander("/search/tv" if est_une_serie else "/search/movie",
                                          {"query": demande, "language": LANGUE, "include_adult": "false"}, self._cle).get("results", [])
                     if resultats:

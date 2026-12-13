@@ -58,6 +58,7 @@ _ENREGISTREMENT_TELE = re.compile(r"_[^_]+_\d{4}(?:_\d{2}){4}$")            # «
 _NUMERO_DE_COLLECTION = re.compile(r"^.{0,20}?\bN°\s*\d+\s*[-.]?\s*")        # « Marvel -N°16 Spider-Man Homecoming »
 _EMPREINTE = re.compile(r"[ _.-]?\b[0-9a-f]{16,}\b")                        # « titre_041c0589ac40b024… »
 # Parenthèse qui suit le titre et n'est pas une année : « (Roberto Begnini) », « (couleur) », « (VFF - VO) », « () ».
+_SIGNES_PERDUS = re.compile(r"[\[\]{}#^~]")      # « 2016{#^@#]@~#@&&& » : restes de crochets jamais refermés
 _PARENTHESE = re.compile(rf"(?<=\S)\s*\((?!{_AN}\))[^()]*\)")
 _NUMERO_COLLE_EN_TETE = re.compile(r"^\s*\d{1,2}-?(?=[A-Z][a-z])")          # « 1The Hobbit », « 3-War for the Planet »
 _NUMERO_DE_RANGEMENT = re.compile(r"^\s*0\d{1,3}[ .]+(?=\D)")               # « 03 Avengers », « 0102.Excalibur »
@@ -156,6 +157,7 @@ def _titre_et_annee(texte: str) -> tuple[str, int | None, bool]:
 def _nettoyer(nom: str) -> str:
     """Retire ce qui entoure le titre : crochets, empreinte, numéro de collection ou de rangement, parenthèses bavardes."""
     texte = _ENREGISTREMENT_TELE.sub("", _ENTRE_CROCHETS.sub(" ", nom))
+    texte = _SIGNES_PERDUS.sub(" ", texte)
     texte = _NUMERO_DE_COLLECTION.sub("", _EMPREINTE.sub("", texte))
     texte = _NUMERO_DE_RANGEMENT.sub("", _NUMERO_COLLE_EN_TETE.sub("", texte))
     return _PARENTHESE.sub(" ", texte)
