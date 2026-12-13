@@ -1213,6 +1213,7 @@ ApplicationWindow {
                         TapHandler { onTapped: ligneExtraits.ouvrir() }
                     }
                     Repeater {
+                        id: listePlaylists
                         model: modelePlaylists
                         Rectangle {
                             id: lignePlaylist
@@ -1258,7 +1259,7 @@ ApplicationWindow {
 
                 Item {
                     anchors { left: colonnePlaylists.right; leftMargin: 2.2 * Jetons.u; right: parent.right; top: parent.top; bottom: parent.bottom }
-                    Titre { id: titrePlaylist; text: vuePlaylists.choisie ? vuePlaylists.nomChoisie : "Choisissez une playlist"; taille: 2.6 * Jetons.u }
+                    Titre { id: titrePlaylist; text: vuePlaylists.choisie ? vuePlaylists.nomChoisie : listePlaylists.count ? "Choisissez une playlist" : "Aucune playlist pour l'instant"; taille: 2.6 * Jetons.u }
                     // La règle se lit comme une phrase ; chaque partie encadrée ouvre le menu de ses choix.
                     Menu {
                         id: menuRegle
@@ -1739,17 +1740,22 @@ ApplicationWindow {
         onComparer: actif => { lecteur.comparer(actif); fenetre.compare = actif }
     }
     // Étiquettes de la comparaison : posées de part et d'autre du filet que dessine le lecteur au milieu de l'image.
-    Repeater {
-        model: [{ texte: "Réglée", cote: -1 }, { texte: "D'origine", cote: 1 }]
-        Rectangle {
-            required property var modelData
-            parent: habillage
-            visible: fenetre.compare
-            x: parent.width / 2 + (modelData.cote < 0 ? -width - Jetons.u : Jetons.u)
-            y: fenetre.margeV + 4 * Jetons.u
-            width: etiquette.implicitWidth + 1.4 * Jetons.u; height: 2.2 * Jetons.u
-            color: Jetons.fond; border.width: 1; border.color: Jetons.crete
-            Texte { id: etiquette; anchors.centerIn: parent; text: parent.modelData.texte; color: Jetons.crete }
+    // Le Repeater vit dans un cadre rattaché à l'habillage : rattacher chaque étiquette une à une
+    // le privait de ses voisines au moment de les empiler (avertissement « stackAfter » à chaque lancement).
+    Item {
+        parent: habillage
+        anchors.fill: parent
+        visible: fenetre.compare
+        Repeater {
+            model: [{ texte: "Réglée", cote: -1 }, { texte: "D'origine", cote: 1 }]
+            Rectangle {
+                required property var modelData
+                x: parent.width / 2 + (modelData.cote < 0 ? -width - Jetons.u : Jetons.u)
+                y: fenetre.margeV + 4 * Jetons.u
+                width: etiquette.implicitWidth + 1.4 * Jetons.u; height: 2.2 * Jetons.u
+                color: Jetons.fond; border.width: 1; border.color: Jetons.crete
+                Texte { id: etiquette; anchors.centerIn: parent; text: parent.modelData.texte; color: Jetons.crete }
+            }
         }
     }
     // Proposition : une image étroite (4/3) peut remplir l'écran. Le choix est retenu pour le dossier.

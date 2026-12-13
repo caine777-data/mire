@@ -45,6 +45,8 @@ Item {
     property string etatFiches: fiches.etat()
     property bool fichesActives: fiches.actives()
     function relireSources() { sources = bibliotheque.dossiers(); verifierSources() }
+    // Mire garde ses chemins avec des barres obliques ; sous Windows, on les montre comme l'Explorateur.
+    function cheminLisible(chemin) { return Qt.platform.os === "windows" ? chemin.replace(/\//g, "\\") : chemin }
     function verifierSources() { reseau.verifierSources(sources.map(s => s.chemin)) }
     // Adresse matérielle retenue quand le poste répondait : c'est elle qui permet de le réveiller plus tard.
     function macConnue(hote) { reglages.version; return hote ? reglages.valeur("mac@" + hote.toLowerCase()) || "" : "" }
@@ -145,7 +147,7 @@ Item {
                         Rectangle { id: encre; width: 0.7 * Jetons.u; height: width; anchors.verticalCenter: parent.verticalCenter; color: Jetons.rayon(source.modelData.rayon).encre }
                         Column {
                             anchors { left: encre.right; leftMargin: 0.7 * Jetons.u; right: etat.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
-                            Texte { width: parent.width; text: source.modelData.chemin; elide: Text.ElideMiddle }
+                            Texte { width: parent.width; text: page.cheminLisible(source.modelData.chemin); elide: Text.ElideMiddle }
                             Texte { width: parent.width; color: source.introuvables > 0 ? "#e6432e" : Jetons.texte2; taille: 0.87 * Jetons.u
                                 text: "Rayon " + source.modelData.rayon + " · " + source.modelData.nombre + (source.modelData.nombre > 1 ? " titres" : " titre")
                                     + (source.introuvables > 0 ? " · " + source.introuvables + " introuvables : vérifiez le dossier" : "") }

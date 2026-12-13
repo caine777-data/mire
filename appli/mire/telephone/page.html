@@ -695,6 +695,8 @@ function formaterDuree(secondes) {
   const total = Math.max(0, Math.round(secondes || 0));
   const h = Math.floor(total / SECONDES_PAR_HEURE);
   const m = Math.floor((total % SECONDES_PAR_HEURE) / SECONDES_PAR_MINUTE);
+  // Un morceau ou une vidéo de moins d'une minute : « 0 min » ne dit rien, on donne les secondes.
+  if (total < SECONDES_PAR_MINUTE) return `${total} s`;
   return h > 0 ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`;
 }
 

@@ -185,10 +185,10 @@ def main() -> int:
         "lire": os.environ.get("MIRE_LIRE", "") == "1",
         "section": os.environ.get("MIRE_SECTION", ""),
         "volet": os.environ.get("MIRE_VOLET", "") == "1",
-        "chaine": int(os.environ.get("MIRE_CHAINE", "0")),
-        "fiche": int(os.environ.get("MIRE_FICHE", "0")),
-        "rang": int(os.environ.get("MIRE_RANG", "0")),
-        "delaiCapture": int(os.environ.get("MIRE_DELAI_CAPTURE", "0")),
+        "chaine": int(os.environ.get("MIRE_CHAINE") or 0),
+        "fiche": int(os.environ.get("MIRE_FICHE") or 0),
+        "rang": int(os.environ.get("MIRE_RANG") or 0),
+        "delaiCapture": int(os.environ.get("MIRE_DELAI_CAPTURE") or 0),
     })
     moteur.load(QUrl.fromLocalFile(str(DOSSIER / "mire" / "qml" / "Principal.qml")))
     if not moteur.rootObjects():
