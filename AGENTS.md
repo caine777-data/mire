@@ -955,3 +955,12 @@ En mode canapé seulement ; le mode bureau est inchangé (vérifié : aucun focu
 - Chaînes : `_albums` regroupe par dossier (une compilation reste entière), album nommé par sa première piste.
 - Vérifié à l'écran : fiche de deux films, Playlists vide, radio en mode Canapé. NON vérifié : Narrateur réel ; `titresLies` et `_albums` par dossier n'ont pas d'essai dédié (la série existante passe).
 - Reste à faire, hors feux verts de Cédric (INPI, question à TMDB, dépôt public) : essais sur de vrais postes (installeur Windows, Mac, Linux), vrai téléphone et conteneur Docker du serveur, une vraie radio du web, fermeture de mpv trop lente sur Mac, liste des genres et ambiances des stations à régler avec Cédric.
+
+## 0.40.0 (2026-12-13) : mise à jour en un clic (Windows)
+
+- `appli/mire/maj.py` : `telecharger_installeur` (flux par blocs, fichier `.partiel`, empreinte SHA-256, plafond de taille), `lancer_installeur` (Inno Setup `/SILENT /SUPPRESSMSGBOXES /NORESTART`, processus détaché), `adresse_installeur(version)` (adresse construite dans le code, numéro contrôlé), `installation_possible()` (Windows et appli compilée). Ces fonctions ne dépendent pas de Qt : reprenables telles quelles dans PodAdmin ou Pod Téléverseur. `Veille` : `installable`, `etatInstallation`, `avancement`, `erreurInstallation`, `installer()`, signal `pretAFermer` (branché sur `fenetre.close` dans `lancer.py`).
+- `ActionsMiseAJour.qml` : boutons communs au bandeau et au voile obligatoire. `MIRE_ESSAI_ETAT=installable` montre le bouton depuis les sources (un clic montre l'échec, la 9.9.9 n'existe pas).
+- `build.yml` : l'installeur relance Mire après une installation silencieuse (`[Code] InstallationSilencieuse`) ; le job `release` écrit `sha256` dans `version.json`.
+- Blocage à distance : non touché (`etat.json`, `etat_blocage`, voile).
+- Vérifié : essais (`test_maj.py` : téléchargement réel sur serveur local, empreinte fausse, fichier absent, serveur arrêté), bandeau et message d'échec à l'écran. NON vérifié : le circuit complet (installeur réel lancé, Mire fermée, remplacée, relancée) : il faut une version installée sur un poste puis une version suivante publiée sur `mire-releases`. Le dépôt public existe, vide (README seul), secret `RELEASES_TOKEN` en place ; première publication en attente du oui de Cédric.
+- Outils d'essai : le dossier temporaire a été vidé en cours de session (`patch.py` et `essai2.ps1` perdus, `essai2.ps1` réécrit dans le scratchpad). Ne pas compter dessus d'une session à l'autre.

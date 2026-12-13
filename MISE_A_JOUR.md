@@ -11,7 +11,14 @@ Repris de PodAdmin. Les copies installées de Mire lisent deux fichiers sur un d
 - **Mise à jour obligatoire** : un écran entier, « Une mise à jour est nécessaire », avec
   Télécharger et Quitter. Seulement si la publication a été cochée « obligatoire » ET si la
   version installée est sous la version minimale.
-- **Blocage** : un écran entier, « Mire n'est pas disponible », avec Quitter seul.
+- **Mise à jour en un clic (Windows installé, depuis la 0.40.0)** : le bouton s'appelle « Mettre à jour ».
+  Mire télécharge l'installeur de la version annoncée (jauge en pourcentage), compare son empreinte
+  SHA-256 à celle de `version.json`, le lance en silence et se ferme ; l'installeur remplace les
+  fichiers et relance Mire. Échec : message, « Réessayer » et « Page de téléchargement ».
+  Sur Mac, Linux ou depuis les sources, le bouton reste « Télécharger » (page du dépôt public).
+  Une version publiée sans `sha256` ne propose que « Télécharger ».
+- **Blocage** : un écran entier, « Mire n'est pas disponible », avec Quitter seul. Le blocage ne
+  dépend pas de la mise à jour en un clic : autre fichier (`etat.json`), autre code, inchangé.
 - **Réseau coupé, dépôt injoignable, fichier illisible** : rien ne change, dans aucun sens.
 
 Le blocage reçu est retenu sur le poste (`etat_distant.json` dans le dossier de données) :
