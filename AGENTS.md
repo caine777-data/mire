@@ -687,3 +687,11 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
 - `PageReglages.qml` : propriété `etatEcoute`, relue sur `ecouteChanged` et à chaque changement de réglage.
 - **Vérifié à l'écran** sur la série du NAS (13 épisodes, table `ecoutes` vidée dans une copie de la base) : « encore 13 épisodes » pendant l'écoute, puis « Tous les épisodes ont été écoutés. » sans quitter la page. Écoute complète en 78 s cette fois (50 s la première), 11 génériques sur 13 comme avant. Les dix essais passent (`test_reglages` a échoué une fois puis réussi deux fois sans changement : essai instable déjà connu).
 - **Limites** : le compteur descend par saison entière, pas épisode par épisode (les empreintes sont notées en fin de saison ; une écoute interrompue repart donc de zéro pour la saison en cours). Un épisode marqué ou refusé à la main avant d'avoir été écouté garde une empreinte vide : il n'est jamais écouté et ne sert pas de voisin aux autres. Sur une bibliothèque sans série, le texte dit quand même « Tous les épisodes ont été écoutés. ».
+
+## 0.17.2 (2026-12-13) : écoute notée épisode par épisode
+
+- **Chaque empreinte est notée dès que l'épisode est écouté** (signal `_episode_ecoute`, slot `_noter_empreinte`) : une écoute interrompue ne perd plus rien, et le compteur des Réglages descend épisode par épisode. `_saison_ecoutee` ne porte plus que les génériques trouvés.
+- **« Pas encore écouté » et « écouté sans rien donner » sont distingués** : empreinte vide dans le premier cas (c'est celle d'un épisode marqué ou refusé à la main), `EMPREINTE_SANS_SON` (un octet nul) dans le second. Un épisode marqué à la main est donc écouté lui aussi et sert de voisin aux autres. Les lignes à empreinte vide d'une base 0.17.0 ou 0.17.1 sont réécoutées une fois.
+- **Sans saison d'au moins deux épisodes**, les Réglages ne disent plus rien de l'écoute (slot `episodesDeSaisons()`).
+- **Vérifié** sur la série du NAS : arrêt à 30 s, 7 empreintes gardées, « encore 6 épisodes » à l'écran ; relance, 13 empreintes et 11 génériques, « Tous les épisodes ont été écoutés. ». Les dix essais passent.
+- **Demande de Cédric (2026-12-13), à concevoir** : un signe animé quand Mire travaille en fond (parcours des dossiers, écoute des génériques, fiches). Trois pistes proposées, choix attendu avant tout code.

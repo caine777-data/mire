@@ -57,7 +57,10 @@ FICHE_CHOISIE = 3         # choisie à la main : se rafraîchit par son identifi
 # Origine du générique noté pour un épisode (table ecoutes). Vide : écouté, rien trouvé pour l'instant.
 GENERIQUE_SON = "son"           # trouvé par le son commun aux épisodes de la saison
 GENERIQUE_MANUEL = "manuel"     # marqué par l'utilisateur sur cet épisode
-GENERIQUE_REFUS = "refus"       # l'utilisateur n'en veut pas : l'écoute ne le remplit plus
+GENERIQUE_REFUS = "refus"
+# Empreinte notée quand un épisode a été écouté sans rien donner (fichier muet, illisible). Une empreinte vide
+# veut dire « pas encore écouté » : c'est celle d'un épisode marqué à la main avant que l'écoute ne passe.
+EMPREINTE_SANS_SON = b"\x00"       # l'utilisateur n'en veut pas : l'écoute ne le remplit plus
 FICHE_REFUSEE = 4         # l'utilisateur n'en veut pas : on ne cherche plus
 OUBLI_APRES_S = 30 * 24 * 3600   # un titre dont le fichier a disparu reste masqué 30 jours, puis il est oublié
 PART_RETRAIT_MASSIF = 0.5        # au-delà de la moitié d'une source disparue d'un coup, on demande confirmation
@@ -283,6 +286,7 @@ class Bibliotheque(QObject):
     _fichiers_trouves = Signal(str, str, list, bool, object)    # dossier, rayon, fichiers décrits, parcours léger (nouveautés seules), relevé (vus, complet)
     _sonde_finie = Signal(str, str, float)          # chemin, vignette, durée
     _saison_ecoutee = Signal(list, list)            # empreintes nouvelles (chemin, octets), génériques (chemin, début, fin) de la saison
+    _episode_ecoute = Signal(str, bytes)            # chemin, empreinte : noté tout de suite, une écoute interrompue ne perd rien
     _ecoute_finie = Signal()
     ecouteChanged = Signal()                        # l'écoute des génériques a avancé : la page Réglages relit ce qu'il reste
     playlistChanged = Signal()
@@ -321,6 +325,7 @@ class Bibliotheque(QObject):
         self._ecoute_en_cours = False
         self._ferme = False
         self._saison_ecoutee.connect(self._noter_ecoute)
+        self._episode_ecoute.connect(self._noter_empreinte)
         self._ecoute_finie.connect(self._apres_ecoute)
         self._file_sondes: queue.Queue[str | None] = queue.Queue()
         threading.Thread(target=self._sonder_en_fond, daemon=True).start()
@@ -856,7 +861,8 @@ class Bibliotheque(QObject):
         for ligne in self._base.execute(
             "SELECT m.chemin, m.serie, m.saison, e.empreinte FROM presents m LEFT JOIN ecoutes e ON e.chemin = m.chemin "
             "WHERE m.serie != '' AND m.genre = 'video' ORDER BY m.saison, m.episode, m.chemin"):
-            saisons.setdefault((ligne["serie"].lower(), ligne["saison"]), []).append((ligne["chemin"], ligne["empreinte"]))
+            # Pas de ligne ou empreinte vide : l'épisode n'a pas encore été écouté.
+            saisons.setdefault((ligne["serie"].lower(), ligne["saison"]), []).append((ligne["chemin"], ligne["empreinte"] or None))
         # Un épisode seul n'a personne à qui être comparé ; une saison déjà écoutée en entier n'apprend rien de neuf.
         a_ecouter = [episodes for episodes in saisons.values() if len(episodes) >= 2 and any(empreinte is None for _chemin, empreinte in episodes)]
         if not a_ecouter:
@@ -870,7 +876,6 @@ class Bibliotheque(QObject):
         dossier_temporaire = Path(tempfile.mkdtemp(prefix="mire_ecoute_"))
         try:
             for episodes in saisons:
-                nouvelles: list[tuple[str, bytes]] = []
                 empreintes: list[bytes] = []
                 for chemin, empreinte in episodes:
                     if self._ferme or not self.ecoute_active:
@@ -881,14 +886,23 @@ class Bibliotheque(QObject):
                             empreintes.append(b"")
                             continue
                         empreinte = ecoute.empreinte_sonore(chemin, dossier_temporaire)
-                        nouvelles.append((chemin, empreinte))
-                    empreintes.append(empreinte)
+                        self._episode_ecoute.emit(chemin, empreinte or EMPREINTE_SANS_SON)
+                    # Un épisode écouté sans résultat ne dit rien aux autres : le consensus attend une empreinte vide.
+                    empreintes.append(b"" if empreinte == EMPREINTE_SANS_SON else empreinte)
                 trouves = generiques.par_consensus(empreintes)
                 resultats = [(chemin, *(trouve or (0.0, 0.0))) for (chemin, _empreinte), trouve in zip(episodes, trouves)]
-                self._saison_ecoutee.emit(nouvelles, resultats)
+                self._saison_ecoutee.emit([], resultats)
         finally:
             shutil.rmtree(dossier_temporaire, ignore_errors=True)
             self._ecoute_finie.emit()
+
+    @Slot(str, bytes)
+    def _noter_empreinte(self, chemin: str, empreinte: bytes) -> None:
+        if self._ferme:
+            return
+        self._base.execute("INSERT INTO ecoutes (chemin, empreinte) VALUES (?, ?) ON CONFLICT(chemin) DO UPDATE SET empreinte = excluded.empreinte", (chemin, empreinte))
+        self._base.commit()
+        self.ecouteChanged.emit()
 
     @Slot(list, list)
     def _noter_ecoute(self, nouvelles: list, resultats: list) -> None:
@@ -914,6 +928,13 @@ class Bibliotheque(QObject):
         return self._ecoute_en_cours
 
     @Slot(result=int)
+    def episodesDeSaisons(self) -> int:
+        """Nombre d'épisodes que l'écoute peut traiter : ceux des saisons d'au moins deux épisodes (pour la page Réglages)."""
+        return self._base.execute(
+            "SELECT COUNT(*) FROM presents m WHERE m.serie != '' AND m.genre = 'video' AND "
+            "(SELECT COUNT(*) FROM presents v WHERE v.genre = 'video' AND v.serie = m.serie COLLATE NOCASE AND v.saison = m.saison) >= 2").fetchone()[0]
+
+    @Slot(result=int)
     def episodesAEcouter(self) -> int:
         """Nombre d'épisodes dont le son n'a pas encore été écouté (pour la page Réglages).
 
@@ -922,7 +943,7 @@ class Bibliotheque(QObject):
         """
         return self._base.execute(
             "SELECT COUNT(*) FROM presents m LEFT JOIN ecoutes e ON e.chemin = m.chemin "
-            "WHERE m.serie != '' AND m.genre = 'video' AND e.empreinte IS NULL AND "
+            "WHERE m.serie != '' AND m.genre = 'video' AND (e.empreinte IS NULL OR length(e.empreinte) = 0) AND "
             "(SELECT COUNT(*) FROM presents v WHERE v.genre = 'video' AND v.serie = m.serie COLLATE NOCASE AND v.saison = m.saison) >= 2").fetchone()[0]
 
     # --- Ce que l'interface affiche ---

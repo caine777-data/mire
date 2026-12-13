@@ -42,7 +42,8 @@ Item {
     Connections { target: bibliotheque; function onEcouteChanged() { page.ecouteRelue++ } }
     readonly property string etatEcoute: {
         ecouteRelue; reglages.version
-        if (reglages.valeur("generiques_auto") !== "oui") return ""
+        // Sans saison d'au moins deux épisodes, il n'y a rien à écouter : on ne dit rien.
+        if (reglages.valeur("generiques_auto") !== "oui" || bibliotheque.episodesDeSaisons() === 0) return ""
         const reste = bibliotheque.episodesAEcouter()
         const episodes = reste > 1 ? reste + " épisodes" : "1 épisode"
         if (bibliotheque.ecouteEnCours()) return reste > 0 ? " Écoute en cours : encore " + episodes + "." : " Écoute en cours."

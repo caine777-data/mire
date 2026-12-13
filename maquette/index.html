@@ -501,6 +501,35 @@ nav .entree-chaines.actif { background: var(--surface-2); color: var(--texte); f
   /* Mouvement réduit : le logo reste fixe, seul le fondu vers l'accueil est gardé. */
   .scene-ouverture.plein.joue { animation: fondu-ouverture .4s 1.2s ease-in forwards !important; }
 }
+
+/* --- Frise des vidéos perso (proposition du 2026-12-13) ---
+   Le rayon se lit dans le temps : une année, ses mois le long d'un filet, et les clips tournés le même jour
+   réunis en un « moment ». Le carré vert marque un mois ; l'anneau blanc, comme sur la barre de lecture,
+   marque le présent (« ce jour-là »). */
+.bascule-affichage { margin-left: auto; display: flex; border: 1px solid var(--trait); }
+.bascule-affichage button { padding: .35rem .9rem; font-size: .88rem; color: var(--texte-2); min-height: 2.3rem; }
+.bascule-affichage button.actif { background: var(--rayon); color: var(--sur-rayon); font-weight: 600; }
+.frise { display: block; }
+.ce-jour { display: flex; align-items: center; gap: 1.2rem; border: 1px solid var(--trait); padding: 1rem 1.2rem; margin-bottom: .6rem; }
+.ce-jour .anneau { width: 1.3rem; height: 1.3rem; flex: none; box-sizing: border-box; border: .25rem solid var(--crete); border-radius: 50% !important; }
+.ce-jour p { flex: 1; } .ce-jour small { display: block; color: var(--texte-2); font-size: .85rem; }
+.ce-jour .jaquette { width: 9rem; flex: none; padding: 0; }
+.annee h2 { display: flex; align-items: baseline; gap: 1rem; font-size: 1.6rem; }
+.annee h2 small { font-family: "Schibsted Grotesk", sans-serif; font-weight: 400; font-size: .88rem; color: var(--texte-2); }
+.mois { display: grid; grid-template-columns: 7rem 1fr; }
+.mois-nom { position: relative; border-right: 1px solid var(--trait); padding-top: .1rem; font-family: "Unbounded", sans-serif; font-size: .78rem; font-weight: 600; }
+.mois-nom::after { content: ""; position: absolute; right: -.33rem; top: .3rem; width: .62rem; height: .62rem; background: var(--vert); }
+.mois-contenu { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 1.4rem 1rem; padding: 0 0 2rem 1.6rem; align-items: start; }
+/* Un moment se reconnaît d'un clip seul à sa mosaïque et à son compteur. */
+.mosaique { aspect-ratio: 16 / 9; display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; position: relative; }
+.mosaique i:first-child { grid-row: 1 / 3; }
+.mosaique span { position: absolute; left: 0; bottom: 0; background: var(--vert); color: #0c0c0c; font-size: .8rem; font-weight: 700; padding: .15rem .5rem; }
+.moment.ouvert .mosaique { outline: 2px solid var(--crete); outline-offset: 2px; }
+.moment-ouvert { grid-column: 1 / -1; border: 1px solid var(--trait); border-left: .3rem solid var(--vert); padding: 1rem 1.2rem 0; }
+.moment-ouvert header { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; }
+.moment-ouvert header p { flex: 1; min-width: 14rem; font-weight: 600; } .moment-ouvert header small { display: block; font-weight: 400; color: var(--texte-2); font-size: .85rem; }
+.moment-ouvert .rangee { grid-auto-columns: 9rem; }
+.canape .mois { grid-template-columns: 6rem 1fr; } .canape .mois-nom, .canape .annee h2 small, .canape .ce-jour small, .canape .moment-ouvert header small, .canape .mosaique span, .canape .bascule-affichage button { font-size: 1rem; }
 </style>
 </head>
 <body>
@@ -900,18 +929,94 @@ $('zone-tuiles').innerHTML = PLAYLISTS.map((p, i) => `<button class="tuile" data
 const ONGLETS = {
   'Films': { cartes: () => FILMS.map(carteFilm), filtres: ['Tous', 'Non vus', 'drame', 'aventure', 'à revoir'] },
   'Séries': { cartes: () => [], filtres: ['Toutes', 'En cours', 'Terminées'] },
-  'Vidéos perso': { cartes: () => PERSO.map(cartePerso), filtres: ['Toutes', '2025', '2024', '2023', 'famille', 'cours', 'sans étiquette'] },
+  'Vidéos perso': { cartes: () => PERSO.map(cartePerso), filtres: ['Toutes', 'famille', 'vacances', 'cours', 'sans étiquette'] },
   'Musique': { cartes: () => ALBUMS.map(carteAlbum), filtres: ['Albums', 'Artistes', 'Titres'] },
 };
 let rayonCourant = 'Films';
 const GRIS = ['#0c0c0c', '#2b2b2b', '#4a4a4a', '#6a6a6a', '#8b8b8b', '#adadad', '#d0d0d0', '#f6f6f0'];
 const mireVide = nom => `<div class="mire-attente"><div class="barres" data-barres></div><div class="echelle">${GRIS.map(g => `<i style="background:${g}"></i>`).join('')}</div>
   <div class="cartouche"><strong>${nom}</strong><p>Ce rayon est vide. Ajoutez un dossier de votre disque ou de votre NAS : les titres apparaîtront ici.</p><button class="bouton principal"><svg data-i="plus"></svg>Ajouter un dossier</button></div></div>`;
+// --- Frise des vidéos perso : années, mois, moments ---
+// Un moment = les clips tournés le même jour. Un clip : [heure de tournage, durée en secondes, teinte].
+// Sans nom donné par l'utilisateur, un moment porte sa date.
+const FRISE = [
+  { annee: 2025, mois: [
+    ['Octobre', [{ jour: '3 octobre', nom: 'Cours : prise en main de Pod', etiquettes: ['cours'], clips: [['14:05', 1860, 215]] }]],
+    ['Août', [
+      { jour: '12 août', nom: 'Plage de Gruissan', etiquettes: ['vacances', 'mer'], clips: [['10:42', 38, 195], ['10:51', 64, 185], ['11:20', 21, 30], ['15:07', 112, 200], ['15:40', 47, 40], ['19:05', 95, 20]] },
+      { jour: '14 août', etiquettes: ['vacances'], clips: [['09:30', 52, 150], ['12:15', 180, 120], ['18:48', 33, 25]] },
+    ]],
+    ['Mars', [{ jour: '9 mars', nom: 'Anniversaire, les 10 ans', etiquettes: ['famille'], clips: [['15:02', 240, 40], ['15:31', 410, 330], ['16:10', 95, 50], ['16:44', 335, 10]] }]],
+  ] },
+  { annee: 2024, mois: [
+    ['Août', [{ jour: '15 août', nom: 'Randonnée au lac', etiquettes: ['vacances', 'montagne'], clips: [['08:12', 44, 160], ['10:03', 71, 140], ['12:40', 128, 170], ['13:15', 26, 100], ['16:22', 91, 155]] }]],
+    ['Juin', [{ jour: '28 juin', nom: 'Spectacle de fin d\'année', etiquettes: ['famille', 'école'], clips: [['18:31', 2880, 300]] }]],
+  ] },
+  { annee: 2023, mois: [
+    ['Décembre', [
+      { jour: '24 décembre', nom: 'Noël chez Mamie', etiquettes: ['famille'], clips: [['19:12', 150, 8], ['20:40', 320, 350], ['22:05', 260, 20]] },
+      { jour: '16 décembre', etiquettes: [], ceJour: true, clips: [['16:50', 61, 210], ['17:02', 84, 230], ['17:30', 39, 250], ['17:41', 55, 220]] },
+    ]],
+  ] },
+];
+const MOMENTS = FRISE.flatMap(a => a.mois.flatMap(([, moments]) => moments.map(m => ({ ...m, annee: a.annee }))));
+// On arrondit à la minute avant de choisir l'unité : 3 590 s se dit « 1 h 00 », pas « 60 min ».
+const dureeEnSecondesDite = s => { const min = Math.round(s / 60); return s < 60 ? s + ' s' : min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + String(min % 60).padStart(2, '0'); };
+const dureeDe = m => m.clips.reduce((somme, c) => somme + c[1], 0);
+const nomDe = m => m.nom || m.jour;
+let affichagePerso = 'frise';
+
+function carteMoment(m, annee) {
+  const rang = MOMENTS.findIndex(x => x.jour === m.jour && x.annee === annee);
+  const sous = `${m.nom ? m.jour + ' · ' : ''}${dureeEnSecondesDite(dureeDe(m))}${m.etiquettes.length ? ' · ' + m.etiquettes.join(', ') : ''}`;
+  // Un seul clip ce jour-là : une carte ordinaire, qui se lit au clic.
+  if (m.clips.length === 1) return `<button class="carte" data-lire><div class="jaquette paysage" style="${degrade(m.clips[0][2])}"></div><div class="legende">${nomDe(m)}<small>${sous}</small></div></button>`;
+  return `<button class="carte moment" data-moment="${rang}" aria-expanded="false"><div class="mosaique">${m.clips.slice(0, 3).map(c => `<i style="${degrade(c[2])}"></i>`).join('')}<span>${m.clips.length} vidéos</span></div>
+    <div class="legende">${nomDe(m)}<small>${sous}</small></div></button>`;
+}
+function dessinerFrise() {
+  const ceJour = MOMENTS.find(m => m.ceJour);
+  const entete = `<div class="ce-jour"><i class="anneau"></i><div class="jaquette paysage" style="${degrade(ceJour.clips[0][2])}"></div>
+    <p>Ce jour-là, il y a trois ans<small>${ceJour.jour} ${ceJour.annee} · ${ceJour.clips.length} vidéos · ${dureeEnSecondesDite(dureeDe(ceJour))}</small></p><button class="bouton principal" data-lire><svg data-i="lecture"></svg>Lire</button></div>`;
+  return entete + FRISE.map(a => {
+    const tous = a.mois.flatMap(([, moments]) => moments);
+    const nb = tous.reduce((n, m) => n + m.clips.length, 0), duree = tous.reduce((s, m) => s + dureeDe(m), 0);
+    return `<section class="annee"><h2>${a.annee}<small>${nb} vidéos · ${dureeEnSecondesDite(duree)}</small></h2>
+      ${a.mois.map(([nom, moments]) => `<div class="mois"><span class="mois-nom">${nom}</span><div class="mois-contenu">${moments.map(m => carteMoment(m, a.annee)).join('')}</div></div>`).join('')}</section>`;
+  }).join('');
+}
+// Le détail s'ouvre sous la carte, sur toute la largeur du mois : on garde la frise sous les yeux.
+function ouvrirMoment(rang) {
+  const carte = document.querySelector(`[data-moment="${rang}"]`), dejaOuvert = carte?.classList.contains('ouvert');
+  document.querySelectorAll('.moment-ouvert').forEach(d => d.remove());
+  document.querySelectorAll('.moment').forEach(c => { c.classList.remove('ouvert'); c.setAttribute('aria-expanded', 'false'); });
+  if (!carte || dejaOuvert) return;
+  const m = MOMENTS[rang];
+  carte.classList.add('ouvert'); carte.setAttribute('aria-expanded', 'true');
+  carte.insertAdjacentHTML('afterend', `<div class="moment-ouvert"><header>
+    <p>${nomDe(m)}<small>${m.jour} ${m.annee} · de ${m.clips[0][0]} à ${m.clips.at(-1)[0]} · ${m.clips.length} vidéos</small></p>
+    <button class="bouton principal" data-lire><svg data-i="lecture"></svg>Lire d'une traite · ${dureeEnSecondesDite(dureeDe(m))}</button>
+    <button class="bouton">${m.nom ? 'Renommer' : 'Nommer ce moment'}</button><button class="bouton">Étiqueter</button><button class="bouton">Ajouter à une playlist</button></header>
+    <div class="rangee">${m.clips.map(([heure, duree, teinte]) => `<button class="carte" data-lire><div class="jaquette paysage" style="${degrade(teinte)}"></div><div class="legende">${heure}<small>${dureeEnSecondesDite(duree)}</small></div></button>`).join('')}</div></div>`);
+  poserIcones($('zone-grille'));
+}
+document.addEventListener('click', e => {
+  const moment = e.target.closest('[data-moment]'), affichage = e.target.closest('[data-affichage]');
+  if (moment) ouvrirMoment(+moment.dataset.moment);
+  if (affichage) { affichagePerso = affichage.dataset.affichage; montrerOnglet('Vidéos perso'); }
+});
+
 function montrerOnglet(nom) {
   rayonCourant = nom;
   $('rayon-titre').textContent = nom;
-  $('filtres').innerHTML = ONGLETS[nom].filtres.map((f, i) => `<button class="puce ${i ? '' : 'actif'}">${f}</button>`).join('') + '<span class="tri">Tri : ajout récent</span>';
-  $('zone-grille').innerHTML = ONGLETS[nom].cartes().join('') || mireVide(nom);
+  const enFrise = nom === 'Vidéos perso' && affichagePerso === 'frise';
+  // Les vidéos perso ont deux affichages ; les années quittent les filtres, la frise les porte déjà.
+  const bascule = nom === 'Vidéos perso'
+    ? `<div class="bascule-affichage" role="group" aria-label="Affichage du rayon">${['frise', 'grille'].map(a => `<button data-affichage="${a}" class="${a === affichagePerso ? 'actif' : ''}">${a[0].toUpperCase() + a.slice(1)}</button>`).join('')}</div>`
+    : '<span class="tri">Tri : ajout récent</span>';
+  $('filtres').innerHTML = ONGLETS[nom].filtres.map((f, i) => `<button class="puce ${i ? '' : 'actif'}">${f}</button>`).join('') + bascule;
+  $('zone-grille').classList.toggle('frise', enFrise);
+  $('zone-grille').innerHTML = enFrise ? dessinerFrise() : ONGLETS[nom].cartes().join('') || mireVide(nom);
   const vide = !ONGLETS[nom].cartes().length;
   $('filtres').style.display = vide ? 'none' : '';
   poserBarres($('zone-grille'));
@@ -1383,7 +1488,9 @@ $('choix-ouverture').addEventListener('click', e => {
 const demande = new URLSearchParams(location.search);
 if (demande.get('mode') === 'canape') choisirMode(true);
 if (demande.get('theme') === 'clair') document.documentElement.classList.add('clair');
+if (demande.get('affichage') === 'grille') affichagePerso = 'grille';
 if (ONGLETS[demande.get('rayon')]) { montrerOnglet(demande.get('rayon')); montrerVue('bibliotheque'); }
+if (demande.has('moment')) ouvrirMoment(+demande.get('moment') || 0);
 if (demande.get('vue') === 'fiche') document.querySelector('[data-fiche="La Dernière Écluse"]').click();
 else if ($('vue-' + demande.get('vue'))) montrerVue(demande.get('vue'));
 // ?focus=N pose le focus sur la N-ième carte, pour montrer l'état de focus sans clavier.

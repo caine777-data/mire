@@ -19,7 +19,7 @@ os.environ["PATH"] = str(ICI.parent / "banc_qml" / "libmpv") + os.pathsep + os.e
 
 from PySide6.QtCore import QCoreApplication, QUrl  # noqa: E402
 
-from mire.bibliotheque import REPOS_FICHIER_S, Bibliotheque  # noqa: E402
+from mire.bibliotheque import EMPREINTE_SANS_SON, REPOS_FICHIER_S, Bibliotheque  # noqa: E402
 from mire.generiques import DUREE_MAX_S, TRAMES_PAR_S, depuis_chapitres, par_consensus  # noqa: E402
 
 ATTENTE_MAX_S = 20
@@ -96,6 +96,12 @@ def essayer_repere() -> None:
     controler("le repère oublié disparaît pour toute la saison", biblio.generique(premier) == {} and biblio.generiqueEpisode(second) == {})
 
     # --- Ce que rapporte l'écoute de fond (ici donné à la main : les faux fichiers n'ont pas de son) ---
+    controler("deux épisodes peuvent être écoutés", biblio.episodesDeSaisons() == 2)
+    controler("un épisode marqué à la main reste à écouter", biblio.episodesAEcouter() == 2)
+    biblio._noter_empreinte(premier, b"abc")
+    controler("chaque épisode écouté est noté aussitôt", biblio.episodesAEcouter() == 1)
+    biblio._noter_empreinte(second, EMPREINTE_SANS_SON)
+    controler("un épisode écouté sans rien donner n'est pas réécouté", biblio.episodesAEcouter() == 0)
     biblio._noter_ecoute([(premier, b"abc"), (second, b"abc"), (autre_saison, b"abc")], [(premier, 30.0, 120.0), (second, 45.0, 135.0), (autre_saison, 0.0, 0.0)])
     controler("plus rien à écouter", biblio.episodesAEcouter() == 0)
     controler("l'écoute ne remplace pas un marquage fait à la main", biblio.generiqueEpisode(premier)["origine"] == "manuel")
