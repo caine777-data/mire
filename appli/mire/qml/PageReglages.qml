@@ -367,7 +367,23 @@ Item {
                     function onAvance() { page.fichesRestantes = fiches.restant(); page.etatFiches = fiches.etat(); page.fichesActives = fiches.actives() }
                 }
                 Note { width: parent.width; text: "En dehors de cette recherche, Mire n'envoie rien. Elle lit seulement, au démarrage, si une nouvelle version est disponible. Une image posée près de vos fichiers (poster.jpg, folder.jpg) passe toujours avant celle trouvée en ligne ; à défaut des deux, l'image est tirée de la vidéo." }
-                Note { visible: fiches.aUneCle(); width: parent.width; text: "This product uses the TMDB API but is not endorsed or certified by TMDB." }
+                // Attribution demandée par TMDB : son logo, non modifié et plus discret que celui de Mire, avec sa mention.
+                Row {
+                    visible: fiches.aUneCle()
+                    width: parent.width
+                    spacing: 0.8 * Jetons.u
+                    topPadding: 0.8 * Jetons.u
+                    Image {
+                        id: logoTmdb
+                        anchors.verticalCenter: mentionTmdb.verticalCenter
+                        height: 0.8 * Jetons.u
+                        width: height * implicitWidth / Math.max(1, implicitHeight)
+                        source: "../icone/tmdb.svg"
+                        // Dessiné plus grand que l'affichage : le logo reste net en canapé et sur un écran dense.
+                        sourceSize.height: 96
+                    }
+                    Note { id: mentionTmdb; topPadding: 0; width: parent.width - logoTmdb.width - parent.spacing; text: "This product uses the TMDB API but is not endorsed or certified by TMDB." }
+                }
                 Note { width: parent.width; text: "Mire " + application.version + " · Icare & Dédale" }
             }
         }

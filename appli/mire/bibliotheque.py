@@ -603,12 +603,13 @@ class Bibliotheque(QObject):
     def ficheSerie(self, serie: str) -> dict:
         """Ce que l'en-tête d'une série affiche au-dessus de ses épisodes."""
         e = self._base.execute(
-            "SELECT COUNT(*) AS episodes, COUNT(DISTINCT saison) AS saisons, MAX(resume) AS resume, MAX(genres) AS genres "
-            "FROM medias WHERE rayon = ? AND serie = ?", (RAYON_SERIES, serie)
+            "SELECT COUNT(*) AS episodes, COUNT(DISTINCT saison) AS saisons, MAX(resume) AS resume, MAX(genres) AS genres, "
+            "MAX(fiche_etat) AS etat FROM medias WHERE rayon = ? AND serie = ?", (RAYON_SERIES, serie)
         ).fetchone()
         image = self._image_de_serie(serie)
+        # Tous les épisodes portent la même fiche ; un épisode ajouté depuis attend encore la sienne, d'où le MAX.
         return {"episodes": e["episodes"], "saisons": e["saisons"], "resume": e["resume"] or "", "genres": e["genres"] or "",
-                "vignette": QUrl.fromLocalFile(image).toString() if image else ""}
+                "vignette": QUrl.fromLocalFile(image).toString() if image else "", "ficheEtat": e["etat"] or FICHE_A_CHERCHER}
 
     def _series(self) -> list[dict]:
         """Une carte par série, avec son image (voir _image_de_serie)."""

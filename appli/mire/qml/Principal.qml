@@ -502,7 +502,20 @@ ApplicationWindow {
                     // En tête des épisodes d'une série : sa jaquette, ses genres et son résumé. Défile avec la grille.
                     header: Item {
                         readonly property var serie: fenetre.serieDecrite
-                        readonly property bool utile: fenetre.serieOuverte !== "" && (!!serie.resume || !!serie.genres || !!serie.vignette)
+                        // États de la fiche en ligne : les mêmes valeurs que FICHE_* dans bibliotheque.py.
+                        readonly property int etatACherche: 0
+                        readonly property int etatTrouvee: 1
+                        readonly property int etatChoisie: 3
+                        readonly property bool aUneFiche: serie.ficheEtat === etatTrouvee || serie.ficheEtat === etatChoisie
+                        // Relu à chaque changement de la série : le réglage « Jaquettes et résumés en ligne » a pu bouger.
+                        readonly property bool enLigne: { fenetre.serieDecrite; return fiches.actives() }
+                        // Avec les fiches en ligne, l'en-tête sert aussi à en chercher une pour une série qui n'en a pas.
+                        readonly property bool utile: fenetre.serieOuverte !== "" && (!!serie.resume || !!serie.genres || !!serie.vignette || enLigne)
+                        id: enTete
+                        Connections { target: fenetre; function onSerieOuverteChanged() { choixSerie.visible = false } }
+                        // L'en-tête grandit après coup (ligne de la fiche, panneau, propositions) : la grille ne suit pas
+                        // d'elle-même et le haut de l'en-tête resterait caché. Tout se passe en haut de page : on y revient.
+                        onHeightChanged: Qt.callLater(grille.positionViewAtBeginning)
                         width: grille.width
                         height: utile ? enTeteSerie.height + 1.6 * Jetons.u : 0
                         visible: utile
@@ -534,6 +547,33 @@ ApplicationWindow {
                                     wrapMode: Text.WordWrap
                                     maximumLineCount: Jetons.canape ? 4 : 7
                                     lineHeight: 1.45
+                                }
+                                // --- Fiche en ligne : d'où elle vient, et de quoi la corriger (« Ce n'est pas la bonne série ») ---
+                                Flow {
+                                    visible: enTete.enLigne
+                                    width: parent.width
+                                    spacing: 0.9 * Jetons.u
+                                    Texte {
+                                        height: 2.9 * Jetons.u      // celle du bouton, qu'il soit montré ou non : la ligne ne saute pas
+                                        verticalAlignment: Text.AlignVCenter
+                                        width: Math.min(implicitWidth, parent.width)
+                                        color: Jetons.texte2
+                                        text: enTete.aUneFiche ? "Fournie par TMDB."
+                                            : enTete.serie.ficheEtat === enTete.etatACherche ? "Recherche en cours." : "Aucune fiche pour cette série."
+                                    }
+                                    Bouton {
+                                        visible: !choixSerie.visible && enTete.serie.ficheEtat !== enTete.etatACherche
+                                        texte: enTete.aUneFiche ? "Ce n'est pas la bonne série" : "Chercher une fiche"
+                                        onClique: { choixSerie.visible = true; choixSerie.ouvrir(fenetre.serieOuverte) }
+                                    }
+                                }
+                                ChoixFiche {
+                                    id: choixSerie
+                                    visible: false
+                                    width: parent.width
+                                    cible: "serie:" + fenetre.serieOuverte
+                                    aUneFiche: enTete.aUneFiche
+                                    onFerme: visible = false
                                 }
                             }
                         }

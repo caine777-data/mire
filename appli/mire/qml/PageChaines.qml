@@ -31,6 +31,16 @@ Item {
     function heureCourte(m) { return deux(Math.floor(m / 60) % 24) + ":" + deux(Math.floor(m % 60)) }
     function heureDite(m) { return (Math.floor(m / 60) % 24) + " h " + deux(Math.floor(m % 60)) }
     function dureeDite(m) { m = Math.max(1, Math.round(m)); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + deux(m % 60) }
+    // Télécommande : depuis les boutons du panneau, la flèche bas pose le focus sur le programme montré.
+    function entrerGrille() {
+        if (choix === null) return
+        const rang = lignes.findIndex(l => l.numero === choix.numero)
+        if (rang < 0) return
+        liste.positionViewAtIndex(rang, ListView.Contain)
+        const ligne = liste.itemAtIndex(rang)
+        const bloc = ligne ? ligne.blocA(choix.debut) : null
+        if (bloc) bloc.forceActiveFocus()
+    }
     function minuscule(t) { return t.charAt(0).toLowerCase() + t.slice(1) }
 
     function relire() {
@@ -118,8 +128,15 @@ Item {
                     encre: Jetons.rayon(panneau.ligne.encre).encre
                     texte: panneau.enCours ? "Prendre en cours de route" : "Regarder maintenant"
                     onClique: page.regarder(page.choix.numero, panneau.enCours ? -1 : page.choix.debut)
+                    Keys.onDownPressed: page.entrerGrille()
+                    Keys.onRightPressed: if (boutonDebut.visible) boutonDebut.forceActiveFocus()
                 }
-                Bouton { visible: panneau.enCours; texte: "Depuis le début"; onClique: page.regarder(page.choix.numero, page.choix.debut) }
+                Bouton {
+                    id: boutonDebut
+                    visible: panneau.enCours; texte: "Depuis le début"; onClique: page.regarder(page.choix.numero, page.choix.debut)
+                    Keys.onDownPressed: page.entrerGrille()
+                    Keys.onLeftPressed: boutonPrincipal.forceActiveFocus()
+                }
             }
         }
     }
@@ -285,6 +302,8 @@ Item {
                                     if (cible) cible.forceActiveFocus()
                                     return
                                 }
+                                // Rien au-dessus : on remonte aux boutons du panneau, d'où l'on est entré dans la grille.
+                                if (pas < 0) boutonPrincipal.forceActiveFocus()
                             }
 
                             visible: droite > gauche

@@ -570,3 +570,22 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
   et `faulthandler.dump_traceback_later` pour savoir où le fil principal attend.
 - Suite : logo TMDB dans « À propos » (la mention écrite y est déjà), « Ce n'est pas la bonne série », retrait des fichiers disparus,
   saut des génériques, build Mac.
+## 0.14.0 (2026-12-13) : logo TMDB, « Ce n'est pas la bonne série », flèches dans la grille des chaînes
+
+- Logo TMDB : `appli\mire\icone\tmdb.svg` (logo officiel « Alt short », page Logos & Attribution de themoviedb.org, non modifié),
+  posé en bas de Réglages > Bibliothèque, à gauche de la mention anglaise, haut de 0,8 u (choix de Cédric : bas des Réglages seulement).
+- « Ce n'est pas la bonne série » : dans l'en-tête d'une série ouverte (`Principal.qml`), ligne « Fournie par TMDB. » et bouton
+  (« Chercher une fiche » si la série n'en a pas). Panneau `ChoixFiche.qml` (titre à corriger, propositions, « Aucune fiche pour cette
+  série », « Annuler »), qui appelle `fiches.proposer / retenir / refuser` avec la cible « serie:Nom » ; rien de neuf côté Python,
+  sauf `ficheEtat` dans `Bibliotheque.ficheSerie`. La page d'un film garde son propre panneau (même logique : à réunir un jour).
+  L'en-tête grandit après coup : `onHeightChanged` ramène la grille en haut, sinon la jaquette restait cachée.
+- Grille des chaînes à la télécommande : flèche bas depuis les boutons du panneau = entrée dans la grille sur le programme montré
+  (`entrerGrille`) ; flèche haut depuis la première ligne = retour au bouton ; gauche et droite entre les deux boutons.
+- Essais d'écran : `MIRE_GESTES` accepte la molette (`délai:molette:x,y,crans`, crans négatifs pour descendre).
+- Vérifié par clics réels sur une copie de la base d'essai : logo rendu ; série : ouverture du panneau, refus (image d'épisode de
+  retour), nouvelle recherche, choix d'une proposition (état 3 sur les 8 épisodes) ; flèches : entrée, relâche enjambée, retour au
+  bouton, aller-retour complet sans blocage. Les huit essais passent.
+- NON VÉRIFIÉ : en-tête de série et logo en canapé ; panneau de série avec huit propositions (une seule obtenue) ; build Windows
+  (le dossier `icone` est déjà embarqué, le rendu SVG en version installée reste à voir).
+- Suite : retrait des fichiers disparus (distinguer NAS éteint), saut des génériques, build Mac ; navigation à la télécommande
+  hors de la grille (menu, rayons, réglages) ; `DESIGN.md` ; avant diffusion : libmpv LGPL, licences, INPI, question à TMDB.

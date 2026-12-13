@@ -127,6 +127,7 @@ def main() -> int:
     carte = next(c for c in biblio._series() if c["titre"] == "Hautes Terres")
     controler("la carte de la série prend la jaquette en ligne, les épisodes gardent leur image", carte["vignette"] == "serie.jpg" and ligne("s/HT/S01E01.mkv")["vignette"] == "locale.jpg")
     controler("l'en-tête de la série reçoit résumé, genres et compte", (biblio.ficheSerie("Hautes Terres")["resume"], biblio.ficheSerie("Hautes Terres")["genres"], biblio.ficheSerie("Hautes Terres")["episodes"]) == ("Des montagnes.", "Drame", 2))
+    controler("l'en-tête de la série dit qu'elle a une fiche (« Ce n'est pas la bonne série »)", biblio.ficheSerie("Hautes Terres")["ficheEtat"] == fiches.TROUVEE)
     controler("plus rien à chercher ensuite", biblio.sans_fiche(time.time() - fiches.RAFRAICHIR_APRES_S) == [])
     controler("six mois plus tard, tout est à redemander", len(biblio.sans_fiche(time.time() + 1)) == 3)
 
