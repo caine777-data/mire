@@ -11,6 +11,17 @@ ApplicationWindow {
     height: 900
     visible: true
     title: "Mire"
+    // Ce que Mire fait en fond, en une ligne ("" si rien) : parcours, images, écoute des génériques, puis fiches en ligne.
+    property int activiteRelue: 0
+    Connections { target: bibliotheque; function onActiviteChanged() { fenetre.activiteRelue++ } }
+    Connections { target: fiches; function onAvance() { fenetre.activiteRelue++ } }
+    readonly property string activite: {
+        activiteRelue
+        const travail = bibliotheque.activite()
+        if (travail !== "") return travail
+        const reste = fiches.restant()
+        return reste > 0 ? "Fiches en ligne : encore " + reste + (reste > 1 ? " titres" : " titre") : ""
+    }
     color: "#000000"
 
     // Menus et champs de Qt aux couleurs de l'habillage.
@@ -284,7 +295,30 @@ ApplicationWindow {
                 anchors { fill: parent; leftMargin: Jetons.canape ? fenetre.marge : 0.6 * Jetons.u; rightMargin: 0.6 * Jetons.u; topMargin: fenetre.margeV }
                 spacing: 0.25 * Jetons.u
                 Titre { text: "Mire"; graisse: 800; taille: 1.45 * Jetons.u; leftPadding: 0.6 * Jetons.u }
-                Barres { width: 5 * Jetons.u; height: 0.3 * Jetons.u; x: 0.6 * Jetons.u }
+                // Les barres s'animent tant que Mire travaille en fond ; le survol (ou un clic) dit à quoi.
+                // Un Item autour des barres : « Barres » est une rangée, elle alignerait la zone de survol et l'étiquette.
+                Item {
+                    id: barresTitre
+                    width: 5 * Jetons.u; height: 0.3 * Jetons.u; x: 0.6 * Jetons.u
+                    z: 1
+                    readonly property bool enTravail: fenetre.activite !== ""
+                    property bool detailMontre: false
+                    onEnTravailChanged: if (!enTravail) detailMontre = false
+                    Barres { anchors.fill: parent; enTravail: barresTitre.enTravail }
+                    // Zone plus haute que les barres (3 px) et qui couvre le titre : facile à viser.
+                    Item {
+                        y: -2 * Jetons.u; width: parent.width; height: 2.8 * Jetons.u
+                        HoverHandler { id: survolBarres }
+                        TapHandler { onTapped: barresTitre.detailMontre = !barresTitre.detailMontre }
+                    }
+                    Rectangle {
+                        visible: barresTitre.enTravail && (survolBarres.hovered || barresTitre.detailMontre)
+                        y: parent.height + 0.4 * Jetons.u
+                        width: detailActivite.implicitWidth + 1.2 * Jetons.u; height: detailActivite.implicitHeight + 0.6 * Jetons.u
+                        color: Jetons.surface; border { width: 1; color: Jetons.trait }
+                        Texte { id: detailActivite; anchors.centerIn: parent; text: fenetre.activite; taille: 0.87 * Jetons.u; color: Jetons.texte2; elide: Text.ElideNone }
+                    }
+                }
                 Item { width: 1; height: 0.9 * Jetons.u }
                 Repeater {
                     model: Jetons.rayons

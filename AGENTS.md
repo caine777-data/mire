@@ -694,4 +694,14 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
 - **« Pas encore écouté » et « écouté sans rien donner » sont distingués** : empreinte vide dans le premier cas (c'est celle d'un épisode marqué ou refusé à la main), `EMPREINTE_SANS_SON` (un octet nul) dans le second. Un épisode marqué à la main est donc écouté lui aussi et sert de voisin aux autres. Les lignes à empreinte vide d'une base 0.17.0 ou 0.17.1 sont réécoutées une fois.
 - **Sans saison d'au moins deux épisodes**, les Réglages ne disent plus rien de l'écoute (slot `episodesDeSaisons()`).
 - **Vérifié** sur la série du NAS : arrêt à 30 s, 7 empreintes gardées, « encore 6 épisodes » à l'écran ; relance, 13 empreintes et 11 génériques, « Tous les épisodes ont été écoutés. ». Les dix essais passent.
-- **Demande de Cédric (2026-12-13), à concevoir** : un signe animé quand Mire travaille en fond (parcours des dossiers, écoute des génériques, fiches). Trois pistes proposées, choix attendu avant tout code.
+
+## 0.18.0 (2026-12-13) : les barres de mire s'animent quand Mire travaille
+
+Demande de Cédric, piste A retenue parmi trois (barres du titre, ligne d'état en bas, signe sur les cartes).
+
+- **Barres sous le titre « Mire »** (colonne de gauche) : une vague d'ombre les parcourt tant qu'un travail de fond tourne. Au survol, ou après un clic sur le titre, une étiquette dit lequel : « Lecture des dossiers », « Images et durées : encore N fichiers », « Écoute des génériques : encore N épisodes », « Fiches en ligne : encore N titres ». Au repos, barres fixes et pas d'étiquette.
+- `bibliotheque.py` : signal `activiteChanged`, slot `activite()` (premier travail en cours : parcours, puis sondes, puis écoute), drapeau `_sonde_occupee`. `Barres.qml` : propriété `enTravail` (`pasVague`, `creuxVague`). `Principal.qml` : propriété `activite` de la fenêtre (bibliothèque, puis `fiches.restant()`), conteneur `barresTitre`.
+- **Vérifié à l'écran** pendant une écoute sur la série du NAS : barre assombrie par la vague, étiquette « Écoute des génériques : encore 9 épisodes » après un clic ; une fois l'écoute finie, barres pleines et pas d'étiquette. Les dix essais passent.
+- **Non vérifié** : le mouvement lui-même (captures fixes seulement), les textes du parcours, des sondes et des fiches à l'écran, le mode canapé.
+- **Limites** : les barres font 3 pixels de haut, le signe est discret. En mode canapé, sans souris, l'étiquette n'est pas atteignable (le détail de l'écoute reste dans Réglages > Lecture). L'étiquette recouvre « Accueil » le temps du survol.
+- **Erreur à ne pas refaire** : `git add -A` a embarqué en 0.17.2 `FEUILLE_DE_ROUTE.md` et `maquette/telephone.html`, écrits par la session de planification. Ajouter les fichiers par leur nom quand une autre session travaille dans le dossier.

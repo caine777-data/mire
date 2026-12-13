@@ -22,7 +22,7 @@ import uuid
 from pathlib import Path
 
 import mpv
-from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QUrl, Signal, Slot
+from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 
 from mire import ecoute, generiques
 from mire.noms import analyser
@@ -288,6 +288,7 @@ class Bibliotheque(QObject):
     _saison_ecoutee = Signal(list, list)            # empreintes nouvelles (chemin, octets), génériques (chemin, début, fin) de la saison
     _episode_ecoute = Signal(str, bytes)            # chemin, empreinte : noté tout de suite, une écoute interrompue ne perd rien
     _ecoute_finie = Signal()
+    activiteChanged = Signal()                      # un travail de fond commence, avance ou finit : les barres de l'en-tête le montrent
     ecouteChanged = Signal()                        # l'écoute des génériques a avancé : la page Réglages relit ce qu'il reste
     playlistChanged = Signal()
     mediaMesure = Signal()                          # la durée d'un fichier vient d'être lue : les chaînes sont à recomposer
@@ -326,6 +327,8 @@ class Bibliotheque(QObject):
         self._ferme = False
         self._saison_ecoutee.connect(self._noter_ecoute)
         self._episode_ecoute.connect(self._noter_empreinte)
+        self.ecouteChanged.connect(self.activiteChanged)
+        self._sonde_occupee = False     # écrit par le fil des sondes, lu par activite()
         self._ecoute_finie.connect(self._apres_ecoute)
         self._file_sondes: queue.Queue[str | None] = queue.Queue()
         threading.Thread(target=self._sonder_en_fond, daemon=True).start()
@@ -397,6 +400,7 @@ class Bibliotheque(QObject):
         if dossier in self._parcours_en_cours:
             return
         self._parcours_en_cours.add(dossier)
+        self.activiteChanged.emit()
         connus = None
         if leger:
             connus = frozenset(ligne["chemin"] for ligne in self._base.execute("SELECT chemin FROM medias WHERE chemin LIKE ? ESCAPE '|'", (self._motif_sous(dossier),)))
@@ -418,6 +422,8 @@ class Bibliotheque(QObject):
     @Slot(str, str, list, bool, object)
     def _ranger_fichiers(self, dossier: str, rayon: str, fiches: list, leger: bool, releve: dict) -> None:
         self._parcours_en_cours.discard(dossier)
+        # En fin de fonction plutôt qu'ici : les fichiers à sonder ne sont mis en file que plus bas.
+        QTimer.singleShot(0, self.activiteChanged.emit)
         signales = dict(self._introuvables)
         change, fiches = self._suivre_fichiers(dossier, fiches, releve["vus"], releve["complet"])
         if signales != self._introuvables:
@@ -626,6 +632,7 @@ class Bibliotheque(QObject):
         durees: dict[str, float] = {}
         sonde.observe_property("duration", lambda _nom, valeur: valeur and durees.__setitem__("valeur", valeur))
         while (chemin := self._file_sondes.get()) is not None:
+            self._sonde_occupee = True
             durees["valeur"] = 0.0
             vignette = ""
             if Path(chemin).suffix.lower() in EXTENSIONS_AUDIO:
@@ -663,6 +670,9 @@ class Bibliotheque(QObject):
 
     @Slot(str, str, float)
     def _noter_sonde(self, chemin: str, vignette: str, duree: float) -> None:
+        # La sonde suivante, s'il y en a une, relève le drapeau aussitôt : le compte de activite() reste juste à un fichier près.
+        self._sonde_occupee = False
+        self.activiteChanged.emit()
         self._base.execute(
             # La sonde finit parfois après la recherche en ligne : l'image tirée de la vidéo ne doit pas chasser la jaquette.
             "UPDATE medias SET vignette = CASE WHEN affiche = 1 OR ? = '' "
@@ -921,6 +931,19 @@ class Bibliotheque(QObject):
     def _apres_ecoute(self) -> None:
         self._ecoute_en_cours = False
         self.ecouteChanged.emit()
+
+    @Slot(result=str)
+    def activite(self) -> str:
+        """Ce que Mire fait en fond, en une ligne ("" si elle ne fait rien). Le premier travail en cours l'emporte."""
+        if self._parcours_en_cours:
+            return "Lecture des dossiers"
+        a_sonder = self._file_sondes.qsize() + (1 if self._sonde_occupee else 0)
+        if a_sonder:
+            return f"Images et durées : encore {a_sonder} fichier{'s' if a_sonder > 1 else ''}"
+        if self._ecoute_en_cours:
+            reste = self.episodesAEcouter()
+            return f"Écoute des génériques : encore {reste} épisode{'s' if reste > 1 else ''}" if reste else "Recherche des génériques"
+        return ""
 
     @Slot(result=bool)
     def ecouteEnCours(self) -> bool:
