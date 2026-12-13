@@ -23,6 +23,7 @@ from pathlib import Path
 import mpv
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QUrl, Signal, Slot
 
+from mire import generiques
 from mire.noms import analyser
 
 EXTENSIONS_VIDEO = {
@@ -97,6 +98,9 @@ CREATE TABLE IF NOT EXISTS medias (
     episode INTEGER NOT NULL DEFAULT 0, affiche INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS playlists (id INTEGER PRIMARY KEY, nom TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS elements (playlist INTEGER NOT NULL, rang INTEGER NOT NULL, chemin TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS generiques (
+    serie TEXT NOT NULL COLLATE NOCASE, saison INTEGER NOT NULL, debut REAL NOT NULL, fin REAL NOT NULL,
+    PRIMARY KEY (serie, saison));
 """
 COLONNES = ("chemin", "titre", "sous_titre", "rayon", "genre", "duree", "position", "vu", "vignette")
 
@@ -759,7 +763,40 @@ class Bibliotheque(QObject):
         if e is None:
             return {}
         reprise = e["position"] if e["position"] > SEUIL_REPRISE_S else 0.0
-        return {"chemin": chemin, "titre": e["titre"], "sousTitre": e["sous_titre"], "genre": e["genre"], "rayon": e["rayon"], "reprise": reprise}
+        return {"chemin": chemin, "titre": e["titre"], "sousTitre": e["sous_titre"], "genre": e["genre"], "rayon": e["rayon"], "reprise": reprise,
+                "serie": e["serie"], "saison": e["saison"]}
+
+    # --- Générique : le repère marqué une fois vaut pour toute la saison ---
+
+    def _saison_de(self, chemin: str) -> tuple[str, int] | None:
+        e = self._base.execute("SELECT serie, saison FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        return (e["serie"], e["saison"]) if e is not None and e["serie"] else None
+
+    @Slot(str, result="QVariantMap")
+    def generique(self, chemin: str) -> dict:
+        """Le repère du générique pour la saison de cet épisode : {debut, fin} en secondes, vide s'il n'y en a pas."""
+        saison = self._saison_de(chemin)
+        if saison is None:
+            return {}
+        e = self._base.execute("SELECT debut, fin FROM generiques WHERE serie = ? AND saison = ?", saison).fetchone()
+        return {"debut": e["debut"], "fin": e["fin"]} if e is not None else {}
+
+    @Slot(str, float, float, result=bool)
+    def marquerGenerique(self, chemin: str, debut: float, fin: float) -> bool:
+        """Retient le générique de la saison de cet épisode. Faux si ce n'est pas un épisode ou si la durée est invraisemblable."""
+        saison = self._saison_de(chemin)
+        if saison is None or not generiques.DUREE_MIN_S <= fin - debut <= generiques.DUREE_MAX_S:
+            return False
+        self._base.execute("INSERT OR REPLACE INTO generiques (serie, saison, debut, fin) VALUES (?, ?, ?, ?)", (*saison, debut, fin))
+        self._base.commit()
+        return True
+
+    @Slot(str)
+    def oublierGenerique(self, chemin: str) -> None:
+        saison = self._saison_de(chemin)
+        if saison is not None:
+            self._base.execute("DELETE FROM generiques WHERE serie = ? AND saison = ?", saison)
+            self._base.commit()
 
     # --- Ce que l'interface affiche ---
 

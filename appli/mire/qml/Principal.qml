@@ -80,6 +80,8 @@ ApplicationWindow {
         enCours = bibliotheque.infos(file[rangFile])
         videoOuverte = enCours.genre === "video"
         propositionTraitee = false
+        repereSaison = bibliotheque.generique(enCours.chemin)
+        debutMarque = -1
         appliquerReglages()
         lecteur.ouvrir(enCours.chemin, position !== undefined ? position : reglages.valeur("reprise") === "debut" ? 0 : enCours.reprise)
         // Un titre pris en cours de route sur une chaîne ne laisse pas de trace : zapper ne doit ni
@@ -87,6 +89,36 @@ ApplicationWindow {
         // note d'abord la position du titre précédent, selon la règle qui valait pour lui.
         lecteur.garderTrace(chaineSuivie.enDirect !== true)
         habillage.montrer()
+    }
+
+    // --- Générique : le repère marqué pour la saison l'emporte sur les chapitres du fichier ---
+    property var repereSaison: ({})
+    property real debutMarque: -1        // début du générique en cours de marquage, en secondes ; négatif hors marquage
+    readonly property bool estEpisode: !!enCours.serie
+    readonly property var generique: repereSaison.fin !== undefined ? repereSaison : lecteur.generiqueDuFichier
+    // La dernière seconde est exclue : le bouton ne doit pas clignoter au moment où l'on arrive à la fin.
+    readonly property bool dansGenerique: videoOuverte && generique.fin !== undefined && lecteur.position >= generique.debut && lecteur.position < generique.fin - 1
+    function dire(message) { messageAlerte = message; effacerAlerte.restart() }
+    function passerGenerique() {
+        lecteur.allerA(generique.fin)
+        habillage.montrer()
+    }
+    // Un seul bouton, trois temps : marquer le début, marquer la fin, puis oublier le repère.
+    function marquerGenerique() {
+        if (repereSaison.fin !== undefined) {
+            bibliotheque.oublierGenerique(enCours.chemin)
+            repereSaison = ({})
+            dire("Repère du générique oublié pour cette saison.")
+        } else if (debutMarque < 0) {
+            debutMarque = lecteur.position
+            dire("Début du générique noté à " + Jetons.duree(debutMarque) + ". Avancez jusqu'à sa fin, puis marquez-la.")
+        } else {
+            if (bibliotheque.marquerGenerique(enCours.chemin, debutMarque, lecteur.position)) {
+                repereSaison = bibliotheque.generique(enCours.chemin)
+                dire("Générique noté de " + Jetons.duree(repereSaison.debut) + " à " + Jetons.duree(repereSaison.fin) + ", pour toute la saison " + enCours.saison + ".")
+            } else dire("Repère refusé : un générique dure entre 15 secondes et 4 minutes. Recommencez par le début.")
+            debutMarque = -1
+        }
     }
 
     // --- Chaînes : la chaîne suivie dans le lecteur (voir chaines.py) ---
@@ -191,6 +223,8 @@ ApplicationWindow {
     // Volet ouvert, les flèches gardent leur rôle habituel : on doit pouvoir parcourir ses réglages.
     Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.zapper(1) }
     Shortcut { sequence: "Down"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.zapper(-1) }
+    // Entrée (OK de la télécommande) passe le générique tant que le bouton est à l'écran.
+    Shortcut { sequences: ["Return", "Enter"]; enabled: fenetre.dansGenerique && !voletReglages.visible; onActivated: fenetre.passerGenerique() }
     Shortcut { sequence: "F11"; onActivated: fenetre.visibility = fenetre.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }
 
     FolderDialog {
@@ -923,6 +957,15 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap; elide: Text.ElideNone; text: fenetre.messageAlerte }
         }
 
+        // Passer le générique : reste à l'écran même quand l'habillage s'est effacé, le temps du générique.
+        Rectangle {
+            visible: fenetre.dansGenerique && !voletReglages.visible
+            anchors { right: parent.right; bottom: parent.bottom; rightMargin: fenetre.marge; bottomMargin: 8.4 * Jetons.u + fenetre.margeV }
+            width: boutonGenerique.width; height: boutonGenerique.height
+            color: Jetons.fond
+            Bouton { id: boutonGenerique; principal: true; texte: "Passer le générique"; onClique: fenetre.passerGenerique() }
+        }
+
         // Bas : fil de lecture, temps, commandes.
         Rectangle {
             visible: habillage.montre
@@ -965,6 +1008,11 @@ ApplicationWindow {
                     visible: lecteur.sousTitres.length > 0
                     texte: "Sous-titres : " + (choisis ? choisis.libelle : "aucun")
                     onClique: lecteur.sousTitresSuivants()
+                }
+                Bouton {
+                    visible: fenetre.estEpisode
+                    texte: fenetre.repereSaison.fin !== undefined ? "Oublier le générique" : fenetre.debutMarque < 0 ? "Générique : début" : "Générique : fin"
+                    onClique: fenetre.marquerGenerique()
                 }
                 Bouton { texte: "Image et son"; principal: voletReglages.visible; onClique: voletReglages.visible = !voletReglages.visible }
                 Bouton { texte: "Plein écran"; onClique: fenetre.visibility = fenetre.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }

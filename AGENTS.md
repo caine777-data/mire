@@ -609,7 +609,31 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
 - Vérifié : `essais\test_disparus.py` (19 contrôles : disparu, revenu, dossier injoignable, renommé, déplacé entre sources,
   disparition massive et confirmation, oubli) ; les neuf essais passent ; Mire sur une copie de la base des classiques (NAS) :
   530 tailles relevées au premier passage, aucun faux absent.
-- NON VÉRIFIÉ : ligne « introuvables » et bouton dans Réglages à l'écran ; renommage réel sur le NAS (je n'y écris pas) ;
-  sous-dossier illisible ; Mac (un appel de plus par fichier au parcours, coût sur un gros NAS à mesurer).
+- Vérifié ensuite (2026-12-13) : ligne « N introuvables » et bouton « Masquer ces titres » à l'écran (24 faux films, 14 supprimés) ;
+  sous-dossier aux droits retirés (relevé incomplet, rien masqué) ; sur le NAS, en lecture seule : 530 empreintes identiques à la
+  base, aucune en double. Rappel : le garde-fou ne joue qu'à partir de 10 titres disparus.
+- NON VÉRIFIÉ : renommage réel sur le NAS (je n'y écris pas) ; Mac (un appel de plus par fichier, coût sur un gros NAS à mesurer).
 - Rappel (décision du 2026-12-12) : le gros chantier du moteur est la libmpv LGPL à compiler avant la première diffusion.
 - Suite : saut des génériques, build Mac, télécommande hors de la grille, `DESIGN.md`, puis avant diffusion (libmpv LGPL, licences, INPI, TMDB).
+
+## 0.16.0 (2026-12-13) : passer le générique
+
+- Choix de Cédric : repérage par les chapitres du fichier, sinon par un repère marqué une fois pour la saison ; un bouton
+  « Passer le générique », rien ne saute tout seul.
+- `generiques.py` (logique pure) : `depuis_chapitres` retient un chapitre nommé Opening, Intro, OP, ou Générique/Credits sans mot de
+  fin, commençant dans la première moitié et durant de 15 s à 4 min.
+- `lecteur.py` : observe `chapter-list`, propriété `generiqueDuFichier` ({debut, fin} ou vide).
+- `bibliotheque.py` : table `generiques` (serie, saison, debut, fin) ; `generique(chemin)`, `marquerGenerique` (refuse hors
+  15 s à 4 min et hors épisode), `oublierGenerique` ; `infos` rend aussi `serie` et `saison`.
+- `Principal.qml` : le repère de saison l'emporte sur les chapitres ; bouton « Passer le générique » en bas à droite, visible même
+  habillage effacé, touche Entrée ; dans la barre d'un épisode, un bouton à trois temps « Générique : début », « Générique : fin »,
+  « Oublier le générique », avec un message de confirmation.
+- Vérifié : `essais\test_generiques.py` (21 contrôles), les dix essais passent ; à l'écran sur deux épisodes fabriqués par ffmpeg :
+  bouton sur le chapitre « Opening », Entrée saute à sa fin, marquage sur l'épisode 2, repère appliqué à l'épisode 1.
+- NON VÉRIFIÉ : mode canapé, vraie série du NAS, largeur de la barre avec de longs libellés de pistes, Mac.
+- Limites : repère faux si le générique change de place d'un épisode à l'autre ; les repères ne sont pas synchronisés entre postes.
+- Idée retenue pour la suite (question de Cédric sur Plex) : détection automatique par empreinte sonore commune aux épisodes
+  d'une saison (comme Plex et l'extension Intro Skipper de Jellyfin), à ranger dans la même table. À vérifier d'abord : mpv
+  peut-il sortir le son du début d'un épisode sans outil de plus.
+- Suite : détection automatique des génériques (essai), build Mac, télécommande hors de la grille, `DESIGN.md`, puis avant
+  diffusion (libmpv LGPL, licences, INPI, TMDB).

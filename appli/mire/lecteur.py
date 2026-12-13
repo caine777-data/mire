@@ -20,6 +20,7 @@ from PySide6.QtCore import Property, QTimer, Signal, Slot
 from PySide6.QtOpenGL import QOpenGLFramebufferObject
 from PySide6.QtQuick import QQuickFramebufferObject
 
+from mire import generiques
 from mire.reglages_mpv import a_besoin_d_ombrage, options_mpv, regard_effectif, texte_ombrage
 
 # Ombrages écrits à la demande (un petit fichier par regard). Dossier temporaire : rien à sauvegarder.
@@ -101,6 +102,7 @@ class LecteurMpv(QQuickFramebufferObject):
     enPauseChanged = Signal()
     cheminChanged = Signal()
     pistesChanged = Signal()
+    chapitresChanged = Signal()
     fini = Signal()                               # le fichier est arrivé à sa fin
     alerte = Signal(str)                          # message pour l'utilisateur
     a_enregistrer = Signal(str, float, float)     # chemin, position, durée
@@ -131,6 +133,7 @@ class LecteurMpv(QQuickFramebufferObject):
         self._en_pause = False
         self._pistes_son: list[dict] = []
         self._sous_titres: list[dict] = []
+        self._chapitres: list[dict] = []
         self._pistes_son_a_essayer: list[int] = []
         self._ouverture_en_attente = False
         self._reglages: dict = {}
@@ -161,6 +164,7 @@ class LecteurMpv(QQuickFramebufferObject):
         self.mpv.observe_property("duration", self._sur_duree)
         self.mpv.observe_property("pause", self._sur_pause)
         self.mpv.observe_property("track-list", self._sur_pistes)
+        self.mpv.observe_property("chapter-list", self._sur_chapitres)
         self.mpv.observe_property("eof-reached", self._sur_fin)
         self.mpv.event_callback("file-loaded")(lambda _evenement: self._fichier_charge.emit())
         self.mpv.event_callback("end-file")(self._sur_fin_de_fichier)
@@ -178,6 +182,7 @@ class LecteurMpv(QQuickFramebufferObject):
     def _sur_duree(self, _nom, valeur) -> None:
         self._duree = valeur or 0.0
         self.dureeChanged.emit()
+        self.chapitresChanged.emit()      # le générique lu dans les chapitres dépend aussi de la durée
 
     def _sur_pause(self, _nom, valeur) -> None:
         self._en_pause = bool(valeur)
@@ -194,6 +199,10 @@ class LecteurMpv(QQuickFramebufferObject):
                 sous_titres.append(entree)
         self._pistes_son, self._sous_titres = son, sous_titres
         self.pistesChanged.emit()
+
+    def _sur_chapitres(self, _nom, chapitres) -> None:
+        self._chapitres = list(chapitres or [])
+        self.chapitresChanged.emit()
 
     def _sur_fin(self, _nom, valeur) -> None:
         if valeur:
@@ -387,6 +396,13 @@ class LecteurMpv(QQuickFramebufferObject):
     chemin = Property(str, lambda self: self._chemin, notify=cheminChanged)
     pistesSon = Property("QVariantList", lambda self: self._pistes_son, notify=pistesChanged)
     sousTitres = Property("QVariantList", lambda self: self._sous_titres, notify=pistesChanged)
+
+    def _get_generique_du_fichier(self) -> dict:
+        """Le générique de début d'après les chapitres du fichier : {debut, fin} en secondes, vide s'il n'y en a pas."""
+        trouve = generiques.depuis_chapitres(self._chapitres, self._duree) if self._chemin else None
+        return {"debut": trouve[0], "fin": trouve[1]} if trouve else {}
+
+    generiqueDuFichier = Property("QVariantMap", _get_generique_du_fichier, notify=chapitresChanged)
 
     # --- Fermeture ---
 
