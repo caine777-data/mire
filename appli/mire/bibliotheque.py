@@ -50,8 +50,9 @@ A_FICHES_DE_FILM = "rayon NOT IN ('Séries', 'Vidéos perso', 'Musique')"
 FILTRE_GENRE = "(', ' || genres || ', ') LIKE ?"
 ANNEES_PAR_DECENNIE = 10
 SANS_FILTRE = {"genre": "", "decennie": 0, "non_vus": False}
-# Instant (14 décembre 2026) à partir duquel la fiche d'une série apporte son année de première diffusion (version 0.42.0).
-ANNEE_DES_SERIES_DEPUIS = 1797202800
+# Numéro de révision de la base (PRAGMA user_version) : il dit quelles reprises de données ont déjà été faites.
+# 1 : les fiches de séries rangées avant que Mire ne garde leur année sont redemandées une fois (version 0.42.0).
+REVISION_ANNEE_DES_SERIES = 1
 REPRENDRE_MAX = 6                # cartes de la rangée « Reprendre » de l'accueil
 RECENTS_MAX = 14                 # cartes de la rangée « Ajoutés récemment »
 # Des épisodes arrivés à moins d'une semaine d'écart sont une même livraison : une seule carte pour la série.
@@ -452,7 +453,17 @@ class Bibliotheque(QObject):
         self._reunir_series()
         for ordre in INDEX:
             self._base.execute(ordre)
+        self._reprendre_donnees()
         self._base.commit()
+
+    def _reprendre_donnees(self) -> None:
+        """Reprises à ne faire qu'une fois par base, suivies par son numéro de révision. Ne valide pas : l'appelant le fait."""
+        revision = self._base.execute("PRAGMA user_version").fetchone()[0]
+        if revision < REVISION_ANNEE_DES_SERIES:
+            # Leur fiche est tenue pour périmée : la recherche en ligne la redemande et rapporte l'année de la série.
+            self._base.execute(f"UPDATE medias SET fiche_le = 0 WHERE rayon = ? AND serie != '' AND annee = 0 "
+                               f"AND fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE})", (RAYON_SERIES,))
+            self._base.execute(f"PRAGMA user_version = {REVISION_ANNEE_DES_SERIES}")
 
     def _sauvegarder_du_jour(self) -> None:
         """Une copie de la base par jour de lancement (voir sauvegarde.py). Un échec n'empêche pas d'ouvrir Mire."""
@@ -970,10 +981,8 @@ class Bibliotheque(QObject):
         films = self._base.execute(f"SELECT chemin, titre, annee, fiche_etat, fiche_id FROM presents WHERE {A_FICHES_DE_FILM} AND ({attente} OR {sans_titre})", (avant,))
         cibles = [(f["chemin"], f["titre"], f["annee"], False, f["fiche_id"] if f["fiche_etat"] == FICHE_CHOISIE else 0) for f in films]
         # Tous les épisodes d'une série portent la même fiche : un seul suffit à la décrire.
-        # Une fiche de série rangée avant que Mire ne garde son année est redemandée une fois, pour la recevoir.
-        sans_annee = f"(fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND fiche_le < {ANNEE_DES_SERIES_DEPUIS})"
         series = self._base.execute(f"SELECT serie, MAX(fiche_etat) AS etat, MAX(fiche_id) AS identifiant FROM presents "
-                                    f"WHERE rayon = ? AND serie != '' AND ({attente} OR {sans_annee}) GROUP BY serie", (RAYON_SERIES, avant))
+                                    f"WHERE rayon = ? AND serie != '' AND {attente} GROUP BY serie", (RAYON_SERIES, avant))
         return cibles + [(PREFIXE_SERIE + s["serie"], s["serie"], 0, True, s["identifiant"] if s["etat"] == FICHE_CHOISIE else 0) for s in series]
 
     @Slot(result="QVariantList")
