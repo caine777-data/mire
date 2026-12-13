@@ -26,7 +26,8 @@ DOSSIER = Path(__file__).parent
 # Appli compilée (PyInstaller) : la bibliothèque de mpv est rangée avec les autres, dans le dossier de l'appli.
 # Depuis les sources, elle reste dans le dossier du banc d'essai (elle n'est pas dans le dépôt : 118 Mo).
 EST_COMPILEE = getattr(sys, "frozen", False)
-DOSSIER_LIBMPV = Path(sys._MEIPASS) if EST_COMPILEE else DOSSIER.parent / "banc_qml" / "libmpv"
+# MIRE_LIBMPV : pour essayer depuis les sources une autre bibliothèque (la compilation LGPL de la CI).
+DOSSIER_LIBMPV = Path(sys._MEIPASS) if EST_COMPILEE else Path(os.environ.get("MIRE_LIBMPV") or DOSSIER.parent / "banc_qml" / "libmpv")
 # python-mpv cherche libmpv au moment de l'import : dans le PATH sous Windows (libmpv-2.dll), par les
 # chemins de bibliothèques du système ailleurs. Mac compilé : libmpv.dylib est dans l'appli, on l'y envoie.
 # Linux : libmpv est celle du système (paquet libmpv2), Mire ne l'embarque pas.

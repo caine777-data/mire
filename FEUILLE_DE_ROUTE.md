@@ -86,3 +86,9 @@ fiche à réunir, vignettes M2TS et TS.
 
 libmpv LGPL compilée en CI puis banc de compatibilité rejoué ; mentions de licences dans « À propos » ; nom « Mire » à
 l'INPI (classes 9, 38, 41) ; question à TMDB sur la clé partagée ; dépôt public `mire-releases` et jeton (feu vert de Cédric).
+
+## 7. Demande de Cédric du 2026-12-13 (pendant l'audit)
+
+Radios : une animation qui suive le rythme de la musique (ou autre idée du même ordre), à faire après l'audit. Pistes à
+proposer à Cédric avant tout code. Fait technique à vérifier d'abord : mpv sait donner le niveau du son en direct
+(filtre `astats` ou `ebur128` lu par `af-metadata`), sans dépendance nouvelle.

@@ -99,6 +99,18 @@ def texte_ombrage(regard: dict, moitie: bool = False) -> str:
     )
 
 
+def couper_ytdl(lecteur) -> None:
+    """Interdit à mpv de passer une adresse à youtube-dl : Mire ne lit que des fichiers et des flux directs.
+
+    L'option n'existe que dans une libmpv compilée avec les scripts Lua (c'est un script qui appelle
+    youtube-dl). La compilation LGPL de Mire n'en a pas : il n'y a alors rien à couper.
+    """
+    try:
+        lecteur["ytdl"] = False
+    except AttributeError:
+        pass
+
+
 def options_mpv(reglages: dict, ombrage: str = "") -> dict:
     """Rend les options mpv à poser pour ces réglages. ombrage : chemin du fichier d'ombrage, ou vide."""
     regard = regard_effectif(reglages)

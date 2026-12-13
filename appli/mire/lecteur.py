@@ -21,7 +21,7 @@ from PySide6.QtOpenGL import QOpenGLFramebufferObject
 from PySide6.QtQuick import QQuickFramebufferObject
 
 from mire import generiques
-from mire.reglages_mpv import a_besoin_d_ombrage, options_mpv, regard_effectif, texte_ombrage
+from mire.reglages_mpv import a_besoin_d_ombrage, couper_ytdl, options_mpv, regard_effectif, texte_ombrage
 
 # Ombrages écrits à la demande (un petit fichier par regard). Dossier temporaire : rien à sauvegarder.
 DOSSIER_OMBRAGES = Path(tempfile.gettempdir()) / "mire_ombrages"
@@ -118,8 +118,8 @@ class LecteurMpv(QQuickFramebufferObject):
             keep_open="yes",          # en fin de fichier on garde la dernière image, l'interface décide de la suite
             sub_auto="fuzzy",         # sous-titres posés à côté du fichier
             audio_file_auto="fuzzy",  # pistes son posées à côté du fichier
-            ytdl=False,
         )
+        couper_ytdl(self.mpv)
         self.contexte_rendu: mpv.MpvRenderContext | None = None
         self._chemin = ""
         self._reprise_s = 0.0

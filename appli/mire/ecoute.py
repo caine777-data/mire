@@ -11,6 +11,7 @@ from pathlib import Path
 import mpv
 
 from mire import generiques
+from mire.reglages_mpv import couper_ytdl
 
 DELAI_MAX_S = 120       # un NAS qui se réveille ou un fichier abîmé ne doit pas bloquer la file
 
@@ -23,8 +24,9 @@ def empreinte_sonore(chemin: str, dossier_temporaire: Path) -> bytes:
         vid="no", sid="no", ao="pcm", ao_pcm_file=str(sortie), af=generiques.graphe_enveloppe(),
         # Un canal par bande : sans cela mpv ramènerait le tout à de la stéréo.
         audio_channels="7.1", end=str(generiques.DUREE_ANALYSEE_S),
-        ytdl=False, audio_file_auto="no", sub_auto="no", network_timeout=10,
+        audio_file_auto="no", sub_auto="no", network_timeout=10,
     )
+    couper_ytdl(ecouteur)
     try:
         ecouteur.play(chemin)
         ecouteur.wait_for_playback(timeout=DELAI_MAX_S)

@@ -53,10 +53,13 @@ permissions:
   contents: read
 
 env:
-  # Bibliothèque de mpv : trop lourde pour le dépôt (118 Mo), rangée dans une Release de ce dépôt.
-  # L'empreinte est celle du fichier essayé avec l'appli : un autre fichier arrête la compilation.
+  # Bibliothèque de mpv pour Windows : la compilation LGPL du workflow libmpv.yml (mpv -Dgpl=false, FFmpeg sans
+  # --enable-gpl), rangée dans une Release de ce dépôt avec les bibliothèques dont elle dépend et LICENCES.txt.
+  # L'empreinte est celle de l'archive essayée avec l'appli et le banc de compatibilité (46 formats sur 46) :
+  # une autre archive arrête la compilation.
   LIBMPV_RELEASE: libmpv
-  LIBMPV_SHA256: 0CDEA144D82472C0FA7B74E6184D30CBEA123D2BCAD9F4F8DEC9BDED4FCCB62A
+  LIBMPV_ARCHIVE: libmpv-lgpl-windows.zip
+  LIBMPV_SHA256: DE3A69A31A95BA7ED7E1AE5F49F3FEF72D25240F344006C0AA063485190586A4
 
 jobs:
   # ─────────────────────────────── WINDOWS ───────────────────────────────
@@ -80,12 +83,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download $env:LIBMPV_RELEASE --repo $env:GITHUB_REPOSITORY --pattern "libmpv-2.dll" --dir libmpv
-          $empreinte = (Get-FileHash libmpv/libmpv-2.dll -Algorithm SHA256).Hash
+          gh release download $env:LIBMPV_RELEASE --repo $env:GITHUB_REPOSITORY --pattern $env:LIBMPV_ARCHIVE --dir .
+          $empreinte = (Get-FileHash $env:LIBMPV_ARCHIVE -Algorithm SHA256).Hash
           if ($empreinte -ne $env:LIBMPV_SHA256) {
-            Write-Error "libmpv-2.dll n'a pas l'empreinte attendue ($empreinte)."
+            Write-Error "$env:LIBMPV_ARCHIVE n'a pas l'empreinte attendue ($empreinte)."
             exit 1
           }
+          Expand-Archive $env:LIBMPV_ARCHIVE -DestinationPath libmpv
 
       # Clé TMDB de l'éditeur (secret TMDB_TOKEN, « API Read Access Token ») : elle n'est jamais dans le dépôt.
       # Sans le secret, le fichier est vide et Mire se passe des fiches en ligne.
@@ -106,7 +110,8 @@ jobs:
             --add-data "$r\appli\mire\icone;mire\icone" `
             --add-data "$r\appli\mire\telephone;mire\telephone" `
             --add-data "$r\appli\mire\cle_tmdb.txt;mire" `
-            --add-binary "$r\libmpv\libmpv-2.dll;." `
+            --add-binary "$r\libmpv\*.dll;." `
+            --add-data "$r\libmpv\LICENCES.txt;." `
             --collect-all certifi `
             --paths "$r\appli" `
             appli\lancer.py
@@ -117,6 +122,18 @@ jobs:
             Write-Error "dist/Mire/Mire.exe est absent : la compilation n'a pas produit ce qui est attendu."
             exit 1
           }
+
+      # L'appli compilée s'ouvre-t-elle avec la libmpv LGPL ? Non bloquant : la machine de compilation n'a pas de carte
+      # graphique, et OpenGL peut y manquer. Un échec se lit dans le journal ; l'installeur reste à essayer sur un vrai poste.
+      - name: Essai de lancement
+        continue-on-error: true
+        run: |
+          $env:MIRE_QUITTER = "1"; $env:MIRE_OUVERTURE = "aucune"
+          $env:MIRE_CAPTURE = "$env:RUNNER_TEMP\capture.png"; $env:MIRE_DONNEES = "$env:RUNNER_TEMP\donnees"
+          $appli = Start-Process dist\Mire\Mire.exe -PassThru -RedirectStandardError "$env:RUNNER_TEMP\mire.err"
+          if (-not $appli.WaitForExit(120000)) { $appli.Kill(); Write-Warning "Mire ne s'est pas fermée seule en deux minutes." }
+          Get-Content "$env:RUNNER_TEMP\mire.err" -ErrorAction SilentlyContinue | Select-Object -First 30
+          if (-not (Test-Path $env:MIRE_CAPTURE)) { Write-Warning "Pas de capture : l'appli ne s'est pas ouverte."; exit 1 }
 
       - name: Installer Inno Setup
         run: choco install innosetup -y --no-progress
