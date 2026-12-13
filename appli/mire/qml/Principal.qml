@@ -346,6 +346,7 @@ ApplicationWindow {
     }
     function retourLecteur() {
         if (voletReglages.visible) { voletReglages.visible = false; prendreBarre(boutonImageSon); return }
+        if (voletSuite.visible) { voletSuite.ouvert = false; prendreBarre(boutonSoiree); return }
         // Premier appui : la barre vient, focus sur « Retour ». Un second appui, focus resté là, arrête la lecture.
         // Ailleurs dans la barre, Retour ne fait que la ranger : un appui malheureux ne coupe pas le film.
         if (!habillage.montre || !habillage.barreEnMain) prendreBarre(retour)
@@ -1490,7 +1491,7 @@ ApplicationWindow {
                 spacing: 0.4 * Jetons.u
                 // Les libellés de pistes viennent des fichiers et peuvent être très longs : « Son » et « Sous-titres » se partagent
                 // ce qui reste de la barre une fois comptés les autres boutons, pour ne jamais recouvrir les commandes de gauche.
-                readonly property real fixes: (boutonGenerique2.visible ? boutonGenerique2.width + spacing : 0) + boutonImageSon.width + boutonPleinEcran.width + 3 * spacing
+                readonly property real fixes: (boutonGenerique2.visible ? boutonGenerique2.width + spacing : 0) + boutonImageSon.width + boutonPleinEcran.width + boutonSoiree.width + (boutonSuite.visible ? boutonSuite.width + spacing : 0) + 4 * spacing
                 readonly property real placePistes: filVideo.width - fixes - (barreLecture.serree ? 0 : commandesGauche.width + 2 * Jetons.u)
                 Bouton {
                     readonly property var choisie: lecteur.pistesSon.find(p => p.choisie)
@@ -1512,12 +1513,66 @@ ApplicationWindow {
                     texte: fenetre.aUnRepere ? "Oublier le générique" : fenetre.debutMarque < 0 ? "Générique : début" : "Générique : fin"
                     onClique: fenetre.marquerGenerique()
                 }
-                Bouton { id: boutonImageSon; texte: "Image et son"; principal: voletReglages.visible; onClique: voletReglages.visible = !voletReglages.visible }
+                // La file n'a de bouton que lorsqu'elle contient quelque chose : la barre est déjà chargée.
+                Bouton {
+                    id: boutonSuite
+                    visible: fenetre.aSuivre.length > 0
+                    texte: "À suivre (" + fenetre.aSuivre.length + ")"
+                    principal: voletSuite.visible
+                    onClique: { voletReglages.visible = false; voletSuite.ouvert = !voletSuite.ouvert }
+                }
+                Bouton { id: boutonSoiree; texte: "Soirée"; principal: fenetre.soiree; onClique: fenetre.soiree = !fenetre.soiree }
+                Bouton { id: boutonImageSon; texte: "Image et son"; principal: voletReglages.visible; onClique: { voletSuite.ouvert = false; voletReglages.visible = !voletReglages.visible } }
                 Bouton { id: boutonPleinEcran; texte: "Plein écran"; onClique: fenetre.visibility = fenetre.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }
             }
         }
     }
 
+    // Volet « À suivre » : la file, à droite de l'image comme le volet Image et son (l'un ferme l'autre).
+    Rectangle {
+        id: voletSuite
+        property bool ouvert: false
+        parent: habillage
+        // Une file vidée (dernier titre retiré ou lu) referme le volet : il n'aurait plus rien à montrer.
+        visible: ouvert && fenetre.aSuivre.length > 0
+        onVisibleChanged: {
+            if (!visible) ouvert = false
+            else if (Jetons.canape) Qt.callLater(() => fenetre.premierFocus(voletSuite))
+        }
+        Keys.onPressed: event => fenetre.toucheSpatiale(event, voletSuite, null)
+        anchors { right: parent.right; top: parent.top; rightMargin: fenetre.marge; topMargin: fenetre.margeV }
+        width: 26 * Jetons.u
+        height: Math.min(contenuSuite.implicitHeight + 2 * Jetons.u, parent.height - fenetre.margeV - barreLecture.height - 0.8 * Jetons.u)
+        color: Jetons.fond; border.width: 1; border.color: Jetons.trait
+        clip: true
+        Column {
+            id: contenuSuite
+            anchors { fill: parent; margins: Jetons.u }
+            spacing: 0.5 * Jetons.u
+            Titre { text: "À suivre"; bottomPadding: 0.2 * Jetons.u }
+            Repeater {
+                model: fenetre.aSuivre
+                Row {
+                    id: ligneSuite
+                    required property string modelData
+                    required property int index
+                    spacing: 0.4 * Jetons.u
+                    Texte {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: contenuSuite.width - commandesSuite.width - ligneSuite.spacing
+                        elide: Text.ElideRight
+                        text: (ligneSuite.index + 1) + ". " + (bibliotheque.infos(ligneSuite.modelData).titre || "")
+                    }
+                    Row {
+                        id: commandesSuite
+                        spacing: 0.4 * Jetons.u
+                        Bouton { texte: "Monter"; enabled: ligneSuite.index > 0; opacity: enabled ? 1 : 0.35; onClique: fenetre.monterDansLaSuite(ligneSuite.index) }
+                        Bouton { texte: "Retirer"; onClique: fenetre.retirerDeLaSuite(ligneSuite.index) }
+                    }
+                }
+            }
+        }
+    }
     // Volet Image et son : à droite de l'image, au-dessus de la barre de commandes.
     VoletImageSon {
         id: voletReglages

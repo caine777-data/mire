@@ -853,3 +853,10 @@ En mode canapé seulement ; le mode bureau est inchangé (vérifié : aucun focu
 - **Vérifié** : dans la vraie appli, un titre lu puis deux mis à la suite, le second monté, passent dans le bon ordre, Soirée posée sans refus de mpv ; page en format téléphone contre le vrai serveur (Soirée, « + », file de 3, monter, retirer, compteur de l'onglet).
 - **NON vérifié** : l'effet du filtre Soirée à l'oreille, un vrai téléphone, « Mettre à la suite » du menu à l'écran.
 - **Pas fait** : aucun bouton ni témoin « Soirée » sur le poste lui-même (seul le téléphone le montre), file invisible sur le poste, file perdue à la fermeture. À proposer à Cédric.
+
+## 0.28.0 (2026-12-13) : Soirée et file « À suivre » sur le poste
+
+- Barre du lecteur (`Principal.qml`) : bouton « Soirée » (plein quand le mode est actif) et bouton « À suivre (n) », présent seulement quand la file n'est pas vide.
+- Volet `voletSuite` (à droite de l'image, comme Image et son ; l'un ferme l'autre) : titres numérotés, « Monter » et « Retirer » par ligne ; il se referme quand la file se vide ; Retour le ferme en mode canapé (`retourLecteur`).
+- Vu à l'écran : boutons dans la barre, Soirée allumée, volet ouvert, un titre retiré à la souris. NON vérifié : « Monter » à la souris, le volet à la télécommande, une file longue (pas de défilement dans le volet).
+- Reste : file perdue à la fermeture de Mire (voulu pour l'instant).
