@@ -109,8 +109,10 @@ class LecteurMpv(QQuickFramebufferObject):
     fini = Signal()                               # le fichier est arrivé à sa fin
     alerte = Signal(str)                          # message pour l'utilisateur
     a_enregistrer = Signal(str, float, float)     # chemin, position, durée
+    ferme = Signal()                              # mpv est arrêté proprement : l'appli peut quitter
     _fichier_charge = Signal()
     _echec_ouverture = Signal()
+    _rendu_libere = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -146,6 +148,8 @@ class LecteurMpv(QQuickFramebufferObject):
         self._options_posees: dict = {}
         # Faux pour un titre pris en cours de route sur une chaîne : sa position n'est pas notée.
         self._garde_trace = True
+        self._fermeture_demandee = False
+        self.arrete_proprement = False
 
         # Sens vertical vérifié sur une mire horodatée : mpv dessine déjà dans le sens du tampon de Qt
         # (flip_y=False dans render), il ne faut donc pas de miroir ici.
@@ -154,6 +158,7 @@ class LecteurMpv(QQuickFramebufferObject):
         self.surface_prete.connect(self._ouvrir_en_attente)
         self._fichier_charge.connect(self._apres_chargement)
         self._echec_ouverture.connect(self._signaler_echec)
+        self._rendu_libere.connect(self._finir)
 
         self._minuterie_verification = QTimer(self, singleShot=True, interval=DELAI_VERIFICATION_MS)
         self._minuterie_verification.timeout.connect(self._verifier_image_et_son)
@@ -424,12 +429,34 @@ class LecteurMpv(QQuickFramebufferObject):
 
     # --- Fermeture ---
 
+    # Ordre imposé par mpv : son contexte de dessin doit être libéré dans le fil de rendu, contexte OpenGL
+    # actif, AVANT l'arrêt de mpv (sinon plantage 0xC0000409, constaté). D'où trois temps :
+    #   1. l'interface annonce la fermeture (preparerFermeture) et laisse Qt défaire sa scène ;
+    #   2. Qt prévient depuis le fil de rendu (sceneGraphInvalidated), où liberer_rendu rend le contexte ;
+    #   3. de retour dans le fil d'interface, _finir arrête mpv et émet « ferme ».
+
+    @Slot()
+    def preparerFermeture(self) -> None:
+        """La fenêtre se ferme : la prochaine scène défaite par Qt est la dernière."""
+        self._fermeture_demandee = True
+        # Par défaut Qt garde sa scène quand la fenêtre se cache : on lui demande de la défaire.
+        if self.window() is not None:
+            self.window().setPersistentSceneGraph(False)
+
     def liberer_rendu(self) -> None:
-        """À appeler dans le fil de rendu, avant fermer() : mpv plante si on l'arrête avec son contexte de dessin."""
+        """Appelé dans le fil de rendu quand Qt défait sa scène. Sans effet hors fermeture."""
+        # Qt défait aussi sa scène quand la carte graphique se réinitialise : là, la lecture doit survivre.
+        if not self._fermeture_demandee:
+            return
         if self.contexte_rendu is not None:
             self.contexte_rendu.free()
             self.contexte_rendu = None
+        self._rendu_libere.emit()
 
-    def fermer(self) -> None:
-        self._enregistrer_position()
+    @Slot()
+    def _finir(self) -> None:
+        if self.arrete_proprement:
+            return
         self.mpv.terminate()
+        self.arrete_proprement = True
+        self.ferme.emit()

@@ -29,7 +29,7 @@ DOSSIER_LIBMPV = Path(sys._MEIPASS) if EST_COMPILEE else DOSSIER.parent / "banc_
 # python-mpv cherche libmpv-2.dll dans le PATH au moment de l'import.
 os.environ["PATH"] = str(DOSSIER_LIBMPV) + os.pathsep + os.environ["PATH"]
 
-from PySide6.QtCore import QCoreApplication, Qt, QUrl  # noqa: E402  (après la modification du PATH)
+from PySide6.QtCore import QCoreApplication, Qt, QTimer, QUrl  # noqa: E402  (après la modification du PATH)
 from PySide6.QtGui import QGuiApplication, QIcon  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType  # noqa: E402
 from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
@@ -68,6 +68,9 @@ def dossier_donnees() -> Path:
 
 DOSSIER_DONNEES = dossier_donnees()
 
+# Temps laissé à Qt et à mpv pour se défaire proprement à la fermeture ; au-delà, on quitte quand même.
+DELAI_FERMETURE_MS = 2000
+
 # Windows : numéro du réglage « Afficher les animations » (SPI_GETCLIENTAREAANIMATION).
 REGLAGE_ANIMATIONS_WINDOWS = 0x1042
 
@@ -96,15 +99,18 @@ def horloge_des_chaines() -> datetime:
     return maintenant
 
 
-def mode_ouverture() -> str:
+def mode_ouverture(choisie: str) -> str:
     """Quelle ouverture jouer : "complete", "reduite" (logo fixe) ou "aucune".
 
-    MIRE_OUVERTURE l'impose pour les essais ; sans elle, c'est le réglage du système qui décide.
+    MIRE_OUVERTURE l'impose pour les essais. Sinon c'est le réglage « Animation d'ouverture »,
+    sauf que le système a le dernier mot : s'il demande moins d'animations, la complète devient le logo fixe.
     """
     impose = os.environ.get("MIRE_OUVERTURE", "")
     if impose:
         return impose
-    return "reduite" if mouvement_reduit() else "complete"
+    if choisie == "complete" and mouvement_reduit():
+        return "reduite"
+    return choisie
 
 
 def main() -> int:
@@ -135,6 +141,7 @@ def main() -> int:
     def suivre_seuil_vu() -> None:
         bibliotheque.part_vu = float(reglages.valeur("part_vu"))
         bibliotheque.ecoute_active = reglages.valeur("generiques_auto") == "oui"
+        chaines.regler_jeunesse(str(reglages.valeur("antenne_jeunesse")))
 
     reglages.change.connect(suivre_seuil_vu)
     bibliotheque.restauree.connect(reglages.relire)
@@ -151,7 +158,7 @@ def main() -> int:
     contexte.setContextProperty("fiches", fiches)
     contexte.setContextProperty("radios", radios)
     contexte.setContextProperty("telecommande", telecommande)
-    contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES), "ouverture": mode_ouverture()})
+    contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES), "ouverture": mode_ouverture(str(reglages.valeur("ouverture")))})
     for nom in ("rayon", "reprendre", "recents", "elements", "playlists"):
         contexte.setContextProperty("modele" + nom.capitalize(), getattr(bibliotheque, "modele_" + nom))
     contexte.setContextProperty("essai", {
@@ -200,15 +207,28 @@ def main() -> int:
     lecteur.cheminChanged.connect(suivre_lecture)
     suivre_lecture()
 
+    # Fermeture : la fenêtre se cache, Qt défait sa scène et prévient depuis le fil de rendu, où le lecteur
+    # rend le contexte de dessin de mpv ; mpv est ensuite arrêté et l'appli quitte (voir lecteur.py).
+    # Le délai est un garde-fou : si Qt ne prévient pas, on quitte quand même, sans toucher à mpv.
+    application.setQuitOnLastWindowClosed(False)
+    fenetre.sceneGraphInvalidated.connect(lecteur.liberer_rendu, Qt.ConnectionType.DirectConnection)
+    lecteur.ferme.connect(application.quit)
+
+    def surveiller_fermeture() -> None:
+        if not fenetre.isVisible():
+            QTimer.singleShot(DELAI_FERMETURE_MS, application.quit)
+
+    fenetre.visibleChanged.connect(surveiller_fermeture)
+
     code = application.exec()
     # La position de reprise a été notée à la fermeture de la fenêtre (onClosing).
     telecommande.fermer()
     synchro.fermer()      # dépose l'état final pour les autres postes, avant de fermer la base
     bibliotheque.fermer()
-    # Sortie immédiate : Qt ne rend pas la main au fil de rendu avant la fin du processus,
-    # donc le contexte de dessin de mpv est encore vivant ici, et arrêter mpv dans cet état
-    # fait planter (0xC0000409, constaté). Tout est enregistré : on laisse le système reprendre le reste.
-    # TODO: démonter mpv proprement (libérer le contexte dans le fil de rendu) avant la diffusion.
+    if not lecteur.arrete_proprement:
+        print("Fermeture : mpv n'a pas pu être arrêté proprement (délai dépassé).", file=sys.stderr)
+    # Sortie immédiate, même après un arrêt propre de mpv : tout est enregistré, et laisser Python défaire
+    # Qt objet par objet n'apporte rien à l'utilisateur (ordre de destruction fragile entre QML et Python).
     # Appli compilée sans console : les deux sorties n'existent pas.
     for sortie in (sys.stdout, sys.stderr):
         if sortie is not None:

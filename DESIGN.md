@@ -316,3 +316,12 @@ La maquette fait foi ; ces règles précisent ou remplacent ce qui précède.
 - Ouverture en mire : sept barres plein écran et nom en très grand (Unbounded 800), 0,75 s, puis repli des barres vers le bandeau en 0,5 s. Supprimée si le système demande moins d'animations.
 - Écran de veille (canapé, hors lecture vidéo) : mire à 45 % d'opacité, cartouche avec nom, horloge et titre en pause, qui change de place toutes les 20 s.
 - Canapé : aucun texte secondaire sous 1 rem ; trois vignettes « Reprendre » entières dans la zone sûre.
+
+## Ajouts du 2026-12-13 (prototype 0.32.0)
+
+- Ouverture : trois réglages (« Complète », « Logo fixe », « Aucune »), dans Réglages, Lecture, « Au lancement ». Le système garde le dernier mot : s'il demande moins d'animations, la complète devient le logo fixe.
+- Chaînes : grille d'antenne (une ligne par chaîne, heure courante en cartouche clair, programme en cours cerné), panneau de détail au-dessus avec « Prendre en cours de route » (bouton à l'encre de la chaîne) et « Depuis le début ». Une chaîne en relâche ou hors de ses heures d'antenne garde sa ligne, avec une phrase à la place des programmes (« Fin des programmes, reprise à 8 h »).
+- Bandeau de chaîne (lecteur vidéo) : cartouche opaque en bas à gauche, filet d'encre à gauche, numéro et nom, titre en clair, « Ensuite ». Chaîne Musique : pas de bandeau, la barre claire du bas porte « Chaîne 6 · Musique » et deux boutons « Chaîne − » et « Chaîne + ».
+- Cartes carrées pour tout ce qui n'est pas une vidéo : morceaux (pochette), radios, stations maison.
+- Message de l'appli : cartouche opaque au filet clair, en haut, centré sur l'image pendant une vidéo et sur la page (à droite du rail) dans la bibliothèque. Il s'efface seul après neuf secondes. Un seul message à la fois.
+- Panneaux de choix : un seul composant pour corriger une fiche, film ou série (titre, champ, « Chercher », sorties au-dessus de la liste, propositions).

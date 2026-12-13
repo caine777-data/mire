@@ -156,6 +156,20 @@ def main() -> int:
     a_21h = chaines.passage_a(cine, 21 * 3600)
     controler("à 21 h, le passage trouvé couvre bien 21 h", a_21h.debut <= 21 * 3600 < a_21h.fin)
 
+    print("Heures d'antenne")
+    controler("« 08:00-19:30 » se lit", chaines.heures_d_antenne("08:00-19:30") == (8 * 3600, 19.5 * 3600))
+    controler("un réglage vide ou illisible ne donne pas d'heures", chaines.heures_d_antenne("") is None and chaines.heures_d_antenne("19:30-08:00") is None and chaines.heures_d_antenne("matin") is None)
+    controler("les heures se disent « 8 h » et « 19 h 30 »", chaines.heure_dite(8 * 3600) == "8 h" and chaines.heure_dite(19.5 * 3600) == "19 h 30")
+    bornee = chaines.Chaine(99, "Bornée", "", "accueil", list(cine.emissions), ouverture_s=8 * 3600, fermeture_s=19.5 * 3600)
+    passages = chaines.grille(bornee)
+    controler("la grille commence à l'ouverture", passages[0].debut == 8 * 3600)
+    controler("la dernière émission finit avant la fermeture, sans être coupée",
+              passages[-1].fin <= 19.5 * 3600 and passages[-1].fin - passages[-1].debut == passages[-1].emission.duree)
+    controler("rien avant l'ouverture ni après la dernière émission",
+              chaines.passage_a(bornee, 7 * 3600) is None and chaines.passage_a(bornee, passages[-1].fin) is None and chaines.passage_a(bornee, 23 * 3600) is None)
+    controler("à 10 h, la chaîne bornée émet", chaines.passage_a(bornee, 10 * 3600) is not None)
+    controler("une chaîne sans heures émet encore à 23 h 59", chaines.passage_a(cine, chaines.JOUR_S - 1) is not None)
+
     print("Prise en cours de route")
     album = chaines.Passage(musique.emissions[0], 1000, 1000 + musique.emissions[0].duree)
     controler("dans un album : 9 minutes après le début, troisième morceau, à 1 minute", chaines.point_de_lecture(album, 1000 + 9 * MINUTE) == (2, 60))

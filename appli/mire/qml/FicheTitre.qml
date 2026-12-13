@@ -21,9 +21,6 @@ Item {
     property var f: ({})                 // ce que rend bibliotheque.fiche
     property bool enLigne: false         // la fiche de ce titre peut venir de TMDB
     property bool choix: false           // panneau « Ce n'est pas le bon film » ouvert
-    property bool attente: false
-    property var propositions: []
-    property string message: ""
     readonly property var rayon: Jetons.rayon(f.rayon || "Films")
     readonly property bool aUneFiche: f.ficheEtat === etatTrouvee || f.ficheEtat === etatChoisie
     readonly property string meta: [f.annee > 0 ? String(f.annee) : "", f.duree > 0 ? Jetons.duree(f.duree) : "", f.genres || "",
@@ -36,14 +33,7 @@ Item {
     }
     function ouvrirChoix() {
         choix = true
-        champ.text = f.titre
-        demander()
-    }
-    function demander() {
-        attente = true
-        propositions = []
-        message = ""
-        fiches.proposer(chemin, champ.text)
+        choixFilm.ouvrir(f.titre)
     }
     onCheminChanged: {
         choix = false
@@ -55,12 +45,6 @@ Item {
     Connections {
         target: fiches
         function onChange() { page.relire() }
-        function onPropositions(chemin, liste, message) {
-            if (chemin !== page.chemin) return
-            page.attente = false
-            page.propositions = liste
-            page.message = message
-        }
     }
 
     Flickable {
@@ -167,49 +151,15 @@ Item {
                         }
                     }
 
-                    // --- Choisir une autre fiche ---
-                    Column {
+                    // --- Choisir une autre fiche : le même panneau que pour une série (ChoixFiche.qml) ---
+                    ChoixFiche {
+                        id: choixFilm
                         visible: page.choix
                         width: Math.min(parent.width, 44 * Jetons.u)
-                        spacing: 0.6 * Jetons.u
-                        topPadding: 0.6 * Jetons.u
-                        Titre { text: "Quel film est-ce ?" }
-                        Row {
-                            spacing: 0.6 * Jetons.u
-                            TextField {
-                                id: champ
-                                width: 24 * Jetons.u
-                                height: 2.9 * Jetons.u
-                                placeholderText: "Le titre du film"
-                                font.family: Jetons.policeTexte
-                                font.pixelSize: Jetons.u
-                                color: Jetons.texte
-                                leftPadding: 0.9 * Jetons.u
-                                background: Rectangle { color: Jetons.surface; border.width: champ.activeFocus ? 0.2 * Jetons.u : 1; border.color: champ.activeFocus ? Jetons.crete : Jetons.trait }
-                                onAccepted: page.demander()
-                            }
-                            Bouton { texte: "Chercher"; onClique: page.demander() }
-                        }
-                        // Au-dessus de la liste : sous huit résultats, ces deux sorties seraient hors de l'écran.
-                        Row {
-                            spacing: 0.6 * Jetons.u
-                            Bouton {
-                                visible: page.aUneFiche
-                                texte: "Aucune fiche pour ce film"
-                                onClique: { page.choix = false; fiches.refuser(page.chemin) }
-                            }
-                            Bouton { texte: "Annuler"; onClique: { page.choix = false; boutonLire.forceActiveFocus() } }
-                        }
-                        Texte { visible: text !== ""; width: parent.width; color: Jetons.texte2; text: page.attente ? "Recherche en cours." : page.message }
-                        Repeater {
-                            model: page.propositions
-                            delegate: Proposition {
-                                onChoisie: {
-                                    page.choix = false
-                                    fiches.retenir(page.chemin, modelData.identifiant)
-                                }
-                            }
-                        }
+                        cible: page.chemin
+                        estSerie: false
+                        aUneFiche: page.aUneFiche
+                        onFerme: { page.choix = false; boutonLire.forceActiveFocus() }
                     }
                 }
             }

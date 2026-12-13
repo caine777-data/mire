@@ -106,7 +106,9 @@ def essayer_mpv() -> None:
                 poser({"dialogues": dialogues, "egaliseur": egaliseur, "volume_egal": volume_egal}, nom)
                 depart = lecteur.time_pos
                 limite = time.monotonic() + ATTENTE_SON_S
-                while time.monotonic() < limite and (lecteur.time_pos is None or lecteur.time_pos == depart):
+                # On attend aussi le retour du son : mpv relance sa chaîne à chaque réglage, et pendant ce court
+                # instant il n'annonce aucun format de son (c'était la cause des échecs occasionnels de cet essai).
+                while time.monotonic() < limite and (lecteur.time_pos is None or lecteur.time_pos == depart or not lecteur.audio_params):
                     time.sleep(0.05)
                 # La lecture avance et le son est toujours décodé : la chaîne de filtres a été acceptée.
                 controler(lecteur.time_pos != depart and bool(lecteur.audio_params), f"{nom} : la lecture s'est figée ou le son n'est plus décodé")

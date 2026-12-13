@@ -119,6 +119,9 @@ class Chaine:
     jours: tuple[int, ...] | None = None    # None : émet tous les jours
     relache: str = ""                       # ce qu'affiche sa ligne les autres jours
     perso: bool = False
+    # Heures d'antenne, en secondes depuis minuit. Par défaut la chaîne émet toute la journée.
+    ouverture_s: float = 0.0
+    fermeture_s: float = JOUR_S
 
     def emet(self, jour: date) -> bool:
         return self.jours is None or jour.weekday() in self.jours
@@ -330,14 +333,20 @@ def grille(chaine: Chaine, jusqua_s: float = JOUR_S) -> list[Passage]:
     """Les passages de la chaîne, de minuit jusqu'à l'instant demandé (au plus la fin du jour).
 
     Les émissions passent en boucle dans l'ordre du jour. Celle qui est à l'antenne à minuit
-    est coupée là : le jour suivant a sa propre grille.
+    est coupée là : le jour suivant a sa propre grille. Une chaîne qui a des heures d'antenne
+    commence à son ouverture et ne lance rien qui ne finirait pas avant sa fermeture : la
+    dernière émission passe en entier, puis c'est la fin des programmes.
     """
     passages: list[Passage] = []
     if not chaine.emissions:
         return passages
-    debut, rang, limite = 0.0, 0, min(jusqua_s, JOUR_S)
+    ferme_avant_minuit = chaine.fermeture_s < JOUR_S
+    debut, rang, limite = chaine.ouverture_s, 0, min(jusqua_s, chaine.fermeture_s)
     while debut < limite:
         emission = chaine.emissions[rang % len(chaine.emissions)]
+        # La première passe toujours, même trop longue : une chaîne ouverte n'est pas vide.
+        if ferme_avant_minuit and passages and debut + emission.duree > chaine.fermeture_s:
+            break
         passages.append(Passage(emission, debut, min(debut + emission.duree, JOUR_S)))
         debut += emission.duree
         rang += 1
@@ -345,9 +354,30 @@ def grille(chaine: Chaine, jusqua_s: float = JOUR_S) -> list[Passage]:
 
 
 def passage_a(chaine: Chaine, instant_s: float) -> Passage | None:
-    """Ce qui passe sur la chaîne à cet instant : le dernier passage commencé avant lui."""
-    passages = grille(chaine, min(max(instant_s, 0), JOUR_S - 1) + 1)
-    return passages[-1] if passages else None
+    """Ce qui passe sur la chaîne à cet instant : le dernier passage commencé avant lui.
+
+    Rien avant l'ouverture de la chaîne, ni après sa dernière émission (fin des programmes).
+    """
+    instant_s = min(max(instant_s, 0), JOUR_S - 1)
+    passages = grille(chaine, instant_s + 1)
+    if not passages or instant_s >= passages[-1].fin:
+        return None
+    return passages[-1]
+
+
+def heures_d_antenne(texte: str) -> tuple[float, float] | None:
+    """Lit un réglage « 08:00-19:30 » : (ouverture, fermeture) en secondes depuis minuit. Vide ou illisible : None."""
+    try:
+        ouverture, fermeture = (int(h) * 3600 + int(m) * MINUTE_S for h, m in (borne.split(":") for borne in texte.split("-")))
+    except ValueError:
+        return None
+    return (ouverture, fermeture) if 0 <= ouverture < fermeture <= JOUR_S else None
+
+
+def heure_dite(instant_s: float) -> str:
+    """« 8 h » ou « 19 h 30 »."""
+    heures, minutes = int(instant_s // 3600), int(instant_s % 3600 // MINUTE_S)
+    return f"{heures} h {minutes:02d}" if minutes else f"{heures} h"
 
 
 def point_de_lecture(passage: Passage, instant_s: float) -> tuple[int, float]:
@@ -375,6 +405,8 @@ class Chaines(QObject):
         # Les chaînes d'un jour sont composées une fois : regarder un titre en cours de journée
         # ne doit pas rebattre la grille qu'on a sous les yeux.
         self._composees: dict[date, list[Chaine]] = {}
+        # Heures d'antenne de la chaîne Jeunesse (réglage « antenne_jeunesse »), None : toute la journée.
+        self._heures_jeunesse: tuple[float, float] | None = None
         bibliotheque.parcoursFini.connect(self._oublier)
         bibliotheque.playlistChanged.connect(self._oublier)
         bibliotheque.restauree.connect(self._oublier)
@@ -389,6 +421,13 @@ class Chaines(QObject):
         # au lieu d'attendre la fin d'une recherche qui peut durer plusieurs minutes.
         if not self._attente_fiches.isActive():
             self._attente_fiches.start()
+
+    def regler_jeunesse(self, texte: str) -> None:
+        """Pose les heures d'antenne de la chaîne Jeunesse, écrites « 08:00-19:30 » (vide : toute la journée)."""
+        heures = heures_d_antenne(texte)
+        if heures != self._heures_jeunesse:
+            self._heures_jeunesse = heures
+            self._oublier()
 
     def _oublier(self, *_) -> None:
         self._composees.clear()
@@ -414,7 +453,18 @@ class Chaines(QObject):
             # On ne garde que le jour demandé et ses voisins : la veille ne sert plus.
             self._composees = {j: c for j, c in self._composees.items() if abs((j - jour).days) <= 1}
             self._composees[jour] = composer(*self._lire_base(), jour)
+            if self._heures_jeunesse:
+                for chaine in self._composees[jour]:
+                    if chaine.numero == NUMERO_JEUNESSE:
+                        chaine.ouverture_s, chaine.fermeture_s = self._heures_jeunesse
         return self._composees[jour]
+
+    @staticmethod
+    def _hors_antenne(chaine: Chaine) -> str:
+        """Ce qu'affiche la ligne d'une chaîne fermée à cette heure ; vide si elle émet toute la journée."""
+        if chaine.ouverture_s == 0 and chaine.fermeture_s >= JOUR_S:
+            return ""
+        return f"Fin des programmes, reprise à {heure_dite(chaine.ouverture_s)}"
 
     def _chaine(self, numero: int, jour: date) -> Chaine | None:
         return next((c for c in self.du_jour(jour) if c.numero == numero), None)
@@ -462,8 +512,12 @@ class Chaines(QObject):
             suite = self._chaine(chaine.numero, demain) if fin > JOUR_S else None
             if suite is not None and suite.emet(demain):
                 programmes += [self._decrire(p, JOUR_S) for p in grille(suite, fin - JOUR_S)]
+            relache = "" if chaine.emet(aujourdhui) else chaine.relache
+            # Chaîne fermée sur toute la fenêtre montrée : sa ligne le dit, comme pour un jour de relâche.
+            if not relache and not programmes:
+                relache = self._hors_antenne(chaine)
             lignes.append({"numero": chaine.numero, "nom": chaine.nom, "origine": chaine.origine, "encre": chaine.encre,
-                           "perso": chaine.perso, "relache": "" if chaine.emet(aujourdhui) else chaine.relache, "programmes": programmes})
+                           "perso": chaine.perso, "relache": relache, "programmes": programmes})
         return lignes
 
     @Slot(int, float, result="QVariantMap")
@@ -485,8 +539,11 @@ class Chaines(QObject):
         # Un programme demandé « depuis le début » se retrouve par un instant situé juste après son début.
         trouve = self._passage(numero, maintenant if en_direct else debut_min + 1 / MINUTE_S)
         chaine = self._chaine(numero, self._horloge().date())
-        if trouve is None or chaine is None:
+        if chaine is None:
             return {}
+        if trouve is None:
+            # Chaîne fermée à cette heure : rien à lire, mais de quoi le dire à l'écran.
+            return {"ferme": self._hors_antenne(chaine), "nom": chaine.nom} if chaine.emet(self._horloge().date()) else {}
         passage, decalage = trouve
         rang, position = point_de_lecture(passage, maintenant * MINUTE_S - decalage) if en_direct else (0, 0.0)
         if en_direct and rang == 0 and position < SEUIL_DEBUT_S:
@@ -504,10 +561,11 @@ class Chaines(QObject):
     def voisine(self, numero: int, pas: int) -> int:
         """Numéro de la chaîne suivante (pas = 1) ou précédente (pas = -1) qui émet aujourd'hui.
 
-        Une chaîne en relâche est sautée : il n'y a rien à y prendre en route.
+        Une chaîne en relâche ou fermée à cette heure est sautée : il n'y a rien à y prendre en route.
         """
         jour = self._horloge().date()
-        numeros = [c.numero for c in self.du_jour(jour) if c.emet(jour)]
+        instant = self.minute() * MINUTE_S
+        numeros = [c.numero for c in self.du_jour(jour) if c.emet(jour) and passage_a(c, instant) is not None]
         if not numeros:
             return 0
         if numero not in numeros:

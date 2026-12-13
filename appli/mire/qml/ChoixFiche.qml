@@ -1,6 +1,6 @@
 // Panneau « Ce n'est pas la bonne série » : corriger le titre, choisir parmi les propositions de TMDB, ou renoncer.
 // Il ne fait que demander à « fiches » (proposer, retenir, refuser) ; la cible est « serie:Nom » ou le chemin d'un film.
-// Sert à l'en-tête d'une série. La page d'un film (FicheTitre) a encore son propre panneau, écrit avant celui-ci.
+// Sert à l'en-tête d'une série et à la page d'un film (FicheTitre).
 import QtQuick
 import QtQuick.Controls
 

@@ -236,7 +236,14 @@ ApplicationWindow {
     // debut négatif : on prend l'antenne en cours de route ; sinon le programme qui commence à cette minute, depuis le début.
     function ouvrirChaine(numero, debut) {
         const description = chaines.lecture(numero, debut)
-        if (description.numero === undefined) return
+        if (description.numero === undefined) {
+            // Chaîne fermée à cette heure (heures d'antenne) : on quitte le lecteur en le disant.
+            if (description.ferme) {
+                if (enChaine) arreterLecture()
+                dire(description.nom + " : " + description.ferme.charAt(0).toLowerCase() + description.ferme.slice(1) + ".")
+            }
+            return
+        }
         chaineSuivie = description
         extraitsLus = []
         file = description.chemins
@@ -507,7 +514,12 @@ ApplicationWindow {
         return String(fin.getHours()).padStart(2, "0") + ":" + String(fin.getMinutes()).padStart(2, "0")
     }
 
-    onClosing: lecteur.arreter()   // note la position de reprise avant de fermer
+    // Note la position de reprise, puis laisse Qt défaire sa scène en se cachant : c'est le signal
+    // qu'attend le lecteur pour rendre son contexte de dessin et arrêter mpv proprement (voir lecteur.py).
+    onClosing: {
+        lecteur.arreter()
+        lecteur.preparerFermeture()
+    }
 
     // --- Vidéo : dessinée sous toute l'interface ---
     // Racine de la scène : sert aussi aux captures d'essai (la fenêtre elle-même ne se capture pas depuis QML).
@@ -564,6 +576,10 @@ ApplicationWindow {
     Shortcut { sequence: "Escape"; enabled: !fenetre.videoOuverte && fenetre.sansFicheOuverte; onActivated: fenetre.sansFicheOuverte = false }
     // Volet ouvert, les flèches gardent leur rôle habituel : on doit pouvoir parcourir ses réglages.
     Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible && !fenetre.telecommandeSurBarre; onActivated: fenetre.zapper(1) }
+    // Page précédente et page suivante : les touches « chaîne + / − » des télécommandes. Elles valent aussi pour la
+    // chaîne Musique, qui joue pendant qu'on parcourt la bibliothèque : là, haut et bas servent à se déplacer.
+    Shortcut { sequence: "PgUp"; enabled: fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.zapper(1) }
+    Shortcut { sequence: "PgDown"; enabled: fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.zapper(-1) }
     Shortcut { sequence: "Down"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible && !fenetre.telecommandeSurBarre; onActivated: fenetre.zapper(-1) }
     // Entrée (OK de la télécommande) passe le générique tant que le bouton est à l'écran.
     Shortcut { sequences: ["Return", "Enter"]; enabled: fenetre.dansGenerique && !voletReglages.visible && !fenetre.telecommandeSurBarre; onActivated: fenetre.passerGenerique() }
@@ -1468,14 +1484,19 @@ ApplicationWindow {
                     anchors { left: origineEnCours.right; leftMargin: 0.8 * Jetons.u; verticalCenter: parent.verticalCenter }
                     width: parent.width / 3
                     Texte { width: parent.width; text: fenetre.enCours.titre || ""; color: Jetons.fond; graisse: 600 }
-                    Texte { width: parent.width; text: fenetre.enCours.sousTitre || ""; color: Jetons.fond; opacity: 0.72; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u }
+                    // Sur une chaîne (la chaîne Musique passe ici, sans image) : son numéro et son nom d'abord, comme sur le bandeau vidéo.
+                    Texte { width: parent.width; color: Jetons.fond; opacity: 0.72; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u
+                        text: (fenetre.enChaine ? "Chaîne " + fenetre.chaineSuivie.numero + " · " + fenetre.chaineSuivie.nom + " · " : "") + (fenetre.enCours.sousTitre || "") }
                 }
                 Row {
                     anchors.centerIn: parent
                     spacing: 0.4 * Jetons.u
-                    Bouton { clair: true; texte: "Précédent"; visible: fenetre.file.length > 1; onClique: fenetre.precedent() }
+                    // Une chaîne se prend en route : on n'y saute pas de morceau, on change de chaîne.
+                    Bouton { clair: true; texte: "Chaîne −"; visible: fenetre.enChaine; onClique: fenetre.zapper(-1) }
+                    Bouton { clair: true; texte: "Précédent"; visible: !fenetre.enChaine && fenetre.file.length > 1; onClique: fenetre.precedent() }
                     Bouton { principal: true; encre: Jetons.fond; surEncre: Jetons.crete; texte: lecteur.enPause ? "Lecture" : "Pause"; onClique: lecteur.basculerPause() }
-                    Bouton { clair: true; texte: "Suivant"; visible: fenetre.file.length > 1; onClique: fenetre.suivant() }
+                    Bouton { clair: true; texte: "Suivant"; visible: !fenetre.enChaine && fenetre.file.length > 1; onClique: fenetre.suivant() }
+                    Bouton { clair: true; texte: "Chaîne +"; visible: fenetre.enChaine; onClique: fenetre.zapper(1) }
                     Bouton { clair: true; texte: "Arrêter"; onClique: fenetre.arreterLecture() }
                 }
                 Texte {
@@ -1566,19 +1587,6 @@ ApplicationWindow {
                 Item { width: 1; height: 0.3 * Jetons.u }
                 Texte { width: parent.width; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u; text: "Flèches haut et bas : changer de chaîne" }
             }
-        }
-
-        // Message quand une piste ne peut pas être lue : on dit laquelle, on ne reste pas muet.
-        Rectangle {
-            visible: fenetre.messageAlerte !== ""
-            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: fenetre.margeV + 4 * Jetons.u }
-            width: Math.min(46 * Jetons.u, parent.width * 0.8)
-            height: texteAlerte.implicitHeight + 1.6 * Jetons.u
-            color: Jetons.fond
-            border.width: 1
-            border.color: Jetons.crete
-            Texte { id: texteAlerte; anchors { fill: parent; margins: 0.8 * Jetons.u }
-                wrapMode: Text.WordWrap; elide: Text.ElideNone; text: fenetre.messageAlerte }
         }
 
         // Passer le générique : reste à l'écran même quand l'habillage s'est effacé, le temps du générique.
@@ -1835,6 +1843,25 @@ ApplicationWindow {
                 Bouton { texte: "Quitter"; onClique: fenetre.close() }
             }
         }
+    }
+
+    // Message de l'appli : une piste qui ne peut pas être lue, un fichier qui ne s'ouvre pas, une chaîne fermée.
+    // Hors de l'habillage du lecteur : un morceau ou une radio en échec le montre aussi, par-dessus la bibliothèque.
+    Rectangle {
+        parent: scene
+        z: 7
+        visible: fenetre.messageAlerte !== ""
+        // Centré sur l'image pendant une vidéo, sur la page (à droite du rail) dans la bibliothèque.
+        readonly property real debutZone: fenetre.videoOuverte ? 0 : rail.width
+        x: debutZone + (parent.width - debutZone - width) / 2
+        anchors { top: parent.top; topMargin: fenetre.margeV + 4 * Jetons.u }
+        width: Math.min(46 * Jetons.u, (parent.width - debutZone) * 0.8)
+        height: texteAlerte.implicitHeight + 1.6 * Jetons.u
+        color: Jetons.fond
+        border.width: 1
+        border.color: Jetons.crete
+        Texte { id: texteAlerte; anchors { fill: parent; margins: 0.8 * Jetons.u }
+            wrapMode: Text.WordWrap; elide: Text.ElideNone; text: fenetre.messageAlerte }
     }
 
     // --- Ouverture : l'allumage du poste, par-dessus tout, une fois au lancement ---

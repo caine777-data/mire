@@ -138,13 +138,20 @@ def _integrer_playlist(base: sqlite3.Connection, playlist: dict, index: dict[str
 
 # --- Fichiers du dossier partagé ---
 
+# Un seul dépôt à la fois dans ce processus : la synchronisation de l'ouverture (fil de fond) et le dépôt
+# de la fermeture passent par le même fichier provisoire. Sans verrou, une appli fermée aussitôt ouverte
+# voyait le second remplacement échouer (fichier provisoire déjà parti) et l'état final n'était pas déposé.
+_VERROU_DEPOT = threading.Lock()
+
+
 def ecrire_etat(dossier: Path, poste: str, etat: dict) -> None:
     """Dépose le fichier de ce poste. Lève OSError si le dossier ne répond pas."""
     cible = dossier / f"{PREFIXE_FICHIER}{poste}.json"
     provisoire = cible.with_suffix(".tmp")
-    provisoire.write_text(json.dumps(etat, ensure_ascii=False), encoding="utf-8")
-    # Remplacement d'un seul geste : un autre poste ne lit jamais un fichier à moitié écrit.
-    os.replace(provisoire, cible)
+    with _VERROU_DEPOT:
+        provisoire.write_text(json.dumps(etat, ensure_ascii=False), encoding="utf-8")
+        # Remplacement d'un seul geste : un autre poste ne lit jamais un fichier à moitié écrit.
+        os.replace(provisoire, cible)
 
 
 def lire_etats(dossier: Path, poste: str) -> list[dict]:

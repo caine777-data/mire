@@ -26,6 +26,8 @@ DEFAUTS = {
     "affichage_perso": "frise",   # frise | grille : le rayon Vidéos perso par années et moments, ou en cartes
     "telecommande": "non",        # oui | non : serveur local de la télécommande sur téléphone (voir telecommande.py)
     "canape": "non",              # oui | non : l'interface de salon, gardée d'un lancement à l'autre
+    "antenne_jeunesse": "",       # "" (toute la journée) ou « 08:00-19:30 » : heures d'antenne de la chaîne Jeunesse
+    "ouverture": "complete",      # complete | reduite | aucune : l'animation jouée au lancement (voir lancer.py)
     "langue_son": "fr",            # fr | fichier
     "decodage": "auto",            # auto | processeur
     # Sous-titres

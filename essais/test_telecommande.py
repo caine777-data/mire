@@ -43,6 +43,10 @@ class ReglagesFactices:
         self.valeurs[cle] = valeur
 
 
+# Statut rendu par demander() quand le serveur a coupé la connexion sans que la réponse soit lue.
+CONNEXION_COUPEE = 0
+
+
 def demander(adresse: str, chemin: str, corps: dict | bytes | None = None, jeton: str = "") -> tuple[int, bytes]:
     """Une requête comme en fait la page : rend (statut, corps)."""
     donnees = corps if isinstance(corps, bytes) else json.dumps(corps).encode() if corps is not None else None
@@ -54,6 +58,10 @@ def demander(adresse: str, chemin: str, corps: dict | bytes | None = None, jeton
             return reponse.status, reponse.read()
     except urllib.error.HTTPError as erreur:
         return erreur.code, erreur.read()
+    except ConnectionError:
+        # Le serveur refuse un corps trop gros sans le lire, puis ferme : selon l'instant, le client lit le 400
+        # ou voit la connexion tomber pendant qu'il envoie encore. Les deux sont un refus.
+        return CONNEXION_COUPEE, b""
 
 
 def main() -> int:
@@ -109,7 +117,7 @@ def main() -> int:
         controler("liste inconnue refusée", demander(adresse, "/api/liste", {"quoi": "fichiers"}, jeton)[0], 400)
         controler("action inconnue refusée", demander(adresse, "/api/commande", {"action": "formater"}, jeton)[0], 400)
         controler("corps illisible refusé", demander(adresse, "/api/commande", b"pas du json", jeton)[0], 400)
-        controler("corps trop gros refusé", demander(adresse, "/api/commande", b"{" + b" " * TAILLE_MAX_REQUETE + b"}", jeton)[0], 400)
+        controler("corps trop gros refusé", demander(adresse, "/api/commande", b"{" + b" " * TAILLE_MAX_REQUETE + b"}", jeton)[0] in (400, CONNEXION_COUPEE), True)
         # Les commandes traversent du fil du serveur au fil d'interface : on laisse la boucle les livrer.
         limite = time.monotonic() + 2
         while len(recues) < 7 and time.monotonic() < limite:

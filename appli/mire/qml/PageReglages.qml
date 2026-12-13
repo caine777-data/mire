@@ -255,6 +255,12 @@ Item {
                 LigneReglage { titre: "Langue du son"; aide: "Quand le fichier a plusieurs pistes."; cle: "langue_son"; options: [{ v: "fr", t: "Français d'abord" }, { v: "fichier", t: "Celle du fichier" }] }
                 LigneReglage { titre: "Décodage"; aide: "La carte graphique soulage le processeur. Si une image s'affiche mal, passez au processeur."; cle: "decodage"
                     options: [{ v: "auto", t: "Automatique" }, { v: "processeur", t: "Processeur" }] }
+                Rubrique { text: "Chaînes" }
+                LigneReglage { titre: "Heures d'antenne de la chaîne Jeunesse"; aide: "En dehors, la chaîne annonce la fin des programmes. Ce n'est pas un verrou : les films restent dans la bibliothèque."; cle: "antenne_jeunesse"
+                    options: [{ v: "", t: "Toute la journée" }, { v: "07:00-19:00", t: "7 h à 19 h" }, { v: "08:00-19:30", t: "8 h à 19 h 30" }, { v: "08:00-20:30", t: "8 h à 20 h 30" }] }
+                Rubrique { text: "Au lancement" }
+                LigneReglage { titre: "Animation d'ouverture"; aide: "Les barres de la mire qui se replient au lancement. Vaut à partir du prochain lancement."; cle: "ouverture"
+                    options: [{ v: "complete", t: "Complète" }, { v: "reduite", t: "Logo fixe" }, { v: "aucune", t: "Aucune" }] }
             }
 
             // ---------- Télécommande sur téléphone ----------
