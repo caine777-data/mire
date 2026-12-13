@@ -14,6 +14,38 @@ ApplicationWindow {
     // Ce que Mire fait en fond, en une ligne ("" si rien) : parcours, images, écoute des génériques, puis fiches en ligne.
     property int activiteRelue: 0
     Connections { target: bibliotheque; function onActiviteChanged() { fenetre.activiteRelue++ } }
+
+    // --- Télécommande sur téléphone (telecommande.py). Les flèches arrivent ensuite comme de vraies touches. ---
+    readonly property int pasVolume: 5
+    readonly property var actionsDeTouches: ["haut", "bas", "gauche", "droite", "ok", "retour", "menu"]
+    Connections {
+        target: telecommande
+        function onCommande(action) {
+            // Les flèches ne mènent le focus qu'en mode canapé : qui pilote au téléphone est dans le canapé.
+            if (fenetre.actionsDeTouches.includes(action)) { if (!Jetons.canape) Jetons.canape = true }
+            else if (action === "accueil") { if (fenetre.videoOuverte) fenetre.arreterLecture(); fenetre.aller("accueil") }
+            else if (action === "lecture") lecteur.basculerPause()
+            else if (action === "reculer") lecteur.sauter(-fenetre.sautArriere)
+            else if (action === "avancer") lecteur.sauter(fenetre.sautAvant)
+            else if (action === "son_moins") lecteur.changerVolume(-fenetre.pasVolume)
+            else if (action === "son_plus") lecteur.changerVolume(fenetre.pasVolume)
+            else if (action === "muet") lecteur.basculerMuet()
+            else if (action === "piste_son") lecteur.pisteSonSuivante()
+            else if (action === "sous_titres") lecteur.sousTitresSuivants()
+            else if (action === "generique" && fenetre.dansGenerique) fenetre.passerGenerique()
+            fenetre.publierEtat()
+        }
+    }
+    function publierEtat() {
+        const son = lecteur.pistesSon.find(p => p.choisie), texte = lecteur.sousTitres.find(p => p.choisie)
+        telecommande.publier({
+            titre: enCours.titre || "", sousTitre: enCours.sousTitre || "", enLecture: lecteur.chemin !== "", enPause: lecteur.enPause,
+            position: lecteur.position, duree: lecteur.duree, dansGenerique: dansGenerique, muet: lecteur.muet, volume: lecteur.volume,
+            pisteSon: son ? son.libelle : "", sousTitres: texte ? texte.libelle : lecteur.sousTitres.length > 0 ? "Sous-titres : aucun" : ""
+        })
+    }
+    // Le téléphone relit l'état chaque seconde : inutile de le publier plus souvent, ni quand le serveur est éteint.
+    Timer { interval: 1000; repeat: true; running: telecommande.actif; triggeredOnStart: true; onTriggered: fenetre.publierEtat() }
     Connections { target: fiches; function onAvance() { fenetre.activiteRelue++ } }
     readonly property string activite: {
         activiteRelue

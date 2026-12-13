@@ -43,6 +43,7 @@ from mire.maj import Veille  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
 from mire.reseau import Reseau  # noqa: E402
 from mire.synchro import Synchro  # noqa: E402
+from mire.telecommande import Telecommande  # noqa: E402
 from mire.version import VERSION  # noqa: E402
 
 
@@ -124,6 +125,7 @@ def main() -> int:
     veille = Veille(VERSION, DOSSIER_DONNEES)
     chaines = Chaines(bibliotheque, horloge_des_chaines)
     fiches = Fiches(bibliotheque, reglages, DOSSIER_DONNEES)
+    telecommande = Telecommande(DOSSIER_DONNEES, DOSSIER / "mire", reglages)
 
     def suivre_seuil_vu() -> None:
         bibliotheque.part_vu = float(reglages.valeur("part_vu"))
@@ -142,6 +144,7 @@ def main() -> int:
     contexte.setContextProperty("veille", veille)
     contexte.setContextProperty("chaines", chaines)
     contexte.setContextProperty("fiches", fiches)
+    contexte.setContextProperty("telecommande", telecommande)
     contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES), "ouverture": mode_ouverture()})
     for nom in ("rayon", "reprendre", "recents", "elements", "playlists"):
         contexte.setContextProperty("modele" + nom.capitalize(), getattr(bibliotheque, "modele_" + nom))
@@ -163,9 +166,10 @@ def main() -> int:
         return 1
 
     fenetre = moteur.rootObjects()[0]
+    telecommande.fenetre = fenetre
     lecteur = fenetre.findChild(LecteurMpv, "lecteur")
     lecteur.a_enregistrer.connect(bibliotheque.noterPosition)
-    programmer_gestes(fenetre, os.environ.get("MIRE_GESTES", ""))
+    programmer_gestes(fenetre, os.environ.get("MIRE_GESTES", ""), telecommande)
     if os.environ.get("MIRE_DOSSIER"):
         bibliotheque.ajouterDossier(QUrl.fromLocalFile(os.environ["MIRE_DOSSIER"]), os.environ.get("MIRE_VUE", "Films"))
 
@@ -192,6 +196,7 @@ def main() -> int:
 
     code = application.exec()
     # La position de reprise a été notée à la fermeture de la fenêtre (onClosing).
+    telecommande.fermer()
     synchro.fermer()      # dépose l'état final pour les autres postes, avant de fermer la base
     bibliotheque.fermer()
     # Sortie immédiate : Qt ne rend pas la main au fil de rendu avant la fin du processus,

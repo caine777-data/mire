@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0c0c">
+<title>Mire, télécommande</title>
+<!--
+  Télécommande de Mire : page unique servie par le poste au téléphone, sur le réseau local (même origine).
+  API attendue : POST /api/relier {code} -> {jeton} (403 code faux, 429 trop d'essais) ;
+  GET /api/etat (en-tête Authorization: Bearer jeton) -> état de lecture JSON, 401 si le jeton est périmé ;
+  POST /api/commande {action} -> 204, 401 de même. Le jeton est gardé dans localStorage (mire.jeton).
+-->
+<style>
+@font-face { font-family: "Unbounded"; src: url("/polices/Unbounded.ttf") format("truetype"); font-weight: 200 900; }
+@font-face { font-family: "Schibsted Grotesk"; src: url("/polices/SchibstedGrotesk.ttf") format("truetype"); font-weight: 400 900; }
+:root {
+  --fond: #0c0c0c; --surface: #141414; --surface-2: #1f1f1f; --trait: #2e2e2e;
+  --texte: #d9d9d2; --texte-2: #a2a29b; --crete: #f6f6f0; --sur-crete: #0c0c0c;
+  --gris: #bdbdb6; --jaune: #e4cf1c; --cyan: #1cc4d2; --vert: #33c04d; --magenta: #d443bd; --rouge: #e6432e; --bleu: #3a5be0;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+/* Pas de sélection ni de menu d'appui long : un doigt qui reste sur une touche ne doit rien déclencher d'autre. */
+body { background: var(--fond); color: var(--texte); font-family: "Schibsted Grotesk", system-ui, sans-serif; font-size: 16px; line-height: 1.35;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; touch-action: manipulation; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--crete); outline-offset: 2px; }
+svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; flex: none; }
+small { color: var(--texte-2); font-size: .85rem; }
+[hidden] { display: none !important; }
+
+/* --- Le téléphone : toute la hauteur réelle de l'écran, zones sûres (encoche, barre de geste) respectées --- */
+#telephone { height: 100dvh; max-width: 30rem; margin: 0 auto; display: grid; grid-template-rows: auto auto 1fr; background: var(--fond);
+  padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+.barres { display: flex; height: .4rem; } .barres i { flex: 1; }
+
+/* En lecture : le seul bloc blanc de la page, comme la barre du bas de l'appli. */
+#en-lecture { background: var(--crete); color: var(--sur-crete); padding: .8rem max(1rem, env(safe-area-inset-right)) 1rem max(1rem, env(safe-area-inset-left)); }
+#en-lecture small { color: inherit; opacity: .72; display: block; min-height: 1.15em; }
+#en-lecture strong { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-size: 1.05rem; letter-spacing: -.02em; display: block; margin: .15rem 0; }
+.fil { position: relative; height: .3rem; margin: .9rem 0 .5rem; background: color-mix(in srgb, var(--sur-crete) 22%, transparent); }
+.fil i { position: absolute; inset: 0 100% 0 0; background: var(--sur-crete); }
+/* Anneau « vous êtes ici », le même que sur la barre de lecture de l'appli. */
+.fil i::after { content: ""; position: absolute; right: -.55rem; top: -.4rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: var(--crete); border: .24rem solid var(--sur-crete); }
+.temps { display: flex; justify-content: space-between; font-size: .85rem; font-variant-numeric: tabular-nums; min-height: 1.15em; }
+
+main { overflow-y: auto; padding: 1rem max(1rem, env(safe-area-inset-right)) 1rem max(1rem, env(safe-area-inset-left)); }
+h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-size: 1.15rem; letter-spacing: -.02em; margin-bottom: .8rem; }
+
+/* Toutes les touches font au moins 3,5 rem : on vise sans regarder le téléphone. */
+.touche { min-height: 3.5rem; min-width: 0; display: flex; align-items: center; justify-content: center; gap: .5rem; border: 1px solid var(--trait); background: var(--surface); font-weight: 600; }
+.touche:active, .touche.enfonce { background: var(--crete); color: var(--sur-crete); }
+.touche.pleine { background: var(--crete); color: var(--sur-crete); border-color: var(--crete); }
+/* Une touche pleine enfoncée s'assombrit : sans cela, l'appui ne se verrait pas. */
+.touche.pleine:active, .touche.pleine.enfonce { background: var(--gris); border-color: var(--gris); }
+.touche.encree { background: var(--cyan); color: #0c0c0c; border-color: var(--cyan); }
+.touche.actif { outline: 2px solid var(--crete); outline-offset: -2px; color: var(--crete); }
+/* Les libellés de pistes viennent du poste : ils peuvent être longs, on les coupe plutôt que de casser la ligne. */
+.touche .coupe { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 .4rem; }
+.rang { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .5rem; margin-bottom: .5rem; }
+/* Pavé : neuf cases, les coins restent vides pour que le pouce trouve la croix. */
+.pave { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: 1rem 0; }
+.pave .touche { aspect-ratio: 1.6; min-height: 0; } .pave .ok { font-family: "Unbounded", system-ui, sans-serif; font-size: 1.1rem; }
+.large { width: 100%; margin-bottom: .5rem; }
+
+.note { color: var(--texte-2); font-size: .9rem; margin-top: 1rem; }
+
+/* Premier contact : le code affiché par Mire, six chiffres. */
+#appairage { grid-row: 2 / 4; padding: 2rem max(1.2rem, env(safe-area-inset-right)) 2rem max(1.2rem, env(safe-area-inset-left)); overflow-y: auto; }
+#appairage p { margin: .6rem 0 1.4rem; color: var(--texte-2); }
+/* Le vrai champ est transparent par-dessus les cases : le clavier numérique s'ouvre au toucher, les cases ne font que l'afficher. */
+.saisie { position: relative; margin-bottom: 1rem; }
+.cases { display: grid; grid-template-columns: repeat(6, 1fr); gap: .5rem; }
+.cases span { aspect-ratio: 1; min-height: 2.75rem; display: grid; place-items: center; border: 1px solid var(--trait); font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-size: 1.5rem; color: var(--crete); }
+.cases span.courante { border-color: var(--crete); }
+.saisie input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; -webkit-user-select: text; user-select: text; }
+.saisie:focus-within { outline: 2px solid var(--crete); outline-offset: 4px; }
+#appairage p#erreur { min-height: 2.6rem; margin: 0 0 1rem; color: var(--rouge); font-size: .95rem; }
+#relier { width: 100%; }
+
+/* Bandeau discret quand le poste ne répond plus : il ne masque aucune touche. */
+#bandeau { position: fixed; left: 0; right: 0; bottom: env(safe-area-inset-bottom); padding: .5rem 1rem; text-align: center; font-size: .85rem; background: var(--surface-2); color: var(--texte); border-top: 1px solid var(--rouge); }
+
+@media (prefers-reduced-motion: no-preference) { .touche { transition: background .08s; } }
+</style>
+</head>
+<body>
+
+<div id="telephone">
+  <div class="barres" id="barres"></div>
+
+  <section id="appairage" hidden>
+    <h1>Relier ce téléphone</h1>
+    <p>Saisissez le code affiché sur l'écran de Mire. Il ne sera demandé qu'une fois pour ce téléphone.</p>
+    <div class="saisie">
+      <div class="cases" id="cases" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <input id="code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" aria-label="Code à 6 chiffres affiché par Mire">
+    </div>
+    <p id="erreur" role="alert"></p>
+    <button class="touche pleine" id="relier">Relier</button>
+    <p class="note">Rien ne sort de votre réseau : ni compte, ni service en ligne.</p>
+  </section>
+
+  <header id="en-lecture" hidden>
+    <strong id="titre">Rien en lecture</strong>
+    <small id="sous-titre"></small>
+    <div class="fil"><i id="avancement"></i></div>
+    <div class="temps"><span id="temps-ecoule"></span><span id="temps-restant"></span></div>
+  </header>
+
+  <main hidden>
+    <section id="page-telecommande">
+      <!-- La touche de générique n'existe que pendant un générique repéré : elle prend l'encre du rayon. -->
+      <button class="touche encree large" id="generique" data-action="generique" hidden><svg><path d="m5 5 10 7-10 7z"/><path d="M19 5v14"/></svg>Passer le générique</button>
+      <div class="rang">
+        <button class="touche" data-action="reculer" aria-label="Reculer de 10 secondes">− 10 s</button>
+        <button class="touche pleine" id="lecture" data-action="lecture" aria-label="Pause"></button>
+        <button class="touche" data-action="avancer" aria-label="Avancer de 30 secondes">+ 30 s</button>
+      </div>
+      <div class="pave">
+        <span></span><button class="touche" data-action="haut" data-repete aria-label="Haut"><svg><path d="m5 15 7-7 7 7"/></svg></button><span></span>
+        <button class="touche" data-action="gauche" data-repete aria-label="Gauche"><svg><path d="M15 5 8 12l7 7"/></svg></button>
+        <button class="touche ok" data-action="ok">OK</button>
+        <button class="touche" data-action="droite" data-repete aria-label="Droite"><svg><path d="m9 5 7 7-7 7"/></svg></button>
+        <span></span><button class="touche" data-action="bas" data-repete aria-label="Bas"><svg><path d="m5 9 7 7 7-7"/></svg></button><span></span>
+      </div>
+      <div class="rang">
+        <button class="touche" data-action="retour">Retour</button><button class="touche" data-action="menu">Menu</button><button class="touche" data-action="accueil">Accueil</button>
+      </div>
+      <div class="rang">
+        <button class="touche" data-action="son_moins" data-repete aria-label="Baisser le son">Son −</button>
+        <button class="touche" id="muet" data-action="muet" aria-label="Couper le son"><svg><path d="M4 9v6h4l5 4V5L8 9z"/><path d="m17 9 5 6M22 9l-5 6"/></svg></button>
+        <button class="touche" data-action="son_plus" data-repete aria-label="Monter le son">Son +</button>
+      </div>
+      <div class="rang">
+        <button class="touche" id="piste-son" data-action="piste_son"><span class="coupe">Son</span></button>
+        <button class="touche" id="sous-titres" data-action="sous_titres"><span class="coupe">Sous-titres</span></button>
+      </div>
+    </section>
+    <!-- Les onglets Chaînes, Recherche et À suivre, avec leur barre d'onglets du bas, reviendront ici. -->
+  </main>
+
+  <div id="bandeau" role="status" hidden>Mire ne répond plus</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// --- Constantes : durées en millisecondes, clés et messages ---
+const CLE_JETON = 'mire.jeton';
+const PERIODE_ETAT_MS = 1000;       // relecture de l'état tant que la page est visible
+const DELAI_REPETITION_MS = 400;    // attente avant la première répétition d'une flèche maintenue
+const PERIODE_REPETITION_MS = 150;  // puis une répétition toutes les 150 ms
+const VIBRATION_MS = 10;            // retour tactile discret à chaque appui
+const ECHECS_AVANT_BANDEAU = 3;     // échecs réseau de suite avant d'avertir
+const LONGUEUR_CODE = 6;
+const SECONDES_PAR_MINUTE = 60;
+const SECONDES_PAR_HEURE = 3600;
+const POURCENT = 100;
+
+const MESSAGES = {
+  faux: 'Ce code n\'est pas le bon. Il est affiché dans Mire, Réglages, Télécommande.',
+  trop: 'Trop d\'essais. Mire affiche un nouveau code.',
+  injoignable: 'Mire ne répond pas. Vérifiez que le téléphone est sur le même Wi-Fi.',
+  incomplet: 'Le code comporte ' + LONGUEUR_CODE + ' chiffres.',
+};
+
+// Pictogrammes de la touche lecture : le même tracé que la maquette pour la pause.
+const PICTO_PAUSE = '<svg><path d="M8 5v14M16 5v14" stroke-width="3"/></svg>';
+const PICTO_LECTURE = '<svg><path d="m7 5 11 7-11 7z"/></svg>';
+
+const ENCRES = ['gris', 'jaune', 'cyan', 'vert', 'magenta', 'rouge', 'bleu'];
+$('barres').innerHTML = ENCRES.map(e => `<i style="background:var(--${e})"></i>`).join('');
+
+let jeton = localStorage.getItem(CLE_JETON);
+let echecsDeSuite = 0;
+let relectureEnCours = false;   // évite d'empiler les requêtes d'état si le réseau est lent
+
+// --- Affichage général ---
+// Premier contact : seul l'appairage est à l'écran, la télécommande n'apparaît qu'une fois le téléphone relié.
+function montrerAppairage(visible) {
+  $('appairage').hidden = !visible;
+  $('en-lecture').hidden = visible;
+  document.querySelector('main').hidden = visible;
+  if (visible) { $('bandeau').hidden = true; echecsDeSuite = 0; }
+}
+
+// Le jeton n'est plus reconnu (poste réinitialisé, code renouvelé) : on repart de l'appairage.
+function oublierJeton() {
+  jeton = null;
+  localStorage.removeItem(CLE_JETON);
+  montrerAppairage(true);
+}
+
+// Un échec isolé est banal sur le Wi-Fi : le bandeau n'apparaît qu'après plusieurs échecs consécutifs.
+function noterEchec() {
+  echecsDeSuite++;
+  if (echecsDeSuite >= ECHECS_AVANT_BANDEAU) $('bandeau').hidden = false;
+}
+function noterReponse() {
+  echecsDeSuite = 0;
+  $('bandeau').hidden = true;
+}
+
+// --- Appairage ---
+function dessinerCases() {
+  const chiffres = $('code').value;
+  [...$('cases').children].forEach((c, i) => {
+    c.textContent = chiffres[i] || '';
+    c.classList.toggle('courante', i === Math.min(chiffres.length, LONGUEUR_CODE - 1));
+  });
+}
+
+async function relier(code) {
+  $('erreur').textContent = '';
+  if (!new RegExp('^\\d{' + LONGUEUR_CODE + '}$').test(code)) { $('erreur').textContent = MESSAGES.incomplet; return; }
+  let reponse;
+  try {
+    reponse = await fetch('/api/relier', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+  } catch (e) {
+    $('erreur').textContent = MESSAGES.injoignable;
+    return;
+  }
+  if (reponse.status === 403) { $('erreur').textContent = MESSAGES.faux; return; }
+  if (reponse.status === 429) { $('erreur').textContent = MESSAGES.trop; return; }
+  if (!reponse.ok) { $('erreur').textContent = MESSAGES.injoignable; return; }
+  try {
+    jeton = (await reponse.json()).jeton;
+  } catch (e) {
+    $('erreur').textContent = MESSAGES.injoignable;
+    return;
+  }
+  localStorage.setItem(CLE_JETON, jeton);
+  $('code').value = '';
+  dessinerCases();
+  montrerAppairage(false);
+  noterReponse();
+  relireEtat();
+}
+
+$('code').addEventListener('input', () => {
+  $('code').value = $('code').value.replace(/\D/g, '').slice(0, LONGUEUR_CODE);
+  dessinerCases();
+});
+$('code').addEventListener('keydown', e => { if (e.key === 'Enter') relier($('code').value); });
+$('relier').addEventListener('click', () => relier($('code').value));
+
+// --- État de lecture ---
+// Format h:mm:ss au-delà d'une heure, m:ss sinon.
+function formaterTemps(secondes) {
+  const total = Math.max(0, Math.floor(secondes || 0));
+  const h = Math.floor(total / SECONDES_PAR_HEURE);
+  const m = Math.floor((total % SECONDES_PAR_HEURE) / SECONDES_PAR_MINUTE);
+  const s = total % SECONDES_PAR_MINUTE;
+  const ss = String(s).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+function afficherEtat(etat) {
+  const enLecture = !!etat.enLecture;
+  $('titre').textContent = enLecture ? (etat.titre || '') : 'Rien en lecture';
+  $('sous-titre').textContent = enLecture ? (etat.sousTitre || '') : '';
+  document.querySelector('.fil').hidden = !enLecture;
+  $('temps-ecoule').textContent = enLecture ? formaterTemps(etat.position) : '';
+  $('temps-restant').textContent = enLecture ? '− ' + formaterTemps((etat.duree || 0) - (etat.position || 0)) : '';
+  const part = etat.duree > 0 ? Math.min(POURCENT, Math.max(0, etat.position / etat.duree * POURCENT)) : 0;
+  $('avancement').style.right = (POURCENT - part) + '%';
+
+  const enPause = !!etat.enPause;
+  $('lecture').innerHTML = enPause ? PICTO_LECTURE : PICTO_PAUSE;
+  $('lecture').setAttribute('aria-label', enPause ? 'Lecture' : 'Pause');
+  $('generique').hidden = !(enLecture && etat.dansGenerique);
+  $('muet').classList.toggle('actif', !!etat.muet);
+  $('piste-son').firstElementChild.textContent = etat.pisteSon || 'Son';
+  $('sous-titres').firstElementChild.textContent = etat.sousTitres || 'Sous-titres';
+}
+
+async function relireEtat() {
+  if (!jeton || relectureEnCours) return;
+  relectureEnCours = true;
+  try {
+    const reponse = await fetch('/api/etat', { headers: { Authorization: 'Bearer ' + jeton } });
+    if (reponse.status === 401) { oublierJeton(); return; }
+    if (!reponse.ok) { noterEchec(); return; }
+    afficherEtat(await reponse.json());
+    noterReponse();
+  } catch (e) {
+    noterEchec();
+  } finally {
+    relectureEnCours = false;
+  }
+}
+
+// Pas de relecture en arrière-plan : on économise la batterie du téléphone et le poste.
+setInterval(() => { if (document.visibilityState === 'visible') relireEtat(); }, PERIODE_ETAT_MS);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') relireEtat(); });
+
+// --- Commandes ---
+async function envoyerCommande(action) {
+  if (!jeton) return;
+  try {
+    const reponse = await fetch('/api/commande', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jeton },
+      body: JSON.stringify({ action }),
+    });
+    if (reponse.status === 401) { oublierJeton(); return; }
+    if (reponse.ok) noterReponse(); else noterEchec();
+  } catch (e) {
+    noterEchec();
+  }
+  relireEtat();
+}
+
+// --- Touches : réaction à l'appui (pointerdown) plutôt qu'au relâchement, pour la vivacité ---
+let minuterieRepetition = null;
+function arreterRepetition() {
+  clearTimeout(minuterieRepetition);
+  clearInterval(minuterieRepetition);
+  minuterieRepetition = null;
+}
+
+document.addEventListener('pointerdown', e => {
+  const touche = e.target.closest('[data-action]');
+  if (!touche || (e.button !== undefined && e.button > 0)) return;
+  touche.classList.add('enfonce');
+  if (navigator.vibrate) navigator.vibrate(VIBRATION_MS);
+  const action = touche.dataset.action;
+  envoyerCommande(action);
+  if ('repete' in touche.dataset) {
+    arreterRepetition();
+    minuterieRepetition = setTimeout(() => {
+      minuterieRepetition = setInterval(() => envoyerCommande(action), PERIODE_REPETITION_MS);
+    }, DELAI_REPETITION_MS);
+  }
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(nom => {
+  document.addEventListener(nom, e => {
+    // pointerleave ne remonte pas : on l'écoute en capture, mais seule la sortie de la touche elle-même compte
+    // (sortir d'un pictogramme à l'intérieur de la touche ne doit pas couper la répétition).
+    if (nom === 'pointerleave' && !e.target.matches('[data-action]')) return;
+    arreterRepetition();
+    document.querySelectorAll('.enfonce').forEach(t => t.classList.remove('enfonce'));
+  }, true);
+});
+// Le clavier (ou un lecteur d'écran) produit un clic sans appui de pointeur : detail vaut alors 0.
+document.addEventListener('click', e => {
+  const touche = e.target.closest('[data-action]');
+  if (touche && e.detail === 0) envoyerCommande(touche.dataset.action);
+});
+// Pas de menu contextuel sur appui long.
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+// --- Démarrage ---
+// Le QR code affiché par Mire porte le code dans l'adresse : on relie sans rien demander, puis on nettoie l'adresse.
+const codeDansAdresse = new URLSearchParams(location.search).get('code');
+if (codeDansAdresse !== null) history.replaceState(null, '', location.pathname + location.hash);
+
+if (jeton) {
+  montrerAppairage(false);
+  relireEtat();
+} else {
+  montrerAppairage(true);
+  dessinerCases();
+  if (codeDansAdresse !== null) relier(codeDansAdresse.trim());
+}
+</script>
+</body>
+</html>

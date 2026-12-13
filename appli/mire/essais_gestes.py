@@ -14,7 +14,8 @@ pile relevée par faulthandler).
 Format : « délai_ms:geste:x,y » séparés par des points-virgules, gestes
 « clic », « appui » et « relache ». Une touche s'écrit « délai_ms:touche:Nom », avec le nom
 que lui donne Qt (Up, Down, Space, Return...). La molette s'écrit « délai_ms:molette:x,y,crans »
-(crans négatifs pour descendre). Exemple :
+(crans négatifs pour descendre). Une action de la télécommande sur téléphone s'écrit « délai_ms:telecommande:action » :
+elle entre là où le serveur la remet à l'interface, sans passer par le réseau. Exemple :
     MIRE_GESTES=6000:clic:1148,144;7000:appui:1200,60;9000:relache:1200,60;9500:touche:Up
 """
 
@@ -51,7 +52,7 @@ def _tourner_molette(fenetre, position: QPoint, crans: int) -> None:
     QCoreApplication.postEvent(fenetre, evenement)
 
 
-def programmer_gestes(fenetre, description: str) -> None:
+def programmer_gestes(fenetre, description: str, telecommande=None) -> None:
     for morceau in filter(None, (m.strip() for m in description.split(";"))):
         delai, geste, position = morceau.split(":")
         if geste == "touche":
@@ -59,6 +60,9 @@ def programmer_gestes(fenetre, description: str) -> None:
             # lancée par un script ne l'est pas toujours.
             QTimer.singleShot(int(delai) - DELAI_ACTIVATION_MS, fenetre.requestActivate)
             QTimer.singleShot(int(delai), lambda t=getattr(Qt.Key, "Key_" + position): _touche(fenetre, t))
+            continue
+        if geste == "telecommande":
+            QTimer.singleShot(int(delai), lambda a=position: telecommande.recevoir(a))
             continue
         if geste == "molette":
             x, y, crans = (int(v) for v in position.split(","))

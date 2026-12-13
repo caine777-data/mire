@@ -54,6 +54,8 @@ def _adresse_fonction_gl(_contexte, nom: bytes) -> int:
     return adresse or 0
 
 
+VOLUME_MAX = 100    # au-delà, mpv amplifie et sature
+
 class RenduMpv(QQuickFramebufferObject.Renderer):
     """Dessine l'image mpv dans le tampon de l'élément. Vit dans le fil de rendu."""
 
@@ -103,6 +105,7 @@ class LecteurMpv(QQuickFramebufferObject):
     cheminChanged = Signal()
     pistesChanged = Signal()
     chapitresChanged = Signal()
+    sonChanged = Signal()           # volume ou coupure du son, changés par la télécommande
     fini = Signal()                               # le fichier est arrivé à sa fin
     alerte = Signal(str)                          # message pour l'utilisateur
     a_enregistrer = Signal(str, float, float)     # chemin, position, durée
@@ -380,6 +383,19 @@ class LecteurMpv(QQuickFramebufferObject):
         self.mpv.stop()
         self.cheminChanged.emit()
 
+    @Slot(int)
+    def changerVolume(self, pas: int) -> None:
+        """Monte ou baisse le son de ce nombre de points, entre 0 et 100 ; monter le son le rétablit s'il était coupé."""
+        self.mpv.volume = max(0, min(VOLUME_MAX, round(self.mpv.volume or 0) + pas))
+        if pas > 0:
+            self.mpv.mute = False
+        self.sonChanged.emit()
+
+    @Slot()
+    def basculerMuet(self) -> None:
+        self.mpv.mute = not self.mpv.mute
+        self.sonChanged.emit()
+
     @Slot()
     def pisteSonSuivante(self) -> None:
         self.mpv.command("cycle", "aid")
@@ -391,6 +407,8 @@ class LecteurMpv(QQuickFramebufferObject):
     # --- État exposé à l'interface ---
 
     position = Property(float, lambda self: self._position, notify=positionChanged)
+    volume = Property(int, lambda self: round(self.mpv.volume or 0), notify=sonChanged)
+    muet = Property(bool, lambda self: bool(self.mpv.mute), notify=sonChanged)
     duree = Property(float, lambda self: self._duree, notify=dureeChanged)
     enPause = Property(bool, lambda self: self._en_pause, notify=enPauseChanged)
     chemin = Property(str, lambda self: self._chemin, notify=cheminChanged)

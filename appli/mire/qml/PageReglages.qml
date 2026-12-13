@@ -6,6 +6,7 @@ import QtQuick.Dialogs
 
 Item {
     id: page
+    readonly property real coteQr: 13 * Jetons.u        // assez grand pour être visé depuis le canapé
     readonly property int delaiConfirmationMs: 6000     // temps laissé pour confirmer le retrait d'une source
     property string section: "sources"
     property string rayonCible: "Films"
@@ -19,7 +20,7 @@ Item {
 
     readonly property var sections: [
         { cle: "sources", nom: "Sources" }, { cle: "lecture", nom: "Lecture" }, { cle: "soustitres", nom: "Sous-titres" },
-        { cle: "image-son", nom: "Image et son" }, { cle: "bibliotheque", nom: "Bibliothèque" }
+        { cle: "image-son", nom: "Image et son" }, { cle: "telecommande", nom: "Télécommande" }, { cle: "bibliotheque", nom: "Bibliothèque" }
     ]
     readonly property var rayonsDeFichiers: ["Films", "Séries", "Vidéos perso", "Musique"]
     readonly property var regards: [{ v: "naturelle", t: "Naturelle" }, { v: "cinema", t: "Cinéma" }, { v: "vive", t: "Vive" }, { v: "vieux", t: "Vieux film" }]
@@ -254,6 +255,68 @@ Item {
                 LigneReglage { titre: "Langue du son"; aide: "Quand le fichier a plusieurs pistes."; cle: "langue_son"; options: [{ v: "fr", t: "Français d'abord" }, { v: "fichier", t: "Celle du fichier" }] }
                 LigneReglage { titre: "Décodage"; aide: "La carte graphique soulage le processeur. Si une image s'affiche mal, passez au processeur."; cle: "decodage"
                     options: [{ v: "auto", t: "Automatique" }, { v: "processeur", t: "Processeur" }] }
+            }
+
+            // ---------- Télécommande sur téléphone ----------
+            Column {
+                visible: page.section === "telecommande"
+                width: parent.width
+                spacing: 1.2 * Jetons.u
+                Titre { text: "Télécommande" }
+                Item {
+                    width: parent.width
+                    height: Math.max(texteTelecommande.height, choixTelecommande.height) + 1.4 * Jetons.u
+                    Column {
+                        id: texteTelecommande
+                        anchors { left: parent.left; right: choixTelecommande.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
+                        spacing: 0.15 * Jetons.u
+                        Texte { width: parent.width; text: "Piloter Mire depuis un téléphone"; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                        Texte {
+                            width: parent.width; color: Jetons.texte2; taille: 0.87 * Jetons.u; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                            text: "Le téléphone ouvre une page servie par ce poste, sur votre réseau seulement. Ni compte ni application à installer. "
+                                  + "Au premier usage, Windows peut demander d'autoriser Mire sur le réseau privé."
+                        }
+                    }
+                    Choix {
+                        id: choixTelecommande
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        options: [{ v: true, t: "Oui" }, { v: false, t: "Non" }]
+                        valeur: telecommande.actif
+                        onChoisi: v => telecommande.activer(v)
+                    }
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
+                }
+                Texte { visible: telecommande.erreur !== ""; width: parent.width; text: telecommande.erreur; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                // Pour relier un téléphone : le QR code suffit ; sinon l'adresse, puis le code.
+                Row {
+                    visible: telecommande.actif
+                    spacing: 1.6 * Jetons.u
+                    Rectangle {
+                        width: page.coteQr; height: width
+                        color: Jetons.crete
+                        Image { anchors.fill: parent; source: telecommande.qr; smooth: false; fillMode: Image.PreserveAspectFit }
+                    }
+                    Column {
+                        width: Math.max(0, parent.parent.width - page.coteQr - 1.6 * Jetons.u)
+                        spacing: 0.5 * Jetons.u
+                        Texte { width: parent.width; color: Jetons.texte2; text: "Visez ce carré avec l'appareil photo du téléphone, relié au même Wi-Fi."; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                        Texte { width: parent.width; color: Jetons.texte2; topPadding: 0.6 * Jetons.u; text: "Ou ouvrez cette adresse dans son navigateur :" }
+                        Titre { width: parent.width; text: telecommande.adresse.replace("http://", ""); taille: 1.1 * Jetons.u }
+                        Texte { width: parent.width; color: Jetons.texte2; topPadding: 0.6 * Jetons.u; text: "puis donnez ce code :" }
+                        Titre { text: telecommande.code.replace(/(\d{3})(\d{3})/, "$1 $2"); taille: 1.9 * Jetons.u; font.letterSpacing: 0.1 * Jetons.u }
+                        Texte { width: parent.width; color: Jetons.texte2; taille: 0.87 * Jetons.u; text: "Le code change après chaque téléphone relié."; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                    }
+                }
+                Row {
+                    visible: telecommande.actif
+                    spacing: 0.8 * Jetons.u
+                    Bouton { texte: "Changer le code"; onClique: telecommande.changerCode() }
+                    Bouton { visible: telecommande.appareils > 0; texte: "Oublier les téléphones reliés"; onClique: telecommande.oublierAppareils() }
+                    Texte {
+                        anchors.verticalCenter: parent.verticalCenter; color: Jetons.texte2
+                        text: telecommande.appareils === 0 ? "Aucun téléphone relié." : telecommande.appareils === 1 ? "Un téléphone relié." : telecommande.appareils + " téléphones reliés."
+                    }
+                }
             }
 
             // ---------- Sous-titres ----------

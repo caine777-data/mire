@@ -1,0 +1,127 @@
+"""
+Essais de la télécommande sur téléphone : le vrai serveur, interrogé comme le ferait un téléphone.
+
+Lancement : python test_telecommande.py   (code de sortie 1 si un contrôle échoue)
+Le serveur écoute sur l'adresse du poste sur le réseau local : sans réseau, l'essai s'arrête en le disant.
+"""
+
+import json
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "appli"))
+from PySide6.QtCore import QCoreApplication  # noqa: E402
+
+from mire.telecommande import ESSAIS_MAX, TAILLE_MAX_REQUETE, Telecommande  # noqa: E402
+
+DOSSIER_APPLI = Path(__file__).parent.parent / "appli" / "mire"
+RESULTATS: list[bool] = []
+
+
+def controler(libelle: str, obtenu, attendu) -> None:
+    reussi = obtenu == attendu
+    RESULTATS.append(reussi)
+    if not reussi:
+        print(f"ÉCHEC  {libelle}\n   attendu : {attendu!r}\n   obtenu  : {obtenu!r}")
+
+
+class ReglagesFactices:
+    """Le seul réglage que lit la télécommande."""
+
+    def __init__(self) -> None:
+        self.valeurs = {"telecommande": "oui"}
+
+    def valeur(self, cle: str):
+        return self.valeurs[cle]
+
+    def regler(self, cle: str, valeur) -> None:
+        self.valeurs[cle] = valeur
+
+
+def demander(adresse: str, chemin: str, corps: dict | bytes | None = None, jeton: str = "") -> tuple[int, bytes]:
+    """Une requête comme en fait la page : rend (statut, corps)."""
+    donnees = corps if isinstance(corps, bytes) else json.dumps(corps).encode() if corps is not None else None
+    requete = urllib.request.Request(adresse + chemin, data=donnees, method="POST" if donnees is not None else "GET")
+    if jeton:
+        requete.add_header("Authorization", "Bearer " + jeton)
+    try:
+        with urllib.request.urlopen(requete, timeout=5) as reponse:
+            return reponse.status, reponse.read()
+    except urllib.error.HTTPError as erreur:
+        return erreur.code, erreur.read()
+
+
+def main() -> int:
+    appli = QCoreApplication(sys.argv)
+    with tempfile.TemporaryDirectory() as dossier:
+        telecommande = Telecommande(Path(dossier), DOSSIER_APPLI, ReglagesFactices())
+        if not telecommande.actif:
+            print("Pas de réseau local sur ce poste : essai impossible. " + telecommande.erreur)
+            return 1
+        adresse = telecommande.adresse
+        recues: list[str] = []
+        telecommande.commande.connect(recues.append)
+
+        statut, page = demander(adresse, "/")
+        controler("la page est servie", (statut, b"<!doctype html" in page[:200].lower()), (200, True))
+        controler("une police est servie", demander(adresse, "/polices/Unbounded.ttf")[0], 200)
+        controler("aucun autre fichier n'est servi", [demander(adresse, c)[0] for c in ("/polices/../telecommande.py", "/polices/autre.ttf", "/telecommande.py", "/api/inconnu")],
+                  [404, 404, 404, 404])
+        controler("état refusé sans jeton", demander(adresse, "/api/etat")[0], 401)
+        controler("commande refusée sans jeton", demander(adresse, "/api/commande", {"action": "haut"})[0], 401)
+        controler("commande refusée avec un faux jeton", demander(adresse, "/api/commande", {"action": "haut"}, "faux")[0], 401)
+
+        code = telecommande.code
+        faux = "000000" if code != "000000" else "111111"
+        controler("code faux refusé", demander(adresse, "/api/relier", {"code": faux})[0], 403)
+        controler("le code ne change pas pour une erreur", telecommande.code, code)
+        statuts = [demander(adresse, "/api/relier", {"code": faux})[0] for _ in range(ESSAIS_MAX - 1)]
+        controler("au dernier essai permis, trop d'essais", statuts, [403] * (ESSAIS_MAX - 2) + [429])
+        controler("le code a changé après trop d'essais", telecommande.code != code, True)
+        controler("l'ancien code ne vaut plus rien", demander(adresse, "/api/relier", {"code": code})[0], 403)
+
+        code = telecommande.code
+        statut, corps = demander(adresse, "/api/relier", {"code": code})
+        jeton = json.loads(corps).get("jeton", "") if statut == 200 else ""
+        controler("le bon code relie le téléphone", (statut, len(jeton) > 20), (200, True))
+        controler("le code ne sert qu'une fois", (telecommande.code != code, demander(adresse, "/api/relier", {"code": code})[0]), (True, 403))
+        controler("un appareil est compté", telecommande.appareils, 1)
+        controler("le jeton n'est pas écrit en clair", jeton in (Path(dossier) / "telecommande.json").read_text(encoding="utf-8"), False)
+
+        telecommande.publier({"titre": "Le Titre", "enLecture": True, "position": 12.5, "intrus": "x"})
+        statut, corps = demander(adresse, "/api/etat", jeton=jeton)
+        etat = json.loads(corps)
+        controler("l'état publié est rendu, sans clé inconnue", (statut, etat["titre"], etat["enLecture"], etat["position"], "intrus" in etat), (200, "Le Titre", True, 12.5, False))
+
+        controler("commandes acceptées", [demander(adresse, "/api/commande", {"action": a}, jeton)[0] for a in ("haut", "lecture", "son_plus")], [204, 204, 204])
+        controler("action inconnue refusée", demander(adresse, "/api/commande", {"action": "formater"}, jeton)[0], 400)
+        controler("corps illisible refusé", demander(adresse, "/api/commande", b"pas du json", jeton)[0], 400)
+        controler("corps trop gros refusé", demander(adresse, "/api/commande", b"{" + b" " * TAILLE_MAX_REQUETE + b"}", jeton)[0], 400)
+        # Les commandes traversent du fil du serveur au fil d'interface : on laisse la boucle les livrer.
+        limite = time.monotonic() + 2
+        while len(recues) < 3 and time.monotonic() < limite:
+            appli.processEvents()
+        controler("les commandes arrivent à l'interface, dans l'ordre", recues, ["haut", "lecture", "son_plus"])
+
+        telecommande.oublierAppareils()
+        controler("un téléphone oublié n'est plus reconnu", demander(adresse, "/api/etat", jeton=jeton)[0], 401)
+        telecommande.activer(False)
+        controler("éteinte, la télécommande ne répond plus", telecommande.actif, False)
+        try:
+            demander(adresse, "/")
+            joignable = True
+        except OSError:
+            joignable = False
+        controler("le port est rendu", joignable, False)
+        telecommande.fermer()
+
+    print(f"{sum(RESULTATS)} contrôles réussis sur {len(RESULTATS)}.")
+    return 0 if all(RESULTATS) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
