@@ -6,6 +6,7 @@ Lancement : python test_maj.py   (code de sortie 1 si un contrôle échoue)
 """
 
 import functools
+import hashlib
 import http.server
 import json
 import sys
@@ -15,7 +16,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "appli"))
 
-from mire.maj import comparer_versions, etat_blocage, etat_mise_a_jour, telecharger_json  # noqa: E402
+from mire.maj import (ErreurInstallation, adresse_installeur, comparer_versions, etat_blocage, etat_mise_a_jour,  # noqa: E402
+                      telecharger_installeur, telecharger_json)
 
 PUBLIEE = {"version": "1.4.0", "notes": "Chaînes thématiques.", "version_minimale": "1.2.0", "obligatoire": True}
 
@@ -59,8 +61,37 @@ def main() -> int:
         verifier("etat.json lu", etat_blocage(telecharger_json(adresse + "/etat.json")), True)
         verifier("fichier absent", telecharger_json(adresse + "/absent.json"), None)
         verifier("fichier abîmé", telecharger_json(adresse + "/abime.json"), None)
+        # Installation en un clic : l'installeur n'est rendu que si son empreinte est celle qui a été publiée.
+        contenu = bytes(range(256)) * 4096          # un mégaoctet : plusieurs blocs de lecture
+        (Path(dossier) / "Setup.exe").write_bytes(contenu)
+        bonne = hashlib.sha256(contenu).hexdigest()
+        cible = Path(dossier) / "recu" / "Setup.exe"
+        parts = []
+        recu = telecharger_installeur(adresse + "/Setup.exe", bonne, cible, parts.append)
+        verifier("installeur reçu entier", recu.read_bytes() == contenu, True)
+        verifier("avancement jusqu'au bout", (parts[-1], parts == sorted(parts), len(parts) > 1), (1.0, True, True))
+        cible.unlink()
+        for nom, source, empreinte in (("empreinte fausse", "/Setup.exe", "0" * 64), ("installeur absent", "/absent.exe", bonne)):
+            try:
+                telecharger_installeur(adresse + source, empreinte, cible)
+                verifier(nom, "accepté", "refusé")
+            except ErreurInstallation:
+                pass
+            verifier(nom + " : rien ne reste sur le disque", sorted(p.name for p in cible.parent.iterdir()), [])
         serveur.shutdown()
         verifier("serveur arrêté", telecharger_json(adresse + "/version.json", delai=2), None)
+        try:
+            telecharger_installeur(adresse + "/Setup.exe", bonne, cible)
+            verifier("installeur, serveur arrêté", "accepté", "refusé")
+        except ErreurInstallation:
+            pass
+
+    bonne_publiee = "ab" * 32
+    verifier("empreinte publiée gardée", etat_mise_a_jour("1.3.0", {**PUBLIEE, "sha256": bonne_publiee.upper()})["sha256"], bonne_publiee)
+    verifier("empreinte mal formée écartée", etat_mise_a_jour("1.3.0", {**PUBLIEE, "sha256": "abc"})["sha256"], "")
+    verifier("pas d'empreinte", etat_mise_a_jour("1.3.0", PUBLIEE)["sha256"], "")
+    verifier("adresse de l'installeur", adresse_installeur("1.4.0"), "https://github.com/caine777-data/mire-releases/releases/download/v1.4.0/Mire-Windows-Setup.exe")
+    verifier("numéro piégé : pas d'adresse", adresse_installeur("1.4.0/../../autre"), "")
 
     for echec in echecs:
         print("ÉCHEC :", echec)

@@ -230,6 +230,8 @@ def main() -> int:
     if os.environ.get("MIRE_CHRONO") == "1":
         fenetre.frameSwapped.connect(noter_premiere_image, Qt.ConnectionType.DirectConnection)
     telecommande.fenetre = fenetre
+    # Mise à jour en un clic : l'installeur est lancé, Mire se ferme par le chemin habituel (mpv arrêté proprement).
+    veille.pretAFermer.connect(fenetre.close)
     lecteur = fenetre.findChild(LecteurMpv, "lecteur")
     lecteur.a_enregistrer.connect(bibliotheque.noterPosition)
     programmer_gestes(fenetre, os.environ.get("MIRE_GESTES", ""), telecommande)

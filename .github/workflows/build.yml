@@ -175,6 +175,14 @@ jobs:
 
           [Run]
           Filename: "{app}\Mire.exe"; Description: "Lancer Mire"; Flags: nowait postinstall skipifsilent
+          ; Mise à jour lancée par Mire elle-même (installeur silencieux) : Mire redémarre sans rien demander.
+          Filename: "{app}\Mire.exe"; Flags: nowait; Check: InstallationSilencieuse
+
+          [Code]
+          function InstallationSilencieuse: Boolean;
+          begin
+            Result := WizardSilent;
+          end;
           "@
           Set-Content -Path "Mire.iss" -Value $iss -Encoding UTF8
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "Mire.iss"
@@ -454,6 +462,8 @@ jobs:
           MINIMALE: ${{ inputs.version_minimale }}
         run: |
           set -e
+          # Empreinte de l'installeur publié : l'appli la compare avant de lancer une mise à jour en un clic.
+          export SHA256=$(sha256sum Mire-Windows-Setup/Mire-Windows-Setup.exe | cut -d' ' -f1)
           git clone --depth 1 "https://x-access-token:${RELEASES_TOKEN}@github.com/${DEPOT}.git" public
           python3 - <<'EOF'
           import json, os
@@ -466,6 +476,7 @@ jobs:
               "notes": os.environ["NOTES"] or "Nouvelle version disponible.",
               "version_minimale": minimale,
               "obligatoire": obligatoire,
+              "sha256": os.environ["SHA256"],
           }
           with open("public/version.json", "w", encoding="utf-8") as fichier:
               json.dump(contenu, fichier, ensure_ascii=False, indent=2)

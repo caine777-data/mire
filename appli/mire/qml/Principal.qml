@@ -1839,7 +1839,8 @@ ApplicationWindow {
     Rectangle {
         parent: scene
         z: 3
-        visible: veille.miseAJour.version !== undefined && !fenetre.suspendue && !fenetre.videoOuverte && !fenetre.annonceFermee
+        // Un téléchargement en cours garde l'annonce à l'écran, même par-dessus un film : Mire va se fermer.
+        visible: veille.miseAJour.version !== undefined && !fenetre.suspendue && ((!fenetre.videoOuverte && !fenetre.annonceFermee) || veille.etatInstallation === "telechargement" || veille.etatInstallation === "lancement")
         anchors { right: parent.right; bottom: parent.bottom; margins: 1.5 * Jetons.u }
         width: annonce.width + 2 * Jetons.u
         height: annonce.height + 1.6 * Jetons.u
@@ -1852,11 +1853,7 @@ ApplicationWindow {
             spacing: 0.6 * Jetons.u
             Texte { graisse: 600; text: "Mire " + (veille.miseAJour.version || "") + " est disponible" }
             Texte { visible: text !== ""; width: Math.min(implicitWidth, 28 * Jetons.u); color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: veille.miseAJour.notes || "" }
-            Row {
-                spacing: 0.6 * Jetons.u
-                Bouton { texte: "Télécharger"; principal: true; onClique: veille.telecharger() }
-                Bouton { texte: "Plus tard"; onClique: fenetre.annonceFermee = true }
-            }
+            ActionsMiseAJour { libelleRefus: "Plus tard"; onRefuse: fenetre.annonceFermee = true }
         }
     }
 
@@ -1878,11 +1875,8 @@ ApplicationWindow {
                 text: veille.bloquee ? "L'utilisation de l'application est suspendue."
                     : "Cette version de Mire ne peut plus être utilisée. Installez la version " + (veille.miseAJour.version || "") + " pour continuer. Votre bibliothèque et vos réglages sont conservés."
             }
-            Row {
-                spacing: 0.6 * Jetons.u
-                Bouton { visible: !veille.bloquee; texte: "Télécharger"; principal: true; onClique: veille.telecharger() }
-                Bouton { texte: "Quitter"; onClique: fenetre.close() }
-            }
+            ActionsMiseAJour { visible: !veille.bloquee; libelleRefus: "Quitter"; onRefuse: fenetre.close() }
+            Bouton { visible: veille.bloquee; texte: "Quitter"; onClique: fenetre.close() }
         }
     }
 
