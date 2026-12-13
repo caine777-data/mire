@@ -15,8 +15,8 @@ import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 
-RAYONS = ("Films", "Séries", "Vidéos perso", "Musique")     # dans l'ordre du rail
-ENCRES = {"Films": "jaune", "Séries": "cyan", "Vidéos perso": "vert", "Musique": "magenta"}
+from mire import categories
+
 ENCRE_PAR_DEFAUT = "gris"
 RAYON_SERIES = "Séries"
 GENRE_RADIO = "radio"           # un flux en ligne : rien à servir depuis ce poste
@@ -40,8 +40,8 @@ def _minutes_dites(secondes: float) -> str:
     return f"{minutes // 60} h {minutes % 60:02d}"
 
 
-def _ligne(e: sqlite3.Row) -> dict:
-    """Un titre tel que la page le montre dans une liste."""
+def _ligne(e: sqlite3.Row, encres: dict[str, str]) -> dict:
+    """Un titre tel que la page le montre dans une liste. « encres » : celle de chaque rayon (categories.encres)."""
     if e["serie"]:
         precision = f"Saison {e['saison']} · épisode {e['episode']}" if e["episode"] else e["sous_titre"]
     else:
@@ -53,7 +53,7 @@ def _ligne(e: sqlite3.Row) -> dict:
     commence = e["duree"] > 0 and e["position"] > SEUIL_REPRISE_S
     return {
         "id": e["chemin"], "cle": cle_de(e["chemin"]), "titre": e["titre"], "precision": precision,
-        "encre": ENCRES.get(e["rayon"], ENCRE_PAR_DEFAUT), "genre": "audio" if e["genre"] == "audio" else "video",
+        "encre": encres.get(e["rayon"], ENCRE_PAR_DEFAUT), "genre": "audio" if e["genre"] == "audio" else "video",
         "image": bool(e["vignette"]), "part": round(100 * e["position"] / e["duree"]) if commence else 0, "vu": bool(e["vu"]),
     }
 
@@ -61,7 +61,9 @@ def _ligne(e: sqlite3.Row) -> dict:
 def rayons(base: sqlite3.Connection) -> list[dict]:
     """Les rayons qui ont au moins un titre présent, avec leur nombre de titres."""
     comptes = dict(base.execute("SELECT rayon, COUNT(*) FROM presents WHERE genre != ? GROUP BY rayon", (GENRE_RADIO,)).fetchall())
-    return [{"nom": nom, "encre": ENCRES[nom], "nombre": comptes[nom]} for nom in RAYONS if comptes.get(nom)]
+    # Les catégories personnelles y sont, à leur place dans la colonne et avec l'encre qu'elles ont reprise.
+    encres = categories.encres(base)
+    return [{"nom": nom, "encre": encres[nom], "nombre": comptes[nom]} for nom in categories.rayons_de_fichiers(base) if comptes.get(nom)]
 
 
 def titres_du_rayon(base: sqlite3.Connection, rayon: str) -> list[dict]:
@@ -69,7 +71,8 @@ def titres_du_rayon(base: sqlite3.Connection, rayon: str) -> list[dict]:
     ordre = "artiste COLLATE NOCASE, album COLLATE NOCASE, piste, titre COLLATE NOCASE" if rayon == "Musique" else "titre COLLATE NOCASE"
     lignes = base.execute(f"SELECT {COLONNES} FROM presents WHERE rayon = ? AND genre != ? ORDER BY {ordre} LIMIT ?",
                           (rayon, GENRE_RADIO, LIGNES_MAX))
-    return [_ligne(e) for e in lignes]
+    encres = categories.encres(base)
+    return [_ligne(e, encres) for e in lignes]
 
 
 def series(base: sqlite3.Connection) -> list[dict]:
@@ -84,7 +87,8 @@ def episodes(base: sqlite3.Connection, serie: str) -> list[dict]:
     """Les épisodes d'une série, saison par saison."""
     lignes = base.execute(f"SELECT {COLONNES} FROM presents WHERE rayon = ? AND serie = ? ORDER BY saison, episode, titre COLLATE NOCASE LIMIT ?",
                           (RAYON_SERIES, serie, LIGNES_MAX))
-    return [_ligne(e) for e in lignes]
+    encres = categories.encres(base)
+    return [_ligne(e, encres) for e in lignes]
 
 
 class Partage:
@@ -111,7 +115,7 @@ class Partage:
         e = self._base.execute("SELECT * FROM presents WHERE chemin = ?", (chemin,)).fetchone() if chemin else None
         if e is None:
             return {}
-        fiche = _ligne(e)
+        fiche = _ligne(e, categories.encres(self._base))
         fiche.update({"resume": e["resume"] or "", "annee": e["annee"], "duree": e["duree"],
                       "reprise": e["position"] if e["position"] > SEUIL_REPRISE_S and not e["vu"] else 0})
         return fiche

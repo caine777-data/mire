@@ -23,6 +23,9 @@ NOMS_RESERVES = ("chaines", "chaînes", "reglages", "réglages")
 # La mire n'a que sept encres, toutes prises : une catégorie reprend celle d'un rayon (rang dans Jetons.rayons),
 # jamais le gris de l'accueil. Le rail la distingue par une pastille cernée au lieu d'être pleine.
 ENCRES_REPRISES = (1, 2, 3, 4, 5, 6)
+# Noms des sept encres, au rang de Jetons.rayons : la liste fermée que la page du téléphone sait dessiner.
+NOMS_ENCRES = ("gris", "jaune", "cyan", "vert", "magenta", "rouge", "bleu")
+RAYONS_DE_FICHIERS = ("Films", "Séries", "Vidéos perso", "Musique")     # les rayons fixes qui contiennent des fichiers
 LONGUEUR_MAX = 24                   # au-delà, le nom ne tient plus dans la colonne
 
 
@@ -110,6 +113,18 @@ def ordre(base: sqlite3.Connection) -> list[str]:
         else:
             ranges.insert(ranges.index(CLE_APRES_CATEGORIES), cle)
     return ranges
+
+
+def rayons_de_fichiers(base: sqlite3.Connection) -> list[str]:
+    """Les rayons qui contiennent des fichiers, catégories comprises, dans l'ordre de la colonne de gauche."""
+    admis = {*RAYONS_DE_FICHIERS, *noms(base)}
+    return [cle for cle in ordre(base) if cle in admis]
+
+
+def encres(base: sqlite3.Connection) -> dict[str, str]:
+    """Le nom de l'encre de chaque rayon de fichiers ; une catégorie porte celle qu'elle a reprise."""
+    fixes = {nom: NOMS_ENCRES[CLES_FIXES.index(nom)] for nom in RAYONS_DE_FICHIERS}
+    return fixes | {c["nom"]: NOMS_ENCRES[c["encre"]] for c in liste(base)}
 
 
 def ranger(base: sqlite3.Connection, cles: list[str]) -> None:

@@ -31,6 +31,8 @@ import segno
 from PySide6.QtCore import Property, QCoreApplication, QEvent, QObject, Qt, Signal, Slot
 from PySide6.QtGui import QKeyEvent
 
+from mire import categories
+
 PORTS = range(8765, 8775)           # le premier libre : un autre logiciel peut tenir le port habituel
 LONGUEUR_CODE = 6
 ESSAIS_MAX = 5                      # codes faux tolérés avant d'en changer : un million de codes ne se devine pas en cinq essais
@@ -88,7 +90,6 @@ def empreinte(jeton: str) -> str:
 FENETRE_CHAINES_MIN = 360           # assez loin pour connaître le programme suivant, même pendant un long film
 RESULTATS_MAX = 30
 LONGUEUR_MIN_RECHERCHE = 2
-ENCRES_RAYONS = {"Films": "jaune", "Séries": "cyan", "Vidéos perso": "vert", "Musique": "magenta"}
 UN_TITRE_DU_RAYON = {"Films": "Film", "Séries": "Série", "Vidéos perso": "Vidéo perso"}    # un résultat est un titre, pas un rayon
 MINUTES_PAR_HEURE = 60
 HEURES_PAR_JOUR = 24
@@ -128,19 +129,21 @@ def resultats_pour_telephone(bibliotheque, texte: str) -> list[dict]:
     """Les titres trouvés. L'identifiant rendu au téléphone est le chemin du fichier : il le renvoie tel quel pour lire."""
     if len(texte.strip()) < LONGUEUR_MIN_RECHERCHE:
         return []
-    return [_ligne(titre) for titre in bibliotheque.trouver(texte, RESULTATS_MAX)]
+    encres = categories.encres(bibliotheque.base)
+    return [_ligne(titre, encres) for titre in bibliotheque.trouver(texte, RESULTATS_MAX)]
 
 
 def suite_pour_telephone(bibliotheque, chemins: list[str]) -> list[dict]:
     """La file « À suivre », dans l'ordre de passage."""
-    return [_ligne(titre) for titre in bibliotheque.decrire_chemins(chemins)]
+    encres = categories.encres(bibliotheque.base)
+    return [_ligne(titre, encres) for titre in bibliotheque.decrire_chemins(chemins)]
 
 
-def _ligne(titre: dict) -> dict:
-    """Un titre tel que la page le montre dans une liste."""
+def _ligne(titre: dict, encres: dict[str, str]) -> dict:
+    """Un titre tel que la page le montre dans une liste. « encres » : celle de chaque rayon, catégories comprises."""
     precisions = [UN_TITRE_DU_RAYON.get(titre["rayon"], titre["rayon"]), titre["sous_titre"]] + ([_duree_dite(titre["duree"])] if titre["duree"] else [])
     return {"id": titre["chemin"], "titre": titre["titre"], "precision": " · ".join(p for p in precisions if p),
-            "encre": ENCRES_RAYONS.get(titre["rayon"], "gris")}
+            "encre": encres.get(titre["rayon"], "gris")}
 
 
 class _Requete(BaseHTTPRequestHandler):

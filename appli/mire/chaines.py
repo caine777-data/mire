@@ -220,7 +220,8 @@ def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: d
     # ne dépend ainsi ni de la lettre du lecteur ni de l'ordre d'arrivée dans la base.
     medias = sorted((m for m in medias if m["duree"] > 0), key=lambda m: (m["cle"], m["chemin"]))
     videos = [m for m in medias if m["genre"] == "video"]
-    films = [m for m in videos if m["rayon"] == RAYON_FILMS]
+    # Films : le rayon Films et les catégories personnelles (Documentaires, Concerts...), qui sont faites sur son modèle.
+    films = [m for m in videos if m["rayon"] not in (RAYON_SERIES, RAYON_PERSO)]
     episodes = [m for m in videos if m["rayon"] == RAYON_SERIES]
     perso = [m for m in videos if m["rayon"] == RAYON_PERSO]
     morceaux = [m for m in medias if m["genre"] == "audio"]

@@ -50,6 +50,8 @@ A_FICHES_DE_FILM = "rayon NOT IN ('Séries', 'Vidéos perso', 'Musique')"
 FILTRE_GENRE = "(', ' || genres || ', ') LIKE ?"
 ANNEES_PAR_DECENNIE = 10
 SANS_FILTRE = {"genre": "", "decennie": 0, "non_vus": False}
+# Instant (14 décembre 2026) à partir duquel la fiche d'une série apporte son année de première diffusion (version 0.42.0).
+ANNEE_DES_SERIES_DEPUIS = 1797202800
 REPRENDRE_MAX = 6                # cartes de la rangée « Reprendre » de l'accueil
 RECENTS_MAX = 14                 # cartes de la rangée « Ajoutés récemment »
 # Des épisodes arrivés à moins d'une semaine d'écart sont une même livraison : une seule carte pour la série.
@@ -968,8 +970,10 @@ class Bibliotheque(QObject):
         films = self._base.execute(f"SELECT chemin, titre, annee, fiche_etat, fiche_id FROM presents WHERE {A_FICHES_DE_FILM} AND ({attente} OR {sans_titre})", (avant,))
         cibles = [(f["chemin"], f["titre"], f["annee"], False, f["fiche_id"] if f["fiche_etat"] == FICHE_CHOISIE else 0) for f in films]
         # Tous les épisodes d'une série portent la même fiche : un seul suffit à la décrire.
+        # Une fiche de série rangée avant que Mire ne garde son année est redemandée une fois, pour la recevoir.
+        sans_annee = f"(fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND fiche_le < {ANNEE_DES_SERIES_DEPUIS})"
         series = self._base.execute(f"SELECT serie, MAX(fiche_etat) AS etat, MAX(fiche_id) AS identifiant FROM presents "
-                                    f"WHERE rayon = ? AND serie != '' AND {attente} GROUP BY serie", (RAYON_SERIES, avant))
+                                    f"WHERE rayon = ? AND serie != '' AND ({attente} OR {sans_annee}) GROUP BY serie", (RAYON_SERIES, avant))
         return cibles + [(PREFIXE_SERIE + s["serie"], s["serie"], 0, True, s["identifiant"] if s["etat"] == FICHE_CHOISIE else 0) for s in series]
 
     @Slot(result="QVariantList")
@@ -1000,9 +1004,13 @@ class Bibliotheque(QObject):
             # Sans nouvelle jaquette (téléchargement manqué), on garde celle qu'on avait. Sauf après un choix ou un refus
             # fait à la main : celle qu'on avait était alors celle de la mauvaise fiche.
             garder = 0 if etat in (FICHE_CHOISIE, FICHE_REFUSEE) else 1
+            # L'année de la série est répétée sur ses épisodes, comme sa jaquette : les filtres du rayon s'y appuient.
+            # Une fiche sans année laisse celle qu'on avait.
+            annee = int(fiche.get("annee", 0))
             self._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, "
-                               "affiche_serie = CASE WHEN ? = '' AND ? = 1 THEN affiche_serie ELSE ? END WHERE rayon = ? AND serie = ?",
-                               (*valeurs, affiche, garder, affiche, RAYON_SERIES, cible[len(PREFIXE_SERIE):]))
+                               "affiche_serie = CASE WHEN ? = '' AND ? = 1 THEN affiche_serie ELSE ? END, "
+                               "annee = CASE WHEN ? > 0 THEN ? ELSE annee END WHERE rayon = ? AND serie = ?",
+                               (*valeurs, affiche, garder, affiche, annee, annee, RAYON_SERIES, cible[len(PREFIXE_SERIE):]))
             self._base.commit()
             self._recharger()
             self.ficheNotee.emit()
@@ -1416,13 +1424,16 @@ class Bibliotheque(QObject):
     def _series(self) -> list[dict]:
         """Une carte par série, avec son image (voir _image_de_serie).
 
-        Des filtres du rayon, une série suit le genre et « pas encore vus » (il lui reste un épisode à voir) ;
-        la décennie ne s'y applique pas : un épisode ne porte pas d'année.
+        Des filtres du rayon, une série suit le genre, la décennie (celle de sa première diffusion, donnée par sa
+        fiche en ligne et répétée sur ses épisodes) et « pas encore vus » (il lui reste un épisode à voir).
         """
         cartes = []
         genre, valeurs = "", []
         if self._filtres["genre"]:
             genre, valeurs = f" AND {FILTRE_GENRE}", [f"%{SEPARATEUR_NOMS}{self._filtres['genre']}{SEPARATEUR_NOMS}%"]
+        if self._filtres["decennie"]:
+            genre += " AND annee BETWEEN ? AND ?"
+            valeurs += [self._filtres["decennie"], self._filtres["decennie"] + ANNEES_PAR_DECENNIE - 1]
         non_vues = " HAVING SUM(vu) < COUNT(*)" if self._filtres["non_vus"] else ""
         for s in self._base.execute(
             "SELECT serie, COUNT(*) AS episodes, COUNT(DISTINCT saison) AS saisons, SUM(vu) AS vus FROM presents "

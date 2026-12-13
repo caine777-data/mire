@@ -351,7 +351,11 @@ class Fiches(QObject):
             noms = self._noms_des_genres(est_une_serie)
             genres = [noms[g] for g in resultat.get("genre_ids", []) if g in noms]
         fiche = {"etat": etat, "identifiant": resultat["id"], "resume": resultat.get("overview") or "", "genres": ", ".join(genres), "affiche": ""}
-        if not est_une_serie:
+        if est_une_serie:
+            # L'année de première diffusion : c'est elle qui permet de filtrer les séries par décennie.
+            annee = (resultat.get("first_air_date") or "")[:4]
+            fiche["annee"] = int(annee) if annee.isdigit() else 0
+        else:
             fiche["realisateur"] = realisateur_de(resultat["id"], self._cle)
             # Le titre de la fiche remplace à l'affichage celui tiré du nom du fichier (casse, accents, ponctuation).
             fiche["titre"] = resultat.get("title") or ""
