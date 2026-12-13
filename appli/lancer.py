@@ -40,6 +40,7 @@ from mire.essais_gestes import programmer_gestes  # noqa: E402
 from mire.fiches import Fiches  # noqa: E402
 from mire.lecteur import LecteurMpv  # noqa: E402
 from mire.maj import Veille  # noqa: E402
+from mire.radios import Radios  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
 from mire.reseau import Reseau  # noqa: E402
 from mire.synchro import Synchro  # noqa: E402
@@ -125,6 +126,7 @@ def main() -> int:
     veille = Veille(VERSION, DOSSIER_DONNEES)
     chaines = Chaines(bibliotheque, horloge_des_chaines)
     fiches = Fiches(bibliotheque, reglages, DOSSIER_DONNEES)
+    radios = Radios(bibliotheque)
     telecommande = Telecommande(DOSSIER_DONNEES, DOSSIER / "mire", reglages)
     telecommande.fournisseurs = {"chaines": lambda _texte: {"chaines": chaines_pour_telephone(chaines)},
                                  "recherche": lambda texte: {"resultats": resultats_pour_telephone(bibliotheque, texte)},
@@ -147,6 +149,7 @@ def main() -> int:
     contexte.setContextProperty("veille", veille)
     contexte.setContextProperty("chaines", chaines)
     contexte.setContextProperty("fiches", fiches)
+    contexte.setContextProperty("radios", radios)
     contexte.setContextProperty("telecommande", telecommande)
     contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES), "ouverture": mode_ouverture()})
     for nom in ("rayon", "reprendre", "recents", "elements", "playlists"):

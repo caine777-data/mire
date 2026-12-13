@@ -73,6 +73,14 @@ PART_VU = 0.95                # au-delà de 95 %, le titre est tenu pour vu (le 
 LARGEUR_VIGNETTE = 480
 PAS_ATTENTE_DUREE_S = 0.02    # attente entre deux regards sur la durée d'un morceau
 DELAI_MAX_VIGNETTE_S = 20     # un NAS endormi ou un fichier abîmé ne doit pas bloquer la file
+# Colonne « sonde » : 0 à ouvrir, 1 ouvert. Un morceau passe à 2 quand sa pochette a été cherchée dans le fichier :
+# ceux qu'une version d'avant la 0.29.0 avait ouverts (1) y repassent une fois, pour recevoir leur pochette.
+SONDE_FAITE = 1
+SONDE_POCHETTE_CHERCHEE = 2
+GENRE_RADIO = "radio"         # un flux en ligne, rangé au rayon Musique ; son « chemin » est l'adresse du flux
+SOUS_TITRE_RADIO = "Radio"
+EXTRAIT_MIN_S = 1             # en dessous, c'est un double appui sur le bouton, pas un extrait
+PISTE_POCHETTE = "1"          # mpv présente l'image rangée dans un morceau comme sa première piste vidéo
 
 # « cle » : nom universel d'une playlist, le même sur tous les postes synchronisés.
 # « regle » : vide pour une playlist manuelle, sinon la règle (JSON, voir regles.py) d'une playlist qui se compose seule.
@@ -120,6 +128,8 @@ CREATE TABLE IF NOT EXISTS generiques (
 CREATE TABLE IF NOT EXISTS ecoutes (
     chemin TEXT PRIMARY KEY, empreinte BLOB NOT NULL DEFAULT x'', debut REAL NOT NULL DEFAULT 0, fin REAL NOT NULL DEFAULT 0,
     origine TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS extraits (
+    id INTEGER PRIMARY KEY, chemin TEXT NOT NULL, debut REAL NOT NULL, fin REAL NOT NULL, cree REAL NOT NULL);
 """
 COLONNES = ("chemin", "titre", "sous_titre", "rayon", "genre", "duree", "position", "vu", "vignette")
 
@@ -305,6 +315,7 @@ class Bibliotheque(QObject):
     activiteChanged = Signal()                      # un travail de fond commence, avance ou finit : les barres de l'en-tête le montrent
     ecouteChanged = Signal()                        # l'écoute des génériques a avancé : la page Réglages relit ce qu'il reste
     playlistChanged = Signal()
+    extraitsChanged = Signal()                      # un extrait noté ou retiré
     mediaMesure = Signal()                          # la durée d'un fichier vient d'être lue : les chaînes sont à recomposer
     ficheNotee = Signal()                           # genres ou réalisateur viennent de changer : les chaînes qui en vivent aussi
 
@@ -354,7 +365,8 @@ class Bibliotheque(QObject):
         self._charger_accueil()
         self._charger_playlists()
         # Les morceaux sans durée sont repris aussi : les versions d'avant la 0.6.0 ne savaient pas la mesurer.
-        for ligne in self._base.execute("SELECT chemin FROM presents WHERE sonde = 0 OR (genre = 'audio' AND duree = 0)"):
+        for ligne in self._base.execute(
+                f"SELECT chemin FROM presents WHERE sonde = 0 OR (genre = 'audio' AND (duree = 0 OR sonde < {SONDE_POCHETTE_CHERCHEE}))"):
             self._file_sondes.put(ligne["chemin"])
         # Au lancement, on repasse sur les dossiers connus : des fichiers ont pu arriver depuis.
         for dossier in self._base.execute("SELECT chemin, rayon FROM dossiers").fetchall():
@@ -563,6 +575,7 @@ class Bibliotheque(QObject):
             self._base.execute("DELETE FROM medias WHERE chemin = ?", (chemin,))
             self._base.execute("DELETE FROM elements WHERE chemin = ?", (chemin,))
             self._base.execute("DELETE FROM ecoutes WHERE chemin = ?", (chemin,))
+            self._base.execute("DELETE FROM extraits WHERE chemin = ?", (chemin,))
         return change, restantes
 
     def _faire_suivre(self, ancien: str, fiche: dict) -> None:
@@ -584,6 +597,7 @@ class Bibliotheque(QObject):
             "affiche = :affiche WHERE chemin = :ancien", valeurs)
         self._base.execute("UPDATE elements SET chemin = ? WHERE chemin = ?", (fiche["chemin"], ancien))
         self._base.execute("UPDATE OR REPLACE ecoutes SET chemin = ? WHERE chemin = ?", (fiche["chemin"], ancien))
+        self._base.execute("UPDATE extraits SET chemin = ? WHERE chemin = ?", (fiche["chemin"], ancien))
         if self._base.execute("SELECT sonde FROM medias WHERE chemin = ?", (fiche["chemin"],)).fetchone()["sonde"] == 0:
             self._file_sondes.put(fiche["chemin"])
 
@@ -638,6 +652,7 @@ class Bibliotheque(QObject):
         self._base.execute("DELETE FROM medias WHERE chemin LIKE ? ESCAPE '|'", (self._motif_sous(dossier),))
         self._base.execute("DELETE FROM elements WHERE chemin NOT IN (SELECT chemin FROM medias)")
         self._base.execute("DELETE FROM ecoutes WHERE chemin NOT IN (SELECT chemin FROM medias)")
+        self._base.execute("DELETE FROM extraits WHERE chemin NOT IN (SELECT chemin FROM medias)")
         self._base.execute("DELETE FROM dossiers WHERE chemin = ?", (dossier,))
         self._introuvables.pop(dossier, None)
         self._base.commit()
@@ -666,23 +681,46 @@ class Bibliotheque(QObject):
         # Les métadonnées du conteneur portent la date de tournage des caméras et des téléphones (voir dates.py).
         metadonnees: dict[str, dict] = {}
         sonde.observe_property("metadata", lambda _nom, valeur: valeur and metadonnees.__setitem__("valeur", valeur))
+
+        def garder_image(chemin: str) -> str:
+            """Range la dernière image écrite par mpv sous le nom du média ; rend son chemin, ou rien."""
+            images = sorted(dossier_sortie.glob("*.jpg"))
+            if not images:
+                return ""
+            destination = self._dossier_vignettes / (hashlib.sha1(chemin.encode()).hexdigest() + ".jpg")
+            shutil.move(images[-1], destination)
+            for reste in images[:-1]:
+                reste.unlink(missing_ok=True)
+            return str(destination)
+
         while (chemin := self._file_sondes.get()) is not None:
             self._sonde_occupee = True
             durees["valeur"] = 0.0
             metadonnees["valeur"] = {}
             vignette = ""
             if Path(chemin).suffix.lower() in EXTENSIONS_AUDIO:
-                # Un morceau n'a pas d'image à saisir, et sans piste son choisie mpv n'ouvre rien :
-                # on lui rend le son (muet, sortie « null »), le temps de lire la durée, puis on arrête.
-                sonde["aid"] = "auto"
+                # Pochette rangée dans le morceau : sans piste son, mpv ne la choisit pas de lui-même, on la désigne.
+                # Un morceau sans pochette n'a pas cette piste : mpv refuse aussitôt, et l'on passe à la suite.
+                sonde["vid"] = PISTE_POCHETTE
                 sonde["start"] = "0"
-                sonde.play(chemin)
-                limite = time.monotonic() + DELAI_MAX_VIGNETTE_S
-                while not durees["valeur"] and time.monotonic() < limite:
-                    time.sleep(PAS_ATTENTE_DUREE_S)
-                sonde.command("stop")
-                sonde["aid"] = "no"
-                self._sonde_finie.emit(chemin, "", durees["valeur"])
+                try:
+                    sonde.play(chemin)
+                    sonde.wait_for_playback(timeout=DELAI_MAX_VIGNETTE_S)
+                except Exception:  # noqa: BLE001  (pas de pochette, fichier abîmé, disque absent : le morceau reste sans image)
+                    sonde.command("stop")
+                sonde["vid"] = "auto"
+                vignette = garder_image(chemin)
+                if not durees["valeur"]:
+                    # Sans image ni piste son choisie mpv n'ouvre rien : on lui rend le son (muet, sortie « null »),
+                    # le temps de lire la durée, puis on arrête.
+                    sonde["aid"] = "auto"
+                    sonde.play(chemin)
+                    limite = time.monotonic() + DELAI_MAX_VIGNETTE_S
+                    while not durees["valeur"] and time.monotonic() < limite:
+                        time.sleep(PAS_ATTENTE_DUREE_S)
+                    sonde.command("stop")
+                    sonde["aid"] = "no"
+                self._sonde_finie.emit(chemin, vignette, durees["valeur"])
                 continue
             # Image prise à 10 % du film ; certains conteneurs (TS, M2TS) ne savent pas s'y
             # rendre sans durée connue : on retente alors depuis le début.
@@ -693,15 +731,9 @@ class Bibliotheque(QObject):
                     sonde.wait_for_playback(timeout=DELAI_MAX_VIGNETTE_S)
                 except Exception:  # noqa: BLE001  (fichier abîmé, disque absent, délai dépassé : le média reste sans vignette)
                     sonde.command("stop")
-                images = sorted(dossier_sortie.glob("*.jpg"))
-                if images:
+                vignette = garder_image(chemin)
+                if vignette:
                     break
-            if images:
-                destination = self._dossier_vignettes / (hashlib.sha1(chemin.encode()).hexdigest() + ".jpg")
-                shutil.move(images[-1], destination)
-                vignette = str(destination)
-                for reste in images[:-1]:
-                    reste.unlink(missing_ok=True)
             tournage = date_dans_metadonnees(metadonnees["valeur"])
             if tournage:
                 self._tournage_lu.emit(chemin, tournage)
@@ -723,12 +755,85 @@ class Bibliotheque(QObject):
             # La sonde finit parfois après la recherche en ligne : l'image tirée de la vidéo ne doit pas chasser la jaquette.
             "UPDATE medias SET vignette = CASE WHEN affiche = 1 OR ? = '' "
             f"OR (fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND vignette != '') THEN vignette ELSE ? END, "
-            "duree = MAX(duree, ?), sonde = 1 WHERE chemin = ?",
+            f"duree = MAX(duree, ?), sonde = CASE WHEN genre = 'audio' THEN {SONDE_POCHETTE_CHERCHEE} ELSE {SONDE_FAITE} END WHERE chemin = ?",
             (vignette, vignette, duree, chemin),
         )
+        for voisin in self._partager_pochette(chemin):
+            self._rafraichir_media(voisin)
         self._base.commit()
         self._rafraichir_media(chemin)
         self.mediaMesure.emit()
+
+    def _partager_pochette(self, chemin: str) -> list[str]:
+        """Dans un dossier d'album, la pochette d'un morceau sert à ceux qui n'en ont pas ; rend les morceaux changés.
+
+        Un album rippé ne porte souvent l'image que sur une partie de ses pistes : sans ce partage, la
+        grille montrerait le même disque tantôt avec, tantôt sans pochette.
+        """
+        ligne = self._base.execute("SELECT genre, vignette FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        if ligne is None or ligne["genre"] != "audio":
+            return []
+        dossier = Path(chemin).parent
+        voisins = [dict(v) for v in self._base.execute("SELECT chemin, vignette FROM medias WHERE genre = 'audio' AND sous_titre = ?", (dossier.name,))
+                   if Path(v["chemin"]).parent == dossier and v["chemin"] != chemin]
+        if ligne["vignette"]:
+            sans_image = [v["chemin"] for v in voisins if not v["vignette"]]
+            self._base.executemany("UPDATE medias SET vignette = ? WHERE chemin = ?", [(ligne["vignette"], v) for v in sans_image])
+            return sans_image
+        pochette = next((v["vignette"] for v in voisins if v["vignette"]), "")
+        if pochette:
+            self._base.execute("UPDATE medias SET vignette = ? WHERE chemin = ?", (pochette, chemin))
+        return []
+
+    # --- Radios (voir radios.py) ---
+
+    def ajouter_radio(self, nom: str, adresse: str) -> bool:
+        """Range un flux au rayon Musique ; faux s'il y est déjà. L'adresse a été contrôlée par radios.py."""
+        if self._base.execute("SELECT 1 FROM medias WHERE chemin = ?", (adresse,)).fetchone():
+            return False
+        # « sonde » posée d'emblée : un flux n'a ni image à saisir ni durée à mesurer.
+        self._base.execute(
+            "INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, sonde) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (adresse, " ".join(nom.split()) or adresse, SOUS_TITRE_RADIO, RAYON_MUSIQUE, GENRE_RADIO, time.time(), SONDE_FAITE))
+        self._base.commit()
+        self._recharger()
+        return True
+
+    def _est_une_radio(self, chemin: str) -> bool:
+        return self._base.execute("SELECT 1 FROM medias WHERE chemin = ? AND genre = ?", (chemin, GENRE_RADIO)).fetchone() is not None
+
+    def retirer_radio(self, adresse: str) -> None:
+        self._base.execute("DELETE FROM medias WHERE chemin = ? AND genre = ?", (adresse, GENRE_RADIO))
+        self._base.execute("DELETE FROM elements WHERE chemin NOT IN (SELECT chemin FROM medias)")
+        self._base.execute("DELETE FROM extraits WHERE chemin NOT IN (SELECT chemin FROM medias)")
+        self._base.commit()
+        self._recharger()
+        self._charger_playlists()
+
+    # --- Extraits : un début et une fin marqués dans un titre ; aucun fichier n'est écrit ---
+
+    @Slot(str, float, float, result=bool)
+    def noterExtrait(self, chemin: str, debut: float, fin: float) -> bool:
+        """Note un extrait ; faux s'il est trop court ou à l'envers (la fin marquée avant le début)."""
+        if fin - debut < EXTRAIT_MIN_S or debut < 0:
+            return False
+        self._base.execute("INSERT INTO extraits (chemin, debut, fin, cree) VALUES (?, ?, ?, ?)", (chemin, debut, fin, time.time()))
+        self._base.commit()
+        self.extraitsChanged.emit()
+        return True
+
+    @Slot(result="QVariantList")
+    def extraits(self) -> list[dict]:
+        """Les extraits des titres présents, du plus ancien au plus récent, avec ce qu'il faut pour les montrer et les lire."""
+        return [dict(ligne) for ligne in self._base.execute(
+            "SELECT e.id AS identifiant, e.chemin AS chemin, e.debut AS debut, e.fin AS fin, m.titre AS titre, m.sous_titre AS sousTitre, "
+            "m.rayon AS rayon FROM extraits e JOIN presents m ON m.chemin = e.chemin ORDER BY e.cree, e.id")]
+
+    @Slot(int)
+    def retirerExtrait(self, identifiant: int) -> None:
+        self._base.execute("DELETE FROM extraits WHERE id = ?", (identifiant,))
+        self._base.commit()
+        self.extraitsChanged.emit()
 
     # --- Fiches en ligne (voir fiches.py) ---
 
@@ -828,6 +933,9 @@ class Bibliotheque(QObject):
 
     @Slot(str, float, float)
     def noterPosition(self, chemin: str, position: float, duree: float) -> None:
+        if self._est_une_radio(chemin):
+            # Un flux n'a ni point de reprise ni fin : la « durée » que mpv lui donne n'est que ce qu'il a déjà reçu.
+            return
         vu = duree > 0 and position >= self.part_vu * duree
         self._base.execute(
             "UPDATE medias SET position = ?, duree = ?, vu = MAX(vu, ?), lu_le = ? WHERE chemin = ?",
@@ -1139,8 +1247,9 @@ class Bibliotheque(QObject):
                 f"SELECT {colonnes} FROM presents WHERE rayon = ? AND serie = '' ORDER BY titre COLLATE NOCASE", (RAYON_SERIES,)
             ).fetchall()
         else:
+            # Les radios passent en tête du rayon Musique : mêlées aux morceaux, on ne les retrouverait pas.
             lignes = self._base.execute(
-                f"SELECT {colonnes} FROM presents WHERE rayon = ? ORDER BY titre COLLATE NOCASE", (self._rayon_affiche,)
+                f"SELECT {colonnes} FROM presents WHERE rayon = ? ORDER BY genre != '{GENRE_RADIO}', titre COLLATE NOCASE", (self._rayon_affiche,)
             ).fetchall()
         self.modele_rayon.charger(lignes)
         self._charger_accueil()
@@ -1196,7 +1305,8 @@ class Bibliotheque(QObject):
 
     def _medias_pour_regles(self) -> tuple[list[dict], dict[str, list[str]]]:
         """Tous les titres présents et leurs étiquettes : ce que les règles trient."""
-        return [dict(m) for m in self._base.execute("SELECT * FROM presents")], etiquettes.par_chemin(self._base)
+        # Sans les radios : un flux ne finit jamais, il bloquerait la playlist qui le retiendrait.
+        return [dict(m) for m in self._base.execute(f"SELECT * FROM presents WHERE genre != '{GENRE_RADIO}'")], etiquettes.par_chemin(self._base)
 
     def chemins_de_playlist(self, identifiant: int) -> list[str]:
         """Les titres d'une playlist, dans l'ordre, qu'elle soit manuelle ou par règles (pour les chaînes et les exports)."""

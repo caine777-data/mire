@@ -64,6 +64,18 @@ Non retenues :
 - **Radios** : flux radio en ligne dans le rayon Musique ou comme chaînes (mpv lit les flux directement). Liste de stations à
   choisir : saisie d'une adresse à la main, et annuaire libre (Radio Browser) à étudier.
 
+## 4 ter. Décisions de Cédric du 2026-12-13 (après la 0.29.0)
+
+- Faits en 0.29.0 : C4 en extraits virtuels, pochettes embarquées, radios (adresse ou annuaire Radio Browser).
+- **Stations maison** : des « radios » qui piochent dans les morceaux stockés, comme des playlists toutes faites, avec des
+  choix qui sortent des sentiers battus (à proposer avant de coder). Demande de lire les étiquettes des fichiers (artiste,
+  album, genre, année).
+- **Ordre de la suite, à enchaîner sans s'arrêter** : stations maison, finitions (section 5), serveur léger (lot 8),
+  libmpv LGPL compilée en CI puis banc de compatibilité rejoué, builds Windows, Mac et Linux (dépôt privé), mentions de
+  licences dans « À propos », puis **audit complet** (finition, design, fonctionnel).
+- Restent soumis au feu vert de Cédric : INPI, question à TMDB, dépôt public `mire-releases`.
+- Restes de C4 et des pochettes : export d'un extrait en fichier, pochettes en ligne (MusicBrainz).
+
 ## 5. Finitions
 
 Fermeture propre de mpv (sortie par `os._exit` aujourd'hui), `DESIGN.md` à jour, réglage « Animation d'ouverture »,

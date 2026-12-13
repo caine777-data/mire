@@ -30,7 +30,7 @@ Item {
     Rectangle {
         id: jaquette
         width: parent.width
-        height: carte.paysage ? width * 9 / 16 : carte.genre === "audio" ? width : width * 1.5
+        height: carte.paysage ? width * 9 / 16 : carte.genre !== "video" ? width : width * 1.5
         color: Jetons.surface2
         clip: true
 

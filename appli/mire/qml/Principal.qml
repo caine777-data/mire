@@ -129,6 +129,7 @@ ApplicationWindow {
         dUneTraite = traite === true
         // Ouvrir un titre par les voies ordinaires fait quitter la chaîne suivie.
         chaineSuivie = ({})
+        extraitsLus = []
         file = chemins
         rangFile = rang
         lancer()
@@ -141,13 +142,55 @@ ApplicationWindow {
         repereSaison = bibliotheque.generique(enCours.chemin)
         repereEpisode = bibliotheque.generiqueEpisode(enCours.chemin)
         debutMarque = -1
+        debutExtrait = -1
+        extraitArme = false
+        const extrait = extraitEnCours()
         appliquerReglages()
-        lecteur.ouvrir(enCours.chemin, position !== undefined ? position : reglages.valeur("reprise") === "debut" ? 0 : enCours.reprise)
+        lecteur.ouvrir(enCours.chemin, extrait ? extrait.debut : position !== undefined ? position : reglages.valeur("reprise") === "debut" ? 0 : enCours.reprise)
         // Un titre pris en cours de route sur une chaîne ne laisse pas de trace : zapper ne doit ni
         // remplir « Reprendre » ni marquer des films comme vus. Posé après l'ouverture, car celle-ci
         // note d'abord la position du titre précédent, selon la règle qui valait pour lui.
-        lecteur.garderTrace(chaineSuivie.enDirect !== true)
+        // Un extrait non plus : revoir une scène ne doit pas déplacer le point de reprise du film.
+        lecteur.garderTrace(chaineSuivie.enDirect !== true && !extrait)
         habillage.montrer()
+    }
+
+    // --- Extraits : un début et une fin marqués dans un titre (voir bibliotheque.py) ; aucun fichier n'est écrit ---
+    property real debutExtrait: -1       // début de l'extrait en cours de marquage, en secondes ; négatif hors marquage
+    // Les extraits en cours de lecture, dans l'ordre de la file ({ chemin, debut, fin }) ; vide hors lecture d'extraits.
+    property var extraitsLus: []
+    // Vrai une fois la lecture arrivée dans l'extrait : avant, la position est encore celle du titre précédent.
+    property bool extraitArme: false
+    function extraitEnCours() { return extraitsLus.length > 0 ? extraitsLus[rangFile] : undefined }
+    function lireExtraits(liste, rang) {
+        if (!liste.length) return
+        dUneTraite = false
+        chaineSuivie = ({})
+        extraitsLus = liste
+        file = liste.map(e => e.chemin)
+        rangFile = rang
+        lancer()
+    }
+    // Un seul bouton, deux temps : marquer le début, puis la fin.
+    function marquerExtrait() {
+        if (debutExtrait < 0) {
+            debutExtrait = lecteur.position
+            dire("Début de l'extrait noté à " + Jetons.duree(debutExtrait) + ". Avancez jusqu'à sa fin, puis marquez-la.")
+            return
+        }
+        if (bibliotheque.noterExtrait(enCours.chemin, debutExtrait, lecteur.position))
+            dire("Extrait noté de " + Jetons.duree(debutExtrait) + " à " + Jetons.duree(lecteur.position) + ". Vous le retrouvez dans Playlists, sous « Extraits ».")
+        else dire("Extrait refusé : la fin doit venir après le début. Recommencez par le début.")
+        debutExtrait = -1
+    }
+    Connections {
+        target: lecteur
+        function onPositionChanged() {
+            const extrait = fenetre.extraitEnCours()
+            if (!extrait || lecteur.chemin !== extrait.chemin) return
+            if (!fenetre.extraitArme) fenetre.extraitArme = lecteur.position >= extrait.debut - 1 && lecteur.position < extrait.fin
+            else if (lecteur.position >= extrait.fin) fenetre.finDeTitre()
+        }
     }
 
     // --- Générique : ce qui est noté pour l'épisode (marqué à la main ou trouvé par le son), puis les chapitres
@@ -195,6 +238,7 @@ ApplicationWindow {
         const description = chaines.lecture(numero, debut)
         if (description.numero === undefined) return
         chaineSuivie = description
+        extraitsLus = []
         file = description.chemins
         rangFile = description.rang
         lancer(description.position)
@@ -244,6 +288,12 @@ ApplicationWindow {
             const prochain = aSuivre[0]
             aSuivre = aSuivre.slice(1)
             lire([prochain], 0)
+            return
+        }
+        // Des extraits se lisent l'un après l'autre, puis la lecture s'arrête : le film ne reprend pas derrière.
+        if (extraitsLus.length > 0) {
+            if (rangFile + 1 < file.length) { rangFile++; lancer() }
+            else arreterLecture()
             return
         }
         if (enChaine) {
@@ -445,6 +495,7 @@ ApplicationWindow {
     function arreterLecture() {
         lecteur.arreter()
         chaineSuivie = ({})
+        extraitsLus = []
         videoOuverte = false
         enCours = ({})
     }
@@ -553,6 +604,13 @@ ApplicationWindow {
         MenuItem {
             text: "Étiquettes…"
             onTriggered: voletEtiquettes.ouvrir([menuCarte.chemin], bibliotheque.infos(menuCarte.chemin).titre || "")
+        }
+        MenuItem {
+            // Seule une radio se retire d'ici : un fichier se retire en retirant son dossier, dans les réglages.
+            visible: radios.estUneAdresse(menuCarte.chemin)
+            height: visible ? implicitHeight : 0
+            text: "Retirer cette radio"
+            onTriggered: radios.retirer(menuCarte.chemin)
         }
         MenuItem {
             text: "Nouvelle playlist avec ce titre"
@@ -866,8 +924,16 @@ ApplicationWindow {
                     onClique: fenetre.sansFicheOuverte = true
                 }
                 Bouton {
+                    id: boutonRadio
+                    visible: fenetre.vue === "Musique"
+                    anchors { right: boutonDossier.visible ? boutonDossier.left : parent.right; rightMargin: boutonDossier.visible ? 0.6 * Jetons.u : fenetre.marge; verticalCenter: titreRayon.verticalCenter }
+                    texte: "Ajouter une radio"
+                    onClique: panneauRadio.ouvrir()
+                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, droite: boutonDossier, haut: modeCanape, bas: fenetre.entrerContenu })
+                }
+                Bouton {
                     id: boutonDossier
-                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: [boutonGrille, boutonSansFiche, fenetre.focusRail], haut: modeCanape,
+                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: [boutonGrille, boutonSansFiche, boutonRadio, fenetre.focusRail], haut: modeCanape,
                         bas: [fenetre.boutonSerie(), fenetre.entrerContenu] })
                     visible: fenetre.vueRayon && grille.count > 0
                     anchors { right: parent.right; rightMargin: fenetre.marge; verticalCenter: titreRayon.verticalCenter }
@@ -1085,6 +1151,12 @@ ApplicationWindow {
                 property var phrase: []
                 property string critereEnMain: ""
                 readonly property bool parRegles: phrase.length > 0
+                // Les extraits se rangent ici, sous une ligne à part : ce ne sont pas des titres, on ne les mêle pas aux playlists.
+                readonly property int cleExtraits: -1
+                readonly property bool surExtraits: choisie === cleExtraits
+                property var extraits: bibliotheque.extraits()
+                function relireExtraits() { extraits = bibliotheque.extraits(); if (surExtraits && extraits.length === 0) choisie = 0 }
+                Connections { target: bibliotheque; function onExtraitsChanged() { vuePlaylists.relireExtraits() } function onParcoursFini() { vuePlaylists.relireExtraits() } }
                 function relirePhrase() { phrase = choisie > 0 ? bibliotheque.phrasePlaylist(choisie) : [] }
                 onChoisieChanged: relirePhrase()
                 Connections { target: bibliotheque; function onPlaylistChanged() { vuePlaylists.relirePhrase() } function onEtiquettesChanged() { vuePlaylists.relirePhrase() } }
@@ -1102,6 +1174,23 @@ ApplicationWindow {
                     width: 17 * Jetons.u
                     spacing: 0.5 * Jetons.u
                     Titre { text: "Playlists"; taille: 1.05 * Jetons.u; bottomPadding: 0.4 * Jetons.u }
+                    Rectangle {
+                        id: ligneExtraits
+                        visible: vuePlaylists.extraits.length > 0
+                        width: parent.width
+                        height: 3.2 * Jetons.u
+                        color: vuePlaylists.surExtraits ? Jetons.surface2 : "transparent"
+                        activeFocusOnTab: true
+                        border.width: activeFocus ? 0.2 * Jetons.u : 1
+                        border.color: activeFocus ? Jetons.crete : Jetons.trait
+                        function ouvrir() { vuePlaylists.choisie = vuePlaylists.cleExtraits; vuePlaylists.nomChoisie = "Extraits" }
+                        Keys.onReturnPressed: ouvrir()
+                        Keys.onEnterPressed: ouvrir()
+                        Texte { x: 0.8 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.6 * Jetons.u; text: "Extraits"; graisse: 600 }
+                        Texte { x: 0.8 * Jetons.u; y: 1.7 * Jetons.u; text: vuePlaylists.extraits.length + (vuePlaylists.extraits.length > 1 ? " extraits" : " extrait"); color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u }
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: ligneExtraits.ouvrir() }
+                    }
                     Repeater {
                         model: modelePlaylists
                         Rectangle {
@@ -1206,8 +1295,46 @@ ApplicationWindow {
                         id: actionsPlaylist
                         anchors { top: phraseRegle.visible ? phraseRegle.bottom : titrePlaylist.bottom; topMargin: Jetons.u }
                         spacing: 0.6 * Jetons.u
-                        visible: listeElements.count > 0
+                        visible: listeElements.count > 0 && !vuePlaylists.surExtraits
                         Bouton { texte: "Lire"; principal: true; encre: fenetre.rayonCourant.encre; onClique: fenetre.lire(bibliotheque.cheminsPlaylist(), 0) }
+                    }
+                    Row {
+                        id: actionsExtraits
+                        anchors { top: titrePlaylist.bottom; topMargin: Jetons.u }
+                        visible: vuePlaylists.surExtraits
+                        Bouton { texte: "Tout lire"; principal: true; encre: fenetre.rayonCourant.encre; onClique: fenetre.lireExtraits(vuePlaylists.extraits, 0) }
+                    }
+                    ListView {
+                        id: listeExtraits
+                        visible: vuePlaylists.surExtraits
+                        anchors { left: parent.left; right: parent.right; top: actionsExtraits.bottom; bottom: parent.bottom; topMargin: Jetons.u }
+                        clip: true
+                        model: vuePlaylists.extraits
+                        delegate: Rectangle {
+                            id: extrait
+                            required property var modelData
+                            required property int index
+                            width: ListView.view.width
+                            height: 3.4 * Jetons.u
+                            color: survolExtrait.hovered ? Jetons.surface : "transparent"
+                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
+                            Rectangle { id: origineExtrait; x: 0.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(extrait.modelData.rayon).encre }
+                            Texte { anchors { left: origineExtrait.right; leftMargin: 0.9 * Jetons.u; right: boutonsExtrait.left; rightMargin: Jetons.u }
+                                y: 0.45 * Jetons.u; text: extrait.modelData.titre + (extrait.modelData.rayon === "Séries" ? " · " + extrait.modelData.sousTitre : "") }
+                            Texte {
+                                anchors { left: origineExtrait.right; leftMargin: 0.9 * Jetons.u; right: boutonsExtrait.left; rightMargin: Jetons.u }
+                                y: 1.8 * Jetons.u; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u; font.features: ({ "tnum": 1 })
+                                text: "de " + Jetons.duree(extrait.modelData.debut) + " à " + Jetons.duree(extrait.modelData.fin) + " · dure " + Jetons.duree(extrait.modelData.fin - extrait.modelData.debut)
+                            }
+                            Row {
+                                id: boutonsExtrait
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                spacing: 0.3 * Jetons.u
+                                Bouton { texte: "Lire"; implicitHeight: 2.4 * Jetons.u; onClique: fenetre.lireExtraits([extrait.modelData], 0) }
+                                Bouton { texte: "Retirer"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.retirerExtrait(extrait.modelData.identifiant) }
+                            }
+                            HoverHandler { id: survolExtrait }
+                        }
                     }
                     Texte {
                         visible: vuePlaylists.choisie > 0 && listeElements.count === 0
@@ -1217,6 +1344,7 @@ ApplicationWindow {
                     }
                     ListView {
                         id: listeElements
+                        visible: !vuePlaylists.surExtraits
                         anchors { left: parent.left; right: parent.right; top: actionsPlaylist.bottom; bottom: parent.bottom; topMargin: Jetons.u }
                         clip: true
                         model: modeleElements
@@ -1255,6 +1383,8 @@ ApplicationWindow {
                     }
                 }
             }
+
+            PanneauRadio { id: panneauRadio; z: 6; anchors.centerIn: parent }
 
             // ---------- Volet de dépôt : apparaît pendant qu'on glisse une carte ----------
             Rectangle {
@@ -1318,6 +1448,8 @@ ApplicationWindow {
             Fil {
                 id: filPied
                 clair: true
+                // Une radio n'a pas de fil à parcourir : on ne revient pas en arrière dans un direct.
+                visible: fenetre.enCours.genre !== "radio"
                 anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Jetons.canape ? fenetre.marge : 1.2 * Jetons.u; rightMargin: Jetons.canape ? fenetre.marge : 1.2 * Jetons.u }
                 part: lecteur.duree > 0 ? lecteur.position / lecteur.duree : 0
                 onChercher: part => lecteur.allerA(part * lecteur.duree)
@@ -1345,7 +1477,7 @@ ApplicationWindow {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     color: Jetons.fond
                     font.features: ({ "tnum": 1 })
-                    text: Jetons.duree(lecteur.position) + " / " + Jetons.duree(lecteur.duree) + " · fin à " + fenetre.heureDeFin()
+                    text: fenetre.enCours.genre === "radio" ? "En direct" : Jetons.duree(lecteur.position) + " / " + Jetons.duree(lecteur.duree) + " · fin à " + fenetre.heureDeFin()
                 }
             }
         }
@@ -1394,7 +1526,7 @@ ApplicationWindow {
                 color: Jetons.fond
                 Rectangle { id: encreVideo; x: 0.8 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(fenetre.enCours.rayon || "accueil").encre }
                 Titre { id: titreVideo; anchors { left: encreVideo.right; leftMargin: 0.7 * Jetons.u; verticalCenter: parent.verticalCenter }
-                text: fenetre.enChaine ? fenetre.chaineSuivie.titre + "  ·  Chaîne " + fenetre.chaineSuivie.numero + " · " + fenetre.chaineSuivie.nom : fenetre.enCours.titre || "" }
+                text: fenetre.enChaine ? fenetre.chaineSuivie.titre + "  ·  Chaîne " + fenetre.chaineSuivie.numero + " · " + fenetre.chaineSuivie.nom : (fenetre.extraitsLus.length > 0 ? "Extrait · " : "") + (fenetre.enCours.titre || "") }
             }
         }
 
@@ -1491,7 +1623,7 @@ ApplicationWindow {
                 spacing: 0.4 * Jetons.u
                 // Les libellés de pistes viennent des fichiers et peuvent être très longs : « Son » et « Sous-titres » se partagent
                 // ce qui reste de la barre une fois comptés les autres boutons, pour ne jamais recouvrir les commandes de gauche.
-                readonly property real fixes: (boutonGenerique2.visible ? boutonGenerique2.width + spacing : 0) + boutonImageSon.width + boutonPleinEcran.width + boutonSoiree.width + (boutonSuite.visible ? boutonSuite.width + spacing : 0) + 4 * spacing
+                readonly property real fixes: (boutonGenerique2.visible ? boutonGenerique2.width + spacing : 0) + boutonImageSon.width + boutonPleinEcran.width + boutonSoiree.width + (boutonSuite.visible ? boutonSuite.width + spacing : 0) + (boutonExtrait.visible ? boutonExtrait.width + spacing : 0) + 4 * spacing
                 readonly property real placePistes: filVideo.width - fixes - (barreLecture.serree ? 0 : commandesGauche.width + 2 * Jetons.u)
                 Bouton {
                     readonly property var choisie: lecteur.pistesSon.find(p => p.choisie)
@@ -1512,6 +1644,14 @@ ApplicationWindow {
                     visible: fenetre.estEpisode
                     texte: fenetre.aUnRepere ? "Oublier le générique" : fenetre.debutMarque < 0 ? "Générique : début" : "Générique : fin"
                     onClique: fenetre.marquerGenerique()
+                }
+                // Hors chaîne (on n'y choisit pas ce qui passe) et hors lecture d'extraits (un extrait d'extrait n'aurait pas de sens).
+                Bouton {
+                    id: boutonExtrait
+                    visible: !fenetre.enChaine && fenetre.extraitsLus.length === 0
+                    texte: fenetre.debutExtrait < 0 ? "Extrait : début" : "Extrait : fin"
+                    principal: fenetre.debutExtrait >= 0
+                    onClique: fenetre.marquerExtrait()
                 }
                 // La file n'a de bouton que lorsqu'elle contient quelque chose : la barre est déjà chargée.
                 Bouton {

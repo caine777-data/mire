@@ -462,7 +462,7 @@ Item {
                     target: fiches
                     function onAvance() { page.fichesRestantes = fiches.restant(); page.etatFiches = fiches.etat(); page.fichesActives = fiches.actives() }
                 }
-                Note { width: parent.width; text: "En dehors de cette recherche, Mire n'envoie rien. Elle lit seulement, au démarrage, si une nouvelle version est disponible. Une image posée près de vos fichiers (poster.jpg, folder.jpg) passe toujours avant celle trouvée en ligne ; à défaut des deux, l'image est tirée de la vidéo." }
+                Note { width: parent.width; text: "En dehors de cette recherche, Mire n'envoie rien, sauf le nom que vous tapez pour chercher une radio, envoyé à l'annuaire libre Radio Browser. Elle lit seulement, au démarrage, si une nouvelle version est disponible. Une image posée près de vos fichiers (poster.jpg, folder.jpg) passe toujours avant celle trouvée en ligne ; à défaut des deux, l'image est tirée de la vidéo." }
                 // Attribution demandée par TMDB : son logo, non modifié et plus discret que celui de Mire, avec sa mention.
                 Row {
                     visible: fiches.aUneCle()

@@ -1,0 +1,118 @@
+// Panneau « Ajouter une radio » : un seul champ, pour le nom d'une station (cherché dans l'annuaire libre
+// Radio Browser) ou pour l'adresse d'un flux collée à la main. Il ne fait que demander à « radios » (voir radios.py).
+import QtQuick
+import QtQuick.Controls
+
+Rectangle {
+    id: panneau
+    property bool attente: false
+    property var stations: []            // [{ nom, adresse, precision }]
+    property string message: ""
+    readonly property bool adresseSaisie: radios.estUneAdresse(champ.text)
+
+    function ouvrir() {
+        visible = true
+        champ.text = ""
+        nomSaisi.text = ""
+        stations = []
+        message = ""
+        champ.forceActiveFocus()
+    }
+    function valider() {
+        if (adresseSaisie) ajouter(nomSaisi.text.trim() || champ.text.trim(), champ.text.trim())
+        else if (champ.text.trim() !== "") { attente = true; message = ""; stations = []; radios.chercher(champ.text) }
+    }
+    function ajouter(nom, adresse) {
+        message = radios.ajouter(nom, adresse) ? "« " + nom + " » est dans le rayon Musique." : "« " + nom + " » y est déjà."
+    }
+
+    visible: false
+    color: Jetons.surface
+    border.width: 1
+    border.color: Jetons.crete
+    width: Math.min(44 * Jetons.u, parent.width - 4 * Jetons.u)
+    height: Math.min(contenuRadio.implicitHeight + 2.4 * Jetons.u, parent.height - 4 * Jetons.u)
+    clip: true
+    Keys.onEscapePressed: visible = false
+    // Le panneau recouvre la grille : un clic dans ses marges ne doit pas ouvrir la carte qui est dessous.
+    MouseArea { anchors.fill: parent }
+
+    Connections {
+        target: radios
+        function onResultats(texte, liste, message) {
+            // Une réponse tardive à une recherche précédente ne remplace pas celle qu'on attend.
+            if (texte !== champ.text || !panneau.visible) return
+            panneau.attente = false
+            panneau.stations = liste
+            panneau.message = message !== "" ? message : liste.length === 0 ? "Aucune station de ce nom dans l'annuaire. Vous pouvez coller l'adresse de son flux." : ""
+        }
+    }
+
+    Column {
+        id: contenuRadio
+        anchors { fill: parent; margins: 1.2 * Jetons.u }
+        spacing: 0.6 * Jetons.u
+        Titre { text: "Ajouter une radio" }
+        Row {
+            spacing: 0.6 * Jetons.u
+            TextField {
+                id: champ
+                width: contenuRadio.width - boutonValider.width - boutonFermer.width - 2 * parent.spacing
+                height: 2.9 * Jetons.u
+                placeholderText: "Le nom d'une station, ou l'adresse de son flux"
+                font.family: Jetons.policeTexte
+                font.pixelSize: Jetons.u
+                color: Jetons.texte
+                leftPadding: 0.9 * Jetons.u
+                background: Rectangle { color: Jetons.fond; border.width: champ.activeFocus ? 0.2 * Jetons.u : 1; border.color: champ.activeFocus ? Jetons.crete : Jetons.trait }
+                onAccepted: panneau.valider()
+            }
+            Bouton { id: boutonValider; principal: true; texte: panneau.adresseSaisie ? "Ajouter" : "Chercher"; onClique: panneau.valider() }
+            Bouton { id: boutonFermer; texte: "Fermer"; onClique: panneau.visible = false }
+        }
+        // Une adresse collée ne dit pas le nom de la radio : on le demande, sinon la carte porterait l'adresse.
+        TextField {
+            id: nomSaisi
+            visible: panneau.adresseSaisie
+            width: champ.width
+            height: 2.9 * Jetons.u
+            placeholderText: "Le nom à donner à cette radio"
+            font.family: Jetons.policeTexte
+            font.pixelSize: Jetons.u
+            color: Jetons.texte
+            leftPadding: 0.9 * Jetons.u
+            background: Rectangle { color: Jetons.fond; border.width: nomSaisi.activeFocus ? 0.2 * Jetons.u : 1; border.color: nomSaisi.activeFocus ? Jetons.crete : Jetons.trait }
+            onAccepted: panneau.valider()
+        }
+        Texte {
+            visible: text !== ""
+            width: parent.width
+            wrapMode: Text.WordWrap; elide: Text.ElideNone
+            color: Jetons.texte2
+            text: panneau.attente ? "Recherche en cours." : panneau.message
+        }
+        ListView {
+            width: parent.width
+            // La liste prend ce qui reste du panneau et défile : vingt stations ne tiennent pas sur un petit écran.
+            height: Math.min(contentHeight, panneau.parent.height - 16 * Jetons.u)
+            visible: count > 0
+            clip: true
+            model: panneau.stations
+            delegate: Rectangle {
+                id: station
+                required property var modelData
+                width: ListView.view.width
+                height: 3.4 * Jetons.u
+                color: survolStation.hovered ? Jetons.surface2 : "transparent"
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
+                Texte { anchors { left: parent.left; leftMargin: 0.6 * Jetons.u; right: boutonAjouter.left; rightMargin: Jetons.u }
+                    y: 0.45 * Jetons.u; text: station.modelData.nom }
+                Texte { anchors { left: parent.left; leftMargin: 0.6 * Jetons.u; right: boutonAjouter.left; rightMargin: Jetons.u }
+                    y: 1.8 * Jetons.u; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u; text: station.modelData.precision }
+                Bouton { id: boutonAjouter; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    texte: "Ajouter"; implicitHeight: 2.4 * Jetons.u; onClique: panneau.ajouter(station.modelData.nom, station.modelData.adresse) }
+                HoverHandler { id: survolStation }
+            }
+        }
+    }
+}
