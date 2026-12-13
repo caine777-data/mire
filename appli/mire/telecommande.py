@@ -6,15 +6,24 @@ Mire affiche une adresse, un QR code et un code à six chiffres. Le téléphone 
 commande porte ce jeton. Les flèches deviennent de vraies touches déposées dans la fenêtre : la
 navigation au clavier du mode canapé sert telle quelle. Le serveur tourne dans son propre fil et
 ne parle à l'interface que par signaux. Éteint par défaut (réglage « telecommande »).
+
+Le même serveur partage la bibliothèque (réglage « partage », voir partage.py) : listes des
+rayons, et les fichiers eux-mêmes, lus tels quels par le navigateur du téléphone (/media/<clé>,
+avec reprise à un endroit quelconque du fichier). Un navigateur ne sait pas joindre un jeton à
+une balise vidéo : la page échange donc son jeton contre un témoin (cookie), qui autorise ces lectures.
 """
 
 import hashlib
 import hmac
 import json
+import mimetypes
+import re
 import secrets
 import socket
+import sys
 import threading
 from http import HTTPStatus
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -43,6 +52,15 @@ AUTRES_ACTIONS = frozenset({"accueil", "lecture", "reculer", "avancer", "son_moi
                             "chaine", "lire", "suite", "suite_monter", "suite_retirer"})
 DELAI_REPONSE_S = 3                 # temps laissé au fil d'interface pour fournir une liste ; au-delà le téléphone reçoit une liste vide
 TAILLE_MAX_VALEUR = 600             # caractères ; un chemin de fichier tient largement
+
+# --- Partage des fichiers ---
+NOM_TEMOIN = "mire_jeton"
+DUREE_TEMOIN_S = 365 * 24 * 3600    # comme le jeton gardé par la page : on ne redonne pas le code chaque semaine
+TAILLE_MORCEAU = 256 * 1024         # octets envoyés d'un coup : assez pour un film en 4K, sans charger le fichier en mémoire
+PLAGE = re.compile(r"bytes=(\d*)-(\d*)$")
+NATURE_PAR_DEFAUT = "application/octet-stream"
+# Questions posées au fil d'interface par le serveur lui-même : la page ne peut pas les poser par /api/liste.
+QUESTIONS_INTERNES = frozenset({"fichier", "image"})
 
 ETAT_VIDE = {"titre": "", "sousTitre": "", "enLecture": False, "enPause": False, "position": 0, "duree": 0,
              "dansGenerique": False, "muet": False, "volume": 100, "pisteSon": "", "sousTitres": "", "chaine": 0,
@@ -137,8 +155,11 @@ class _Requete(BaseHTTPRequestHandler):
 
     # --- Réponses ---
 
-    def _repondre(self, statut: HTTPStatus, corps: bytes = b"", nature: str = "application/json; charset=utf-8", en_cache: bool = False) -> None:
+    def _repondre(self, statut: HTTPStatus, corps: bytes = b"", nature: str = "application/json; charset=utf-8", en_cache: bool = False,
+                  entetes: dict | None = None) -> None:
         self.send_response(statut)
+        for nom, valeur in (entetes or {}).items():
+            self.send_header(nom, valeur)
         self.send_header("Content-Type", nature)
         self.send_header("Content-Length", str(len(corps)))
         self.send_header("Cache-Control", "public, max-age=86400" if en_cache else "no-store")
@@ -165,9 +186,84 @@ class _Requete(BaseHTTPRequestHandler):
             return None
         return donnees if isinstance(donnees, dict) else None
 
-    def _autorise(self) -> bool:
+    def _jeton_presente(self) -> str:
         entete = self.headers.get("Authorization", "")
-        return entete.startswith("Bearer ") and self.server.telecommande.reconnait(entete[len("Bearer "):])
+        return entete[len("Bearer "):] if entete.startswith("Bearer ") else ""
+
+    def _autorise(self) -> bool:
+        jeton = self._jeton_presente()
+        return bool(jeton) and self.server.telecommande.reconnait(jeton)
+
+    def _autorise_par_temoin(self) -> bool:
+        """Pour les fichiers et les images, demandés par une balise de la page : le jeton arrive dans un témoin."""
+        try:
+            temoin = SimpleCookie(self.headers.get("Cookie", "")).get(NOM_TEMOIN)
+        except CookieError:
+            return False
+        return temoin is not None and self.server.telecommande.reconnait(temoin.value)
+
+    # --- Fichiers partagés ---
+
+    def _plage(self, taille: int) -> tuple[int, int] | None:
+        """La partie du fichier demandée (premier et dernier octet) ; tout le fichier sans en-tête Range ; None si elle est hors du fichier."""
+        demande = PLAGE.match(self.headers.get("Range", "").strip())
+        if not demande or demande.groups() == ("", ""):
+            return 0, taille - 1
+        debut, fin = demande.groups()
+        if debut == "":
+            # « bytes=-500 » : les 500 derniers octets.
+            return max(0, taille - int(fin)), taille - 1
+        premier, dernier = int(debut), min(int(fin), taille - 1) if fin else taille - 1
+        return (premier, dernier) if premier <= dernier else None
+
+    def _servir_fichier(self, chemin: str, en_cache: bool = False) -> None:
+        """Envoie un fichier, en entier ou la partie demandée : c'est ce qui permet au lecteur du navigateur d'avancer dans un film."""
+        try:
+            fichier = open(chemin, "rb")  # noqa: SIM115  (fermé dans le finally : le with engloberait toute la fonction)
+        except OSError:
+            self._repondre(HTTPStatus.NOT_FOUND)
+            return
+        try:
+            taille = Path(chemin).stat().st_size
+            plage = self._plage(taille)
+            if plage is None or taille == 0:
+                self._repondre(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE, entetes={"Content-Range": f"bytes */{taille}"})
+                return
+            premier, dernier = plage
+            partiel = "Range" in self.headers
+            self.send_response(HTTPStatus.PARTIAL_CONTENT if partiel else HTTPStatus.OK)
+            self.send_header("Content-Type", mimetypes.guess_type(chemin)[0] or NATURE_PAR_DEFAUT)
+            self.send_header("Content-Length", str(dernier - premier + 1))
+            self.send_header("Accept-Ranges", "bytes")
+            if partiel:
+                self.send_header("Content-Range", f"bytes {premier}-{dernier}/{taille}")
+            self.send_header("Cache-Control", "private, max-age=86400" if en_cache else "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            fichier.seek(premier)
+            reste = dernier - premier + 1
+            while reste > 0:
+                morceau = fichier.read(min(TAILLE_MORCEAU, reste))
+                if not morceau:
+                    break
+                self.wfile.write(morceau)
+                reste -= len(morceau)
+        except (ConnectionError, TimeoutError):
+            # Le lecteur du navigateur coupe la connexion à chaque saut dans le film : ce n'est pas une panne.
+            return
+        finally:
+            fichier.close()
+
+    def _servir_partage(self, quoi: str, cle: str) -> None:
+        """Un fichier (« fichier ») ou une image (« image ») de la bibliothèque, retrouvé par sa clé sur le fil d'interface."""
+        if not self._autorise_par_temoin():
+            self._repondre(HTTPStatus.UNAUTHORIZED)
+            return
+        reponse = self.server.telecommande.demander(quoi, cle) or {}
+        if not reponse.get("chemin"):
+            self._repondre(HTTPStatus.NOT_FOUND)
+            return
+        self._servir_fichier(reponse["chemin"], en_cache=quoi == "image")
 
     # --- Routes ---
 
@@ -184,6 +280,10 @@ class _Requete(BaseHTTPRequestHandler):
                 self._json(HTTPStatus.OK, self.server.telecommande.etat())
             else:
                 self._json(HTTPStatus.UNAUTHORIZED, {"erreur": "jeton"})
+        elif chemin.startswith("/media/"):
+            self._servir_partage("fichier", chemin[len("/media/"):])
+        elif chemin.startswith("/vignette/"):
+            self._servir_partage("image", chemin[len("/vignette/"):])
         else:
             self._repondre(HTTPStatus.NOT_FOUND)
 
@@ -198,6 +298,14 @@ class _Requete(BaseHTTPRequestHandler):
                 self._json(HTTPStatus.OK, {"jeton": jeton})
             else:
                 self._json(HTTPStatus.TOO_MANY_REQUESTS if trop_d_essais else HTTPStatus.FORBIDDEN, {"erreur": "code"})
+        elif self.path == "/api/temoin":
+            # La page échange son jeton contre un témoin, seul moyen d'autoriser ses balises vidéo, audio et image.
+            # HttpOnly : un script ne peut pas le lire. SameSite=Strict : aucun autre site ne peut le faire envoyer.
+            if self._autorise():
+                temoin = f"{NOM_TEMOIN}={self._jeton_presente()}; Max-Age={DUREE_TEMOIN_S}; Path=/; HttpOnly; SameSite=Strict"
+                self._repondre(HTTPStatus.NO_CONTENT, entetes={"Set-Cookie": temoin})
+            else:
+                self._json(HTTPStatus.UNAUTHORIZED, {"erreur": "jeton"})
         elif self.path == "/api/commande":
             if not self._autorise():
                 self._json(HTTPStatus.UNAUTHORIZED, {"erreur": "jeton"})
@@ -209,13 +317,26 @@ class _Requete(BaseHTTPRequestHandler):
             if not self._autorise():
                 self._json(HTTPStatus.UNAUTHORIZED, {"erreur": "jeton"})
             else:
-                liste = telecommande.demander(str(donnees.get("quoi", "")), str(donnees.get("texte", "")))
+                quoi = str(donnees.get("quoi", ""))
+                liste = None if quoi in QUESTIONS_INTERNES else telecommande.demander(quoi, str(donnees.get("texte", "")))
                 if liste is None:
                     self._repondre(HTTPStatus.BAD_REQUEST)
                 else:
                     self._json(HTTPStatus.OK, liste)
         else:
             self._repondre(HTTPStatus.NOT_FOUND)
+
+
+class _Serveur(ThreadingHTTPServer):
+    """Le serveur HTTP, sans partage de port sous Windows.
+
+    http.server demande à réutiliser l'adresse. Sous Linux, cela permet de relancer le serveur aussitôt.
+    Sous Windows, cela laisse deux programmes écouter le même port : « le premier port libre » ne voulait
+    plus rien dire, et les requêtes partaient chez l'autre (constaté avec deux Mire sur le même poste).
+    """
+
+    allow_reuse_address = sys.platform != "win32"
+    daemon_threads = True
 
 
 class Telecommande(QObject):
@@ -226,8 +347,10 @@ class Telecommande(QObject):
     _recue = Signal(str, str)       # les mêmes, telles qu'elles arrivent du fil du serveur
     _question = Signal(object)      # une liste demandée par le téléphone : le fil d'interface la remplit
 
-    def __init__(self, dossier_donnees: Path, dossier_appli: Path, reglages, parent=None) -> None:
+    def __init__(self, dossier_donnees: Path, dossier_appli: Path, reglages, parent=None, hote: str = "") -> None:
         super().__init__(parent)
+        # Adresse d'écoute imposée (mode serveur dans un conteneur : « 0.0.0.0 ») ; vide : celle de ce poste sur le réseau local.
+        self._hote_impose = hote
         self._fichier = dossier_donnees / "telecommande.json"
         self._dossier_appli = dossier_appli
         self._reglages = reglages
@@ -349,16 +472,15 @@ class Telecommande(QObject):
     def _demarrer(self) -> None:
         self._erreur = ""
         self._adresse = ""
-        hote = adresse_locale()
+        hote = self._hote_impose or adresse_locale()
         if not hote:
             self._erreur = "Ce poste n'est relié à aucun réseau."
             return
         for port in PORTS:
             try:
-                serveur = ThreadingHTTPServer((hote, port), _Requete)
+                serveur = _Serveur((hote, port), _Requete)
             except OSError:
                 continue
-            serveur.daemon_threads = True
             serveur.telecommande = self
             serveur.dossier = self._dossier_appli
             self._serveur = serveur

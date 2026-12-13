@@ -100,12 +100,36 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
 .champ input::placeholder { color: var(--texte-2); }
 
 /* Onglets du bas : sous le pouce, la zone sûre ajoute sa marge en dessous. */
-#onglets { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--trait); background: var(--surface); padding-bottom: env(safe-area-inset-bottom); }
-#onglets button { min-height: 3.8rem; display: grid; place-items: center; align-content: center; gap: .2rem; font-size: .75rem; color: var(--texte-2); border-top: .2rem solid transparent; }
+#onglets { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--trait); background: var(--surface); padding-bottom: env(safe-area-inset-bottom); }
+/* Cinq onglets sur 360 px : 72 px chacun, le texte est réduit pour que « Télécommande » tienne sans être coupé. */
+#onglets button { min-height: 3.8rem; min-width: 0; padding: 0 .1rem; overflow: hidden; white-space: nowrap; display: grid; place-items: center; align-content: center; gap: .2rem; font-size: .62rem; color: var(--texte-2); border-top: .2rem solid transparent; }
 #onglets button[aria-current="page"] { color: var(--crete); border-top-color: var(--crete); font-weight: 700; }
 
 /* Bandeau discret quand le poste ne répond plus : il ne masque aucune touche. */
 #bandeau { position: fixed; left: 0; right: 0; bottom: calc(3.8rem + env(safe-area-inset-bottom)); padding: .5rem 1rem; text-align: center; font-size: .85rem; background: var(--surface-2); color: var(--texte); border-top: 1px solid var(--rouge); }
+
+/* --- Bibliothèque --- */
+/* Sur tablette, la page s'élargit pour que la liste passe sur deux colonnes ; le téléphone garde sa colonne étroite. */
+#telephone.large { max-width: 56rem; }
+.biblio-tete { display: flex; align-items: center; gap: .8rem; margin-bottom: .8rem; }
+.biblio-tete h1 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vignette { flex: none; width: 6rem; aspect-ratio: 16 / 9; background: var(--surface-2); display: grid; place-items: center; overflow: hidden; }
+.vignette.audio { width: 3.5rem; aspect-ratio: 1; }
+.vignette img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vignette .encre { width: 1.2rem; height: 1.2rem; }
+.lignes .vu { color: var(--crete); font-weight: 700; }
+@media (min-width: 700px) {
+  .lignes.deux { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.5rem; }
+  .lignes.deux > :last-child { border-bottom: 0; }
+}
+.fiche { max-width: 40rem; }
+.fiche .vignette { width: 100%; margin-bottom: 1rem; }
+.fiche .vignette.audio { width: 12rem; }
+.fiche h2 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-size: 1.1rem; letter-spacing: -.02em; margin-bottom: .3rem; }
+.fiche .meta { display: block; margin-bottom: .8rem; }
+.fiche .resume { margin-bottom: 1rem; color: var(--texte); }
+.lecteur video { display: block; width: 100%; max-height: 60vh; background: #000; margin-bottom: .5rem; }
+.lecteur audio { display: block; width: 100%; margin-bottom: .5rem; }
 
 @media (prefers-reduced-motion: no-preference) { .touche { transition: background .08s; } }
 </style>
@@ -182,6 +206,17 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
       <div class="lignes" id="liste-suite"></div>
       <p class="note" id="vide-suite" hidden>Rien à suivre. Dans Recherche, le bouton + met un titre à la suite.</p>
     </section>
+
+    <section class="page" id="page-bibliotheque">
+      <div class="biblio-tete">
+        <button class="touche petite" id="biblio-retour" hidden><svg><path d="M15 5 8 12l7 7"/></svg>Retour</button>
+        <h1 id="biblio-titre">Bibliothèque</h1>
+      </div>
+      <label class="champ" id="biblio-champ" hidden><svg><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="biblio-filtre" type="search" autocomplete="off" autocapitalize="off" placeholder="Filtrer par titre" aria-label="Filtrer les titres affichés"></label>
+      <div class="lignes" id="liste-biblio"></div>
+      <p class="note" id="vide-biblio" hidden></p>
+      <div class="fiche" id="fiche" hidden></div>
+    </section>
   </main>
 
   <nav id="onglets" aria-label="Onglets" hidden>
@@ -189,6 +224,7 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
     <button data-onglet="chaines"><svg><rect x="2" y="5" width="20" height="13"/><path d="M8 22h8"/></svg>Chaînes</button>
     <button data-onglet="recherche"><svg><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Recherche</button>
     <button data-onglet="suite"><svg><path d="M3 6h12M3 12h12M3 18h8"/><path d="m17 14 5 3-5 3z"/></svg><span id="libelle-suite">À suivre</span></button>
+    <button data-onglet="bibliotheque"><svg><path d="M4 4h6v16H4zM14 4h6v16h-6z"/></svg>Bibliothèque</button>
   </nav>
 
   <div id="bandeau" role="status" hidden>Mire ne répond plus</div>
@@ -209,7 +245,10 @@ const PERIODE_CHAINES_MS = 15000;   // relecture de la grille des chaînes tant 
 const DELAI_RECHERCHE_MS = 350;     // pause de frappe avant de lancer la recherche
 const MIN_CARACTERES_RECHERCHE = 2; // en dessous, la liste serait trop large pour être utile
 const CLE_ONGLET = 'mire.onglet';
-const ONGLETS = ['telecommande', 'chaines', 'recherche', 'suite'];
+const ONGLETS = ['telecommande', 'chaines', 'recherche', 'suite', 'bibliotheque'];
+const PERIODE_POSITION_MS = 10000;          // envoi de la position pendant la lecture dans le navigateur, pour la reprise sur les autres postes
+const DELAI_FORMAT_ILLISIBLE_MS = 15000;    // un lecteur « bloqué » sans aucune donnée après ce délai : format non pris en charge
+const ETAT_SANS_DONNEE = 0;                 // readyState d'un lecteur qui n'a rien reçu (HAVE_NOTHING)
 const DUREE_COCHE_MS = 1500;        // le « ✓ » du bouton + reste affiché ce temps avant de redevenir « + »
 const LONGUEUR_CODE = 6;
 const SECONDES_PAR_MINUTE = 60;
@@ -254,6 +293,7 @@ function montrerAppairage(visible) {
 function oublierJeton() {
   jeton = null;
   localStorage.removeItem(CLE_JETON);
+  reinitialiserBibliotheque();   // plus de lecteur ni de liste d'un ancien appairage
   montrerAppairage(true);
 }
 
@@ -300,6 +340,7 @@ async function relier(code) {
   dessinerCases();
   montrerAppairage(false);
   noterReponse();
+  poserTemoin();
   relireEtat();
 }
 
@@ -475,8 +516,13 @@ function montrerOnglet(nom) {
   document.querySelectorAll('#onglets button').forEach(b => {
     if (b.dataset.onglet === nom) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
+  $('telephone').classList.toggle('large', nom === 'bibliotheque');
+  // Quitter la bibliothèque : le son continue (on peut écouter en consultant autre chose), l'image se met en pause.
+  if (nom !== 'bibliotheque' && lecteur && lecteur.genre === 'video') lecteur.el.pause();
   if (nom === 'chaines') relireChaines();
   if (nom === 'suite') relireSuite();
+  // Premier passage (ou premier essai raté) : on charge les rayons. Sinon on garde la vue, et la lecture en cours.
+  if (nom === 'bibliotheque' && chemin.length === 0) aller([{ quoi: 'rayons' }]);
 }
 
 // L'encre vient du serveur : seule une valeur de la liste fermée est reprise, sinon le gris neutre.
@@ -621,6 +667,315 @@ document.addEventListener('click', e => {
   if (retirer) commanderSuite('suite_retirer', retirer.dataset.retirer);
 });
 
+// --- Bibliothèque ---
+let chemin = [];              // pile des vues ouvertes : rayons, rayon, série, fiche d'un titre (la dernière est affichée)
+let numeroBiblio = 0;         // numérote les navigations pour ignorer une réponse devenue obsolète
+let biblioAffichee = false;   // vrai dès qu'une vue a pu s'afficher : sert à savoir s'il faut écrire « Mire ne répond plus. »
+let temoinPose = false;       // le témoin (cookie) pour /media et /vignette est-il en place ?
+let lecteur = null;           // lecteur en cours : { el, cle, genre, minuterie, minuterieFormat, illisible, restaurer }
+
+// Les balises <img> et <video> n'envoient pas d'en-tête Authorization : le poste pose donc un témoin,
+// que le navigateur joint seul aux requêtes /media et /vignette (même origine).
+async function poserTemoin() {
+  if (!jeton) return;
+  try {
+    const reponse = await fetch('/api/temoin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jeton },
+      body: JSON.stringify({}),
+    });
+    if (reponse.status === 401) { oublierJeton(); return; }
+    temoinPose = reponse.ok;
+  } catch (e) {
+    temoinPose = false;   // on retentera à la prochaine navigation
+  }
+}
+
+function formaterDuree(secondes) {
+  const total = Math.max(0, Math.round(secondes || 0));
+  const h = Math.floor(total / SECONDES_PAR_HEURE);
+  const m = Math.floor((total % SECONDES_PAR_HEURE) / SECONDES_PAR_MINUTE);
+  return h > 0 ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`;
+}
+
+// « 20 min 34 » : la forme parlée, plus lisible sur un bouton que 20:34.
+function formaterReprise(secondes) {
+  const total = Math.max(0, Math.floor(secondes || 0));
+  const h = Math.floor(total / SECONDES_PAR_HEURE);
+  const m = Math.floor((total % SECONDES_PAR_HEURE) / SECONDES_PAR_MINUTE);
+  const s = String(total % SECONDES_PAR_MINUTE).padStart(2, '0');
+  return h > 0 ? `${h} h ${String(m).padStart(2, '0')} min ${s}` : `${m} min ${s}`;
+}
+
+// Vignette : l'image si le poste en a une, sinon (ou si elle ne charge pas) un carré à l'encre du rayon.
+function creerVignette(cle, aImage, audio, encre) {
+  const cadre = creer('div', audio ? 'vignette audio' : 'vignette');
+  const secours = () => cadre.replaceChildren(carreEncre(encre));
+  if (aImage && cle) {
+    const image = creer('img');
+    image.loading = 'lazy';
+    image.alt = '';
+    image.addEventListener('error', secours);
+    image.src = '/vignette/' + encodeURIComponent(cle);
+    cadre.append(image);
+  } else {
+    secours();
+  }
+  return cadre;
+}
+
+// --- Lecteur dans la page ---
+// Envoie la position au poste : c'est ce qui permet de reprendre ailleurs là où l'on s'est arrêté.
+function envoyerPosition(etat) {
+  const el = etat.el;
+  if (!Number.isFinite(el.duration) || el.duration <= 0) return;   // métadonnées pas encore connues : rien de fiable à dire
+  demanderListe({ quoi: 'position', texte: etat.cle + '|' + el.currentTime.toFixed(1) + '|' + el.duration.toFixed(1) });
+}
+
+// Arrête le lecteur, envoie la position une dernière fois et rend la fiche à son état d'avant.
+function fermerLecteur() {
+  if (!lecteur) return;
+  const etat = lecteur;
+  clearInterval(etat.minuterie);
+  clearTimeout(etat.minuterieFormat);
+  if (!etat.illisible) envoyerPosition(etat);
+  lecteur = null;   // d'abord : les évènements provoqués par l'arrêt ci-dessous ne doivent plus rien envoyer
+  etat.el.pause();
+  etat.el.removeAttribute('src');
+  etat.el.load();   // libère la connexion et le décodeur
+  etat.restaurer();
+}
+
+// Le navigateur ne sait pas lire ce fichier : on le dit, sans proposer de conversion.
+function signalerFormatIllisible(etat) {
+  if (lecteur !== etat || etat.illisible) return;
+  etat.illisible = true;
+  clearInterval(etat.minuterie);
+  clearTimeout(etat.minuterieFormat);
+  etat.el.pause();
+  etat.zone.replaceChildren(creer('p', 'note', 'Ce format ne se lit pas dans le navigateur de cet appareil. Lancez-le sur le poste.'), etat.fermer);
+}
+
+function demarrerLecteur(t, depart, ctx) {
+  fermerLecteur();
+  const audio = t.genre === 'audio';
+  const el = creer(audio ? 'audio' : 'video');
+  el.controls = true;
+  if (!audio) el.playsInline = true;   // sur iPhone, sans cela la vidéo passerait en plein écran d'office
+  el.preload = 'metadata';
+  const etat = { el, cle: t.cle, genre: audio ? 'audio' : 'video', minuterie: null, minuterieFormat: null, illisible: false, zone: ctx.zone, fermer: ctx.fermer,
+    restaurer: () => { ctx.zone.hidden = true; ctx.zone.replaceChildren(); ctx.choix.hidden = false; } };
+  lecteur = etat;
+  const actif = () => lecteur === etat && !etat.illisible;
+  // La position de départ ne se pose qu'une fois la durée connue, sinon le navigateur l'ignore.
+  el.addEventListener('loadedmetadata', () => {
+    clearTimeout(etat.minuterieFormat);
+    if (depart > 0 && depart < el.duration) el.currentTime = depart;
+  });
+  el.addEventListener('play', () => {
+    if (!actif()) return;
+    clearInterval(etat.minuterie);
+    etat.minuterie = setInterval(() => envoyerPosition(etat), PERIODE_POSITION_MS);
+  });
+  const arret = () => { if (!actif()) return; clearInterval(etat.minuterie); envoyerPosition(etat); };
+  el.addEventListener('pause', arret);
+  el.addEventListener('ended', arret);
+  el.addEventListener('error', () => signalerFormatIllisible(etat));
+  // « stalled » arrive aussi sur un réseau lent : seul un lecteur resté sans aucune donnée après le délai est jugé illisible.
+  el.addEventListener('stalled', () => {
+    clearTimeout(etat.minuterieFormat);
+    etat.minuterieFormat = setTimeout(() => { if (el.readyState === ETAT_SANS_DONNEE) signalerFormatIllisible(etat); }, DELAI_FORMAT_ILLISIBLE_MS);
+  });
+  el.src = '/media/' + encodeURIComponent(t.cle);
+  ctx.choix.hidden = true;
+  ctx.zone.replaceChildren(el, ctx.fermer);
+  ctx.zone.hidden = false;
+  const essai = el.play();
+  if (essai && essai.catch) essai.catch(() => {});   // lecture refusée : les commandes du lecteur restent à l'écran
+}
+
+// --- Navigation ---
+function corpsDeVue(vue) {
+  return vue.quoi === 'rayons' ? { quoi: 'rayons' } : { quoi: vue.quoi, texte: vue.texte };
+}
+
+function noteBiblio(texte) {
+  $('vide-biblio').textContent = texte;
+  $('vide-biblio').hidden = !texte;
+}
+
+// Ouvre la dernière vue du chemin proposé. Le chemin n'est adopté qu'une fois la réponse reçue :
+// si le poste ne répond pas, on reste où l'on était.
+async function aller(nouveau) {
+  const numero = ++numeroBiblio;
+  const vue = nouveau[nouveau.length - 1];
+  if (!temoinPose) await poserTemoin();
+  const donnees = await demanderListe(corpsDeVue(vue));
+  if (numero !== numeroBiblio) return;   // une navigation plus récente a pris le relais
+  if (!donnees) {
+    if (!biblioAffichee) { $('liste-biblio').replaceChildren(); noteBiblio('Mire ne répond plus.'); }
+    return;
+  }
+  fermerLecteur();
+  chemin = nouveau;
+  biblioAffichee = true;
+  dessinerVue(vue, donnees);
+}
+
+function reinitialiserBibliotheque() {
+  numeroBiblio++;
+  fermerLecteur();
+  chemin = [];
+  biblioAffichee = false;
+  temoinPose = false;
+  $('liste-biblio').replaceChildren();
+  $('fiche').replaceChildren();
+  noteBiblio('');
+}
+
+function dessinerVue(vue, donnees) {
+  const estFiche = vue.quoi === 'titre';
+  const filtrable = vue.quoi === 'rayon' || vue.quoi === 'serie';
+  $('biblio-titre').textContent = vue.quoi === 'rayons' ? 'Bibliothèque' : String(vue.libelle || '');
+  $('biblio-retour').hidden = chemin.length < 2;
+  $('biblio-champ').hidden = !filtrable;
+  $('biblio-filtre').value = '';
+  $('liste-biblio').hidden = estFiche;
+  $('fiche').hidden = !estFiche;
+  noteBiblio('');
+  if (estFiche) { $('liste-biblio').replaceChildren(); dessinerFiche(donnees.titre, vue); return; }
+  $('fiche').replaceChildren();
+  let lignes;
+  let videVide;
+  if (vue.quoi === 'rayons') {
+    lignes = (Array.isArray(donnees.rayons) ? donnees.rayons : []).map(r => ligneRayon(r));
+    // « ferme » : le partage est éteint sur le poste. On le dit, plutôt que de laisser croire à une bibliothèque vide.
+    videVide = donnees.ferme ? 'Le partage de la bibliothèque est éteint. Il s\'allume sur le poste, dans Réglages, Télécommande.' : 'La bibliothèque est vide.';
+  } else if (Array.isArray(donnees.series)) {
+    lignes = donnees.series.map(s => ligneSerie(s, vue));
+    videVide = 'Ce rayon est vide.';
+  } else {
+    lignes = (Array.isArray(donnees.titres) ? donnees.titres : []).map(l => ligneTitre(l));
+    videVide = vue.quoi === 'serie' ? 'Cette série est vide.' : 'Ce rayon est vide.';
+  }
+  vue.videVide = videVide;
+  $('liste-biblio').classList.toggle('deux', filtrable);
+  $('liste-biblio').replaceChildren(...lignes);
+  noteBiblio(lignes.length === 0 ? videVide : '');
+}
+
+function ligneRayon(r) {
+  const ligne = creer('button');
+  ligne.dataset.rayon = String(r.nom || '');
+  ligne.dataset.encre = String(r.encre || '');
+  ligne.dataset.nom = String(r.nom || '').toLocaleLowerCase('fr');
+  const corps = creer('span', 'corps');
+  const nombre = Number(r.nombre) || 0;
+  corps.append(creer('span', '', String(r.nom || '')), creer('small', '', nombre + (nombre > 1 ? ' titres' : ' titre')));
+  ligne.append(carreEncre(r.encre), corps);
+  return ligne;
+}
+
+function ligneSerie(s, vueRayon) {
+  const ligne = creer('button');
+  ligne.dataset.serie = String(s.nom || '');
+  ligne.dataset.nom = String(s.nom || '').toLocaleLowerCase('fr');
+  const corps = creer('span', 'corps');
+  const nombre = Number(s.nombre) || 0;
+  corps.append(creer('span', '', String(s.nom || '')), creer('small', '', nombre + (nombre > 1 ? ' épisodes' : ' épisode')));
+  ligne.append(creerVignette(s.cle, !!s.cle, false, vueRayon.encre), corps);
+  return ligne;
+}
+
+function ligneTitre(l) {
+  const ligne = creer('button');
+  ligne.dataset.titre = String(l.cle || '');
+  ligne.dataset.libelle = String(l.titre || '');
+  ligne.dataset.encre = String(l.encre || '');
+  ligne.dataset.nom = String(l.titre || '').toLocaleLowerCase('fr');
+  const corps = creer('span', 'corps');
+  corps.append(creer('span', '', String(l.titre || '')), creer('small', '', String(l.precision || '')));
+  const part = Math.min(POURCENT, Math.max(0, Number(l.part) || 0));
+  if (part > 0) {
+    const jauge = creer('div', 'jauge');
+    const rempli = creer('i');
+    rempli.style.width = part + '%';
+    jauge.append(rempli);
+    corps.append(jauge);
+  }
+  if (l.vu) corps.append(creer('small', 'vu', 'Vu'));
+  ligne.append(creerVignette(l.cle, !!l.image, l.genre === 'audio', l.encre), corps);
+  return ligne;
+}
+
+// Le filtre travaille sur les lignes déjà affichées : aucune requête.
+function filtrerBiblio() {
+  const texte = $('biblio-filtre').value.trim().toLocaleLowerCase('fr');
+  const lignes = [...$('liste-biblio').children];
+  let visibles = 0;
+  lignes.forEach(l => {
+    const garde = !texte || l.dataset.nom.includes(texte);
+    l.hidden = !garde;
+    if (garde) visibles++;
+  });
+  const vue = chemin[chemin.length - 1];
+  noteBiblio(lignes.length === 0 ? (vue && vue.videVide) || '' : (visibles === 0 ? 'Rien ne porte ce nom.' : ''));
+}
+$('biblio-filtre').addEventListener('input', filtrerBiblio);
+
+// --- Fiche d'un titre ---
+function dessinerFiche(t, vue) {
+  const fiche = $('fiche');
+  if (!t || !t.cle) { fiche.replaceChildren(creer('p', 'note', 'Ce titre n\'existe plus.')); return; }
+  const audio = t.genre === 'audio';
+  const reprise = Number(t.reprise) || 0;
+  const meta = [];
+  if (Number(t.annee) > 0) meta.push(String(t.annee));
+  if (Number(t.duree) > 0) meta.push(formaterDuree(t.duree));
+
+  const zone = creer('div', 'lecteur');
+  zone.hidden = true;
+  const fermer = creer('button', 'touche large', 'Fermer le lecteur');
+  fermer.addEventListener('click', fermerLecteur);
+
+  // Ces boutons disparaissent pendant la lecture ici ; « Lire sur le poste » reste, c'est la sortie de secours.
+  const choix = creer('div');
+  const ici = creer('button', 'touche pleine large', reprise > 0 ? 'Reprendre à ' + formaterReprise(reprise) : 'Lire ici');
+  const ctx = { zone, fermer, choix };
+  ici.addEventListener('click', () => demarrerLecteur(t, reprise, ctx));
+  choix.append(ici);
+  if (reprise > 0) {
+    const debut = creer('button', 'touche large', 'Depuis le début');
+    debut.addEventListener('click', () => demarrerLecteur(t, 0, ctx));
+    choix.append(debut);
+  }
+  const poste = creer('button', 'touche large', 'Lire sur le poste');
+  poste.addEventListener('click', () => { fermerLecteur(); envoyerCommande('lire', String(t.id)); montrerOnglet('telecommande'); });
+
+  fiche.replaceChildren(
+    creerVignette(t.cle, !!t.image, audio, t.encre || vue.encre),
+    creer('h2', '', String(t.titre || '')),
+    ...(meta.length ? [creer('small', 'meta', meta.join(' · '))] : []),
+    // Le lecteur et les boutons avant le résumé : un long résumé ne doit pas les pousser hors de l'écran.
+    zone, choix, poste,
+    ...(t.resume ? [creer('p', 'resume', String(t.resume))] : []));
+}
+
+// Les lignes défilent : on réagit au clic (relâchement), comme ailleurs dans la page.
+$('page-bibliotheque').addEventListener('click', e => {
+  const rayon = e.target.closest('[data-rayon]');
+  if (rayon) { aller([...chemin, { quoi: 'rayon', texte: rayon.dataset.rayon, libelle: rayon.dataset.rayon, encre: rayon.dataset.encre }]); return; }
+  const serie = e.target.closest('[data-serie]');
+  if (serie) {
+    const parent = chemin[chemin.length - 1];
+    aller([...chemin, { quoi: 'serie', texte: serie.dataset.serie, libelle: serie.dataset.serie, encre: parent.encre }]);
+    return;
+  }
+  const titre = e.target.closest('[data-titre]');
+  if (titre) { aller([...chemin, { quoi: 'titre', texte: titre.dataset.titre, libelle: titre.dataset.libelle, encre: titre.dataset.encre }]); return; }
+  if (e.target.closest('#biblio-retour') && chemin.length > 1) aller(chemin.slice(0, -1));
+});
+
 // --- Démarrage ---
 montrerOnglet(sessionStorage.getItem(CLE_ONGLET));
 // Le QR code affiché par Mire porte le code dans l'adresse : on relie sans rien demander, puis on nettoie l'adresse.
@@ -629,6 +984,7 @@ if (codeDansAdresse !== null) history.replaceState(null, '', location.pathname +
 
 if (jeton) {
   montrerAppairage(false);
+  poserTemoin();
   relireEtat();
 } else {
   montrerAppairage(true);

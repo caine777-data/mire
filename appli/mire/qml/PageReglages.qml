@@ -292,6 +292,9 @@ Item {
                     }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                 }
+                LigneReglage { visible: telecommande.actif; titre: "Regarder sur le téléphone ou la tablette"
+                    aide: "L'onglet « Bibliothèque » de la page montre vos rayons et lit les fichiers dans le navigateur de l'appareil, tels quels, sans conversion : un format qu'il ne connaît pas ne se lira que sur le poste. Seuls les appareils reliés par le code y ont accès."
+                    cle: "partage"; options: [{ v: "oui", t: "Oui" }, { v: "non", t: "Non" }] }
                 Texte { visible: telecommande.erreur !== ""; width: parent.width; text: telecommande.erreur; wrapMode: Text.WordWrap; elide: Text.ElideNone }
                 // Pour relier un téléphone : le QR code suffit ; sinon l'adresse, puis le code.
                 Row {

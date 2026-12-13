@@ -1,0 +1,25 @@
+# Mire serveur sur un NAS. À adapter : les trois chemins de gauche (ceux du NAS) et la clé TMDB.
+# NON ESSAYÉ en conteneur à ce jour.
+services:
+  mire:
+    build:
+      context: ..
+      dockerfile: serveur/Dockerfile
+    restart: unless-stopped
+    # Le réseau de l'hôte : l'adresse affichée dans le journal est alors celle du NAS, celle qu'on tape sur le téléphone.
+    network_mode: host
+    environment:
+      # Clé TMDB (« API Read Access Token ») pour les jaquettes et les résumés. Vide : pas de fiches en ligne.
+      MIRE_CLE_TMDB: ""
+      TZ: Europe/Paris
+    volumes:
+      - /volume1/docker/mire:/donnees          # base, vignettes et réglages du serveur
+      - /volume1/video/Films:/medias/films:ro  # lecture seule : le serveur n'écrit jamais dans vos dossiers
+      - /volume1/video/Series:/medias/series:ro
+      - /volume1/music:/medias/musique:ro
+    command:
+      - "--dossier=Films=/medias/films"
+      - "--dossier=Séries=/medias/series"
+      - "--dossier=Musique=/medias/musique"
+      # Pour suivre les positions de lecture des postes Mire, monter leur dossier de synchronisation et ajouter :
+      # - "--synchro=/synchro"

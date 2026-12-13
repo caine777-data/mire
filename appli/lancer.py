@@ -40,6 +40,7 @@ from mire.essais_gestes import programmer_gestes  # noqa: E402
 from mire.fiches import Fiches  # noqa: E402
 from mire.lecteur import LecteurMpv  # noqa: E402
 from mire.maj import Veille  # noqa: E402
+from mire.partage import Partage  # noqa: E402
 from mire.radios import Radios  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
 from mire.reseau import Reseau  # noqa: E402
@@ -137,6 +138,8 @@ def main() -> int:
     telecommande.fournisseurs = {"chaines": lambda _texte: {"chaines": chaines_pour_telephone(chaines)},
                                  "recherche": lambda texte: {"resultats": resultats_pour_telephone(bibliotheque, texte)},
                                  "suite": lambda _texte: {"suite": suite_pour_telephone(bibliotheque, telecommande.suite())}}
+    partage = Partage(bibliotheque.base, bibliotheque.noterPosition, lambda: reglages.valeur("partage") == "oui")
+    telecommande.fournisseurs.update(partage.fournisseurs())
 
     def suivre_seuil_vu() -> None:
         bibliotheque.part_vu = float(reglages.valeur("part_vu"))
