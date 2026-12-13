@@ -9,6 +9,10 @@ Item {
     property string cle
     property var options: []
     property color encre: "transparent"   // carré de rayon devant le titre, s'il y en a un
+    // Pour les lecteurs d'écran : le réglage se dit par son titre et son aide, avant ses valeurs.
+    Accessible.role: Accessible.Grouping
+    Accessible.name: titre
+    Accessible.description: aide
 
     width: parent ? parent.width : 0
     height: Math.max(textes.height, choix.height) + 1.4 * Jetons.u

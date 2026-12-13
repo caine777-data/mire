@@ -10,6 +10,8 @@ Item {
     signal lire()
     signal fermer()
     signal menu()
+    signal ouvrir(string chemin)         // un titre lié a été choisi : la fenêtre ouvre sa page
+    property var lies: ({ titre: "", cartes: [] })   // ce que rend bibliotheque.titresLies
 
     // États de la fiche en ligne : les mêmes valeurs que FICHE_* dans bibliotheque.py.
     readonly property int etatACherche: 0
@@ -29,6 +31,7 @@ Item {
     function reprendreFocus() { boutonLire.forceActiveFocus() }     // après une lecture lancée d'ici
     function relire() {
         f = chemin ? bibliotheque.fiche(chemin) : ({})
+        lies = chemin ? bibliotheque.titresLies(chemin) : ({ titre: "", cartes: [] })
         enLigne = f.rayon === "Films" && fiches.actives()
     }
     function ouvrirChoix() {
@@ -160,6 +163,50 @@ Item {
                         estSerie: false
                         aUneFiche: page.aUneFiche
                         onFerme: { page.choix = false; boutonLire.forceActiveFocus() }
+                    }
+                }
+            }
+
+            // --- Titres liés : du même réalisateur, ou du même dossier ---
+            Column {
+                visible: page.lies.cartes.length > 0
+                width: parent.width
+                spacing: 0.8 * Jetons.u
+                Titre { text: page.lies.titre; taille: 1.1 * Jetons.u }
+                Flow {
+                    width: parent.width
+                    spacing: 1.1 * Jetons.u
+                    Repeater {
+                        model: page.lies.cartes
+                        Item {
+                            id: lie
+                            required property var modelData
+                            width: (Jetons.canape ? 8 : 7) * Jetons.u
+                            height: width * 1.5 + 3.2 * Jetons.u
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.Button
+                            Accessible.name: modelData.titre + (modelData.annee > 0 ? ", " + modelData.annee : "")
+                            Accessible.onPressAction: page.ouvrir(modelData.chemin)
+                            Keys.onReturnPressed: page.ouvrir(modelData.chemin)
+                            Rectangle {
+                                id: jaquetteLiee
+                                width: parent.width; height: width * 1.5
+                                color: Jetons.surface2
+                                Image {
+                                    anchors.fill: parent
+                                    source: lie.modelData.vignette ? "file:///" + lie.modelData.vignette : ""
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    sourceSize.width: 320
+                                }
+                                Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: lie.activeFocus || survolLie.hovered }
+                            }
+                            Texte { anchors.top: jaquetteLiee.bottom; anchors.topMargin: 0.4 * Jetons.u; width: parent.width; text: lie.modelData.titre; taille: 0.9 * Jetons.u }
+                            Texte { anchors.top: jaquetteLiee.bottom; anchors.topMargin: 1.7 * Jetons.u; width: parent.width; visible: lie.modelData.annee > 0
+                                text: lie.modelData.annee; color: Jetons.texte2; taille: 0.87 * Jetons.u }
+                            HoverHandler { id: survolLie; cursorShape: Qt.PointingHandCursor }
+                            TapHandler { onTapped: page.ouvrir(lie.modelData.chemin) }
+                        }
                     }
                 }
             }

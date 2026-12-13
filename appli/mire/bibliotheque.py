@@ -53,6 +53,12 @@ PAUSE_ENTRE_PARCOURS_S = 20   # deux retours rapprochés à la fenêtre ne relan
 REPOS_FICHIER_S = 30          # un fichier modifié depuis moins longtemps est sans doute en cours de copie : on attend le passage suivant
 
 # États de la fiche en ligne d'un titre (colonne fiche_etat ; voir fiches.py).
+# Page d'un film, rangée des titres liés : combien on en montre, et au-delà de combien de films un dossier
+# n'est plus qu'un fourre-tout. Les réalisateurs d'un film sont écrits « A, B » (voir fiches.realisateur_de).
+LIES_MAX = 12
+DOSSIER_PARLANT_MAX = 30
+SEPARATEUR_NOMS = ", "
+
 FICHE_A_CHERCHER = 0
 FICHE_TROUVEE = 1         # trouvée par la recherche automatique
 FICHE_INTROUVABLE = 2     # la recherche n'a rien rendu d'assez sûr
@@ -1045,6 +1051,28 @@ class Bibliotheque(QObject):
     def etiqueter(self, chemins: list, nom: str, poser: bool) -> None:
         (etiquettes.poser if poser else etiquettes.retirer)(self._base, [str(c) for c in chemins], nom, time.time())
         self.etiquettesChanged.emit()
+
+    @Slot(str, result="QVariantMap")
+    def titresLies(self, chemin: str) -> dict:
+        """Sous la page d'un film : ses voisins. Rend {"titre": ..., "cartes": [...]}, ou des cartes vides s'il n'y en a pas.
+
+        D'abord les autres films du même réalisateur ; à défaut, ceux du même dossier, s'il n'en range pas trop
+        (un dossier fourre-tout ne dit rien du film).
+        """
+        film = self._base.execute("SELECT realisateur FROM presents WHERE chemin = ? AND rayon = 'Films'", (chemin,)).fetchone()
+        if film is None:
+            return {"titre": "", "cartes": []}
+        autres = [dict(a) for a in self._base.execute(
+            "SELECT chemin, titre, annee, vignette, realisateur FROM presents WHERE rayon = 'Films' AND chemin != ? ORDER BY annee, titre COLLATE NOCASE", (chemin,))]
+        realisateurs = set(film["realisateur"].split(SEPARATEUR_NOMS)) - {""}
+        du_meme = [a for a in autres if realisateurs & set(a["realisateur"].split(SEPARATEUR_NOMS))]
+        if du_meme:
+            return {"titre": "Du même réalisateur", "cartes": du_meme[:LIES_MAX]}
+        dossier = Path(chemin).parent
+        voisins = [a for a in autres if Path(a["chemin"]).parent == dossier]
+        if 0 < len(voisins) <= DOSSIER_PARLANT_MAX:
+            return {"titre": "Dans le même dossier", "cartes": voisins[:LIES_MAX]}
+        return {"titre": "", "cartes": []}
 
     @Slot(str, result="QVariantMap")
     def infos(self, chemin: str) -> dict:

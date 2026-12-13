@@ -944,3 +944,14 @@ En mode canapé seulement ; le mode bureau est inchangé (vérifié : aucun focu
 - Audit de design, d'ergonomie et de rapidité (grille de la skill `impeccable`, 5 dimensions sur 4 points). Accessibilité 2 (focus clavier complet, mais aucune description pour les lecteurs d'écran : ajoutées sur boutons, cartes, choix et rail ; le reste à faire). Rapidité 3 (première image en 1,5 s avec 641 films depuis les sources ; grille virtualisée ; images chargées en fond ; le chargement du QML pèse 0,6 s). Apparence 3 (couleurs dans `Jetons.qml`, quelques valeurs en dur dans l'aperçu des sous-titres). Conformité au poste 3. Adaptation 3 (bureau et canapé ; taille minimale de fenêtre ajoutée : 960 × 600). Total 14 sur 20.
 - Propositions à trancher par Cédric (rien d'appliqué) : 1. charger les pages à la demande (Réglages, Chaînes, fiche) pour gagner environ 0,3 s au lancement, au prix d'un découpage de `Principal.qml` ; 2. texte secondaire des cartes de 12 à 13 px en mode bureau ; 3. sous la fiche d'un film, une rangée « Du même réalisateur » ou « Dans le même dossier » (l'écran est à moitié vide) ; 4. une phrase d'explication sur la page Playlists vide ; 5. les barres des radios en grand en mode Canapé ; 6. descriptions pour lecteurs d'écran étendues aux réglages et au champ de recherche ; 7. `_albums` des chaînes regroupé par dossier plutôt que par « Artiste · Album ».
 - NON vérifié : un lecteur d'écran réel (Narrateur) ; les barres sur une vraie radio et en mode Canapé ; les builds Mac et Linux avec la mesure du son.
+
+## 0.39.0 (2026-12-13) : propositions 2 à 7 de l'audit appliquées (la 1, pages chargées à la demande, écartée par Cédric)
+
+- Page d'un film : rangée « Du même réalisateur », à défaut « Dans le même dossier » (dossier de 30 films au plus), 12 cartes au plus. `Bibliotheque.titresLies(chemin)`, affichée par `FicheTitre.qml` (signal `ouvrir`). « Lire » retrouve le film dans le rayon par son chemin ; absent de la grille, il est lu seul.
+- Cartes : seconde ligne à 0,87 u (13 px) en mode bureau.
+- Playlists vide : un paragraphe explique à quoi sert une playlist et comment la remplir.
+- Radios en mode Canapé : égaliseur du pied deux fois plus large (7 u × 3 u).
+- Lecteurs d'écran : descriptions ajoutées au champ de recherche, aux entrées Chaînes et Réglages, au sommaire et aux lignes des réglages.
+- Chaînes : `_albums` regroupe par dossier (une compilation reste entière), album nommé par sa première piste.
+- Vérifié à l'écran : fiche de deux films, Playlists vide, radio en mode Canapé. NON vérifié : Narrateur réel ; `titresLies` et `_albums` par dossier n'ont pas d'essai dédié (la série existante passe).
+- Reste à faire, hors feux verts de Cédric (INPI, question à TMDB, dépôt public) : essais sur de vrais postes (installeur Windows, Mac, Linux), vrai téléphone et conteneur Docker du serveur, une vraie radio du web, fermeture de mpv trop lente sur Mac, liste des genres et ambiances des stations à régler avec Cédric.

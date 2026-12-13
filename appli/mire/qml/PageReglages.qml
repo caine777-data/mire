@@ -103,6 +103,9 @@ Item {
                 id: entree
                 required property var modelData
                 readonly property bool actif: page.section === modelData.cle
+                Accessible.role: Accessible.PageTab
+                Accessible.name: modelData.nom
+                Accessible.selected: actif
                 width: sommaire.width; height: 2.9 * Jetons.u
                 activeFocusOnTab: true
                 color: actif || survolEntree.hovered ? Jetons.surface2 : "transparent"

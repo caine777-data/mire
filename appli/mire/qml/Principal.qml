@@ -733,6 +733,9 @@ ApplicationWindow {
                 Rectangle {
                     id: entreeChaines
                     readonly property bool actif: fenetre.vue === "chaines"
+                    Accessible.role: Accessible.PageTab
+                    Accessible.name: "Chaînes"
+                    Accessible.selected: actif
                     width: parent.width
                     height: 2.6 * Jetons.u
                     activeFocusOnTab: true
@@ -751,6 +754,9 @@ ApplicationWindow {
             Rectangle {
                 id: entreeReglages
                 readonly property bool actif: fenetre.vue === "reglages"
+                Accessible.role: Accessible.PageTab
+                Accessible.name: "Réglages"
+                Accessible.selected: actif
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: Jetons.canape ? fenetre.marge : 0.6 * Jetons.u; rightMargin: 0.6 * Jetons.u; bottomMargin: 0.8 * Jetons.u }
                 height: 2.6 * Jetons.u
                 activeFocusOnTab: true
@@ -787,6 +793,7 @@ ApplicationWindow {
                     width: Math.min(32 * Jetons.u, parent.width - 22 * Jetons.u)
                     height: 2.9 * Jetons.u
                     placeholderText: "Un titre ou un dossier"
+                    Accessible.name: "Rechercher un titre ou un dossier"
                     font.family: Jetons.policeTexte
                     font.pixelSize: Jetons.u
                     color: Jetons.texte
@@ -892,7 +899,10 @@ ApplicationWindow {
                 anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
                 marge: fenetre.marge
                 chemin: fenetre.ficheOuverte
-                onLire: fenetre.lire(bibliotheque.cheminsRayon(), fenetre.rangFiche)
+                // Le film ouvert par la rangée des titres liés peut ne pas être dans la grille affichée (recherche) : on le lit seul.
+                onLire: { const liste = bibliotheque.cheminsRayon(), rang = liste.indexOf(fenetre.ficheOuverte)
+                    if (rang >= 0) fenetre.lire(liste, rang); else fenetre.lire([fenetre.ficheOuverte], 0) }
+                onOuvrir: chemin => fenetre.ficheOuverte = chemin
                 onFermer: fenetre.fermerFiche()
                 onMenu: { menuCarte.chemin = fenetre.ficheOuverte; menuCarte.popup() }
             }
@@ -1276,6 +1286,12 @@ ApplicationWindow {
                 Item {
                     anchors { left: colonnePlaylists.right; leftMargin: 2.2 * Jetons.u; right: parent.right; top: parent.top; bottom: parent.bottom }
                     Titre { id: titrePlaylist; text: vuePlaylists.choisie ? vuePlaylists.nomChoisie : listePlaylists.count ? "Choisissez une playlist" : "Aucune playlist pour l'instant"; taille: 2.6 * Jetons.u }
+                    Texte {
+                        visible: !vuePlaylists.choisie && listePlaylists.count === 0
+                        anchors { top: titrePlaylist.bottom; topMargin: 0.8 * Jetons.u }
+                        width: Math.min(parent.width, 38 * Jetons.u); wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Jetons.texte2
+                        text: "Une playlist range des titres de tous les rayons dans l'ordre que vous voulez. Donnez-lui un nom à gauche, puis ajoutez-y des titres par un clic droit sur une carte, ou en la glissant ici. Une playlist par règles se remplit toute seule : les films d'un genre, les titres jamais vus, les derniers ajoutés."
+                    }
                     // La règle se lit comme une phrase ; chaque partie encadrée ouvre le menu de ses choix.
                     Menu {
                         id: menuRegle
@@ -1497,8 +1513,9 @@ ApplicationWindow {
                 height: 3.2 * Jetons.u
                 // Pastille à l'encre du rayon de ce qui joue.
                 Battement { visible: fenetre.radioEnCours; anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                    width: 3.5 * Jetons.u; height: 2.2 * Jetons.u; niveaux: fenetre.niveauxRadio }
-                Rectangle { id: origineEnCours; visible: !fenetre.radioEnCours; anchors.verticalCenter: parent.verticalCenter; width: fenetre.radioEnCours ? 3.5 * Jetons.u : 0.7 * Jetons.u; height: width; color: Jetons.rayon(fenetre.enCours.rayon || "accueil").encre; border.width: 1; border.color: "#66000000" }
+                    // En canapé, on les voit de loin : presque toute la hauteur de la barre.
+                    width: (Jetons.canape ? 7 : 3.5) * Jetons.u; height: (Jetons.canape ? 3 : 2.2) * Jetons.u; niveaux: fenetre.niveauxRadio }
+                Rectangle { id: origineEnCours; visible: !fenetre.radioEnCours; anchors.verticalCenter: parent.verticalCenter; width: fenetre.radioEnCours ? (Jetons.canape ? 7 : 3.5) * Jetons.u : 0.7 * Jetons.u; height: width; color: Jetons.rayon(fenetre.enCours.rayon || "accueil").encre; border.width: 1; border.color: "#66000000" }
                 Column {
                     anchors { left: origineEnCours.right; leftMargin: 0.8 * Jetons.u; verticalCenter: parent.verticalCenter }
                     width: parent.width / 3

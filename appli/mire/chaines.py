@@ -21,6 +21,7 @@ import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
@@ -173,12 +174,18 @@ def _souvenirs_du_jour(perso: list[dict], jour: date) -> list[Emission]:
 
 
 def _albums(morceaux: list[dict]) -> list[Emission]:
-    """Les morceaux regroupés par dossier : un album passe en entier, dans l'ordre de ses fichiers."""
-    par_album: dict[str, list[dict]] = {}
+    """Les morceaux regroupés par dossier : un album passe en entier, dans l'ordre de ses fichiers.
+
+    Par dossier et non par « Artiste · Album » : une compilation, où l'artiste change à chaque piste, reste entière.
+    L'album porte le sous-titre de sa première piste.
+    """
+    par_dossier: dict[str, list[dict]] = {}
     for morceau in morceaux:
-        par_album.setdefault(morceau["sous_titre"], []).append(morceau)
+        par_dossier.setdefault(str(Path(morceau["chemin"]).parent), []).append(morceau)
     albums = []
-    for nom, pistes in sorted(par_album.items()):
+    # Rangés par nom d'album, puis par dossier : deux albums de même nom gardent toujours le même ordre.
+    for _dossier, pistes in sorted(par_dossier.items(), key=lambda paire: (paire[1][0]["sous_titre"], paire[0])):
+        nom = pistes[0]["sous_titre"]
         nombre = f"{len(pistes)} morceaux" if len(pistes) > 1 else "1 morceau"
         albums.append(Emission(nom, f"Album, {nombre}", RAYON_MUSIQUE, tuple(Piste(p["chemin"], p["duree"]) for p in pistes)))
     return albums
