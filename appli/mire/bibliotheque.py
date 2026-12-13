@@ -25,7 +25,7 @@ from pathlib import Path
 import mpv
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 
-from mire import ecoute, etiquettes, generiques, morceaux, regles, stations
+from mire import categories, ecoute, etiquettes, generiques, morceaux, regles, stations
 from mire.dates import ORIGINE_INTERNE, date_dans_metadonnees, date_de_tournage
 from mire.moments import composer_frise
 from mire.noms import analyser, series_a_reunir
@@ -42,6 +42,13 @@ RAYON_MUSIQUE = "Musique"
 RAYONS_VIDEO = ("Films", "Séries", "Vidéos perso")
 RAYON_SERIES = "Séries"
 RAYON_PERSO = "Vidéos perso"
+# Les rayons qui reçoivent des fiches de film : Films et les catégories personnelles (voir categories.py),
+# c'est-à-dire tout rayon qui n'est pas l'un de ces trois-là.
+A_FICHES_DE_FILM = "rayon NOT IN ('Séries', 'Vidéos perso', 'Musique')"
+# Filtres d'un rayon. Les genres sont rangés « A, B » : on encadre la liste pour ne trouver que le genre entier.
+FILTRE_GENRE = "(', ' || genres || ', ') LIKE ?"
+ANNEES_PAR_DECENNIE = 10
+SANS_FILTRE = {"genre": "", "decennie": 0, "non_vus": False}
 # Images posées à côté d'un film ou dans le dossier d'une série (convention de Kodi et Jellyfin).
 NOMS_AFFICHE = ("poster", "folder", "cover", "affiche")
 EXTENSIONS_IMAGE = (".jpg", ".jpeg", ".png", ".webp")
@@ -357,6 +364,7 @@ class Bibliotheque(QObject):
         self._base.row_factory = sqlite3.Row
         self._base.executescript(SCHEMA)
         self._base.executescript(etiquettes.SCHEMA)
+        self._base.executescript(categories.SCHEMA)
         self._ajouter_colonnes_manquantes()
 
         self.modele_rayon = ModeleMedias(self)
@@ -366,6 +374,7 @@ class Bibliotheque(QObject):
         self.modele_playlists = ModelePlaylists(self)
         self._modeles = (self.modele_rayon, self.modele_reprendre, self.modele_recents, self.modele_elements)
         self._rayon_affiche = ""
+        self._filtres = dict(SANS_FILTRE)
         self._serie_ouverte = ""
         self.part_vu = PART_VU      # réglable : part du titre à partir de laquelle il compte comme vu
         self._recherche = ""
@@ -474,7 +483,7 @@ class Bibliotheque(QObject):
     def ajouterDossier(self, adresse: QUrl, rayon: str) -> None:
         """Ajoute un dossier (local ou réseau) à un rayon et lance son parcours."""
         chemin = adresse.toLocalFile() or adresse.toString()
-        if rayon not in RAYONS_VIDEO and rayon != RAYON_MUSIQUE:
+        if rayon not in RAYONS_VIDEO and rayon != RAYON_MUSIQUE and rayon not in categories.noms(self._base):
             rayon = RAYONS_VIDEO[0]
         self._base.execute("INSERT OR REPLACE INTO dossiers VALUES (?, ?)", (chemin, rayon))
         self._base.commit()
@@ -917,7 +926,7 @@ class Bibliotheque(QObject):
         attente = f"(fiche_etat = {FICHE_A_CHERCHER} OR (fiche_etat IN ({FICHE_TROUVEE}, {FICHE_INTROUVABLE}, {FICHE_CHOISIE}) AND fiche_le < ?))"
         # Une fiche rangée avant que Mire ne garde son titre est redemandée une fois, pour le recevoir.
         sans_titre = f"(fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND titre_fiche = '')"
-        films = self._base.execute(f"SELECT chemin, titre, annee, fiche_etat, fiche_id FROM presents WHERE rayon = 'Films' AND ({attente} OR {sans_titre})", (avant,))
+        films = self._base.execute(f"SELECT chemin, titre, annee, fiche_etat, fiche_id FROM presents WHERE {A_FICHES_DE_FILM} AND ({attente} OR {sans_titre})", (avant,))
         cibles = [(f["chemin"], f["titre"], f["annee"], False, f["fiche_id"] if f["fiche_etat"] == FICHE_CHOISIE else 0) for f in films]
         # Tous les épisodes d'une série portent la même fiche : un seul suffit à la décrire.
         series = self._base.execute(f"SELECT serie, MAX(fiche_etat) AS etat, MAX(fiche_id) AS identifiant FROM presents "
@@ -930,7 +939,7 @@ class Bibliotheque(QObject):
 
         « fichier » rappelle d'où vient le titre lu : c'est souvent le nom du fichier qui explique l'échec.
         """
-        films = self._base.execute("SELECT chemin, titre, annee FROM presents WHERE rayon = 'Films' AND fiche_etat = ? "
+        films = self._base.execute(f"SELECT chemin, titre, annee FROM presents WHERE {A_FICHES_DE_FILM} AND fiche_etat = ? "
                                    "ORDER BY titre COLLATE NOCASE", (FICHE_INTROUVABLE,))
         series = self._base.execute("SELECT serie, COUNT(*) AS episodes FROM presents WHERE rayon = ? AND serie != '' AND fiche_etat = ? "
                                     "GROUP BY serie ORDER BY serie COLLATE NOCASE", (RAYON_SERIES, FICHE_INTROUVABLE))
@@ -984,7 +993,7 @@ class Bibliotheque(QObject):
 
         Ce sont les fiches rangées avant que Mire ne garde le réalisateur ; les nouvelles le reçoivent avec la fiche.
         """
-        films = self._base.execute(f"SELECT chemin, fiche_id FROM presents WHERE rayon = 'Films' AND fiche_id > 0 "
+        films = self._base.execute(f"SELECT chemin, fiche_id FROM presents WHERE {A_FICHES_DE_FILM} AND fiche_id > 0 "
                                    f"AND fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND realisateur IS NULL")
         return [(f["chemin"], f["fiche_id"]) for f in films]
 
@@ -1069,11 +1078,11 @@ class Bibliotheque(QObject):
         D'abord les autres films du même réalisateur ; à défaut, ceux du même dossier, s'il n'en range pas trop
         (un dossier fourre-tout ne dit rien du film).
         """
-        film = self._base.execute("SELECT realisateur FROM presents WHERE chemin = ? AND rayon = 'Films'", (chemin,)).fetchone()
+        film = self._base.execute(f"SELECT realisateur FROM presents WHERE chemin = ? AND {A_FICHES_DE_FILM}", (chemin,)).fetchone()
         if film is None:
             return {"titre": "", "cartes": []}
         autres = [dict(a) for a in self._base.execute(
-            "SELECT chemin, titre, annee, vignette, realisateur FROM presents WHERE rayon = 'Films' AND chemin != ? ORDER BY annee, titre COLLATE NOCASE", (chemin,))]
+            f"SELECT chemin, titre, annee, vignette, realisateur FROM presents WHERE {A_FICHES_DE_FILM} AND chemin != ? ORDER BY annee, titre COLLATE NOCASE", (chemin,))]
         realisateurs = set(film["realisateur"].split(SEPARATEUR_NOMS)) - {""}
         du_meme = [a for a in autres if realisateurs & set(a["realisateur"].split(SEPARATEUR_NOMS))]
         if du_meme:
@@ -1260,7 +1269,81 @@ class Bibliotheque(QObject):
 
     @Slot(str)
     def montrerRayon(self, rayon: str) -> None:
+        if rayon != self._rayon_affiche:
+            self._filtres = dict(SANS_FILTRE)       # un filtre ne suit pas d'un rayon à l'autre : il y surprendrait
         self._rayon_affiche, self._recherche, self._serie_ouverte = rayon, "", ""
+        self._recharger()
+
+    # --- Filtres du rayon affiché : genre, décennie, pas encore vus ---
+
+    @Slot(str, result="QVariantMap")
+    def filtresPossibles(self, rayon: str) -> dict:
+        """Les genres et les décennies qu'on trouve vraiment dans ce rayon : on ne propose pas un filtre vide."""
+        lignes = self._base.execute(f"SELECT genres, annee FROM presents WHERE rayon = ? AND genre != '{GENRE_RADIO}'", (rayon,)).fetchall()
+        genres = sorted({g for l in lignes for g in l["genres"].split(SEPARATEUR_NOMS) if g}, key=str.casefold)
+        decennies = sorted({l["annee"] // ANNEES_PAR_DECENNIE * ANNEES_PAR_DECENNIE for l in lignes if l["annee"]}, reverse=True)
+        return {"genres": genres, "decennies": decennies}
+
+    @Slot(str, int, bool)
+    def filtrer(self, genre: str, decennie: int, non_vus: bool) -> None:
+        """Ne garde dans le rayon affiché que ce genre, cette décennie, les titres pas encore vus ("" et 0 : tout)."""
+        self._filtres = {"genre": genre, "decennie": decennie, "non_vus": non_vus}
+        self._recharger()
+
+    def _conditions_filtres(self) -> tuple[str, list]:
+        """Le bout de WHERE des filtres en cours (commence par « AND », ou vide) et ses valeurs."""
+        conditions, valeurs = "", []
+        if self._filtres["genre"]:
+            conditions += f" AND {FILTRE_GENRE}"
+            valeurs.append(f"%{SEPARATEUR_NOMS}{self._filtres['genre']}{SEPARATEUR_NOMS}%")
+        if self._filtres["decennie"]:
+            conditions += " AND annee BETWEEN ? AND ?"
+            valeurs += [self._filtres["decennie"], self._filtres["decennie"] + ANNEES_PAR_DECENNIE - 1]
+        if self._filtres["non_vus"]:
+            conditions += " AND vu = 0"
+        return conditions, valeurs
+
+    # --- Catégories personnelles et ordre de la colonne de gauche (voir categories.py) ---
+
+    categoriesChanged = Signal()
+
+    @Slot(result="QVariantList")
+    def categories(self) -> list[dict]:
+        return categories.liste(self._base)
+
+    @Slot(result="QVariantList")
+    def ordreRail(self) -> list[str]:
+        return categories.ordre(self._base)
+
+    @Slot("QVariantList")
+    def rangerRail(self, cles: list) -> None:
+        categories.ranger(self._base, [str(c) for c in cles])
+        self.categoriesChanged.emit()
+
+    @Slot(str, result=str)
+    def creerCategorie(self, nom: str) -> str:
+        """Crée la catégorie ; rend "" si c'est fait, sinon la raison du refus, à montrer telle quelle."""
+        try:
+            categories.creer(self._base, nom)
+        except categories.ErreurCategorie as erreur:
+            return str(erreur)
+        self.categoriesChanged.emit()
+        return ""
+
+    @Slot(str, str, result=str)
+    def renommerCategorie(self, ancien: str, nouveau: str) -> str:
+        try:
+            categories.renommer(self._base, ancien, nouveau)
+        except categories.ErreurCategorie as erreur:
+            return str(erreur)
+        self.categoriesChanged.emit()
+        return ""
+
+    @Slot(str)
+    def retirerCategorie(self, nom: str) -> None:
+        """Retire la catégorie ; ses titres rejoignent le rayon Films."""
+        categories.retirer(self._base, nom)
+        self.categoriesChanged.emit()
         self._recharger()
 
     @Slot(str)
@@ -1292,11 +1375,19 @@ class Bibliotheque(QObject):
                 "vignette": QUrl.fromLocalFile(image).toString() if image else "", "ficheEtat": e["etat"] or FICHE_A_CHERCHER}
 
     def _series(self) -> list[dict]:
-        """Une carte par série, avec son image (voir _image_de_serie)."""
+        """Une carte par série, avec son image (voir _image_de_serie).
+
+        Des filtres du rayon, une série suit le genre et « pas encore vus » (il lui reste un épisode à voir) ;
+        la décennie ne s'y applique pas : un épisode ne porte pas d'année.
+        """
         cartes = []
+        genre, valeurs = "", []
+        if self._filtres["genre"]:
+            genre, valeurs = f" AND {FILTRE_GENRE}", [f"%{SEPARATEUR_NOMS}{self._filtres['genre']}{SEPARATEUR_NOMS}%"]
+        non_vues = " HAVING SUM(vu) < COUNT(*)" if self._filtres["non_vus"] else ""
         for s in self._base.execute(
             "SELECT serie, COUNT(*) AS episodes, COUNT(DISTINCT saison) AS saisons, SUM(vu) AS vus FROM presents "
-            "WHERE rayon = ? AND serie != '' GROUP BY serie COLLATE NOCASE ORDER BY serie COLLATE NOCASE", (RAYON_SERIES,)
+            f"WHERE rayon = ? AND serie != ''{genre} GROUP BY serie COLLATE NOCASE{non_vues} ORDER BY serie COLLATE NOCASE", (RAYON_SERIES, *valeurs)
         ).fetchall():
             saisons = f"{s['saisons']} saison" + ("s" if s["saisons"] > 1 else "")
             episodes = f"{s['episodes']} épisode" + ("s" if s["episodes"] > 1 else "")
@@ -1341,14 +1432,17 @@ class Bibliotheque(QObject):
             ).fetchall()
         elif self._rayon_affiche == RAYON_SERIES:
             # Les vidéos du rayon sans numéro d'épisode restent visibles, après les séries.
+            conditions, valeurs = self._conditions_filtres()
             lignes = self._series() + self._base.execute(
-                f"SELECT {colonnes} FROM presents WHERE rayon = ? AND serie = '' ORDER BY titre COLLATE NOCASE", (RAYON_SERIES,)
+                f"SELECT {colonnes} FROM presents WHERE rayon = ? AND serie = ''{conditions} ORDER BY titre COLLATE NOCASE", (RAYON_SERIES, *valeurs)
             ).fetchall()
         else:
             # Les radios passent en tête du rayon Musique : mêlées aux morceaux, on ne les retrouverait pas.
             # Les morceaux se rangent par artiste, album et piste : un disque reste d'un seul tenant (ailleurs ces colonnes sont vides).
-            lignes = (self._stations() if self._rayon_affiche == RAYON_MUSIQUE else []) + self._base.execute(
-                f"SELECT {colonnes} FROM presents WHERE rayon = ? ORDER BY genre != '{GENRE_RADIO}', artiste COLLATE NOCASE, album COLLATE NOCASE, piste, titre COLLATE NOCASE", (self._rayon_affiche,)
+            conditions, valeurs = self._conditions_filtres()
+            # Sous un filtre, les stations maison s'effacent : elles ne sont d'aucun genre ni d'aucune année.
+            lignes = (self._stations() if self._rayon_affiche == RAYON_MUSIQUE and not conditions else []) + self._base.execute(
+                f"SELECT {colonnes} FROM presents WHERE rayon = ?{conditions} ORDER BY genre != '{GENRE_RADIO}', artiste COLLATE NOCASE, album COLLATE NOCASE, piste, titre COLLATE NOCASE", (self._rayon_affiche, *valeurs)
             ).fetchall()
         self.modele_rayon.charger(lignes)
         self._charger_accueil()

@@ -89,12 +89,59 @@ ApplicationWindow {
     // --- Navigation ---
     property string vue: "accueil"       // clé d'un rayon de Jetons.rayons
     readonly property var rayonCourant: Jetons.rayon(vue)
-    readonly property int rangRayon: Jetons.rayons.findIndex(r => r.cle === vue)
+    // La barre de la mire qui s'allume : celle du rayon, ou celle dont une catégorie reprend l'encre.
+    readonly property int rangRayon: rayonCourant.perso ? rayonCourant.rangEncre : Jetons.rayons.findIndex(r => r.cle === vue)
     // Vidéos perso : en frise (années, mois, moments) ou en grille. Le choix est gardé d'un lancement à l'autre.
     property string affichagePerso: reglages.valeur("affichage_perso")
     readonly property bool enFrise: vue === "Vidéos perso" && affichagePerso === "frise" && !sansFicheOuverte && ficheOuverte === ""
     function afficherPerso(mode) { affichagePerso = mode; reglages.regler("affichage_perso", mode); frisePerso.relire() }
-    readonly property bool vueRayon: ["Films", "Séries", "Vidéos perso", "Musique"].includes(vue)
+    readonly property bool vueRayon: ["Films", "Séries", "Vidéos perso", "Musique"].includes(vue) || rayonCourant.perso === true
+
+    // --- Catégories personnelles et ordre de la colonne de gauche (voir categories.py) ---
+    property string cibleDepot: ""       // pendant qu'on glisse une entrée : la clé de celle devant laquelle elle tomberait
+    readonly property string finDuRail: "fin"
+    function relireRail() { Jetons.personnels = bibliotheque.categories(); Jetons.ordre = bibliotheque.ordreRail() }
+    Connections { target: bibliotheque; function onCategoriesChanged() { fenetre.relireRail() } }
+    // Où tomberait l'entrée glissée : devant la première entrée dont le milieu est plus bas que le sien.
+    function entreeSousLaGlissee(glissee) {
+        for (let i = 0; i < rayonsRail.count; i++) {
+            const autre = rayonsRail.itemAt(i)
+            if (autre !== glissee && autre.y + autre.height / 2 > glissee.y + glissee.height / 2) return autre.modelData.cle
+        }
+        return finDuRail
+    }
+    function deposerEntree(cle, devant) {
+        const cles = Jetons.rail.map(r => r.cle).filter(c => c !== cle)
+        cles.splice(devant === finDuRail ? cles.length : cles.indexOf(devant), 0, cle)
+        cibleDepot = ""
+        // Même sans changement, l'ordre est reposé : la colonne se redessine et l'entrée lâchée reprend sa place.
+        bibliotheque.rangerRail(cles)
+    }
+    // Au clavier : Ctrl+Haut et Ctrl+Bas déplacent l'entrée qui a le focus.
+    function deplacerEntree(cle, pas) {
+        const cles = Jetons.rail.map(r => r.cle)
+        const rang = cles.indexOf(cle), cible = rang + pas
+        if (cible < 0 || cible >= cles.length) return
+        cles.splice(rang, 1)
+        cles.splice(cible, 0, cle)
+        bibliotheque.rangerRail(cles)
+        Qt.callLater(() => { const entree = rayonsRail.itemAt(cible); if (entree) entree.forceActiveFocus() })
+    }
+    property string refusCategorie: ""   // pourquoi le nom proposé est refusé
+    function creerCategorie(nom) {
+        refusCategorie = bibliotheque.creerCategorie(nom)
+        if (refusCategorie !== "") return
+        saisieCategorie.text = ""
+        // Refermé au tour suivant : la touche Entrée remonte encore jusqu'à l'entrée « + Catégorie », qui rouvrirait le champ.
+        Qt.callLater(() => entreeCategorie.saisieOuverte = false)
+        aller(nom.trim().split(/\s+/).join(" "))
+    }
+    function renommerCategorie(nom) {
+        barreFiltres.refus = bibliotheque.renommerCategorie(vue, nom)
+        if (barreFiltres.refus !== "") return
+        barreFiltres.renommage = false
+        aller(nom.trim().split(/\s+/).join(" "))
+    }
     readonly property real marge: Jetons.canape ? width * 0.05 : 2.2 * Jetons.u   // zone sûre de 5 % sur une télé
     readonly property real margeV: Jetons.canape ? height * 0.05 : 1.4 * Jetons.u
 
@@ -336,7 +383,7 @@ ApplicationWindow {
         // À la racine du rayon Séries, la grille mêle séries et vidéos isolées : on lit le titre seul.
         else if (vue === "Séries" && !serieOuverte) lire([chemin], 0)
         // Un film s'ouvre sur sa page : on y lit le résumé avant de le lancer.
-        else if (vue === "Films") { rangFiche = rang; ficheOuverte = chemin }
+        else if (Jetons.aFiches(vue)) { rangFiche = rang; ficheOuverte = chemin }
         // La grille porte aussi des cartes qui ne sont pas des titres (stations) : on retrouve le titre par son chemin.
         else { const chemins = bibliotheque.cheminsRayon(); lire(chemins, Math.max(0, chemins.indexOf(chemin))) }
     }
@@ -345,7 +392,7 @@ ApplicationWindow {
     function entreesRail() {
         const entrees = []
         for (let i = 0; i < rayonsRail.count; i++) entrees.push(rayonsRail.itemAt(i))
-        entrees.push(entreeChaines, entreeReglages)
+        entrees.push(entreeChaines, entreeCategorie, entreeReglages)
         return entrees
     }
     function focusRail() {
@@ -697,7 +744,7 @@ ApplicationWindow {
                 Item { width: 1; height: 0.9 * Jetons.u }
                 Repeater {
                     id: rayonsRail
-                    model: Jetons.rayons
+                    model: Jetons.rail
                     Rectangle {
                         id: entree
                         required property var modelData
@@ -708,13 +755,28 @@ ApplicationWindow {
                         width: parent.width
                         height: 2.6 * Jetons.u
                         activeFocusOnTab: true
-                        color: actif ? modelData.encre : survolEntree.hovered ? Jetons.surface2 : "transparent"
+                        color: actif ? modelData.encre : survolEntree.hovered || glisseEntree.active ? Jetons.surface2 : "transparent"
+                        z: glisseEntree.active ? 2 : 0
+                        // Une catégorie reprend l'encre d'un rayon : sa pastille est cernée, celle du rayon est pleine.
                         Rectangle {
                             id: pastille
+                            readonly property color teinte: entree.actif ? entree.modelData.surEncre : entree.modelData.encre
                             x: 0.7 * Jetons.u
                             anchors.verticalCenter: parent.verticalCenter
                             width: 0.7 * Jetons.u; height: width
-                            color: entree.actif ? entree.modelData.surEncre : entree.modelData.encre
+                            color: entree.modelData.perso ? "transparent" : teinte
+                            border.width: entree.modelData.perso ? 0.15 * Jetons.u : 0
+                            border.color: teinte
+                        }
+                        // Trait d'insertion : l'entrée qu'on glisse tomberait juste au-dessus de celle-ci.
+                        Rectangle { visible: fenetre.cibleDepot === entree.modelData.cle; y: -0.2 * Jetons.u; width: parent.width; height: 0.15 * Jetons.u; color: Jetons.crete }
+                        // Glisser une entrée vers le haut ou le bas la change de place ; l'ordre est gardé (voir deposerEntree).
+                        DragHandler {
+                            id: glisseEntree
+                            target: entree
+                            xAxis.enabled: false
+                            onTranslationChanged: fenetre.cibleDepot = fenetre.entreeSousLaGlissee(entree)
+                            onActiveChanged: if (!active) fenetre.deposerEntree(entree.modelData.cle, fenetre.entreeSousLaGlissee(entree))
                         }
                         Texte {
                             anchors { left: pastille.right; leftMargin: 0.7 * Jetons.u; right: parent.right; verticalCenter: parent.verticalCenter }
@@ -726,7 +788,11 @@ ApplicationWindow {
                         HoverHandler { id: survolEntree; cursorShape: Qt.PointingHandCursor }
                         TapHandler { onTapped: fenetre.aller(entree.modelData.cle) }
                         Keys.onReturnPressed: fenetre.aller(modelData.cle)
-                        Keys.onPressed: event => fenetre.toucheRail(event, entree)
+                        Keys.onPressed: event => {
+                            const pas = event.key === Qt.Key_Up ? -1 : event.key === Qt.Key_Down ? 1 : 0
+                            if (pas !== 0 && (event.modifiers & Qt.ControlModifier)) { fenetre.deplacerEntree(modelData.cle, pas); event.accepted = true }
+                            else fenetre.toucheRail(event, entree)
+                        }
                     }
                 }
                 // Chaînes n'est pas un rayon : aucune des sept encres ne lui revient. Sa pastille est une mire entière.
@@ -748,7 +814,44 @@ ApplicationWindow {
                     TapHandler { onTapped: fenetre.aller("chaines") }
                     Keys.onReturnPressed: fenetre.aller("chaines")
                     Keys.onPressed: event => fenetre.toucheRail(event, entreeChaines)
+                    Rectangle { visible: fenetre.cibleDepot === fenetre.finDuRail; y: -0.2 * Jetons.u; width: parent.width; height: 0.15 * Jetons.u; color: Jetons.crete }
                 }
+                // Créer une catégorie : le nom se tape ici même, dans la colonne où elle va apparaître.
+                Rectangle {
+                    id: entreeCategorie
+                    property bool saisieOuverte: false
+                    readonly property bool actif: false
+                    function ouvrirSaisie() { saisieOuverte = true; fenetre.refusCategorie = ""; saisieCategorie.forceActiveFocus() }
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Créer une catégorie"
+                    Accessible.onPressAction: ouvrirSaisie()
+                    width: parent.width
+                    height: 2.6 * Jetons.u
+                    activeFocusOnTab: !saisieOuverte
+                    color: survolCategorie.hovered && !saisieOuverte ? Jetons.surface2 : "transparent"
+                    Texte { visible: !entreeCategorie.saisieOuverte; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; text: "+  Catégorie"; color: Jetons.texte2 }
+                    TextField {
+                        id: saisieCategorie
+                        visible: entreeCategorie.saisieOuverte
+                        anchors.fill: parent
+                        placeholderText: "Son nom"
+                        Accessible.name: "Nom de la nouvelle catégorie"
+                        font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
+                        color: Jetons.texte; leftPadding: 0.7 * Jetons.u
+                        background: Rectangle { color: Jetons.fond; border.width: saisieCategorie.activeFocus ? 0.2 * Jetons.u : 1; border.color: saisieCategorie.activeFocus ? Jetons.crete : Jetons.trait }
+                        onAccepted: fenetre.creerCategorie(text)
+                        Keys.onEscapePressed: { entreeCategorie.saisieOuverte = false; fenetre.refusCategorie = "" }
+                        // Cliquer ailleurs sans rien avoir tapé referme le champ : il ne doit pas rester ouvert pour rien.
+                        onActiveFocusChanged: if (!activeFocus && text.trim() === "") { entreeCategorie.saisieOuverte = false; fenetre.refusCategorie = "" }
+                    }
+                    Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: entreeCategorie.activeFocus }
+                    HoverHandler { id: survolCategorie; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { enabled: !entreeCategorie.saisieOuverte; onTapped: entreeCategorie.ouvrirSaisie() }
+                    Keys.onReturnPressed: if (!saisieOuverte) ouvrirSaisie()
+                    Keys.onPressed: event => fenetre.toucheRail(event, entreeCategorie)
+                }
+                Texte { visible: fenetre.refusCategorie !== ""; width: parent.width; leftPadding: 0.7 * Jetons.u; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                    text: fenetre.refusCategorie; color: Jetons.crete; taille: 0.87 * Jetons.u }
             }
             // Réglages : en bas du rail, carré au filet (ce n'est pas un rayon, il n'a pas d'encre).
             Rectangle {
@@ -949,7 +1052,7 @@ ApplicationWindow {
                 }
                 // Tant que des jaquettes arrivent, on le dit : sinon les cartes semblent changer toutes seules.
                 Texte {
-                    visible: fenetre.fichesRestantes > 0 && (fenetre.vue === "Films" || fenetre.vue === "Séries")
+                    visible: fenetre.fichesRestantes > 0 && (Jetons.aFiches(fenetre.vue) || fenetre.vue === "Séries")
                     anchors { left: titreRayon.right; leftMargin: 1.2 * Jetons.u; baseline: titreRayon.baseline }
                     color: Jetons.texte2
                     text: fenetre.fichesRestantes > 1 ? "Recherche des fiches : " + fenetre.fichesRestantes + " restantes" : "Recherche des fiches : une restante"
@@ -963,7 +1066,7 @@ ApplicationWindow {
                 Bouton {
                     id: boutonSansFiche
                     Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, droite: boutonDossier, haut: modeCanape, bas: fenetre.entrerContenu })
-                    visible: fenetre.nombreSansFiche > 0 && !fenetre.serieOuverte && (fenetre.vue === "Films" || fenetre.vue === "Séries")
+                    visible: fenetre.nombreSansFiche > 0 && !fenetre.serieOuverte && (Jetons.aFiches(fenetre.vue) || fenetre.vue === "Séries")
                     anchors { right: boutonDossier.left; rightMargin: 0.6 * Jetons.u; verticalCenter: titreRayon.verticalCenter }
                     texte: fenetre.nombreSansFiche + " sans fiche"
                     onClique: fenetre.sansFicheOuverte = true
@@ -1004,6 +1107,19 @@ ApplicationWindow {
                     onClique: fenetre.afficherPerso("frise")
                     Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, droite: boutonGrille, haut: modeCanape, bas: fenetre.entrerContenu })
                 }
+                // Filtres du rayon, et pour une catégorie personnelle son nom et son retrait (voir BarreFiltres.qml).
+                // Elle reste là quand un filtre ne laisse rien : c'est d'ici qu'on le retire.
+                BarreFiltres {
+                    id: barreFiltres
+                    visible: fenetre.vueRayon && !fenetre.serieOuverte && !fenetre.enFrise && (grille.count > 0 || nombreActifs > 0 || perso)
+                    anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; topMargin: 0.9 * Jetons.u; rightMargin: fenetre.marge }
+                    rayon: fenetre.vueRayon ? fenetre.vue : ""
+                    perso: fenetre.rayonCourant.perso === true
+                    encre: fenetre.rayonCourant.encre; surEncre: fenetre.rayonCourant.surEncre
+                    onRenommer: nom => fenetre.renommerCategorie(nom)
+                    onRetirer: { const nom = fenetre.vue; fenetre.aller("Films"); bibliotheque.retirerCategorie(nom) }
+                    Keys.onPressed: event => fenetre.toucheSpatiale(event, barreFiltres, fenetre.focusRail, () => boutonDossier.forceActiveFocus())
+                }
                 FrisePerso {
                     id: frisePerso
                     visible: fenetre.enFrise && grille.count > 0
@@ -1031,7 +1147,7 @@ ApplicationWindow {
                     id: grille
                     readonly property bool paysage: fenetre.vue === "Vidéos perso"
                     readonly property real largeurCarte: (paysage ? 16 : 10) * Jetons.u
-                    anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u; rightMargin: fenetre.marge - Jetons.u }
+                    anchors { left: parent.left; right: parent.right; top: barreFiltres.visible ? barreFiltres.bottom : titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u; rightMargin: fenetre.marge - Jetons.u }
                     visible: count > 0 && !fenetre.enFrise
                     clip: true
                     cellWidth: largeurCarte + 1.1 * Jetons.u
@@ -1175,7 +1291,7 @@ ApplicationWindow {
                             Titre { text: fenetre.vue === "recherche" ? "Recherche" : fenetre.rayonCourant.nom; color: Jetons.crete; taille: 1.5 * Jetons.u }
                             Texte {
                                 width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
-                                text: fenetre.vue === "recherche" ? (saisie.text.trim() ? "Aucun titre ne correspond." : "Tapez un titre ou un nom de dossier dans le champ du haut.") : "Ce rayon est vide. Ajoutez un dossier de votre disque ou de votre NAS : les titres apparaîtront ici."
+                                text: fenetre.vue === "recherche" ? (saisie.text.trim() ? "Aucun titre ne correspond." : "Tapez un titre ou un nom de dossier dans le champ du haut.") : barreFiltres.nombreActifs > 0 ? "Aucun titre ne correspond à ces filtres. « Tout montrer », au-dessus, les retire." : "Ce rayon est vide. Ajoutez un dossier de votre disque ou de votre NAS : les titres apparaîtront ici."
                             }
                             Bouton {
                                 visible: fenetre.vueRayon
@@ -1904,6 +2020,7 @@ ApplicationWindow {
 
     // --- Essais automatiques (variables MIRE_*, voir lancer.py) ---
     Component.onCompleted: {
+        relireRail()
         if (essai.vue) aller(essai.vue)
         if (essai.section) pageReglages.section = essai.section
     }

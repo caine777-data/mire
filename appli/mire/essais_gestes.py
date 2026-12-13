@@ -15,11 +15,13 @@ Format : « délai_ms:geste:x,y » séparés par des points-virgules, gestes
 « clic », « appui » et « relache ». Une touche s'écrit « délai_ms:touche:Nom », avec le nom
 que lui donne Qt (Up, Down, Space, Return...). La molette s'écrit « délai_ms:molette:x,y,crans »
 (crans négatifs pour descendre). Une action de la télécommande sur téléphone s'écrit « délai_ms:telecommande:action » (ou « action=valeur »), un clic droit « délai_ms:clicdroit:x,y », un texte tapé « délai_ms:texte:mot »,
+un glisser « délai_ms:glisse:x1,y1,x2,y2 » (appui, déplacement par petits pas, relâchement),
 une photo de toute la fenêtre « délai_ms:photo:nom » (rangée à côté de MIRE_CAPTURE) :
 elle entre là où le serveur la remet à l'interface, sans passer par le réseau. Exemple :
     MIRE_GESTES=6000:clic:1148,144;7000:appui:1200,60;9000:relache:1200,60;9500:touche:Up
 """
 
+import importlib
 import os
 from pathlib import Path
 
@@ -27,6 +29,8 @@ from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import QKeyEvent, QMouseEvent, QWheelEvent
 
 DELAI_ACTIVATION_MS = 300
+PAS_DE_GLISSE = 12        # déplacements entre l'appui et le relâchement d'un glisser
+DELAI_PAS_MS = 30
 ANGLE_PAR_CRAN = 120      # unité de Qt : un cran de molette vaut 120 huitièmes de degré
 _APPUI, _RELACHE = QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease
 _GESTES = {"clic": (_APPUI, _RELACHE), "appui": (_APPUI,), "relache": (_RELACHE,)}
@@ -40,6 +44,22 @@ def _souris(fenetre, natures: tuple, position: QPoint, gauche=Qt.MouseButton.Lef
         tenus = gauche if nature == _APPUI else aucun
         evenement = QMouseEvent(nature, QPointF(position), QPointF(fenetre.mapToGlobal(position)), gauche, tenus, Qt.KeyboardModifier.NoModifier)
         QCoreApplication.postEvent(fenetre, evenement)
+
+
+def _glisser(fenetre, depart: QPoint, arrivee: QPoint) -> None:
+    """Appuie, déplace le pointeur par petits pas jusqu'à l'arrivée, relâche : un glisser-déposer à la souris.
+
+    Passe par QTest, qui fait entrer les gestes comme le ferait le système : un simple postEvent de déplacements
+    n'éveille pas les DragHandler de Qt Quick. Les pas sont étalés dans le temps, sinon Qt n'y voit qu'un saut.
+    """
+    # Chargé par son nom, ici seulement : QtTest ne sert qu'à cet essai et n'a pas à être embarqué dans l'appli compilée.
+    QTest = importlib.import_module("PySide6.QtTest").QTest
+    gauche, aucune = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+    QTest.mousePress(fenetre, gauche, aucune, depart)
+    for pas in range(1, PAS_DE_GLISSE + 1):
+        point = QPoint(depart.x() + (arrivee.x() - depart.x()) * pas // PAS_DE_GLISSE, depart.y() + (arrivee.y() - depart.y()) * pas // PAS_DE_GLISSE)
+        QTimer.singleShot(pas * DELAI_PAS_MS, lambda p=point: QTest.mouseMove(fenetre, p))
+    QTimer.singleShot((PAS_DE_GLISSE + 1) * DELAI_PAS_MS, lambda: QTest.mouseRelease(fenetre, gauche, aucune, arrivee))
 
 
 def _touche(fenetre, touche: Qt.Key) -> None:
@@ -88,6 +108,10 @@ def programmer_gestes(fenetre, description: str, telecommande=None) -> None:
         if geste == "clicdroit":
             x, y = (int(v) for v in position.split(","))
             QTimer.singleShot(int(delai), lambda p=QPoint(x, y): _souris(fenetre, (_APPUI, _RELACHE), p, Qt.MouseButton.RightButton))
+            continue
+        if geste == "glisse":
+            x1, y1, x2, y2 = (int(v) for v in position.split(","))
+            QTimer.singleShot(int(delai), lambda a=QPoint(x1, y1), b=QPoint(x2, y2): _glisser(fenetre, a, b))
             continue
         if geste == "molette":
             x, y, crans = (int(v) for v in position.split(","))

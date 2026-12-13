@@ -35,7 +35,7 @@ Item {
         { nom: "TMDB", role: "Jaquettes, résumés et genres", licence: "Service en ligne, données de TMDB", site: "themoviedb.org" },
         { nom: "Radio Browser", role: "Annuaire des radios", licence: "Service en ligne, annuaire libre", site: "radio-browser.info" }
     ]
-    readonly property var rayonsDeFichiers: ["Films", "Séries", "Vidéos perso", "Musique"]
+    readonly property var rayonsDeFichiers: ["Films", "Séries", "Vidéos perso", "Musique"].concat(Jetons.personnels.map(c => c.nom))
     readonly property var regards: [{ v: "naturelle", t: "Naturelle" }, { v: "cinema", t: "Cinéma" }, { v: "vive", t: "Vive" }, { v: "vieux", t: "Vieux film" }]
 
     property var etats: ({})              // chemin d'une source -> { joignable, hote, mac }, rempli en fil de fond

@@ -32,7 +32,7 @@ Item {
     function relire() {
         f = chemin ? bibliotheque.fiche(chemin) : ({})
         lies = chemin ? bibliotheque.titresLies(chemin) : ({ titre: "", cartes: [] })
-        enLigne = f.rayon === "Films" && fiches.actives()
+        enLigne = Jetons.aFiches(f.rayon) && fiches.actives()
     }
     function ouvrirChoix() {
         choix = true

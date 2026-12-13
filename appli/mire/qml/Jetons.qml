@@ -27,7 +27,21 @@ QtObject {
         { cle: "playlists", nom: "Playlists", encre: "#e6432e", surEncre: "#0c0c0c" },
         { cle: "recherche", nom: "Recherche", encre: "#3a5be0", surEncre: "#ffffff" }
     ]
-    function rayon(cle) { return rayons.find(r => r.cle === cle) || rayons[0] }
+    // Catégories personnelles (voir categories.py) : [{ nom, encre }], « encre » étant le rang du rayon dont
+    // elles reprennent la couleur. Posées par Principal.qml, qui les lit dans la bibliothèque.
+    property var personnels: []
+    property var ordre: []             // clés de la colonne de gauche, dans l'ordre choisi par l'utilisateur
+    // La colonne de gauche : les sept entrées fixes et les catégories, dans cet ordre. « rayons » reste la mire
+    // à sept barres, qui ne change jamais.
+    readonly property var rail: {
+        const entrees = rayons.concat(personnels.map(c => ({ cle: c.nom, nom: c.nom, encre: rayons[c.encre].encre,
+                                                             surEncre: rayons[c.encre].surEncre, perso: true, rangEncre: c.encre })))
+        const rang = cle => { const r = ordre.indexOf(cle); return r < 0 ? ordre.length : r }
+        return entrees.sort((a, b) => rang(a.cle) - rang(b.cle))
+    }
+    function rayon(cle) { return rail.find(r => r.cle === cle) || rayons[0] }
+    // Films et les catégories personnelles reçoivent des fiches de film (jaquette, résumé, page du titre).
+    function aFiches(cle) { return cle === "Films" || rayon(cle).perso === true }
 
     property FontLoader chargeurTitre: FontLoader { source: "../polices/Unbounded.ttf" }
     property FontLoader chargeurTexte: FontLoader { source: "../polices/SchibstedGrotesk.ttf" }
