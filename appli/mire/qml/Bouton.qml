@@ -4,6 +4,10 @@ import QtQuick
 Rectangle {
     id: bouton
     property string texte
+    // Pour les lecteurs d'écran (Narrateur, VoiceOver, Orca) : un bouton, avec son libellé.
+    Accessible.role: Accessible.Button
+    Accessible.name: texte
+    Accessible.onPressAction: clique()
     property bool principal: false
     property bool clair: false
     property color encre: Jetons.crete

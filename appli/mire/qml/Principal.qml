@@ -9,6 +9,9 @@ ApplicationWindow {
     id: fenetre
     width: 1440
     height: 900
+    // En dessous, le rail, la grille et la barre de lecture ne tiennent plus côte à côte.
+    minimumWidth: 960
+    minimumHeight: 600
     visible: true
     title: "Mire"
     // Ce que Mire fait en fond, en une ligne ("" si rien) : parcours, images, écoute des génériques, puis fiches en ligne.
@@ -236,7 +239,8 @@ ApplicationWindow {
     // Une radio n'a ni image ni fil de lecture : les barres de mire battent avec son niveau, bande par bande.
     // La mesure n'est demandée au lecteur que pendant une radio (elle passe le son en stéréo).
     readonly property bool radioEnCours: lecteur.chemin !== "" && enCours.genre === "radio"
-    readonly property var niveauxRadio: radioEnCours && !lecteur.enPause ? lecteur.niveaux : []
+    // « Réduire les animations » du système : les barres restent au repos.
+    readonly property var niveauxRadio: radioEnCours && !lecteur.enPause && !application.mouvementReduit ? lecteur.niveaux : []
     onRadioEnCoursChanged: lecteur.mesurerNiveaux(radioEnCours)
     // debut négatif : on prend l'antenne en cours de route ; sinon le programme qui commence à cette minute, depuis le début.
     function ouvrirChaine(numero, debut) {
@@ -698,6 +702,9 @@ ApplicationWindow {
                         id: entree
                         required property var modelData
                         readonly property bool actif: fenetre.vue === modelData.cle
+                        Accessible.role: Accessible.PageTab
+                        Accessible.name: modelData.nom
+                        Accessible.selected: actif
                         width: parent.width
                         height: 2.6 * Jetons.u
                         activeFocusOnTab: true

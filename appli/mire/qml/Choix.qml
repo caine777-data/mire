@@ -17,6 +17,12 @@ Flow {
             id: option
             required property var modelData
             readonly property bool actif: modelData.v === choix.valeur
+            // Pour les lecteurs d'écran : un choix parmi plusieurs, coché ou non.
+            Accessible.role: Accessible.RadioButton
+            Accessible.name: modelData.t
+            Accessible.checkable: true
+            Accessible.checked: actif
+            Accessible.onPressAction: choix.choisi(modelData.v)
             width: libelle.implicitWidth + 1.6 * Jetons.u
             height: 2.6 * Jetons.u
             z: actif || activeFocus ? 1 : 0

@@ -13,6 +13,9 @@ Item {
     required property string vignette
     required property real duree
     required property int index
+    // Pour les lecteurs d'écran : la carte se dit par son titre, sa précision et son état.
+    Accessible.role: Accessible.ListItem
+    Accessible.name: [titre, sousTitre, vu ? "vu" : ""].filter(Boolean).join(", ")
 
     property bool paysage: false
     property real largeur: 10 * Jetons.u

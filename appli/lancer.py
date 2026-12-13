@@ -20,6 +20,9 @@ import faulthandler
 import locale
 import os
 import sys
+import time
+
+DEBUT = time.perf_counter()
 from datetime import datetime
 from pathlib import Path
 
@@ -124,7 +127,14 @@ def mode_ouverture(choisie: str) -> str:
     return choisie
 
 
+def chrono(etape: str) -> None:
+    """Diagnostic : avec MIRE_CHRONO=1, écrit dans la console le temps écoulé depuis le lancement à chaque étape."""
+    if os.environ.get("MIRE_CHRONO") == "1" and sys.stderr is not None:
+        print(f"chrono {etape} : {(time.perf_counter() - DEBUT) * 1000:.0f} ms", file=sys.stderr, flush=True)
+
+
 def main() -> int:
+    chrono("modules chargés")
     # mpv ne sait dessiner dans la scène que par OpenGL : on impose ce moteur
     # à Qt Quick, qui prendrait Direct3D par défaut sous Windows.
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_UseDesktopOpenGL)
@@ -186,7 +196,7 @@ def main() -> int:
     contexte.setContextProperty("fiches", fiches)
     contexte.setContextProperty("radios", radios)
     contexte.setContextProperty("telecommande", telecommande)
-    contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES), "ouverture": mode_ouverture(str(reglages.valeur("ouverture")))})
+    contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES), "mouvementReduit": mouvement_reduit(), "ouverture": mode_ouverture(str(reglages.valeur("ouverture")))})
     for nom in ("rayon", "reprendre", "recents", "elements", "playlists"):
         contexte.setContextProperty("modele" + nom.capitalize(), getattr(bibliotheque, "modele_" + nom))
     contexte.setContextProperty("essai", {
@@ -201,12 +211,24 @@ def main() -> int:
         "rang": int(os.environ.get("MIRE_RANG") or 0),
         "delaiCapture": int(os.environ.get("MIRE_DELAI_CAPTURE") or 0),
     })
+    chrono("bibliothèque et services prêts")
     moteur.load(QUrl.fromLocalFile(str(DOSSIER / "mire" / "qml" / "Principal.qml")))
+    chrono("interface chargée")
     if not moteur.rootObjects():
         print("L'interface (Principal.qml) n'a pas pu être chargée.", file=sys.stderr)
         return 1
 
     fenetre = moteur.rootObjects()[0]
+    # Une seule fois, depuis le fil de rendu : la première image vraiment montrée à l'écran.
+    premiere_image = {"vue": False}
+
+    def noter_premiere_image() -> None:
+        if not premiere_image["vue"]:
+            premiere_image["vue"] = True
+            chrono("première image")
+
+    if os.environ.get("MIRE_CHRONO") == "1":
+        fenetre.frameSwapped.connect(noter_premiere_image, Qt.ConnectionType.DirectConnection)
     telecommande.fenetre = fenetre
     lecteur = fenetre.findChild(LecteurMpv, "lecteur")
     lecteur.a_enregistrer.connect(bibliotheque.noterPosition)
