@@ -249,7 +249,7 @@ jobs:
   # lancement ci-dessous dit si l'appli s'ouvre. L'appli n'est pas signée : au premier lancement, clic droit, Ouvrir.
   build-macos:
     if: inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer'
-    runs-on: macos-14
+    runs-on: macos-15
     env:
       MPV_VERSION: v0.42.0
       FFMPEG_VERSION: n9.0.3
@@ -268,7 +268,7 @@ jobs:
         id: cache-libmpv
         with:
           path: prefixe
-          key: libmpv-lgpl-macos14-${{ env.MPV_VERSION }}-${{ env.FFMPEG_VERSION }}-1
+          key: libmpv-lgpl-macos15-${{ env.MPV_VERSION }}-${{ env.FFMPEG_VERSION }}-1
 
       - name: Compiler FFmpeg et libmpv (LGPL)
         if: steps.cache-libmpv.outputs.cache-hit != 'true'

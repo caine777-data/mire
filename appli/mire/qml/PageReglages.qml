@@ -20,7 +20,20 @@ Item {
 
     readonly property var sections: [
         { cle: "sources", nom: "Sources" }, { cle: "lecture", nom: "Lecture" }, { cle: "soustitres", nom: "Sous-titres" },
-        { cle: "image-son", nom: "Image et son" }, { cle: "telecommande", nom: "Télécommande" }, { cle: "bibliotheque", nom: "Bibliothèque" }
+        { cle: "image-son", nom: "Image et son" }, { cle: "telecommande", nom: "Télécommande" }, { cle: "bibliotheque", nom: "Bibliothèque" },
+        { cle: "apropos", nom: "À propos" }
+    ]
+    // Ce que Mire embarque ou interroge, avec la licence de chacun (section « À propos »).
+    readonly property var composants: [
+        { nom: "mpv (libmpv)", role: "Lecture de tous les formats", licence: "LGPL 2.1 ou ultérieure", site: "mpv.io" },
+        { nom: "FFmpeg", role: "Décodage de l'image et du son", licence: "LGPL 2.1 ou ultérieure", site: "ffmpeg.org" },
+        { nom: "libass, libplacebo, dav1d", role: "Sous-titres, rendu de l'image, AV1", licence: "ISC, LGPL 2.1, BSD", site: "" },
+        { nom: "Qt 6 et PySide6", role: "Interface", licence: "LGPL 3", site: "qt.io" },
+        { nom: "python-mpv", role: "Lien entre Mire et mpv", licence: "LGPL 2.1 ou ultérieure", site: "github.com/jaseg/python-mpv" },
+        { nom: "segno, certifi", role: "QR code de la télécommande, certificats", licence: "BSD, MPL 2.0", site: "" },
+        { nom: "Unbounded, Schibsted Grotesk", role: "Polices", licence: "SIL Open Font License 1.1", site: "" },
+        { nom: "TMDB", role: "Jaquettes, résumés et genres", licence: "Service en ligne, données de TMDB", site: "themoviedb.org" },
+        { nom: "Radio Browser", role: "Annuaire des radios", licence: "Service en ligne, annuaire libre", site: "radio-browser.info" }
     ]
     readonly property var rayonsDeFichiers: ["Films", "Séries", "Vidéos perso", "Musique"]
     readonly property var regards: [{ v: "naturelle", t: "Naturelle" }, { v: "cinema", t: "Cinéma" }, { v: "vive", t: "Vive" }, { v: "vieux", t: "Vieux film" }]
@@ -490,6 +503,34 @@ Item {
                     Note { id: mentionTmdb; topPadding: 0; width: parent.width - logoTmdb.width - parent.spacing; text: "This product uses the TMDB API but is not endorsed or certified by TMDB." }
                 }
                 Note { width: parent.width; text: "Mire " + application.version + " · Icare & Dédale" }
+            }
+
+            // ---------- À propos ----------
+            Column {
+                visible: page.section === "apropos"
+                width: parent.width
+                Titre { text: "À propos"; bottomPadding: 0.6 * Jetons.u }
+                Texte { width: parent.width; text: "Mire " + application.version }
+                Note { width: parent.width; topPadding: 0.2 * Jetons.u; text: "Un lecteur de bureau et de salon pour vos films, vos séries, vos vidéos et votre musique. Édité par Icare & Dédale." }
+                Rubrique { text: "Ce que Mire utilise" }
+                Repeater {
+                    model: page.composants
+                    delegate: Item {
+                        width: parent.width
+                        height: ligneComposant.height + 1.1 * Jetons.u
+                        Column {
+                            id: ligneComposant
+                            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
+                            spacing: 0.15 * Jetons.u
+                            Texte { width: parent.width; text: modelData.nom; graisse: 600 }
+                            Texte { width: parent.width; color: Jetons.texte2; taille: 0.87 * Jetons.u; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                                text: [modelData.role, modelData.licence, modelData.site].filter(Boolean).join(" · ") }
+                        }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
+                    }
+                }
+                Note { width: parent.width; text: "mpv, FFmpeg et Qt sont des logiciels libres sous licence LGPL. Ils sont livrés en fichiers séparés dans le dossier de Mire : vous pouvez les remplacer par vos propres versions. Leur code source se trouve sur les sites indiqués ; le fichier LICENCES.txt du dossier de Mire donne la version et la licence de chaque bibliothèque." }
+                Note { width: parent.width; text: "This product uses the TMDB API but is not endorsed or certified by TMDB." }
             }
         }
     }
