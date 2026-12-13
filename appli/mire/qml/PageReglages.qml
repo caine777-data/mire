@@ -17,6 +17,7 @@ Item {
     property string etatReseau: ""
     property real marge: 0            // zone sûre à droite (affichage canapé)
     signal demanderDossier(string rayon, string depart)
+    signal demanderDepart()           // rejouer la mire de réglage du premier lancement
 
     readonly property var sections: [
         { cle: "sources", nom: "Sources" }, { cle: "lecture", nom: "Lecture" }, { cle: "soustitres", nom: "Sous-titres" },
@@ -542,6 +543,8 @@ Item {
                 Titre { text: "À propos"; bottomPadding: 0.6 * Jetons.u }
                 Texte { width: parent.width; text: "Mire " + application.version }
                 Note { width: parent.width; topPadding: 0.2 * Jetons.u; text: "Un lecteur de bureau et de salon pour vos films, vos séries, vos vidéos et votre musique. Édité par Icare & Dédale." }
+                Item { width: 1; height: 0.8 * Jetons.u }
+                Bouton { texte: "Refaire les réglages de départ"; onClique: page.demanderDepart() }
                 Rubrique { text: "Ce que Mire utilise" }
                 Repeater {
                     model: page.composants

@@ -8,6 +8,7 @@ Variables d'essai (facultatives) :
   MIRE_CAPTURE=chemin.png  enregistre une capture de la fenêtre après quelques secondes
   MIRE_QUITTER=1           quitte après la capture
   MIRE_VUE=Films           ouvre directement un rayon
+  MIRE_DEPART=3            ouvre la mire de réglage à cette étape (1 à 5), même avec une bibliothèque garnie
   MIRE_LIRE=1              lance le premier titre du rayon ouvert
   MIRE_DOSSIER=chemin      ajoute ce dossier au rayon de MIRE_VUE (ou Films)
   MIRE_HEURE=21:07         fige l'horloge des chaînes ; MIRE_JOUR=2026-12-14 fige leur date
@@ -209,6 +210,7 @@ def main() -> int:
         "vue": os.environ.get("MIRE_VUE", ""),
         "lire": os.environ.get("MIRE_LIRE", "") == "1",
         "section": os.environ.get("MIRE_SECTION", ""),
+        "depart": int(os.environ.get("MIRE_DEPART") or 0),
         "volet": os.environ.get("MIRE_VOLET", "") == "1",
         "chaine": int(os.environ.get("MIRE_CHAINE") or 0),
         "fiche": int(os.environ.get("MIRE_FICHE") or 0),

@@ -118,7 +118,11 @@ Flickable {
                     spacing: 0.9 * Jetons.u
                     Titre { text: "Mire"; color: Jetons.crete; taille: 1.5 * Jetons.u }
                     Texte { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Votre bibliothèque est vide. Ouvrez un rayon, puis ajoutez un dossier de votre disque ou de votre NAS." }
-                    Bouton { texte: "Ouvrir le rayon Films"; principal: true; onClique: hote.aller("Films") }
+                    Row {
+                        spacing: 0.6 * Jetons.u
+                        Bouton { texte: "Ouvrir le rayon Films"; principal: true; onClique: hote.aller("Films") }
+                        Bouton { texte: "Réglages de départ"; onClique: hote.departOuvert = true }
+                    }
                 }
             }
         }

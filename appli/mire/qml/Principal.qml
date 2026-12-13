@@ -436,6 +436,15 @@ ApplicationWindow {
         fileDHier = []
         reglages.oublierSeance()
     }
+    // --- Mire de réglage : le tour de départ (voir MireReglage.qml). ---
+    property bool departOuvert: false
+    function fermerDepart() {
+        // Fermé, le tour ne revient plus seul : on le rejoue depuis Réglages, ou depuis l'accueil vide.
+        reglages.regler("depart", "fait")
+        departOuvert = false
+        aller("accueil")
+        if (Jetons.canape) focusRail()
+    }
     // --- Fiche des raccourcis (F1 ou « ? ») : voir FicheRaccourcis.qml. ---
     property bool aideOuverte: false
     function focusSousBandeau() {
@@ -657,6 +666,9 @@ ApplicationWindow {
         lecteur.preparerFermeture()
     }
 
+    // Sous l'animation d'ouverture (z 20) : au premier lancement, la mire se découvre quand elle finit.
+    MireReglage { id: mireReglage; parent: scene; z: 15; anchors.fill: parent; hote: fenetre; ouverte: fenetre.departOuvert; onFermer: fenetre.fermerDepart() }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.departOuvert && !fenetre.aideOuverte; onActivated: fenetre.fermerDepart() }
     FicheRaccourcis { parent: scene; z: 50; anchors.fill: parent; ouverte: fenetre.aideOuverte; onFermer: fenetre.aideOuverte = false }
 
     // --- Vidéo : dessinée sous toute l'interface ---
@@ -704,7 +716,7 @@ ApplicationWindow {
     Shortcut { sequences: ["Menu", "M"]; enabled: Jetons.canape && pageRayon.grille.activeFocus && pageRayon.grille.currentItem !== null
         onActivated: { menuCarte.chemin = pageRayon.grille.currentItem.model.chemin; menuCarte.popup(pageRayon.grille.currentItem, Jetons.u, Jetons.u) } }
     // Télécommande : Retour remonte d'un cran dans la bibliothèque (voir retour()). Un champ de saisie garde son Retour arrière.
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible && !vuePlaylists.menuRegle.visible); onActivated: fenetre.remonter() }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && !fenetre.departOuvert && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible && !vuePlaylists.menuRegle.visible); onActivated: fenetre.remonter() }
     // Un menu ouvert se referme à Retour, comme à Échap.
     Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && (Jetons.canape && vuePlaylists.menuRegle.visible); onActivated: vuePlaylists.menuRegle.close() }
     // En passant en mode canapé, et au démarrage dans ce mode, le focus se pose sur la colonne : sans lui, aucune flèche ne mène nulle part.
@@ -713,7 +725,8 @@ ApplicationWindow {
         target: Jetons
         function onCanapeChanged() {
             reglages.regler("canape", Jetons.canape ? "oui" : "non")
-            if (Jetons.canape) fenetre.focusRail()
+            // Pendant la mire de réglage, le focus reste chez elle (elle le reprend elle-même).
+            if (Jetons.canape && !fenetre.departOuvert) fenetre.focusRail()
         }
     }
     Timer { interval: 0; running: true; onTriggered: if (reglages.valeur("canape") === "oui") Jetons.canape = true }
@@ -874,6 +887,7 @@ ApplicationWindow {
                 anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
                 marge: fenetre.marge
                 onDemanderDossier: (rayon, depart) => fenetre.choisirDossier(rayon, depart)
+                onDemanderDepart: fenetre.departOuvert = true
             }
 
             // ---------- Rayon et recherche ----------
@@ -1181,7 +1195,12 @@ ApplicationWindow {
     Component.onCompleted: {
         relireRail()
         relireSeance()
+        // La sortie du son d'abord : le volume gardé est celui de cette sortie.
+        lecteur.choisirSortieSon(reglages.valeur("sortie_son"))
         lecteur.reglerVolume(reglages.volumeSon(lecteur.sortieSon))
+        // Premier lancement : pas encore de dossier, tour jamais fermé. Une bibliothèque déjà garnie ne le voit pas.
+        if (essai.depart > 0 || (reglages.valeur("depart") !== "fait" && bibliotheque.dossiers().length === 0)) departOuvert = true
+        if (essai.depart > 1) mireReglage.aller(essai.depart - 1)
         if (essai.vue) aller(essai.vue)
         if (essai.section) pageReglages.section = essai.section
     }

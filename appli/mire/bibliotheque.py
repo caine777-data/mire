@@ -554,6 +554,8 @@ class Bibliotheque(QObject):
             rayon = RAYONS_VIDEO[0]
         self._base.execute("INSERT OR REPLACE INTO dossiers VALUES (?, ?)", (chemin, rayon))
         self._base.commit()
+        # Le dossier se montre tout de suite (page Réglages, mire de réglage), sans attendre la fin de son parcours.
+        self.dossiersChanged.emit()
         self._lancer_parcours(chemin, rayon)
 
     @Slot()

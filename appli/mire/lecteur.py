@@ -45,6 +45,9 @@ def _adresse_fonction_gl(_contexte, nom: bytes) -> int:
 
 
 VOLUME_MAX = 100    # au-delà, mpv amplifie et sature
+SORTIE_SON_SYSTEME = "auto"     # nom que mpv donne à « la sortie choisie par le système »
+# Note d'essai de la mire de réglage : un la de deux secondes, fabriqué par FFmpeg (aucun fichier à embarquer).
+NOTE_D_ESSAI = "av://lavfi:sine=frequency=440:duration=2"
 
 class RenduMpv(QQuickFramebufferObject.Renderer):
     """Dessine l'image mpv dans le tampon de l'élément. Vit dans le fil de rendu."""
@@ -96,6 +99,7 @@ class LecteurMpv(QQuickFramebufferObject):
     pistesChanged = Signal()
     chapitresChanged = Signal()
     sonChanged = Signal()           # volume ou coupure du son, changés par la télécommande
+    sortieSonChanged = Signal()     # le son part vers une autre sortie (mire de réglage)
     niveauxChanged = Signal()       # niveau du son par bande, pour les barres qui battent pendant une radio
     fini = Signal()                               # le fichier est arrivé à sa fin
     alerte = Signal(str)                          # message pour l'utilisateur
@@ -121,6 +125,7 @@ class LecteurMpv(QQuickFramebufferObject):
             audio_file_auto="fuzzy",  # pistes son posées à côté du fichier
         )
         couper_ytdl(self.mpv)
+        self._mpv_essai: mpv.MPV | None = None      # second mpv, pour la note d'essai (voir essayerSon)
         self.contexte_rendu: mpv.MpvRenderContext | None = None
         self._chemin = ""
         self._reprise_s = 0.0
@@ -316,9 +321,45 @@ class LecteurMpv(QQuickFramebufferObject):
     imageEtroite = Property(bool, _get_image_etroite, notify=cheminChanged)
 
     def _get_sortie_son(self) -> str:
-        return str(self.mpv.audio_device or "auto")
+        return str(self.mpv.audio_device or SORTIE_SON_SYSTEME)
 
-    sortieSon = Property(str, _get_sortie_son, constant=True)
+    sortieSon = Property(str, _get_sortie_son, notify=sortieSonChanged)
+
+    @Slot(result="QVariantList")
+    def sortiesSon(self) -> list[dict]:
+        """Les sorties audio du poste, pour la mire de réglage : [{ v: nom pour mpv, t: libellé }].
+
+        On ne garde que les vrais appareils (leur nom porte le pilote, « wasapi/… », « coreaudio/… ») et la
+        sortie du système : les entrées de pilote seul (« openal ») doublent celle-ci sans rien dire à l'utilisateur.
+        """
+        sorties = [{"v": SORTIE_SON_SYSTEME, "t": "Celle du système"}]
+        for appareil in self.mpv.audio_device_list or []:
+            if "/" in appareil["name"]:
+                sorties.append({"v": appareil["name"], "t": appareil["description"]})
+        return sorties
+
+    @Slot(str)
+    def choisirSortieSon(self, nom: str) -> None:
+        """Envoie le son vers cette sortie. Une sortie débranchée depuis le dernier lancement ramène à celle du système."""
+        if nom not in [sortie["v"] for sortie in self.sortiesSon()]:
+            nom = SORTIE_SON_SYSTEME
+        if nom == self._get_sortie_son():
+            return
+        self.mpv.audio_device = nom
+        self.sortieSonChanged.emit()
+
+    @Slot()
+    def essayerSon(self) -> None:
+        """Joue une courte note sur la sortie choisie, au volume en cours.
+
+        Un second mpv, sans image, la joue : la passer par le lecteur principal ouvrirait l'écran de lecture.
+        Il est créé au premier essai seulement et arrêté avec le lecteur (voir _finir).
+        """
+        if self._mpv_essai is None:
+            self._mpv_essai = mpv.MPV(vid="no")
+        self._mpv_essai.audio_device = self._get_sortie_son()
+        self._mpv_essai.volume = self.mpv.volume or 0
+        self._mpv_essai.play(NOTE_D_ESSAI)
 
     @Slot()
     def _verifier_image_et_son(self) -> None:
@@ -488,6 +529,8 @@ class LecteurMpv(QQuickFramebufferObject):
     def _finir(self) -> None:
         if self.arrete_proprement:
             return
+        if self._mpv_essai is not None:
+            self._mpv_essai.terminate()
         self.mpv.terminate()
         self.arrete_proprement = True
         self.ferme.emit()

@@ -29,6 +29,8 @@ DEFAUTS = {
     "telecommande": "non",        # oui | non : serveur local de la télécommande sur téléphone (voir telecommande.py)
     "partage": "non",             # oui | non : le serveur de la télécommande sert aussi la bibliothèque et ses fichiers (voir partage.py)
     "canape": "non",              # oui | non : l'interface de salon, gardée d'un lancement à l'autre
+    "depart": "a_faire",          # a_faire | fait : la mire de réglage du premier lancement (qml/MireReglage.qml)
+    "sortie_son": "auto",         # nom mpv de la sortie audio choisie ; « auto » : celle du système
     "antenne_jeunesse": "",       # "" (toute la journée) ou « 08:00-19:30 » : heures d'antenne de la chaîne Jeunesse
     "ouverture": "complete",      # complete | reduite | aucune : l'animation jouée au lancement (voir lancer.py)
     "langue_son": "fr",            # fr | fichier
