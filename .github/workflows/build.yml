@@ -141,6 +141,10 @@ jobs:
       # Installation sans droits administrateur, dans le profil de l'utilisateur.
       # AppId fixe : une nouvelle version remplace l'ancienne au lieu de s'installer à côté.
       # Les données (bibliothèque, réglages) sont ailleurs, dans %LOCALAPPDATA%\Mire : elles survivent.
+      # Visuels aux couleurs de Mire, redessinés à chaque build à partir de la police et des encres de l'appli.
+      - name: Dessiner les visuels de l'installeur
+        run: python outils/visuels_installeur.py installeur_visuels
+
       - name: Fabriquer l'installeur (Inno Setup)
         run: |
           $appVersion = (Select-String -Path "appli/mire/version.py" -Pattern 'VERSION\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
@@ -161,6 +165,8 @@ jobs:
           SetupIconFile=appli\mire\icone\mire.ico
           UninstallDisplayIcon={app}\Mire.exe
           WizardStyle=modern
+          WizardImageFile=installeur_visuels\assistant.bmp
+          WizardSmallImageFile=installeur_visuels\vignette.bmp
 
           [Languages]
           Name: "french"; MessagesFile: "compiler:Languages\French.isl"
