@@ -20,7 +20,7 @@ ApplicationWindow {
     readonly property var actionsDeTouches: ["haut", "bas", "gauche", "droite", "ok", "retour", "menu"]
     Connections {
         target: telecommande
-        function onCommande(action) {
+        function onCommande(action, valeur) {
             // Les flèches ne mènent le focus qu'en mode canapé : qui pilote au téléphone est dans le canapé.
             if (fenetre.actionsDeTouches.includes(action)) { if (!Jetons.canape) Jetons.canape = true }
             else if (action === "accueil") { if (fenetre.videoOuverte) fenetre.arreterLecture(); fenetre.aller("accueil") }
@@ -33,6 +33,9 @@ ApplicationWindow {
             else if (action === "piste_son") lecteur.pisteSonSuivante()
             else if (action === "sous_titres") lecteur.sousTitresSuivants()
             else if (action === "generique" && fenetre.dansGenerique) fenetre.passerGenerique()
+            else if (action === "chaine") fenetre.ouvrirChaine(parseInt(valeur) || 0, -1)
+            // Le téléphone renvoie l'identifiant reçu de la recherche : on ne lit que ce que la bibliothèque connaît.
+            else if (action === "lire" && bibliotheque.infos(valeur).chemin !== undefined) fenetre.lire([valeur], 0)
             fenetre.publierEtat()
         }
     }
@@ -40,7 +43,7 @@ ApplicationWindow {
         const son = lecteur.pistesSon.find(p => p.choisie), texte = lecteur.sousTitres.find(p => p.choisie)
         telecommande.publier({
             titre: enCours.titre || "", sousTitre: enCours.sousTitre || "", enLecture: lecteur.chemin !== "", enPause: lecteur.enPause,
-            position: lecteur.position, duree: lecteur.duree, dansGenerique: dansGenerique, muet: lecteur.muet, volume: lecteur.volume,
+            position: lecteur.position, duree: lecteur.duree, dansGenerique: dansGenerique, muet: lecteur.muet, volume: lecteur.volume, chaine: chaineSuivie.numero || 0,
             pisteSon: son ? son.libelle : "", sousTitres: texte ? texte.libelle : lecteur.sousTitres.length > 0 ? "Sous-titres : aucun" : ""
         })
     }

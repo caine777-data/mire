@@ -1067,6 +1067,15 @@ class Bibliotheque(QObject):
                            "vu": s["vus"] == s["episodes"], "vignette": self._image_de_serie(s["serie"])})
         return cartes
 
+    def trouver(self, texte: str, limite: int) -> list[dict]:
+        """Les titres qui portent ce texte, pour la recherche tapée au téléphone : chemin, titre, sous-titre, rayon, durée."""
+        if not texte.strip():
+            return []
+        lignes = self._base.execute(
+            "SELECT chemin, titre, sous_titre, rayon, duree FROM presents WHERE titre LIKE ? OR sous_titre LIKE ? "
+            "ORDER BY titre COLLATE NOCASE LIMIT ?", (f"%{texte.strip()}%",) * 2 + (limite,))
+        return [dict(ligne) for ligne in lignes]
+
     @Slot(str)
     def chercher(self, texte: str) -> None:
         self._rayon_affiche, self._recherche = "", texte.strip()

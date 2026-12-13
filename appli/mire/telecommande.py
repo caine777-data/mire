@@ -37,10 +37,13 @@ TOUCHES = {
     "ok": Qt.Key.Key_Return, "retour": Qt.Key.Key_Backspace, "menu": Qt.Key.Key_M,
 }
 # Les autres sont rendues à l'interface, qui sait ce qui se joue (voir Principal.qml).
-AUTRES_ACTIONS = frozenset({"accueil", "lecture", "reculer", "avancer", "son_moins", "son_plus", "muet", "piste_son", "sous_titres", "generique"})
+AUTRES_ACTIONS = frozenset({"accueil", "lecture", "reculer", "avancer", "son_moins", "son_plus", "muet", "piste_son", "sous_titres", "generique",
+                            "chaine", "lire"})      # ces deux-là portent une valeur : un numéro de chaîne, un titre à lire
+DELAI_REPONSE_S = 3                 # temps laissé au fil d'interface pour fournir une liste ; au-delà le téléphone reçoit une liste vide
+TAILLE_MAX_VALEUR = 600             # caractères ; un chemin de fichier tient largement
 
 ETAT_VIDE = {"titre": "", "sousTitre": "", "enLecture": False, "enPause": False, "position": 0, "duree": 0,
-             "dansGenerique": False, "muet": False, "volume": 100, "pisteSon": "", "sousTitres": ""}
+             "dansGenerique": False, "muet": False, "volume": 100, "pisteSon": "", "sousTitres": "", "chaine": 0}
 
 
 def adresse_locale() -> str:
@@ -57,6 +60,59 @@ def adresse_locale() -> str:
 def empreinte(jeton: str) -> str:
     """Ce qu'on garde d'un jeton : son empreinte. Le fichier des appareils, lu par un tiers, ne donne pas la main."""
     return hashlib.sha256(jeton.encode()).hexdigest()
+
+
+# --- Listes montrées au téléphone (dressées sur le fil d'interface) ---
+
+FENETRE_CHAINES_MIN = 360           # assez loin pour connaître le programme suivant, même pendant un long film
+RESULTATS_MAX = 30
+LONGUEUR_MIN_RECHERCHE = 2
+ENCRES_RAYONS = {"Films": "jaune", "Séries": "cyan", "Vidéos perso": "vert", "Musique": "magenta"}
+UN_TITRE_DU_RAYON = {"Films": "Film", "Séries": "Série", "Vidéos perso": "Vidéo perso"}    # un résultat est un titre, pas un rayon
+MINUTES_PAR_HEURE = 60
+HEURES_PAR_JOUR = 24
+
+
+def _heure_dite(minute: float) -> str:
+    return f"{int(minute // MINUTES_PAR_HEURE) % HEURES_PAR_JOUR} h {int(minute % MINUTES_PAR_HEURE):02d}"
+
+
+def _duree_dite(secondes: float) -> str:
+    minutes = round(secondes / MINUTES_PAR_HEURE)
+    if minutes < MINUTES_PAR_HEURE:
+        return f"{max(1, minutes)} min"
+    return f"{minutes // MINUTES_PAR_HEURE} h {minutes % MINUTES_PAR_HEURE:02d}"
+
+
+def chaines_pour_telephone(chaines) -> list[dict]:
+    """Chaque chaîne du jour : ce qui passe, où on en est (en %), ce qui vient ensuite."""
+    maintenant = chaines.minute()
+    lignes = []
+    for chaine in chaines.antenne(maintenant, FENETRE_CHAINES_MIN):
+        programmes = chaine["programmes"]
+        en_cours = programmes[0] if programmes and programmes[0]["debut"] <= maintenant else None
+        suivant = programmes[1] if en_cours and len(programmes) > 1 else None
+        duree = (en_cours["fin"] - en_cours["debut"]) if en_cours else 0
+        lignes.append({
+            "numero": chaine["numero"], "nom": chaine["nom"], "titre": en_cours["titre"] if en_cours else "",
+            "part": round(100 * (maintenant - en_cours["debut"]) / duree) if duree > 0 else 0,
+            "ensuite": f"{suivant['titre']}, {_heure_dite(suivant['debut'])}" if suivant else "",
+            # Une chaîne sans programme à cette heure se dit en relâche, avec sa raison quand elle en donne une.
+            "relache": "" if en_cours else (chaine["relache"] or "Pas d'émission à cette heure."),
+        })
+    return lignes
+
+
+def resultats_pour_telephone(bibliotheque, texte: str) -> list[dict]:
+    """Les titres trouvés. L'identifiant rendu au téléphone est le chemin du fichier : il le renvoie tel quel pour lire."""
+    if len(texte.strip()) < LONGUEUR_MIN_RECHERCHE:
+        return []
+    resultats = []
+    for titre in bibliotheque.trouver(texte, RESULTATS_MAX):
+        precisions = [UN_TITRE_DU_RAYON.get(titre["rayon"], titre["rayon"]), titre["sous_titre"]] + ([_duree_dite(titre["duree"])] if titre["duree"] else [])
+        resultats.append({"id": titre["chemin"], "titre": titre["titre"], "precision": " · ".join(p for p in precisions if p),
+                          "encre": ENCRES_RAYONS.get(titre["rayon"], "gris")})
+    return resultats
 
 
 class _Requete(BaseHTTPRequestHandler):
@@ -135,10 +191,19 @@ class _Requete(BaseHTTPRequestHandler):
         elif self.path == "/api/commande":
             if not self._autorise():
                 self._json(HTTPStatus.UNAUTHORIZED, {"erreur": "jeton"})
-            elif telecommande.recevoir(str(donnees.get("action", ""))):
+            elif telecommande.recevoir(str(donnees.get("action", "")), str(donnees.get("valeur", ""))):
                 self._repondre(HTTPStatus.NO_CONTENT)
             else:
                 self._repondre(HTTPStatus.BAD_REQUEST)
+        elif self.path == "/api/liste":
+            if not self._autorise():
+                self._json(HTTPStatus.UNAUTHORIZED, {"erreur": "jeton"})
+            else:
+                liste = telecommande.demander(str(donnees.get("quoi", "")), str(donnees.get("texte", "")))
+                if liste is None:
+                    self._repondre(HTTPStatus.BAD_REQUEST)
+                else:
+                    self._json(HTTPStatus.OK, liste)
         else:
             self._repondre(HTTPStatus.NOT_FOUND)
 
@@ -147,8 +212,9 @@ class Telecommande(QObject):
     """Le serveur de la télécommande et ce que la page Réglages en montre."""
 
     change = Signal()               # actif, adresse, code ou nombre d'appareils ont changé
-    commande = Signal(str)          # une action du téléphone, émise sur le fil d'interface juste avant d'agir
-    _recue = Signal(str)            # la même, telle qu'elle arrive du fil du serveur
+    commande = Signal(str, str)     # une action du téléphone et sa valeur, émises sur le fil d'interface juste avant d'agir
+    _recue = Signal(str, str)       # les mêmes, telles qu'elles arrivent du fil du serveur
+    _question = Signal(object)      # une liste demandée par le téléphone : le fil d'interface la remplit
 
     def __init__(self, dossier_donnees: Path, dossier_appli: Path, reglages, parent=None) -> None:
         super().__init__(parent)
@@ -165,6 +231,9 @@ class Telecommande(QObject):
         self._adresse = ""
         self._erreur = ""
         self._recue.connect(self._executer)
+        self._question.connect(self._repondre_liste)
+        # Qui sait dresser chaque liste (« chaines », « recherche ») : posé par le lanceur, appelé sur le fil d'interface.
+        self.fournisseurs: dict = {}
         if reglages.valeur("telecommande") == "oui":
             self._demarrer()
 
@@ -212,17 +281,37 @@ class Telecommande(QObject):
 
     # --- Commandes ---
 
-    def recevoir(self, action: str) -> bool:
+    def recevoir(self, action: str, valeur: str = "") -> bool:
         """Fil du serveur : passe l'action au fil d'interface ; faux si elle n'existe pas."""
-        if action not in TOUCHES and action not in AUTRES_ACTIONS:
+        if (action not in TOUCHES and action not in AUTRES_ACTIONS) or len(valeur) > TAILLE_MAX_VALEUR:
             return False
-        self._recue.emit(action)
+        self._recue.emit(action, valeur)
         return True
 
-    @Slot(str)
-    def _executer(self, action: str) -> None:
+    def demander(self, quoi: str, texte: str) -> dict | None:
+        """Fil du serveur : une liste dressée par le fil d'interface, seul à pouvoir lire la base. None si elle n'existe pas.
+
+        Le fil du serveur attend ; le fil d'interface, lui, n'attend jamais le serveur : aucun des deux ne peut bloquer l'autre.
+        """
+        if quoi not in self.fournisseurs:
+            return None
+        question = {"quoi": quoi, "texte": texte[:TAILLE_MAX_VALEUR], "reponse": {}, "prete": threading.Event()}
+        self._question.emit(question)
+        question["prete"].wait(DELAI_REPONSE_S)
+        return question["reponse"]
+
+    @Slot(object)
+    def _repondre_liste(self, question: dict) -> None:
+        try:
+            question["reponse"] = self.fournisseurs[question["quoi"]](question["texte"])
+        finally:
+            # Même si le fournisseur échoue, le téléphone n'attend pas pour rien.
+            question["prete"].set()
+
+    @Slot(str, str)
+    def _executer(self, action: str, valeur: str) -> None:
         # L'interface est prévenue d'abord : elle passe en mode canapé si besoin, avant que la touche n'arrive.
-        self.commande.emit(action)
+        self.commande.emit(action, valeur)
         if action in TOUCHES and self.fenetre is not None:
             for nature in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
                 QCoreApplication.postEvent(self.fenetre, QKeyEvent(nature, TOUCHES[action], Qt.KeyboardModifier.NoModifier))

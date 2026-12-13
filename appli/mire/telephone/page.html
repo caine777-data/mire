@@ -31,8 +31,8 @@ small { color: var(--texte-2); font-size: .85rem; }
 [hidden] { display: none !important; }
 
 /* --- Le téléphone : toute la hauteur réelle de l'écran, zones sûres (encoche, barre de geste) respectées --- */
-#telephone { height: 100dvh; max-width: 30rem; margin: 0 auto; display: grid; grid-template-rows: auto auto 1fr; background: var(--fond);
-  padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+#telephone { height: 100dvh; max-width: 30rem; margin: 0 auto; display: grid; grid-template-rows: auto auto 1fr auto; background: var(--fond);
+  padding-top: env(safe-area-inset-top); }
 .barres { display: flex; height: .4rem; } .barres i { flex: 1; }
 
 /* En lecture : le seul bloc blanc de la page, comme la barre du bas de l'appli. */
@@ -67,7 +67,7 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
 .note { color: var(--texte-2); font-size: .9rem; margin-top: 1rem; }
 
 /* Premier contact : le code affiché par Mire, six chiffres. */
-#appairage { grid-row: 2 / 4; padding: 2rem max(1.2rem, env(safe-area-inset-right)) 2rem max(1.2rem, env(safe-area-inset-left)); overflow-y: auto; }
+#appairage { grid-row: 2 / 5; padding: 2rem max(1.2rem, env(safe-area-inset-right)) 2rem max(1.2rem, env(safe-area-inset-left)); overflow-y: auto; }
 #appairage p { margin: .6rem 0 1.4rem; color: var(--texte-2); }
 /* Le vrai champ est transparent par-dessus les cases : le clavier numérique s'ouvre au toucher, les cases ne font que l'afficher. */
 .saisie { position: relative; margin-bottom: 1rem; }
@@ -79,8 +79,33 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
 #appairage p#erreur { min-height: 2.6rem; margin: 0 0 1rem; color: var(--rouge); font-size: .95rem; }
 #relier { width: 100%; }
 
+/* Titre de page : les pages Chaînes et Recherche partagent l'esprit de la maquette. */
+.page { display: none; } .page.visible { display: block; }
+
+/* Chaînes et résultats : des lignes séparées par un filet. */
+.lignes > * { width: 100%; display: flex; align-items: center; gap: .8rem; padding: .8rem 0; border-top: 1px solid var(--trait); text-align: left; min-height: 3.5rem; }
+.lignes > :last-child { border-bottom: 1px solid var(--trait); }
+.lignes .numero { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; width: 2rem; text-align: right; font-variant-numeric: tabular-nums; }
+.lignes .corps { flex: 1; min-width: 0; } .lignes .corps small { display: block; }
+.lignes .corps span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lignes .a-l-antenne { background: var(--crete); color: var(--sur-crete); padding-inline: .6rem; margin-inline: -.6rem; width: calc(100% + 1.2rem); }
+.lignes .a-l-antenne small { color: inherit; opacity: .72; }
+/* Chaîne en relâche : lisible mais clairement hors d'atteinte. */
+.lignes .relache { opacity: .5; cursor: default; }
+.jauge { height: .2rem; background: var(--trait); margin-top: .4rem; } .jauge i { display: block; height: 100%; background: currentColor; }
+.encre { display: inline-block; width: .7rem; height: .7rem; flex: none; }
+.petite { min-height: 2.75rem; min-width: 2.75rem; padding: 0 .7rem; font-size: .9rem; }
+.champ { display: flex; align-items: center; gap: .6rem; border: 1px solid var(--trait); background: var(--surface); padding: 0 .8rem; margin-bottom: 1rem; }
+.champ input { flex: 1; min-width: 0; min-height: 3.2rem; background: none; border: 0; color: var(--crete); font: inherit; font-size: 1.05rem; -webkit-user-select: text; user-select: text; }
+.champ input::placeholder { color: var(--texte-2); }
+
+/* Onglets du bas : sous le pouce, la zone sûre ajoute sa marge en dessous. */
+#onglets { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--trait); background: var(--surface); padding-bottom: env(safe-area-inset-bottom); }
+#onglets button { min-height: 3.8rem; display: grid; place-items: center; align-content: center; gap: .2rem; font-size: .75rem; color: var(--texte-2); border-top: .2rem solid transparent; }
+#onglets button[aria-current="page"] { color: var(--crete); border-top-color: var(--crete); font-weight: 700; }
+
 /* Bandeau discret quand le poste ne répond plus : il ne masque aucune touche. */
-#bandeau { position: fixed; left: 0; right: 0; bottom: env(safe-area-inset-bottom); padding: .5rem 1rem; text-align: center; font-size: .85rem; background: var(--surface-2); color: var(--texte); border-top: 1px solid var(--rouge); }
+#bandeau { position: fixed; left: 0; right: 0; bottom: calc(3.8rem + env(safe-area-inset-bottom)); padding: .5rem 1rem; text-align: center; font-size: .85rem; background: var(--surface-2); color: var(--texte); border-top: 1px solid var(--rouge); }
 
 @media (prefers-reduced-motion: no-preference) { .touche { transition: background .08s; } }
 </style>
@@ -110,7 +135,7 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
   </header>
 
   <main hidden>
-    <section id="page-telecommande">
+    <section class="page visible" id="page-telecommande">
       <!-- La touche de générique n'existe que pendant un générique repéré : elle prend l'encre du rayon. -->
       <button class="touche encree large" id="generique" data-action="generique" hidden><svg><path d="m5 5 10 7-10 7z"/><path d="M19 5v14"/></svg>Passer le générique</button>
       <div class="rang">
@@ -138,8 +163,26 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
         <button class="touche" id="sous-titres" data-action="sous_titres"><span class="coupe">Sous-titres</span></button>
       </div>
     </section>
-    <!-- Les onglets Chaînes, Recherche et À suivre, avec leur barre d'onglets du bas, reviendront ici. -->
+
+    <section class="page" id="page-chaines">
+      <h1>Chaînes</h1>
+      <div class="lignes" id="liste-chaines"></div>
+      <p class="note" id="vide-chaines" hidden>Aucune chaîne pour l'instant. Elles se composent avec vos fichiers.</p>
+    </section>
+
+    <section class="page" id="page-recherche">
+      <label class="champ"><svg><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="saisie" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" placeholder="Un titre" aria-label="Rechercher dans la bibliothèque"></label>
+      <div class="lignes" id="liste-resultats"></div>
+      <p class="note" id="vide-resultats" hidden>Rien ne porte ce nom.</p>
+    </section>
+    <!-- L'onglet À suivre reviendra ici, avec une quatrième colonne dans la barre d'onglets. -->
   </main>
+
+  <nav id="onglets" aria-label="Onglets" hidden>
+    <button data-onglet="telecommande" aria-current="page"><svg><rect x="7" y="2" width="10" height="20"/><path d="M12 6v2M12 13v3"/></svg>Télécommande</button>
+    <button data-onglet="chaines"><svg><rect x="2" y="5" width="20" height="13"/><path d="M8 22h8"/></svg>Chaînes</button>
+    <button data-onglet="recherche"><svg><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Recherche</button>
+  </nav>
 
   <div id="bandeau" role="status" hidden>Mire ne répond plus</div>
 </div>
@@ -154,6 +197,11 @@ const DELAI_REPETITION_MS = 400;    // attente avant la première répétition d
 const PERIODE_REPETITION_MS = 150;  // puis une répétition toutes les 150 ms
 const VIBRATION_MS = 10;            // retour tactile discret à chaque appui
 const ECHECS_AVANT_BANDEAU = 3;     // échecs réseau de suite avant d'avertir
+const PERIODE_CHAINES_MS = 15000;   // relecture de la grille des chaînes tant qu'elle est affichée
+const DELAI_RECHERCHE_MS = 350;     // pause de frappe avant de lancer la recherche
+const MIN_CARACTERES_RECHERCHE = 2; // en dessous, la liste serait trop large pour être utile
+const CLE_ONGLET = 'mire.onglet';
+const ONGLETS = ['telecommande', 'chaines', 'recherche'];
 const LONGUEUR_CODE = 6;
 const SECONDES_PAR_MINUTE = 60;
 const SECONDES_PAR_HEURE = 3600;
@@ -175,6 +223,11 @@ $('barres').innerHTML = ENCRES.map(e => `<i style="background:var(--${e})"></i>`
 
 let jeton = localStorage.getItem(CLE_JETON);
 let echecsDeSuite = 0;
+let chaineSuivie = 0;           // numéro de la chaîne suivie, 0 si aucune (champ chaine de /api/etat)
+let derniereListeChaines = null;
+let onglet = 'telecommande';
+let numeroRecherche = 0;        // numérote les recherches pour ignorer une réponse devenue obsolète
+let minuterieRecherche = null;
 let relectureEnCours = false;   // évite d'empiler les requêtes d'état si le réseau est lent
 
 // --- Affichage général ---
@@ -183,6 +236,7 @@ function montrerAppairage(visible) {
   $('appairage').hidden = !visible;
   $('en-lecture').hidden = visible;
   document.querySelector('main').hidden = visible;
+  $('onglets').hidden = visible;
   if (visible) { $('bandeau').hidden = true; echecsDeSuite = 0; }
 }
 
@@ -274,6 +328,8 @@ function afficherEtat(etat) {
   $('muet').classList.toggle('actif', !!etat.muet);
   $('piste-son').firstElementChild.textContent = etat.pisteSon || 'Son';
   $('sous-titres').firstElementChild.textContent = etat.sousTitres || 'Sous-titres';
+  const suivie = Number(etat.chaine) || 0;
+  if (suivie !== chaineSuivie) { chaineSuivie = suivie; afficherChaines(); }
 }
 
 async function relireEtat() {
@@ -297,13 +353,15 @@ setInterval(() => { if (document.visibilityState === 'visible') relireEtat(); },
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') relireEtat(); });
 
 // --- Commandes ---
-async function envoyerCommande(action) {
+// La valeur n'est jointe qu'aux commandes qui en portent une (chaine, lire) : les autres gardent le corps simple.
+async function envoyerCommande(action, valeur) {
   if (!jeton) return;
+  const corps = valeur === undefined ? { action } : { action, valeur };
   try {
     const reponse = await fetch('/api/commande', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jeton },
-      body: JSON.stringify({ action }),
+      body: JSON.stringify(corps),
     });
     if (reponse.status === 401) { oublierJeton(); return; }
     if (reponse.ok) noterReponse(); else noterEchec();
@@ -352,7 +410,133 @@ document.addEventListener('click', e => {
 // Pas de menu contextuel sur appui long.
 document.addEventListener('contextmenu', e => e.preventDefault());
 
+// --- Onglets ---
+// Demande une liste au poste. Rend null en cas d'échec : l'appelant garde alors ce qu'il affichait.
+async function demanderListe(corps) {
+  if (!jeton) return null;
+  try {
+    const reponse = await fetch('/api/liste', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jeton },
+      body: JSON.stringify(corps),
+    });
+    if (reponse.status === 401) { oublierJeton(); return null; }
+    if (!reponse.ok) { noterEchec(); return null; }
+    const donnees = await reponse.json();
+    noterReponse();
+    return donnees;
+  } catch (e) {
+    noterEchec();
+    return null;
+  }
+}
+
+// Les titres viennent de noms de fichiers : tout passe par textContent, jamais par innerHTML.
+function creer(balise, classe, texte) {
+  const el = document.createElement(balise);
+  if (classe) el.className = classe;
+  if (texte !== undefined) el.textContent = texte;
+  return el;
+}
+
+function montrerOnglet(nom) {
+  if (!ONGLETS.includes(nom)) nom = 'telecommande';
+  onglet = nom;
+  sessionStorage.setItem(CLE_ONGLET, nom);
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('visible', p.id === 'page-' + nom));
+  document.querySelectorAll('#onglets button').forEach(b => {
+    if (b.dataset.onglet === nom) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  if (nom === 'chaines') relireChaines();
+}
+
+// --- Chaînes ---
+function afficherChaines() {
+  const chaines = derniereListeChaines;
+  if (!chaines) return;
+  $('vide-chaines').hidden = chaines.length > 0;
+  $('liste-chaines').replaceChildren(...chaines.map(c => {
+    const numero = Number(c.numero) || 0;
+    const enRelache = !!c.relache;
+    const ligne = creer('button', enRelache ? 'relache' : (numero === chaineSuivie ? 'a-l-antenne' : ''));
+    if (enRelache) ligne.disabled = true;
+    if (numero === chaineSuivie) ligne.setAttribute('aria-current', 'true');
+    ligne.dataset.chaine = String(numero);
+    const corps = creer('span', 'corps');
+    corps.append(creer('small', '', String(c.nom || '')), creer('span', '', String(enRelache ? c.relache : (c.titre || ''))));
+    if (!enRelache) {
+      const jauge = creer('div', 'jauge');
+      const rempli = creer('i');
+      rempli.style.width = Math.min(POURCENT, Math.max(0, Number(c.part) || 0)) + '%';
+      jauge.append(rempli);
+      corps.append(jauge);
+      if (c.ensuite) corps.append(creer('small', '', 'Ensuite : ' + c.ensuite));
+    }
+    ligne.append(creer('span', 'numero', String(numero)), corps);
+    return ligne;
+  }));
+}
+
+async function relireChaines() {
+  const donnees = await demanderListe({ quoi: 'chaines' });
+  if (!donnees || !Array.isArray(donnees.chaines)) return;
+  derniereListeChaines = donnees.chaines;
+  afficherChaines();
+}
+
+setInterval(() => { if (onglet === 'chaines' && document.visibilityState === 'visible') relireChaines(); }, PERIODE_CHAINES_MS);
+document.addEventListener('visibilitychange', () => { if (onglet === 'chaines' && document.visibilityState === 'visible') relireChaines(); });
+
+// --- Recherche ---
+function afficherResultats(resultats) {
+  $('vide-resultats').hidden = resultats.length > 0;
+  $('liste-resultats').replaceChildren(...resultats.map(r => {
+    const ligne = creer('div');
+    // L'encre vient du serveur : seule une valeur de la liste fermée est reprise, sinon le gris neutre.
+    const encre = ENCRES.includes(r.encre) ? r.encre : 'gris';
+    const carre = creer('i', 'encre');
+    carre.style.background = 'var(--' + encre + ')';
+    const corps = creer('span', 'corps');
+    corps.append(creer('span', '', String(r.titre || '')), creer('small', '', String(r.precision || '')));
+    const lire = creer('button', 'touche petite pleine', 'Lire');
+    lire.dataset.lire = String(r.id);
+    ligne.append(carre, corps, lire);
+    return ligne;
+  }));
+}
+
+async function lancerRecherche() {
+  clearTimeout(minuterieRecherche);
+  const texte = $('saisie').value.trim();
+  const numero = ++numeroRecherche;
+  if (texte.length < MIN_CARACTERES_RECHERCHE) { afficherResultats([]); $('vide-resultats').hidden = true; return; }
+  const donnees = await demanderListe({ quoi: 'recherche', texte });
+  // Une frappe plus récente a relancé une recherche : cette réponse-ci est périmée.
+  if (numero !== numeroRecherche || !donnees || !Array.isArray(donnees.resultats)) return;
+  afficherResultats(donnees.resultats);
+}
+
+$('saisie').addEventListener('input', () => {
+  clearTimeout(minuterieRecherche);
+  numeroRecherche++;   // invalide aussi une requête déjà partie pour le texte précédent
+  minuterieRecherche = setTimeout(lancerRecherche, DELAI_RECHERCHE_MS);
+});
+$('saisie').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { lancerRecherche(); $('saisie').blur(); }
+});
+
+// Les lignes défilent : on réagit au clic (relâchement) pour ne pas déclencher une commande en faisant glisser la liste.
+document.addEventListener('click', e => {
+  const nomOnglet = e.target.closest('[data-onglet]');
+  if (nomOnglet) { montrerOnglet(nomOnglet.dataset.onglet); return; }
+  const chaine = e.target.closest('[data-chaine]');
+  if (chaine && !chaine.disabled) { envoyerCommande('chaine', chaine.dataset.chaine); return; }
+  const lire = e.target.closest('[data-lire]');
+  if (lire) { envoyerCommande('lire', lire.dataset.lire); montrerOnglet('telecommande'); }
+});
+
 // --- Démarrage ---
+montrerOnglet(sessionStorage.getItem(CLE_ONGLET));
 // Le QR code affiché par Mire porte le code dans l'adresse : on relie sans rien demander, puis on nettoie l'adresse.
 const codeDansAdresse = new URLSearchParams(location.search).get('code');
 if (codeDansAdresse !== null) history.replaceState(null, '', location.pathname + location.hash);

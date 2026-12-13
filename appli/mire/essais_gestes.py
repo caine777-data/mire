@@ -14,7 +14,7 @@ pile relevée par faulthandler).
 Format : « délai_ms:geste:x,y » séparés par des points-virgules, gestes
 « clic », « appui » et « relache ». Une touche s'écrit « délai_ms:touche:Nom », avec le nom
 que lui donne Qt (Up, Down, Space, Return...). La molette s'écrit « délai_ms:molette:x,y,crans »
-(crans négatifs pour descendre). Une action de la télécommande sur téléphone s'écrit « délai_ms:telecommande:action » :
+(crans négatifs pour descendre). Une action de la télécommande sur téléphone s'écrit « délai_ms:telecommande:action » (ou « action=valeur ») :
 elle entre là où le serveur la remet à l'interface, sans passer par le réseau. Exemple :
     MIRE_GESTES=6000:clic:1148,144;7000:appui:1200,60;9000:relache:1200,60;9500:touche:Up
 """
@@ -62,7 +62,8 @@ def programmer_gestes(fenetre, description: str, telecommande=None) -> None:
             QTimer.singleShot(int(delai), lambda t=getattr(Qt.Key, "Key_" + position): _touche(fenetre, t))
             continue
         if geste == "telecommande":
-            QTimer.singleShot(int(delai), lambda a=position: telecommande.recevoir(a))
+            # « action=valeur » pour celles qui en portent une (chaine=3).
+            QTimer.singleShot(int(delai), lambda a=position: telecommande.recevoir(*a.split("=", 1)))
             continue
         if geste == "molette":
             x, y, crans = (int(v) for v in position.split(","))

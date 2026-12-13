@@ -8,6 +8,7 @@ Le serveur écoute sur l'adresse du poste sur le réseau local : sans réseau, l
 import json
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -64,7 +65,8 @@ def main() -> int:
             return 1
         adresse = telecommande.adresse
         recues: list[str] = []
-        telecommande.commande.connect(recues.append)
+        telecommande.commande.connect(lambda action, valeur: recues.append(action + (":" + valeur if valeur else "")))
+        telecommande.fournisseurs = {"recherche": lambda texte: {"resultats": [texte.upper()]}}
 
         statut, page = demander(adresse, "/")
         controler("la page est servie", (statut, b"<!doctype html" in page[:200].lower()), (200, True))
@@ -98,14 +100,25 @@ def main() -> int:
         controler("l'état publié est rendu, sans clé inconnue", (statut, etat["titre"], etat["enLecture"], etat["position"], "intrus" in etat), (200, "Le Titre", True, 12.5, False))
 
         controler("commandes acceptées", [demander(adresse, "/api/commande", {"action": a}, jeton)[0] for a in ("haut", "lecture", "son_plus")], [204, 204, 204])
+        controler("commande avec valeur acceptée", demander(adresse, "/api/commande", {"action": "chaine", "valeur": "3"}, jeton)[0], 204)
+        controler("valeur démesurée refusée", demander(adresse, "/api/commande", {"action": "lire", "valeur": "x" * 700}, jeton)[0], 400)
+        controler("liste refusée sans jeton", demander(adresse, "/api/liste", {"quoi": "recherche", "texte": "a"})[0], 401)
+        controler("liste inconnue refusée", demander(adresse, "/api/liste", {"quoi": "fichiers"}, jeton)[0], 400)
         controler("action inconnue refusée", demander(adresse, "/api/commande", {"action": "formater"}, jeton)[0], 400)
         controler("corps illisible refusé", demander(adresse, "/api/commande", b"pas du json", jeton)[0], 400)
         controler("corps trop gros refusé", demander(adresse, "/api/commande", b"{" + b" " * TAILLE_MAX_REQUETE + b"}", jeton)[0], 400)
         # Les commandes traversent du fil du serveur au fil d'interface : on laisse la boucle les livrer.
         limite = time.monotonic() + 2
-        while len(recues) < 3 and time.monotonic() < limite:
+        while len(recues) < 4 and time.monotonic() < limite:
             appli.processEvents()
-        controler("les commandes arrivent à l'interface, dans l'ordre", recues, ["haut", "lecture", "son_plus"])
+        controler("les commandes arrivent à l'interface, dans l'ordre", recues, ["haut", "lecture", "son_plus", "chaine:3"])
+        # Une liste est dressée par le fil d'interface pendant que le fil du serveur attend : la requête part d'un autre fil.
+        reponses: list = []
+        fil = threading.Thread(target=lambda: reponses.append(demander(adresse, "/api/liste", {"quoi": "recherche", "texte": "brume"}, jeton)))
+        fil.start()
+        while fil.is_alive():
+            appli.processEvents()
+        controler("une liste demandée est rendue", (reponses[0][0], json.loads(reponses[0][1])), (200, {"resultats": ["BRUME"]}))
 
         telecommande.oublierAppareils()
         controler("un téléphone oublié n'est plus reconnu", demander(adresse, "/api/etat", jeton=jeton)[0], 401)
