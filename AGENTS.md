@@ -1045,3 +1045,10 @@ Choix de Cédric (« colonne qui défile »). Non publiée. Corrige le défaut n
 - `qml/Rail.qml` : les entrées sont dans un `Flickable` (`defile`) qui s'arrête au-dessus de « Réglages », resté fixe. `interactive: false` : le glissé à la souris reste au rangement des entrées (`DragHandler`) ; la molette fait défiler (`WheelHandler`, une entrée par cran) et l'entrée qui prend le focus se montre (`defile.montrer`).
 - Vu à l'écran avec onze entrées en mode Canapé : plus de chevauchement, la flèche Bas fait monter la liste jusqu'à « Recherche ». Mode Bureau inchangé (tout tient). 21 essais conformes.
 - NON VÉRIFIÉ : la molette réelle, le glisser-déposer d'une entrée quand la colonne défile (pas de défilement automatique près des bords). Rien n'indique à l'œil qu'il reste des entrées plus bas : à voir avec Cédric (fondu, flèche).
+
+## 0.42.4 (2026-12-13) : fondus de la colonne de gauche
+
+Accepté par Cédric. Non publiée.
+
+- `qml/Rail.qml` : un fondu en haut et un en bas de la liste (`hauteurFondu`), visibles seulement quand il reste des entrées de ce côté. L'entrée qui prend le focus se place hors des fondus (`defile.montrer`).
+- Vu à l'écran en mode Canapé avec onze entrées : « Recherche » nette avec le focus, « Chaînes » estompée dessous ; mode Bureau sans fondu (tout tient). 21 essais conformes.

@@ -8,6 +8,7 @@ import Mire
 Rectangle {
     required property var hote
     required property Item pied   // la barre de lecture du bas : le rail s'arrête à son bord supérieur
+    readonly property real hauteurFondu: 2.2 * Jetons.u
     property alias rayonsRail: rayonsRail
     property alias entreeChaines: entreeChaines
     property alias entreeCategorie: entreeCategorie
@@ -31,8 +32,10 @@ Rectangle {
         function borner(y) { return Math.max(0, Math.min(y, contentHeight - height)) }
         function montrer(entree) {
             const haut = entree.mapToItem(entrees, 0, 0).y
-            if (haut < contentY) contentY = borner(haut)
-            else if (haut + entree.height > contentY + height) contentY = borner(haut + entree.height - height)
+            // L'entrée se place hors des fondus : sous eux, elle serait à moitié effacée alors qu'elle a le focus.
+            const marge = hauteurFondu
+            if (haut - marge < contentY) contentY = borner(haut - marge)
+            else if (haut + entree.height + marge > contentY + height) contentY = borner(haut + entree.height + marge - height)
         }
         onHeightChanged: contentY = borner(contentY)
         onContentHeightChanged: contentY = borner(contentY)
@@ -180,6 +183,23 @@ Rectangle {
             }
             Texte { visible: hote.refusCategorie !== ""; width: parent.width; leftPadding: 0.7 * Jetons.u; wrapMode: Text.WordWrap; elide: Text.ElideNone
                 text: hote.refusCategorie; color: Jetons.crete; taille: 0.87 * Jetons.u }
+        }
+    }
+    // Fondus : ils disent qu'il reste des entrées au-dessus ou au-dessous de ce qu'on voit. Ils ne prennent pas la souris.
+    Repeater {
+        model: [{ enBas: false }, { enBas: true }]
+        Rectangle {
+            required property var modelData
+            readonly property color fond: Jetons.surface
+            readonly property color fondEfface: Qt.rgba(fond.r, fond.g, fond.b, 0)
+            x: defile.x; width: defile.width; height: hauteurFondu
+            y: modelData.enBas ? defile.y + defile.height - height : defile.y
+            // La marge d'un pixel évite un fondu qui clignote sur un arrondi de position.
+            visible: modelData.enBas ? defile.contentY < defile.contentHeight - defile.height - 1 : defile.contentY > 1
+            gradient: Gradient {
+                GradientStop { position: 0; color: modelData.enBas ? fondEfface : fond }
+                GradientStop { position: 1; color: modelData.enBas ? fond : fondEfface }
+            }
         }
     }
     // Réglages : en bas du rail, carré au filet (ce n'est pas un rayon, il n'a pas d'encre).
