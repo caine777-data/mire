@@ -52,6 +52,7 @@ ApplicationWindow {
     readonly property real marge: Jetons.canape ? width * 0.05 : 2.2 * Jetons.u   // zone sûre de 5 % sur une télé
     readonly property real margeV: Jetons.canape ? height * 0.05 : 1.4 * Jetons.u
 
+    property int rangSerieOuverte: 0     // place de cette série dans la liste des séries : Retour y ramène le focus
     property string serieOuverte: ""     // série dont on regarde les épisodes, dans le rayon Séries
     // Ce que l'en-tête de la série ouverte affiche (voir bibliotheque.ficheSerie) ; relu quand une fiche en ligne arrive.
     property var serieDecrite: ({})
@@ -179,13 +180,60 @@ ApplicationWindow {
         else arreterLecture()
     }
     function ouvrirCarte(chemin, rang) {
-        if (chemin.startsWith("serie:")) { serieOuverte = chemin.slice(6); bibliotheque.montrerSerie(serieOuverte) }
+        if (chemin.startsWith("serie:")) {
+            rangSerieOuverte = Math.max(0, rang)
+            serieOuverte = chemin.slice(6); bibliotheque.montrerSerie(serieOuverte)
+            // Télécommande : le focus se pose sur le premier épisode de la grille qui vient de se recharger.
+            if (Jetons.canape) Qt.callLater(entrerContenu)
+        }
         // À la racine du rayon Séries, la grille mêle séries et vidéos isolées : on lit le titre seul.
         else if (vue === "Séries" && !serieOuverte) lire([chemin], 0)
         // Un film s'ouvre sur sa page : on y lit le résumé avant de le lancer.
         else if (vue === "Films") { rangFiche = rang; ficheOuverte = chemin }
         else lire(bibliotheque.cheminsRayon(), rang)
     }
+    // --- Télécommande (mode canapé seulement) : la colonne de gauche, le passage au contenu, la touche Retour. ---
+    // La règle complète est dans AGENTS.md (« B1, règle de focus »). En mode bureau, ces fonctions ne font rien.
+    function entreesRail() {
+        const entrees = []
+        for (let i = 0; i < rayonsRail.count; i++) entrees.push(rayonsRail.itemAt(i))
+        entrees.push(entreeChaines, entreeReglages)
+        return entrees
+    }
+    function focusRail() {
+        // Le focus revient sur l'entrée de la vue affichée : on retrouve la colonne là où on l'a quittée.
+        const entrees = entreesRail()
+        const courante = entrees.find(entree => entree.actif) || entrees[0]
+        courante.forceActiveFocus()
+    }
+    function toucheRail(event, entree) {
+        if (!Jetons.canape) return
+        const entrees = entreesRail()
+        const rang = entrees.indexOf(entree)
+        if (event.key === Qt.Key_Up && rang > 0) entrees[rang - 1].forceActiveFocus()
+        else if (event.key === Qt.Key_Down && rang < entrees.length - 1) entrees[rang + 1].forceActiveFocus()
+        else if (event.key === Qt.Key_Right) entrerContenu()
+        else if (event.key !== Qt.Key_Up && event.key !== Qt.Key_Down) return
+        // Haut sur la première entrée, bas sur la dernière : la touche est prise quand même, le focus ne s'échappe pas.
+        event.accepted = true
+    }
+    function entrerContenu() {
+        if (vue === "chaines") { pageChaines.entrerGrille(); return }
+        const cible = vue !== "accueil" ? (grille.visible ? grille : null) : listeReprendre.count > 0 ? listeReprendre : listeRecents
+        if (!cible || cible.count === 0) return
+        // Une vue qui n'a encore rien de sélectionné avalerait le premier appui sans rien montrer.
+        // De même une sélection restée au-delà de la fin, après un rechargement.
+        if (cible.currentIndex < 0 || cible.currentIndex >= cible.count) cible.currentIndex = 0
+        cible.forceActiveFocus()
+    }
+    function retour() {
+        // Un cran à la fois : de la page d'une série à la liste des séries, puis du contenu à la colonne.
+        // La grille se recharge : la première carte n'est sélectionnable qu'au tour suivant.
+        // On retrouve la série que l'on vient de quitter, pas la première de la liste.
+        if (serieOuverte) { aller("Séries"); Qt.callLater(() => { grille.currentIndex = Math.min(rangSerieOuverte, grille.count - 1); entrerContenu() }) }
+        else focusRail()
+    }
+
     function fermerFiche() {
         ficheOuverte = ""
         grille.forceActiveFocus()
@@ -237,6 +285,11 @@ ApplicationWindow {
     Shortcut { sequence: "Right"; enabled: fenetre.videoOuverte; onActivated: { lecteur.sauter(fenetre.sautAvant); habillage.montrer() } }
     Shortcut { sequence: "Escape"; enabled: fenetre.videoOuverte; onActivated: fenetre.arreterLecture() }
     Shortcut { sequence: "Escape"; enabled: !fenetre.videoOuverte && fenetre.ficheOuverte !== ""; onActivated: fenetre.fermerFiche() }
+    // Télécommande : Retour remonte d'un cran dans la bibliothèque (voir retour()). Un champ de saisie garde son Retour arrière.
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus; onActivated: fenetre.retour() }
+    // En passant en mode canapé, et au démarrage dans ce mode, le focus se pose sur la colonne : sans lui, aucune flèche ne mène nulle part.
+    Connections { target: Jetons; function onCanapeChanged() { if (Jetons.canape) fenetre.focusRail() } }
+    Timer { interval: 0; running: true; onTriggered: if (Jetons.canape) fenetre.focusRail() }
     Shortcut { sequence: "Escape"; enabled: !fenetre.videoOuverte && fenetre.sansFicheOuverte; onActivated: fenetre.sansFicheOuverte = false }
     // Volet ouvert, les flèches gardent leur rôle habituel : on doit pouvoir parcourir ses réglages.
     Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.zapper(1) }
@@ -321,6 +374,7 @@ ApplicationWindow {
                 }
                 Item { width: 1; height: 0.9 * Jetons.u }
                 Repeater {
+                    id: rayonsRail
                     model: Jetons.rayons
                     Rectangle {
                         id: entree
@@ -347,6 +401,7 @@ ApplicationWindow {
                         HoverHandler { id: survolEntree; cursorShape: Qt.PointingHandCursor }
                         TapHandler { onTapped: fenetre.aller(entree.modelData.cle) }
                         Keys.onReturnPressed: fenetre.aller(modelData.cle)
+                        Keys.onPressed: event => fenetre.toucheRail(event, entree)
                     }
                 }
                 // Chaînes n'est pas un rayon : aucune des sept encres ne lui revient. Sa pastille est une mire entière.
@@ -364,6 +419,7 @@ ApplicationWindow {
                     HoverHandler { id: survolChaines; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: fenetre.aller("chaines") }
                     Keys.onReturnPressed: fenetre.aller("chaines")
+                    Keys.onPressed: event => fenetre.toucheRail(event, entreeChaines)
                 }
             }
             // Réglages : en bas du rail, carré au filet (ce n'est pas un rayon, il n'a pas d'encre).
@@ -382,6 +438,7 @@ ApplicationWindow {
                 HoverHandler { id: survolReglages; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: fenetre.aller("reglages") }
                 Keys.onReturnPressed: fenetre.aller("reglages")
+                Keys.onPressed: event => fenetre.toucheRail(event, entreeReglages)
             }
         }
 
@@ -446,6 +503,8 @@ ApplicationWindow {
                         }
                         activeFocusOnTab: true
                         Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
+                        Keys.onLeftPressed: event => { if (Jetons.canape && currentIndex <= 0) fenetre.focusRail(); else event.accepted = false }
+                        Keys.onDownPressed: event => { if (Jetons.canape && listeRecents.count > 0) listeRecents.forceActiveFocus(); else event.accepted = false }
                     }
 
                     Titre { visible: listeRecents.count > 0; text: "Ajoutés récemment"; taille: (listeReprendre.count > 0 ? 1.05 : 2.6) * Jetons.u }
@@ -465,6 +524,8 @@ ApplicationWindow {
                         }
                         activeFocusOnTab: true
                         Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
+                        Keys.onLeftPressed: event => { if (Jetons.canape && currentIndex <= 0) fenetre.focusRail(); else event.accepted = false }
+                        Keys.onUpPressed: event => { if (Jetons.canape && listeReprendre.count > 0) listeReprendre.forceActiveFocus(); else event.accepted = false }
                     }
 
                     // Bibliothèque vide : la mire d'attente dit quoi faire.
@@ -511,6 +572,7 @@ ApplicationWindow {
                 onFermer: fenetre.sansFicheOuverte = false
             }
             PageChaines {
+                id: pageChaines
                 visible: fenetre.vue === "chaines"
                 anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
                 marge: fenetre.marge
@@ -673,6 +735,11 @@ ApplicationWindow {
                         }
                     }
                     Keys.onReturnPressed: if (currentItem) fenetre.ouvrirCarte(currentItem.model.chemin, currentIndex)
+                    // Télécommande : gauche depuis la première colonne ramène à la colonne des rayons.
+                    Keys.onLeftPressed: event => {
+                        if (Jetons.canape && currentIndex % Math.max(1, Math.floor(width / cellWidth)) === 0) fenetre.focusRail()
+                        else event.accepted = false
+                    }
                 }
                 // Rayon vide : la mire d'attente occupe le rayon, la barre du rayon domine.
                 Item {

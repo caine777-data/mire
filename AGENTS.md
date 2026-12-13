@@ -723,3 +723,25 @@ Vérifications demandées par Cédric avant de reprendre le plan (`FEUILLE_DE_RO
 ## Feuille de route (2026-12-13)
 
 `FEUILLE_DE_ROUTE.md`, à la racine, donne l'ordre de la suite, arrêté avec Cédric : B1 (tout à la télécommande), C1 (vraie date et « moments »), B2 (télécommande sur téléphone), C2, C3, B3, C4, puis le serveur léger en lot 8. Maquettes validées : frise des vidéos perso (`maquette/index.html`) et télécommande (`maquette/telephone.html`). Le point 1 de la feuille (0.17) est fait ; les builds attendent l'accord de Cédric.
+
+## B1, tout à la télécommande : règle de focus (validée par Cédric le 2026-12-13)
+
+**La règle ne vaut qu'en mode canapé** (`Jetons.canape`). En mode bureau, rien ne change : souris, Tab, raccourcis actuels.
+Une télécommande est vue comme un clavier réduit aux quatre flèches, Entrée, Retour (Échap ou Retour arrière) et Menu (touche Menu ou M).
+
+- **Partout** : les flèches déplacent le focus, toujours visible (cadre « crête ») ; Entrée active ; Retour remonte d'un cran (volet, fiche, page d'une série, contenu vers la colonne) et ne quitte jamais l'appli ; Menu ouvre le menu du titre en focus.
+- **Bibliothèque** : au démarrage, focus sur le rayon courant de la colonne. Dans la colonne, haut et bas changent d'entrée, droite entre dans le contenu. Dans le contenu, gauche depuis le bord ramène à la colonne, haut depuis la première ligne mène aux boutons du haut. Fiche, « Sans fiche », page d'une série, Réglages : flèches d'un bouton à l'autre ; dans les Réglages, gauche et droite changent la valeur de la ligne.
+- **Lecteur** : habillage masqué, Entrée fait lecture/pause, gauche et droite sautent, haut ou bas affichent la barre (ou zappent sur une chaîne). Barre affichée, les flèches parcourent ses boutons, Entrée active, Retour la masque. Retour, barre masquée, affiche la barre avec le focus sur « Retour » ; un second appui arrête. Entrée passe le générique.
+- **Hors lot** : saisie de texte (couverte par B2, le téléphone), volume (aucune commande n'existe, à ajouter à part), réordonnancement d'une playlist au glisser.
+
+État du code avant B1 (relevé par lecture, 2026-12-13) : seule la page Chaînes est pilotable aux flèches ; rien n'a le focus au démarrage ; pas de touche Menu ; Retour ne fait rien hors fiche, « Sans fiche » et lecteur ; lecture/pause seulement à Espace ; les Shortcut gauche/droite et Espace restent actifs quand le volet « Image et son » est ouvert (conflit probable avec les curseurs, non vérifié).
+
+## 0.19.0 (2026-12-13) : B1, première tranche (colonne, grille, Retour)
+
+En mode canapé seulement ; le mode bureau est inchangé (vérifié : aucun focus posé, aucune touche prise).
+
+- **Fait** (`Principal.qml`, fonctions `entreesRail`, `focusRail`, `toucheRail`, `entrerContenu`, `retour`) : au passage en canapé le focus se pose sur l'entrée de la vue affichée ; haut et bas parcourent la colonne (rayons, Chaînes, Réglages), Entrée ouvre, droite entre dans le contenu (grille d'un rayon, listes de l'accueil, grille des chaînes par `pageChaines.entrerGrille()`) ; gauche depuis la première colonne ramène à la colonne ; haut et bas passent d'une liste de l'accueil à l'autre ; Retour (Échap ou Retour arrière) ramène de la page d'une série à la liste des séries, focus sur la série quittée (`rangSerieOuverte`), puis du contenu à la colonne. À l'ouverture d'une série, le focus se pose sur le premier épisode.
+- **Piège rencontré** : une grille qui n'a rien de sélectionné (`currentIndex` à -1, ou resté au-delà de la fin après un rechargement) avale le premier appui ; `entrerContenu` remet la sélection à 0. Après un rechargement du modèle, passer par `Qt.callLater`.
+- **Vérifié à l'écran** par touches simulées (`MIRE_GESTES`, `touche:Up|Down|Left|Right|Return|Backspace|Escape`) : colonne, entrée dans la grille Films, ouverture d'une série et retour, accueil et retour à la colonne, fiche ouverte puis fermée. Les dix essais passent.
+- **Reste pour B1** : boutons du haut (Bureau, Canapé, « Ajouter un dossier », « Toutes les séries », « N sans fiche »), en-tête d'une série (« Ce n'est pas la bonne série »), fiche et choix de fiche, « Sans fiche », Réglages (sommaire, lignes, gauche et droite sur une valeur), Playlists, sortie de la page Chaînes vers la colonne, lecteur (Entrée pour lecture/pause, barre, Retour en deux temps, volet), touche Menu. Le mode canapé n'est pas gardé d'un lancement à l'autre : le focus de départ n'a donc pas été vu en vrai, ni avec l'animation d'ouverture.
+- **Défaut vu en passant, non corrigé** : en mode canapé, sur la page d'une série au titre long, le bouton « Toutes les séries » recouvre le titre.
