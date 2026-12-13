@@ -104,8 +104,8 @@ ApplicationWindow {
     Connections { target: bibliotheque; function onCategoriesChanged() { fenetre.relireRail() } }
     // Où tomberait l'entrée glissée : devant la première entrée dont le milieu est plus bas que le sien.
     function entreeSousLaGlissee(glissee) {
-        for (let i = 0; i < rayonsRail.count; i++) {
-            const autre = rayonsRail.itemAt(i)
+        for (let i = 0; i < rail.rayonsRail.count; i++) {
+            const autre = rail.rayonsRail.itemAt(i)
             if (autre !== glissee && autre.y + autre.height / 2 > glissee.y + glissee.height / 2) return autre.modelData.cle
         }
         return finDuRail
@@ -125,15 +125,15 @@ ApplicationWindow {
         cles.splice(rang, 1)
         cles.splice(cible, 0, cle)
         bibliotheque.rangerRail(cles)
-        Qt.callLater(() => { const entree = rayonsRail.itemAt(cible); if (entree) entree.forceActiveFocus() })
+        Qt.callLater(() => { const entree = rail.rayonsRail.itemAt(cible); if (entree) entree.forceActiveFocus() })
     }
     property string refusCategorie: ""   // pourquoi le nom proposé est refusé
     function creerCategorie(nom) {
         refusCategorie = bibliotheque.creerCategorie(nom)
         if (refusCategorie !== "") return
-        saisieCategorie.text = ""
+        rail.saisieCategorie.text = ""
         // Refermé au tour suivant : la touche Entrée remonte encore jusqu'à l'entrée « + Catégorie », qui rouvrirait le champ.
-        Qt.callLater(() => entreeCategorie.saisieOuverte = false)
+        Qt.callLater(() => rail.entreeCategorie.saisieOuverte = false)
         aller(nom.trim().split(/\s+/).join(" "))
     }
     function renommerCategorie(nom) {
@@ -467,8 +467,8 @@ ApplicationWindow {
     // La règle complète est dans AGENTS.md (« B1, règle de focus »). En mode bureau, ces fonctions ne font rien.
     function entreesRail() {
         const entrees = []
-        for (let i = 0; i < rayonsRail.count; i++) entrees.push(rayonsRail.itemAt(i))
-        entrees.push(entreeChaines, entreeCategorie, entreeReglages)
+        for (let i = 0; i < rail.rayonsRail.count; i++) entrees.push(rail.rayonsRail.itemAt(i))
+        entrees.push(rail.entreeChaines, rail.entreeCategorie, rail.entreeReglages)
         return entrees
     }
     function focusRail() {
@@ -522,13 +522,13 @@ ApplicationWindow {
         }
         return trouves
     }
-    function boutonsBarre() { return boutonsDe(commandesDroite, boutonsDe(commandesGauche, [retour])) }
+    function boutonsBarre() { return boutonsDe(habillage.commandesDroite, boutonsDe(habillage.commandesGauche, [habillage.retour])) }
     function prendreBarre(cible) {
         habillage.barreEnMain = true
         habillage.montrer()
         // Sans cible, le premier bouton de la barre : lecture ou pause.
         const boutons = boutonsBarre()
-        ;(cible || boutons[1] || retour).forceActiveFocus()
+        ;(cible || boutons[1] || habillage.retour).forceActiveFocus()
     }
     function focusBarre(pas) {
         habillage.montrer()
@@ -538,12 +538,12 @@ ApplicationWindow {
     }
     function retourLecteur() {
         if (episodePropose !== "") { arreterLecture(); return }
-        if (voletReglages.visible) { voletReglages.visible = false; prendreBarre(boutonImageSon); return }
-        if (voletSuite.visible) { voletSuite.ouvert = false; prendreBarre(boutonSoiree); return }
+        if (voletReglages.visible) { voletReglages.visible = false; prendreBarre(habillage.boutonImageSon); return }
+        if (voletSuite.visible) { voletSuite.ouvert = false; prendreBarre(habillage.boutonSoiree); return }
         // Premier appui : la barre vient, focus sur « Retour ». Un second appui, focus resté là, arrête la lecture.
         // Ailleurs dans la barre, Retour ne fait que la ranger : un appui malheureux ne coupe pas le film.
-        if (!habillage.montre || !habillage.barreEnMain) prendreBarre(retour)
-        else if (retour.activeFocus) arreterLecture()
+        if (!habillage.montre || !habillage.barreEnMain) prendreBarre(habillage.retour)
+        else if (habillage.retour.activeFocus) arreterLecture()
         else habillage.montre = false
     }
     // --- Télécommande : navigation par voisinage, pour les pages faites de boutons (fiche, « Sans fiche », Réglages,
@@ -690,7 +690,7 @@ ApplicationWindow {
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && (fenetre.videoOuverte && Jetons.canape); onActivated: fenetre.retourLecteur() }
     Shortcut { sequence: "Left"; enabled: fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.focusBarre(-1) }
     Shortcut { sequence: "Right"; enabled: fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.focusBarre(1) }
-    Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.prendreBarre(retour) }
+    Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.prendreBarre(habillage.retour) }
     Shortcut { sequence: "Down"; enabled: fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.prendreBarre(null) }
     // Barre rangée, hors chaîne (où haut et bas zappent) : haut ou bas l'appellent, Entrée met en pause ou relance.
     Shortcut { sequences: ["Up", "Down"]; enabled: fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.prendreBarre(null) }
@@ -794,175 +794,7 @@ ApplicationWindow {
         visible: !fenetre.videoOuverte
 
         // --- Rail des rayons ---
-        Rectangle {
-            id: rail
-            z: 3
-            width: 12.5 * Jetons.u + (Jetons.canape ? fenetre.marge : 0)
-            anchors { left: parent.left; top: parent.top; bottom: pied.top }
-            color: Jetons.surface
-
-            Column {
-                anchors { fill: parent; leftMargin: Jetons.canape ? fenetre.marge : 0.6 * Jetons.u; rightMargin: 0.6 * Jetons.u; topMargin: fenetre.margeV }
-                spacing: 0.25 * Jetons.u
-                Titre { text: "Mire"; graisse: 800; taille: 1.45 * Jetons.u; leftPadding: 0.6 * Jetons.u }
-                // Les barres s'animent tant que Mire travaille en fond ; le survol (ou un clic) dit à quoi.
-                // Un Item autour des barres : « Barres » est une rangée, elle alignerait la zone de survol et l'étiquette.
-                Item {
-                    id: barresTitre
-                    width: 5 * Jetons.u; height: 0.3 * Jetons.u; x: 0.6 * Jetons.u
-                    z: 1
-                    readonly property bool enTravail: fenetre.activite !== ""
-                    property bool detailMontre: false
-                    onEnTravailChanged: if (!enTravail) detailMontre = false
-                    Barres { anchors.fill: parent; enTravail: barresTitre.enTravail }
-                    // Zone plus haute que les barres (3 px) et qui couvre le titre : facile à viser.
-                    Item {
-                        y: -2 * Jetons.u; width: parent.width; height: 2.8 * Jetons.u
-                        HoverHandler { id: survolBarres }
-                        TapHandler { onTapped: barresTitre.detailMontre = !barresTitre.detailMontre }
-                    }
-                    Rectangle {
-                        visible: barresTitre.enTravail && (survolBarres.hovered || barresTitre.detailMontre)
-                        y: parent.height + 0.4 * Jetons.u
-                        width: detailActivite.implicitWidth + 1.2 * Jetons.u; height: detailActivite.implicitHeight + 0.6 * Jetons.u
-                        color: Jetons.surface; border { width: 1; color: Jetons.trait }
-                        Texte { id: detailActivite; anchors.centerIn: parent; text: fenetre.activite; taille: 0.87 * Jetons.u; color: Jetons.texte2; elide: Text.ElideNone }
-                    }
-                }
-                Item { width: 1; height: 0.9 * Jetons.u }
-                Repeater {
-                    id: rayonsRail
-                    model: Jetons.rail
-                    Rectangle {
-                        id: entree
-                        required property var modelData
-                        readonly property bool actif: fenetre.vue === modelData.cle
-                        Accessible.role: Accessible.PageTab
-                        Accessible.name: modelData.nom
-                        Accessible.selected: actif
-                        width: parent.width
-                        height: 2.6 * Jetons.u
-                        activeFocusOnTab: true
-                        color: actif ? modelData.encre : survolEntree.hovered || glisseEntree.active ? Jetons.surface2 : "transparent"
-                        z: glisseEntree.active ? 2 : 0
-                        // Une catégorie reprend l'encre d'un rayon : sa pastille est cernée, celle du rayon est pleine.
-                        Rectangle {
-                            id: pastille
-                            readonly property color teinte: entree.actif ? entree.modelData.surEncre : entree.modelData.encre
-                            x: 0.7 * Jetons.u
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 0.7 * Jetons.u; height: width
-                            color: entree.modelData.perso ? "transparent" : teinte
-                            border.width: entree.modelData.perso ? 0.15 * Jetons.u : 0
-                            border.color: teinte
-                        }
-                        // Trait d'insertion : l'entrée qu'on glisse tomberait juste au-dessus de celle-ci.
-                        Rectangle { visible: fenetre.cibleDepot === entree.modelData.cle; y: -0.2 * Jetons.u; width: parent.width; height: 0.15 * Jetons.u; color: Jetons.crete }
-                        // Glisser une entrée vers le haut ou le bas la change de place ; l'ordre est gardé (voir deposerEntree).
-                        DragHandler {
-                            id: glisseEntree
-                            target: entree
-                            xAxis.enabled: false
-                            onTranslationChanged: fenetre.cibleDepot = fenetre.entreeSousLaGlissee(entree)
-                            onActiveChanged: if (!active) fenetre.deposerEntree(entree.modelData.cle, fenetre.entreeSousLaGlissee(entree))
-                        }
-                        Texte {
-                            anchors { left: pastille.right; leftMargin: 0.7 * Jetons.u; right: parent.right; verticalCenter: parent.verticalCenter }
-                            text: entree.modelData.nom
-                            graisse: entree.actif ? 700 : 500
-                            color: entree.actif ? entree.modelData.surEncre : Jetons.texte
-                        }
-                        Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: entree.activeFocus }
-                        HoverHandler { id: survolEntree; cursorShape: Qt.PointingHandCursor }
-                        TapHandler { onTapped: fenetre.aller(entree.modelData.cle) }
-                        Keys.onReturnPressed: fenetre.aller(modelData.cle)
-                        Keys.onPressed: event => {
-                            const pas = event.key === Qt.Key_Up ? -1 : event.key === Qt.Key_Down ? 1 : 0
-                            if (pas !== 0 && (event.modifiers & Qt.ControlModifier)) { fenetre.deplacerEntree(modelData.cle, pas); event.accepted = true }
-                            else fenetre.toucheRail(event, entree)
-                        }
-                    }
-                }
-                // Chaînes n'est pas un rayon : aucune des sept encres ne lui revient. Sa pastille est une mire entière.
-                Rectangle {
-                    id: entreeChaines
-                    readonly property bool actif: fenetre.vue === "chaines"
-                    Accessible.role: Accessible.PageTab
-                    Accessible.name: "Chaînes"
-                    Accessible.selected: actif
-                    width: parent.width
-                    height: 2.6 * Jetons.u
-                    activeFocusOnTab: true
-                    color: actif || survolChaines.hovered ? Jetons.surface2 : "transparent"
-                    Barres { id: pastilleChaines; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width }
-                    Texte { anchors { left: pastilleChaines.right; leftMargin: 0.7 * Jetons.u; right: parent.right; verticalCenter: parent.verticalCenter }
-                        text: "Chaînes"; graisse: entreeChaines.actif ? 700 : 500 }
-                    Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: entreeChaines.activeFocus }
-                    HoverHandler { id: survolChaines; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: fenetre.aller("chaines") }
-                    Keys.onReturnPressed: fenetre.aller("chaines")
-                    Keys.onPressed: event => fenetre.toucheRail(event, entreeChaines)
-                    Rectangle { visible: fenetre.cibleDepot === fenetre.finDuRail; y: -0.2 * Jetons.u; width: parent.width; height: 0.15 * Jetons.u; color: Jetons.crete }
-                }
-                // Créer une catégorie : le nom se tape ici même, dans la colonne où elle va apparaître.
-                Rectangle {
-                    id: entreeCategorie
-                    property bool saisieOuverte: false
-                    readonly property bool actif: false
-                    function ouvrirSaisie() { saisieOuverte = true; fenetre.refusCategorie = ""; saisieCategorie.forceActiveFocus() }
-                    Accessible.role: Accessible.Button
-                    Accessible.name: "Créer une catégorie"
-                    Accessible.onPressAction: ouvrirSaisie()
-                    width: parent.width
-                    height: 2.6 * Jetons.u
-                    activeFocusOnTab: !saisieOuverte
-                    color: survolCategorie.hovered && !saisieOuverte ? Jetons.surface2 : "transparent"
-                    Texte { visible: !entreeCategorie.saisieOuverte; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; text: "+  Catégorie"; color: Jetons.texte2 }
-                    TextField {
-                        id: saisieCategorie
-                        visible: entreeCategorie.saisieOuverte
-                        anchors.fill: parent
-                        placeholderText: "Son nom"
-                        Accessible.name: "Nom de la nouvelle catégorie"
-                        font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
-                        color: Jetons.texte; leftPadding: 0.7 * Jetons.u
-                        background: Rectangle { color: Jetons.fond; border.width: saisieCategorie.activeFocus ? 0.2 * Jetons.u : 1; border.color: saisieCategorie.activeFocus ? Jetons.crete : Jetons.trait }
-                        onAccepted: fenetre.creerCategorie(text)
-                        Keys.onEscapePressed: { entreeCategorie.saisieOuverte = false; fenetre.refusCategorie = "" }
-                        // Cliquer ailleurs sans rien avoir tapé referme le champ : il ne doit pas rester ouvert pour rien.
-                        onActiveFocusChanged: if (!activeFocus && text.trim() === "") { entreeCategorie.saisieOuverte = false; fenetre.refusCategorie = "" }
-                    }
-                    Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: entreeCategorie.activeFocus }
-                    HoverHandler { id: survolCategorie; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { enabled: !entreeCategorie.saisieOuverte; onTapped: entreeCategorie.ouvrirSaisie() }
-                    Keys.onReturnPressed: if (!saisieOuverte) ouvrirSaisie()
-                    Keys.onPressed: event => fenetre.toucheRail(event, entreeCategorie)
-                }
-                Texte { visible: fenetre.refusCategorie !== ""; width: parent.width; leftPadding: 0.7 * Jetons.u; wrapMode: Text.WordWrap; elide: Text.ElideNone
-                    text: fenetre.refusCategorie; color: Jetons.crete; taille: 0.87 * Jetons.u }
-            }
-            // Réglages : en bas du rail, carré au filet (ce n'est pas un rayon, il n'a pas d'encre).
-            Rectangle {
-                id: entreeReglages
-                readonly property bool actif: fenetre.vue === "reglages"
-                Accessible.role: Accessible.PageTab
-                Accessible.name: "Réglages"
-                Accessible.selected: actif
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: Jetons.canape ? fenetre.marge : 0.6 * Jetons.u; rightMargin: 0.6 * Jetons.u; bottomMargin: 0.8 * Jetons.u }
-                height: 2.6 * Jetons.u
-                activeFocusOnTab: true
-                color: actif || survolReglages.hovered ? Jetons.surface2 : "transparent"
-                border.width: activeFocus ? 0.2 * Jetons.u : 0
-                border.color: Jetons.crete
-                Rectangle { id: carreReglages; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: "transparent"; border.width: 1; border.color: Jetons.texte2 }
-                Texte { anchors { left: carreReglages.right; leftMargin: 0.7 * Jetons.u; verticalCenter: parent.verticalCenter }
-                    text: "Réglages"; graisse: entreeReglages.actif ? 700 : 500 }
-                HoverHandler { id: survolReglages; cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: fenetre.aller("reglages") }
-                Keys.onReturnPressed: fenetre.aller("reglages")
-                Keys.onPressed: event => fenetre.toucheRail(event, entreeReglages)
-            }
-        }
+        Rail { id: rail; hote: fenetre; pied: pied }
 
         // --- Contenu ---
         Item {
@@ -1779,200 +1611,7 @@ ApplicationWindow {
     }
 
     // ================= Lecteur vidéo : habillage par-dessus l'image =================
-    Item {
-        id: habillage
-        parent: scene
-        z: 2
-        anchors.fill: parent
-        visible: fenetre.videoOuverte
-        property bool montre: true
-        property bool barreEnMain: false       // la barre a été appelée à la télécommande : les flèches la parcourent
-        onMontreChanged: if (!montre) barreEnMain = false
-        onVisibleChanged: {
-            barreEnMain = false
-            // Lecture finie ou arrêtée : le focus retourne à la bibliothèque, sinon plus aucune flèche ne répond.
-            if (!visible && Jetons.canape) Qt.callLater(fenetre.ficheOuverte === "" ? fenetre.entrerContenu : ficheTitre.reprendreFocus)
-        }
-        function montrer() { montre = true; cacher.restart() }
-        // L'habillage s'efface après trois secondes sans geste, pour laisser l'image seule.
-        Timer { id: cacher; interval: habillage.barreEnMain ? 8000 : 3000; onTriggered: if (!lecteur.enPause && !voletReglages.visible) habillage.montre = false }
-
-        MouseArea {
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: habillage.montre ? Qt.ArrowCursor : Qt.BlankCursor
-            onPositionChanged: habillage.montrer()
-            onClicked: { lecteur.basculerPause(); habillage.montrer() }
-            onDoubleClicked: fenetre.visibility = fenetre.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
-        }
-
-        // Haut : retour et titre, dans un cartouche opaque.
-        Row {
-            visible: habillage.montre
-            x: fenetre.marge; y: fenetre.margeV
-            spacing: 0
-            Rectangle {
-                width: retour.width; height: retour.height; color: Jetons.fond
-                Bouton { id: retour; texte: "Retour"; onClique: fenetre.arreterLecture() }
-            }
-            Rectangle {
-                height: retour.height
-                width: titreVideo.implicitWidth + 2.2 * Jetons.u
-                color: Jetons.fond
-                Rectangle { id: encreVideo; x: 0.8 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(fenetre.enCours.rayon || "accueil").encre }
-                Titre { id: titreVideo; anchors { left: encreVideo.right; leftMargin: 0.7 * Jetons.u; verticalCenter: parent.verticalCenter }
-                text: fenetre.enChaine ? fenetre.chaineSuivie.titre + "  ·  Chaîne " + fenetre.chaineSuivie.numero + " · " + fenetre.chaineSuivie.nom : (fenetre.extraitsLus.length > 0 ? "Extrait · " : "") + (fenetre.enCours.titre || "") }
-            }
-        }
-
-        // Bandeau de la chaîne suivie : s'efface au repos avec le reste de l'habillage.
-        Rectangle {
-            id: bandeauChaine
-            visible: habillage.montre && fenetre.enChaine
-            x: fenetre.marge
-            anchors { bottom: parent.bottom; bottomMargin: barreLecture.height + Jetons.u }
-            width: Math.min(27 * Jetons.u, parent.width - 2 * fenetre.marge)
-            height: texteBandeau.height + 1.6 * Jetons.u
-            color: Jetons.fond
-            border.width: 1
-            border.color: Jetons.trait
-            readonly property var c: fenetre.chaineSuivie
-            function heureDite(m) { return (Math.floor(m / 60) % 24) + " h " + String(Math.floor(m % 60)).padStart(2, "0") }
-            MouseArea { anchors.fill: parent }      // un clic sur le bandeau ne met pas en pause
-            Rectangle { width: 0.5 * Jetons.u; height: parent.height; color: Jetons.rayon(bandeauChaine.c.encre || "accueil").encre }
-            Column {
-                id: texteBandeau
-                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 1.5 * Jetons.u; rightMargin: Jetons.u }
-                spacing: 0.2 * Jetons.u
-                Texte { width: parent.width; font.features: ({ "tnum": 1 }); text: (bandeauChaine.c.numero || "") + "  " + (bandeauChaine.c.nom || "") }
-                Texte { width: parent.width; taille: 1.3 * Jetons.u; graisse: 700; color: Jetons.crete; text: bandeauChaine.c.titre || "" }
-                Texte { width: parent.width; text: bandeauChaine.c.enDirect ? "Pris en cours de route · fin à " + bandeauChaine.heureDite(bandeauChaine.c.fin || 0) : "Depuis le début" }
-                // Hors direct, on a quitté l'horaire de la chaîne : la suite annoncée est le retour à l'antenne.
-                Texte {
-                    width: parent.width
-                    readonly property var ensuite: bandeauChaine.c.ensuite || ({})
-                    text: ensuite.titre !== undefined ? "Ensuite : " + ensuite.titre + ", à " + bandeauChaine.heureDite(ensuite.debut) : "Ensuite : retour sur la chaîne"
-                }
-                Item { width: 1; height: 0.3 * Jetons.u }
-                Texte { width: parent.width; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u; text: "Flèches haut et bas : changer de chaîne" }
-            }
-        }
-
-        // Passer le générique : reste à l'écran même quand l'habillage s'est effacé, le temps du générique.
-        Rectangle {
-            visible: fenetre.dansGenerique && !voletReglages.visible
-            anchors { right: parent.right; bottom: parent.bottom; rightMargin: fenetre.marge; bottomMargin: barreLecture.height + Jetons.u }
-            width: boutonGenerique.width; height: boutonGenerique.height
-            color: Jetons.fond
-            Bouton { id: boutonGenerique; principal: true; texte: "Passer le générique"; onClique: fenetre.passerGenerique() }
-        }
-
-        // Épisode suivant : annoncé en fin d'épisode (voir annoncerEpisode), au même endroit que « Passer le générique ».
-        Rectangle {
-            visible: fenetre.episodePropose !== ""
-            anchors { right: parent.right; bottom: parent.bottom; rightMargin: fenetre.marge; bottomMargin: barreLecture.height + Jetons.u }
-            width: annonceEpisode.width + 2 * Jetons.u; height: annonceEpisode.height + 2 * Jetons.u
-            color: Jetons.fond
-            border.width: 1; border.color: Jetons.trait
-            Accessible.role: Accessible.AlertMessage
-            Accessible.name: "Épisode suivant dans " + fenetre.decompte + " secondes : " + fenetre.titreEpisodePropose
-            Column {
-                id: annonceEpisode
-                x: Jetons.u; y: Jetons.u
-                spacing: 0.6 * Jetons.u
-                Texte { color: Jetons.texte2; text: "Épisode suivant dans " + fenetre.decompte + " s" }
-                Titre { width: Math.min(implicitWidth, 28 * Jetons.u); taille: 1.4 * Jetons.u; text: fenetre.titreEpisodePropose }
-                Row {
-                    spacing: 0.6 * Jetons.u
-                    Bouton { principal: true; texte: "Lire maintenant"; onClique: fenetre.lancerEpisodePropose() }
-                    Bouton { texte: "Arrêter"; onClique: fenetre.arreterLecture() }
-                }
-                Texte { color: Jetons.texte2; taille: 0.8 * Jetons.u; text: Jetons.canape ? "OK : lire maintenant · Retour : arrêter" : "Entrée : lire maintenant · Échap : arrêter" }
-            }
-        }
-
-        // Bas : fil de lecture, temps, commandes.
-        Rectangle {
-            id: barreLecture
-            visible: habillage.montre
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            // Fenêtre étroite ou mode canapé : les commandes de droite passent sur une seconde ligne plutôt que de recouvrir celles de gauche.
-            readonly property bool serree: filVideo.width - commandesGauche.width - commandesDroite.fixes - 2 * Jetons.u < 14 * Jetons.u
-            height: (serree ? 10.9 : 7.4) * Jetons.u + fenetre.margeV
-            color: "#e60c0c0c"
-            Fil {
-                id: filVideo
-                anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: fenetre.marge; rightMargin: fenetre.marge; topMargin: 0.9 * Jetons.u }
-                part: lecteur.duree > 0 ? lecteur.position / lecteur.duree : 0
-                onChercher: part => lecteur.allerA(part * lecteur.duree)
-            }
-            Texte { anchors { left: filVideo.left; top: filVideo.bottom; topMargin: 0.2 * Jetons.u }
-                text: Jetons.duree(lecteur.position); font.features: ({ "tnum": 1 }) }
-            Texte {
-                anchors { right: filVideo.right; top: filVideo.bottom; topMargin: 0.2 * Jetons.u }
-                font.features: ({ "tnum": 1 })
-                text: "reste " + Jetons.duree(lecteur.duree - lecteur.position) + " · fin à " + fenetre.heureDeFin()
-            }
-            Row {
-                id: commandesGauche
-                anchors { left: filVideo.left; top: filVideo.bottom; topMargin: 2 * Jetons.u }
-                spacing: 0.4 * Jetons.u
-                Bouton { principal: true; texte: lecteur.enPause ? "Lecture" : "Pause"; onClique: lecteur.basculerPause() }
-                Bouton { texte: "− " + fenetre.sautArriere + " s"; onClique: lecteur.sauter(-fenetre.sautArriere) }
-                Bouton { texte: "+ " + fenetre.sautAvant + " s"; onClique: lecteur.sauter(fenetre.sautAvant) }
-                Bouton { texte: "Précédent"; visible: fenetre.file.length > 1; onClique: fenetre.precedent() }
-                Bouton { texte: "Suivant"; visible: fenetre.file.length > 1; onClique: fenetre.suivant() }
-            }
-            Row {
-                id: commandesDroite
-                anchors { right: filVideo.right; top: filVideo.bottom; topMargin: (barreLecture.serree ? 5.5 : 2) * Jetons.u }
-                spacing: 0.4 * Jetons.u
-                // Les libellés de pistes viennent des fichiers et peuvent être très longs : « Son » et « Sous-titres » se partagent
-                // ce qui reste de la barre une fois comptés les autres boutons, pour ne jamais recouvrir les commandes de gauche.
-                readonly property real fixes: (boutonGenerique2.visible ? boutonGenerique2.width + spacing : 0) + boutonImageSon.width + boutonPleinEcran.width + boutonSoiree.width + (boutonSuite.visible ? boutonSuite.width + spacing : 0) + (boutonExtrait.visible ? boutonExtrait.width + spacing : 0) + 4 * spacing
-                readonly property real placePistes: filVideo.width - fixes - (barreLecture.serree ? 0 : commandesGauche.width + 2 * Jetons.u)
-                Bouton {
-                    readonly property var choisie: lecteur.pistesSon.find(p => p.choisie)
-                    visible: lecteur.pistesSon.length > 0
-                    largeurMax: commandesDroite.placePistes / 2
-                    texte: "Son : " + (choisie ? choisie.libelle : "coupé") + (lecteur.pistesSon.length > 1 ? "  (" + lecteur.pistesSon.length + " pistes)" : "")
-                    onClique: lecteur.pisteSonSuivante()
-                }
-                Bouton {
-                    readonly property var choisis: lecteur.sousTitres.find(p => p.choisie)
-                    visible: lecteur.sousTitres.length > 0
-                    largeurMax: commandesDroite.placePistes / 2
-                    texte: "Sous-titres : " + (choisis ? choisis.libelle : "aucun")
-                    onClique: lecteur.sousTitresSuivants()
-                }
-                Bouton {
-                    id: boutonGenerique2
-                    visible: fenetre.estEpisode
-                    texte: fenetre.aUnRepere ? "Oublier le générique" : fenetre.debutMarque < 0 ? "Générique : début" : "Générique : fin"
-                    onClique: fenetre.marquerGenerique()
-                }
-                // Hors chaîne (on n'y choisit pas ce qui passe) et hors lecture d'extraits (un extrait d'extrait n'aurait pas de sens).
-                Bouton {
-                    id: boutonExtrait
-                    visible: !fenetre.enChaine && fenetre.extraitsLus.length === 0
-                    texte: fenetre.debutExtrait < 0 ? "Extrait : début" : "Extrait : fin"
-                    principal: fenetre.debutExtrait >= 0
-                    onClique: fenetre.marquerExtrait()
-                }
-                // La file n'a de bouton que lorsqu'elle contient quelque chose : la barre est déjà chargée.
-                Bouton {
-                    id: boutonSuite
-                    visible: fenetre.aSuivre.length > 0
-                    texte: "À suivre (" + fenetre.aSuivre.length + ")"
-                    principal: voletSuite.visible
-                    onClique: { voletReglages.visible = false; voletSuite.ouvert = !voletSuite.ouvert }
-                }
-                Bouton { id: boutonSoiree; texte: "Soirée"; principal: fenetre.soiree; onClique: fenetre.soiree = !fenetre.soiree }
-                Bouton { id: boutonImageSon; texte: "Image et son"; principal: voletReglages.visible; onClique: { voletSuite.ouvert = false; voletReglages.visible = !voletReglages.visible } }
-                Bouton { id: boutonPleinEcran; texte: "Plein écran"; onClique: fenetre.visibility = fenetre.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }
-            }
-        }
-    }
+    HabillageLecteur { id: habillage; hote: fenetre; parent: scene; voletReglages: voletReglages; voletSuite: voletSuite; ficheTitre: ficheTitre }
 
     // Volet « À suivre » : la file, à droite de l'image comme le volet Image et son (l'un ferme l'autre).
     Rectangle {
@@ -1988,7 +1627,7 @@ ApplicationWindow {
         Keys.onPressed: event => fenetre.toucheSpatiale(event, voletSuite, null)
         anchors { right: parent.right; top: parent.top; rightMargin: fenetre.marge; topMargin: fenetre.margeV }
         width: 26 * Jetons.u
-        height: Math.min(contenuSuite.implicitHeight + 2 * Jetons.u, parent.height - fenetre.margeV - barreLecture.height - 0.8 * Jetons.u)
+        height: Math.min(contenuSuite.implicitHeight + 2 * Jetons.u, parent.height - fenetre.margeV - habillage.barreLecture.height - 0.8 * Jetons.u)
         color: Jetons.fond; border.width: 1; border.color: Jetons.trait
         clip: true
         Column {
@@ -2028,7 +1667,7 @@ ApplicationWindow {
         visible: false
         chemin: fenetre.enCours.chemin || ""
         sortie: lecteur.sortieSon
-        anchors { right: parent.right; top: parent.top; bottom: parent.bottom; rightMargin: fenetre.marge; topMargin: fenetre.margeV; bottomMargin: barreLecture.height + 0.8 * Jetons.u }
+        anchors { right: parent.right; top: parent.top; bottom: parent.bottom; rightMargin: fenetre.marge; topMargin: fenetre.margeV; bottomMargin: habillage.barreLecture.height + 0.8 * Jetons.u }
         onComparer: actif => { lecteur.comparer(actif); fenetre.compare = actif }
     }
     // Étiquettes de la comparaison : posées de part et d'autre du filet que dessine le lecteur au milieu de l'image.
