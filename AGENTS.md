@@ -514,3 +514,20 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
 - `test_synchro.py` a échoué une fois sur quatre passages (« état final non déposé », fichier .tmp disparu) : essai instable à
   examiner, le code de synchro n'a pas été touché dans cette version.
 - NON FAIT : les 530 classiques et les séries dans l'appli elle-même ; lecture d'un film depuis le NAS dans cet essai.
+
+## 0.12.2 (2026-12-13) : troisième passe, pour les grands classiques du NAS
+
+- Mesure `essais/taux_reel.py` : classiques 506 sur 520 (10 fichiers « 1x01 » sont désormais lus comme des épisodes),
+  animation 132 sur 143, séries 15 sur 16. Chaque fiche changée par cette passe a été relue : les fausses ont été éliminées
+  (« Tortue Ninja 2025 », « Hôtel Transylvanie » pour le 3, « Les Âmes noires » pour Cobra, « M. Chicken » pour « Mme Muir »).
+- `noms.py` : `_coupe_ici` (mots tantôt étiquette, tantôt titre : « English », « French », « Cut », « Ultimate », « Light », « DC ») ;
+  signature d'équipe « -Nom » en fin ; « 1982-2007 » ; de deux années séparées par un mot, la première ; « Partie 1 » ;
+  « Director S Cut », « Original Version », « Revisited » ; « + » pour espaces ; « 1x01 » entouré de tirets bas.
+- `fiches.py` : `choisir` accepte le même titre aux espaces près et le second étage d'un titre (« Les Deux Tours ») ; mode `strict`
+  pour les variantes (même titre exigé, année concordante si connue) ; `_chercher_raccourci` en dernier recours (mots retirés à la
+  fin puis au début, titre exact exigé, jamais un numéro de suite retiré).
+- Restent sans fiche (14 classiques) : accents cassés (« Il tait une fois en Am rique »), fautes (« Chasse à l'hommet », « Lugwig »,
+  « Deliver Usom Evil », « E of Tom »), mots collés (« Outofafrica », « Fullmetal », « Blackrain »), titres différents chez TMDB
+  (« 48h », « Rencontres du 3eme type », « Tortue ninja I », « Le fantôme et Mme Muir », « Ring 0 Bâsudei »), « Quant+Harry… ».
+  C'est le rôle de la page « Sans fiche ».
+- Pas relu : l'ensemble des fiches « ok~ » (retenues sans titre identique), seulement celles que cette passe a changées.

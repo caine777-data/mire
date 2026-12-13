@@ -53,7 +53,7 @@ SIMILITUDE_MIN = 0.85
 LONGUEUR_MIN_APPROCHE = 8
 RESULTATS_APPROCHES = 3
 # Quand le titre lu ne donne rien, on réessaie avec ce qu'il devient une fois retiré ce que TMDB n'écrit pas.
-SUITE_NUMERO_UN = re.compile(r" 1$")                    # « Hellboy 1 » : le premier d'une suite ne porte pas de numéro
+SUITE_NUMERO_UN = re.compile(r" (?:1|I)$")                    # « Hellboy 1 » : le premier d'une suite ne porte pas de numéro
 ETIQUETTE_TRONQUEE = re.compile(r" True$")              # « Le Chat Potte True » : reste de « TRUEFRENCH »
 NUMERO_EN_TETE = re.compile(r"^\d{1,3} (?=\D)")         # « 23 Munich » : numéro de rangement (« 12 Angry Men » est trouvé avant)
 MOTS_COLLES = re.compile(r"(?<=[a-z])(?=[A-Z][a-z])")   # « TheExorcist »
@@ -63,6 +63,8 @@ PARTIE_MIN = 4                                          # lettres : en dessous, 
 # Sans réponse pour un titre trop bavard (« Kiss Kiss Bang Bang Shane Black »), on redemande en retirant les derniers mots.
 MOTS_RETIRES_MAX = 3
 MOTS_GARDES_MIN = 1
+MOTS_FIN_ILLISIBLES = 2                 # « Ph x » pour « Phénix » : un mot aux accents cassés en fait deux
+MOTS_DEBUT_MIN = 4                      # mots : en dessous, « commence par » rapproche des films sans rapport
 PROPOSITIONS_MAX = 8                    # au-delà, la liste ne tient plus sur une page et le bon film n'y est presque jamais
 RESUME_COURT = 160                      # caractères du résumé montrés dans une proposition
 MESSAGE_ARRET = "TMDB ne répond pas. La recherche reprendra au prochain lancement, ou avec « Relancer »."
@@ -103,7 +105,7 @@ def _proche(cherche: str, trouve: str) -> bool:
     return difflib.SequenceMatcher(None, cherche, trouve).ratio() >= SIMILITUDE_MIN
 
 
-def choisir(resultats: list[dict], titre: str, annee: int, est_une_serie: bool = False) -> dict | None:
+def choisir(resultats: list[dict], titre: str, annee: int, est_une_serie: bool = False, strict: bool = False) -> dict | None:
     """Le résultat de la recherche qui correspond au fichier, ou None s'il n'y en a pas d'assez sûr.
 
     Mieux vaut une carte sans jaquette qu'une mauvaise jaquette : on ne retient un résultat que si
@@ -120,9 +122,22 @@ def choisir(resultats: list[dict], titre: str, annee: int, est_une_serie: bool =
     def annee_concorde(resultat: dict) -> bool:
         return bool(annee) and annee_de(resultat) > 0 and abs(annee_de(resultat) - annee) <= ECART_ANNEE
 
-    meme_titre = [r for r in resultats if cherche in (normaliser(r.get(cle_titre) or ""), normaliser(r.get(cle_origine) or ""))]
+    def est_ce_titre(resultat: dict) -> bool:
+        """Même titre, aux espaces près (« Fullmetal jacket »), ou partie d'un titre à deux étages
+        (« Les Deux Tours » pour « Le Seigneur des anneaux : Les Deux Tours »)."""
+        for ecrit in (resultat.get(cle_titre) or "", resultat.get(cle_origine) or ""):
+            if cherche.replace(" ", "") == normaliser(ecrit).replace(" ", ""):
+                return True
+            if len(cherche) >= LONGUEUR_MIN_APPROCHE and cherche in (normaliser(partie) for partie in re.split(r" ?: | - ", ecrit)[1:]):
+                return True
+        return False
+
+    meme_titre = [r for r in resultats if est_ce_titre(r)]
     if meme_titre:
         return next((r for r in meme_titre if annee_concorde(r)), meme_titre[0])
+    if strict:
+        # Titre réécrit par une variante (« Anime » tiré de « Cobra - Anime - Edition ») : seul le même titre compte.
+        return None
     if resultats and annee_concorde(resultats[0]):
         return resultats[0]
     if not annee:
@@ -177,13 +192,47 @@ def chercher(titre: str, annee: int, est_une_serie: bool, cle: str, appel=demand
         # L'année tirée du nom du fichier est parfois fausse : on retente sans elle.
         del parametres["first_air_date_year" if est_une_serie else "year"]
         resultats = appel("/search/tv" if est_une_serie else "/search/movie", parametres, cle).get("results", [])
-    retenu = choisir(resultats, titre, annee, est_une_serie)
+    retenu = choisir(resultats, titre, annee, est_une_serie, strict=not replis)
     if retenu is None and replis:
         for autre in variantes(titre):
             retenu = chercher(autre, annee, est_une_serie, cle, appel, replis=False)
-            if retenu is not None:
-                break
+            # La variante n'est plus tout à fait le titre lu : si l'on connaît l'année, elle doit concorder
+            # (« Tortue ninja » 1990 n'est pas le « Tortue Ninja » de 2025).
+            if retenu is not None and (not annee or _annee_concorde(retenu, annee, est_une_serie)):
+                return retenu
+        return _chercher_raccourci(titre, annee, est_une_serie, cle, appel)
     return retenu
+
+
+def _annee_concorde(resultat: dict, annee: int, est_une_serie: bool) -> bool:
+    an = (resultat.get("first_air_date" if est_une_serie else "release_date") or "")[:4]
+    return an.isdigit() and abs(int(an) - annee) <= ECART_ANNEE
+
+
+def _chercher_raccourci(titre: str, annee: int, est_une_serie: bool, cle: str, appel) -> dict | None:
+    """Dernier recours pour un titre encombré (« Kiss Kiss Bang Bang Shane Black », « Conan 3 Kalidor La Légende Du Talisman ») :
+    on redemande sans ses derniers mots, puis sans ses premiers. Comme la demande n'est plus le titre lu, on est plus exigeant :
+    le titre trouvé doit être exactement la demande, et l'année concorder quand on la connaît. Sans année, un seul mot ne
+    suffit pas. Un nombre n'est jamais retiré (« Hotel Transylvanie 3 » n'est pas « Hotel Transylvanie »). Avec l'année et un
+    ou deux mots retirés à la fin, un titre qui commence par la demande est accepté (« Harry Potter Et L Ordre Du Ph x »)."""
+    cle_titre, cle_origine = ("name", "original_name") if est_une_serie else ("title", "original_title")
+    mots = titre.split()
+    coupes = [(0, r) for r in range(1, MOTS_RETIRES_MAX + 1)] + [(r, 0) for r in range(1, MOTS_RETIRES_MAX + 1)]
+    for debut, fin in coupes:
+        gardes = mots[debut:len(mots) - fin]
+        # Un nombre retiré à la fin est un numéro de suite : le film cherché n'est plus le même.
+        if len(gardes) < (1 if annee else 2) or any(mot.isdigit() for mot in mots[len(mots) - fin:] if fin):
+            continue
+        demande = normaliser(" ".join(gardes))
+        parametres = {"query": " ".join(gardes), "language": LANGUE, "include_adult": "false"}
+        if annee:
+            parametres["first_air_date_year" if est_une_serie else "year"] = annee
+        for r in appel("/search/tv" if est_une_serie else "/search/movie", parametres, cle).get("results", [])[:RESULTATS_APPROCHES]:
+            ecrits = [normaliser(r.get(cle_titre) or ""), normaliser(r.get(cle_origine) or "")]
+            debut_de_titre = bool(annee) and debut == 0 and fin <= MOTS_FIN_ILLISIBLES and len(gardes) >= MOTS_DEBUT_MIN and any(e.startswith(demande + " ") for e in ecrits)
+            if (demande in ecrits or debut_de_titre) and (not annee or _annee_concorde(r, annee, est_une_serie)):
+                return r
+    return None
 
 
 def details(identifiant: int, est_une_serie: bool, cle: str, appel=demander) -> dict:

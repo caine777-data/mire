@@ -69,6 +69,20 @@ def main() -> int:
         return {"results": [munich] if parametres["query"] == "Munich" else []}
     controler("une variante n'est essayée qu'après l'échec du titre lu",
               fiches.chercher("23 Munich", 2006, False, "cle", repondre_variantes) == munich and appels_variantes[0] == "23 Munich")
+    anneaux = {"id": 121, "title": "Le Seigneur des anneaux : Les Deux Tours", "original_title": "The Lord of the Rings: The Two Towers", "release_date": "2002-12-18"}
+    controler("le second étage d'un titre suffit", fiches.choisir([anneaux], "Les Deux Tours", 0) == anneaux)
+    jacket = {"id": 600, "title": "Full Metal Jacket", "original_title": "Full Metal Jacket", "release_date": "1987-06-26"}
+    controler("même titre aux espaces près", fiches.choisir([jacket], "Fullmetal jacket", 0) == jacket)
+    def repondre_raccourcis(chemin, parametres, cle):
+        reponses = {"Kiss Kiss Bang Bang": [{"id": 5236, "title": "Kiss Kiss Bang Bang", "original_title": "Kiss Kiss Bang Bang", "release_date": "2005-09-05"}],
+                    "Hotel Transylvanie": [{"id": 76492, "title": "Hôtel Transylvanie", "original_title": "Hotel Transylvania", "release_date": "2012-09-20"}],
+                    "Tortue ninja": [{"id": 9, "title": "Tortue Ninja", "original_title": "Tortue Ninja", "release_date": "2025-01-01"}],
+                    "Anime": [{"id": 8, "title": "Les Âmes noires", "original_title": "Anime nere", "release_date": "2014-09-18"}]}
+        return {"results": reponses.get(parametres["query"], [])}
+    controler("titre encombré : retrouvé sans ses derniers mots", (fiches.chercher("Kiss Kiss Bang Bang Shane Black", 2005, False, "cle", repondre_raccourcis) or {}).get("id") == 5236)
+    controler("un numéro de suite n'est jamais retiré", fiches.chercher("Hotel Transylvanie 3", 0, False, "cle", repondre_raccourcis) is None)
+    controler("une variante dont l'année ne concorde pas est refusée", fiches.chercher("Tortue ninja I", 1990, False, "cle", repondre_raccourcis) is None)
+    controler("une variante ne se contente pas de l'année", fiches.chercher("Cobra - Anime - Edition", 2015, False, "cle", repondre_raccourcis) is None)
     controler("aucun résultat : rien", fiches.choisir([], "Inconnu", 2000) is None)
     serie = {"id": 7, "name": "Hautes Terres", "original_name": "Highlands", "first_air_date": "2020-01-01"}
     controler("série : comparée sur « name »", fiches.choisir([serie], "hautes terres", 0, est_une_serie=True) == serie)

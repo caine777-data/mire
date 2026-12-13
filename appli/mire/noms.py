@@ -27,20 +27,27 @@ _PARASITES = {
     "hdr", "hdr10", "hdr10+", "dv", "dovi", "sdr", "ac3", "eac3", "ddp", "dd", "dd5", "ddp5", "dts", "dts-hd",
     "dtshd", "truehd", "atmos", "aac", "flac", "mp3", "opus", "5.1", "7.1", "2.0", "6ch", "2ch",
     # langues et versions
-    "french", "truefrench", "vff", "vfq", "vfi", "vf", "vf2", "vostfr", "vost", "vo", "multi", "subfrench",
-    "english", "eng", "fra", "fre", "dual", "dubbed", "subbed",
+    "truefrench", "vff", "vfq", "vfi", "vf", "vf2", "vostfr", "vost", "vo", "multi", "subfrench",
+    "eng", "fra", "fre", "dubbed", "subbed", "vfilight",
     # éditions et étiquettes de diffusion
-    "extended", "unrated", "remastered", "proper", "repack", "internal", "limited", "imax", "uncut", "complete",
+    "unrated", "remastered", "repack", "imax", "uncut", "revisited", "redux",
     "integrale", "intégrale", "hdlite", "tvriphd", "multilangues",
 }
+# Mots qui sont tantôt une étiquette, tantôt un mot de titre (« The English Patient », « The French Connection »,
+# « Blade Runner Ultimate 1982 »). Ils ne coupent le titre qu'écrits en capitales, ou suivis d'une autre étiquette,
+# ou, pour les mentions d'édition, suivis de l'année ou de rien.
+_LANGUES_AMBIGUES = {"english", "french", "dual", "limited", "complete", "internal", "proper", "extended"}
+_EDITIONS_AMBIGUES = {"cut", "ultimate", "light"}
 # Langues en deux lettres : des étiquettes seulement en majuscules (« en » est aussi un mot de titre).
-_ETIQUETTES_MAJUSCULES = {"FR", "EN", "VL"}
+_ETIQUETTES_MAJUSCULES = {"FR", "EN", "VL", "BR", "DC"}        # « DC » : director's cut, sauf en tête (« DC Showcase »)
 _AUTOUR_ANNEE = "()-–"      # « (1994) », « -1971 »
 _AN = r"(?:19|20)\d{2}"     # une année, à encadrer selon le cas
 # Mot posé à la place d'une mention d'édition ou d'une étiquette collée : c'est un parasite, le titre s'arrête là.
 _BORNE = "multi"
 # « Dark Star Version cinéma », « Kingdom Of Heaven Director s Cut » : la mention d'édition n'est pas dans le titre.
-_EDITIONS = re.compile(r"\b(?:version[ ._](?:cin[ée]ma|longue|courte|int[ée]grale|restaur[ée]e)|director'?s? ?s? cut|final cut)\b", re.I)
+_EDITIONS = re.compile(r"\b(?:version[ ._](?:cin[ée]ma|longue|courte|int[ée]grale|restaur[ée]e)|original[ ._]version"
+                       r"|director[ ._']*s?[ ._]*cut|final[ ._]cut)\b", re.I)
+_PARTIE = re.compile(r"[ ._](?:partie|part)[ ._]+\d(?![A-Za-z\d])", re.I)               # « Autant en emporte le vent Partie 1 1939 »
 # « TheExorcistMULTi », « WarrenLight » : étiquette collée à la fin d'un mot du titre.
 _ETIQUETTE_COLLEE = re.compile(r"(?<=[a-z])(?:MULTi|MULTI|Light|LiGHT|TRUEFRENCH|FRENCH|VOSTFR)\b")
 _SERIE = [
@@ -61,7 +68,7 @@ _EMPREINTE = re.compile(r"[ _.-]?\b[0-9a-f]{16,}\b")                        # «
 _SIGNES_PERDUS = re.compile(r"[\[\]{}#^~]")      # « 2016{#^@#]@~#@&&& » : restes de crochets jamais refermés
 _PARENTHESE = re.compile(rf"(?<=\S)\s*\((?!{_AN}\))[^()]*\)")
 _NUMERO_COLLE_EN_TETE = re.compile(r"^\s*\d{1,2}-?(?=[A-Z][a-z])")          # « 1The Hobbit », « 3-War for the Planet »
-_NUMERO_DE_RANGEMENT = re.compile(r"^\s*0\d{1,3}[ .]+(?=\D)")               # « 03 Avengers », « 0102.Excalibur »
+_NUMERO_DE_RANGEMENT = re.compile(r"^\s*0\d{1,3}[ .-]+(?=\D)")              # « 03 Avengers », « 0102.Excalibur », « 0075-Barry Lyndon »
 # Nom de fichier qui ne dit rien du film : c'est alors le dossier qui le nomme.
 _ILLISIBLE = re.compile(r"^(?:film|movie|video|sample|(?:vts|title|cd|part|disc|dvd)[ _]?\d+.*)?$", re.I)
 MOT_COMMUN_MIN = 3          # lettres : en dessous, deux noms qui partagent un mot ne se ressemblent pas pour autant
@@ -86,7 +93,8 @@ def _mots(texte: str) -> list[str]:
     """Découpe en mots. Points et tirets bas séparent, sauf dans « 5.1 », « H.264 », « DTS-HD »."""
     texte = _EDITIONS.sub(f" {_BORNE} ", _ETIQUETTE_COLLEE.sub(f" {_BORNE} ", texte.replace("@", " ")))
     texte = re.sub(r"\b([hH])\.(26[45])\b", r"\1\2", texte)                 # H.264 reste un seul mot
-    texte = re.sub(rf"(?<=\d)\.(?={_AN}\b)", " ", texte)                    # « 2049.2017 », « 13.1995 »
+    texte = re.sub(rf"(?<=\d)\.(?={_AN}(?!\d))", " ", texte)                # « 2049.2017 », « 13.1995 », « 2.1987VFI »
+    texte = re.sub(rf"(?<!\d)({_AN})-{_AN}(?!\d)", r"\1 ", texte)           # « 1982-2007 » : sortie, puis remontage
     texte = re.sub(r"(?<=\d{4})\.(?=\d{3,4}[pi]\b)", " ", texte)            # « 2019.1080p »
     texte = re.sub(rf"(?<!\d)({_AN})\.?(?=[257]\.[01](?!\d))", r"\1 ", texte)   # « 19995.1 », « 1983.5.1 » : son collé à l'année
     texte = re.sub(rf"(?<!\d)({_AN})(?=(?:480|576|720|1080|2160)[pi]?(?!\d))", r"\1 ", texte)   # « 19871080Light »
@@ -115,9 +123,30 @@ def _titre_propre(mots: list[str]) -> str:
     return re.sub(r"\s+", " ", titre.replace("(", " ").replace(")", " ")).strip(" -–")
 
 
+def _coupe_ici(mots: list[str], rang: int) -> bool:
+    """Vrai si le titre s'arrête à ce mot."""
+    mot = mots[rang]
+    nu = mot.lower().strip("()-,")
+    suivant = mots[rang + 1] if rang + 1 < len(mots) else None
+    if nu in _LANGUES_AMBIGUES or nu in _EDITIONS_AMBIGUES:
+        if mot.isupper() and len(mots) > 1:
+            return True
+        if rang == 0:
+            return False                        # « French Connection II », « Light of My Life »
+        if suivant is not None and _est_parasite(suivant):
+            return True
+        return nu in _EDITIONS_AMBIGUES and (suivant is None or _est_une_annee(suivant))
+    if mot.strip("()-,") == "DC" and rang == 0:
+        return False
+    # « Love Story -Kriss », « 1996 -Plop- » : un mot précédé d'un tiret, en fin de nom, est une signature d'équipe.
+    if rang > 0 and len(mot) > 2 and mot.startswith("-") and not _est_une_annee(mot) and all(m.strip("-") == "" for m in mots[rang + 1:]):
+        return True
+    return _est_parasite(mot)
+
+
 def _couper_aux_parasites(mots: list[str]) -> list[str]:
-    for rang, mot in enumerate(mots):
-        if _est_parasite(mot):
+    for rang in range(len(mots)):
+        if _coupe_ici(mots, rang):
             return mots[:rang]
     return mots
 
@@ -135,7 +164,13 @@ def _separer_annee(mots: list[str]) -> tuple[list[str], int | None]:
     candidats = [rang for rang in candidats if rang > 0]
     if not candidats:
         return mots, None
-    rang = candidats[-1]
+    # « Blade Runner 2049 2017 » : de deux années qui se suivent, la seconde est la sortie. « Jumeaux 1988 JuJu 2015 » :
+    # séparées par un mot, la première est la sortie et la suite n'est plus le titre.
+    rang = candidats[0]
+    while rang + 1 in candidats:
+        rang += 1
+    if mots[rang - 1] in ("-", "–") and candidats[-1] != rang:
+        rang = candidats[-1]
     # « James Bond 007 - 1964 - Goldfinger » : l'année entre deux tirets sépare la collection du film.
     suite = [mot for mot in mots[rang + 2:] if mot.strip("-–")]
     if mots[rang - 1] in ("-", "–") and mots[rang + 1:rang + 2] in (["-"], ["–"]) and suite:
@@ -157,7 +192,9 @@ def _titre_et_annee(texte: str) -> tuple[str, int | None, bool]:
 def _nettoyer(nom: str) -> str:
     """Retire ce qui entoure le titre : crochets, empreinte, numéro de collection ou de rangement, parenthèses bavardes."""
     texte = _ENREGISTREMENT_TELE.sub("", _ENTRE_CROCHETS.sub(" ", nom))
-    texte = _SIGNES_PERDUS.sub(" ", texte)
+    texte = _PARTIE.sub(" ", _SIGNES_PERDUS.sub(" ", texte)).replace("_", " ")
+    if " " not in texte.strip():
+        texte = texte.replace("+", " ")         # « Quant+Harry+Rencontre+Sally » : des « + » à la place des espaces
     texte = _NUMERO_DE_COLLECTION.sub("", _EMPREINTE.sub("", texte))
     texte = _NUMERO_DE_RANGEMENT.sub("", _NUMERO_COLLE_EN_TETE.sub("", texte))
     return _PARENTHESE.sub(" ", texte)
