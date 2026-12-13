@@ -18,145 +18,169 @@ Rectangle {
     anchors { left: parent.left; top: parent.top; bottom: pied.top }
     color: Jetons.surface
 
-    Column {
-        anchors { fill: parent; leftMargin: Jetons.canape ? hote.marge : 0.6 * Jetons.u; rightMargin: 0.6 * Jetons.u; topMargin: hote.margeV }
-        spacing: 0.25 * Jetons.u
-        Titre { text: "Mire"; graisse: 800; taille: 1.45 * Jetons.u; leftPadding: 0.6 * Jetons.u }
-        // Les barres s'animent tant que Mire travaille en fond ; le survol (ou un clic) dit à quoi.
-        // Un Item autour des barres : « Barres » est une rangée, elle alignerait la zone de survol et l'étiquette.
-        Item {
-            id: barresTitre
-            width: 5 * Jetons.u; height: 0.3 * Jetons.u; x: 0.6 * Jetons.u
-            z: 1
-            readonly property bool enTravail: hote.activite !== ""
-            property bool detailMontre: false
-            onEnTravailChanged: if (!enTravail) detailMontre = false
-            Barres { anchors.fill: parent; enTravail: barresTitre.enTravail }
-            // Zone plus haute que les barres (3 px) et qui couvre le titre : facile à viser.
-            Item {
-                y: -2 * Jetons.u; width: parent.width; height: 2.8 * Jetons.u
-                HoverHandler { id: survolBarres }
-                TapHandler { onTapped: barresTitre.detailMontre = !barresTitre.detailMontre }
-            }
-            Rectangle {
-                visible: barresTitre.enTravail && (survolBarres.hovered || barresTitre.detailMontre)
-                y: parent.height + 0.4 * Jetons.u
-                width: detailActivite.implicitWidth + 1.2 * Jetons.u; height: detailActivite.implicitHeight + 0.6 * Jetons.u
-                color: Jetons.surface; border { width: 1; color: Jetons.trait }
-                Texte { id: detailActivite; anchors.centerIn: parent; text: hote.activite; taille: 0.87 * Jetons.u; color: Jetons.texte2; elide: Text.ElideNone }
-            }
+    // Les entrées défilent quand elles dépassent la hauteur de la colonne (plusieurs catégories, mode Canapé) :
+    // « Réglages » reste fixe en bas. Pas de glissé à la souris ici, il est pris par le rangement des entrées :
+    // la molette fait défiler, et l'entrée qui prend le focus se montre d'elle-même.
+    Flickable {
+        id: defile
+        anchors { left: parent.left; right: parent.right; top: parent.top; bottom: entreeReglages.top; leftMargin: Jetons.canape ? hote.marge : 0.6 * Jetons.u; rightMargin: 0.6 * Jetons.u; topMargin: hote.margeV; bottomMargin: 0.4 * Jetons.u }
+        clip: true
+        interactive: false
+        contentHeight: entrees.implicitHeight
+        readonly property real pasMolette: 2.6 * Jetons.u     // une entrée par cran
+        function borner(y) { return Math.max(0, Math.min(y, contentHeight - height)) }
+        function montrer(entree) {
+            const haut = entree.mapToItem(entrees, 0, 0).y
+            if (haut < contentY) contentY = borner(haut)
+            else if (haut + entree.height > contentY + height) contentY = borner(haut + entree.height - height)
         }
-        Item { width: 1; height: 0.9 * Jetons.u }
-        Repeater {
-            id: rayonsRail
-            model: Jetons.rail
+        onHeightChanged: contentY = borner(contentY)
+        onContentHeightChanged: contentY = borner(contentY)
+        WheelHandler { onWheel: event => defile.contentY = defile.borner(defile.contentY - event.angleDelta.y / 120 * defile.pasMolette) }
+        Column {
+            id: entrees
+            width: defile.width
+            spacing: 0.25 * Jetons.u
+            Titre { text: "Mire"; graisse: 800; taille: 1.45 * Jetons.u; leftPadding: 0.6 * Jetons.u }
+            // Les barres s'animent tant que Mire travaille en fond ; le survol (ou un clic) dit à quoi.
+            // Un Item autour des barres : « Barres » est une rangée, elle alignerait la zone de survol et l'étiquette.
+            Item {
+                id: barresTitre
+                width: 5 * Jetons.u; height: 0.3 * Jetons.u; x: 0.6 * Jetons.u
+                z: 1
+                readonly property bool enTravail: hote.activite !== ""
+                property bool detailMontre: false
+                onEnTravailChanged: if (!enTravail) detailMontre = false
+                Barres { anchors.fill: parent; enTravail: barresTitre.enTravail }
+                // Zone plus haute que les barres (3 px) et qui couvre le titre : facile à viser.
+                Item {
+                    y: -2 * Jetons.u; width: parent.width; height: 2.8 * Jetons.u
+                    HoverHandler { id: survolBarres }
+                    TapHandler { onTapped: barresTitre.detailMontre = !barresTitre.detailMontre }
+                }
+                Rectangle {
+                    visible: barresTitre.enTravail && (survolBarres.hovered || barresTitre.detailMontre)
+                    y: parent.height + 0.4 * Jetons.u
+                    width: detailActivite.implicitWidth + 1.2 * Jetons.u; height: detailActivite.implicitHeight + 0.6 * Jetons.u
+                    color: Jetons.surface; border { width: 1; color: Jetons.trait }
+                    Texte { id: detailActivite; anchors.centerIn: parent; text: hote.activite; taille: 0.87 * Jetons.u; color: Jetons.texte2; elide: Text.ElideNone }
+                }
+            }
+            Item { width: 1; height: 0.9 * Jetons.u }
+            Repeater {
+                id: rayonsRail
+                model: Jetons.rail
+                Rectangle {
+                    id: entree
+                    required property var modelData
+                    readonly property bool actif: hote.vue === modelData.cle
+                    Accessible.role: Accessible.PageTab
+                    Accessible.name: modelData.nom
+                    Accessible.selected: actif
+                    width: parent.width
+                    height: 2.6 * Jetons.u
+                    activeFocusOnTab: true
+                    onActiveFocusChanged: if (activeFocus) defile.montrer(entree)
+                    color: actif ? modelData.encre : survolEntree.hovered || glisseEntree.active ? Jetons.surface2 : "transparent"
+                    z: glisseEntree.active ? 2 : 0
+                    // Une catégorie reprend l'encre d'un rayon : sa pastille est cernée, celle du rayon est pleine.
+                    Rectangle {
+                        id: pastille
+                        readonly property color teinte: entree.actif ? entree.modelData.surEncre : entree.modelData.encre
+                        x: 0.7 * Jetons.u
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 0.7 * Jetons.u; height: width
+                        color: entree.modelData.perso ? "transparent" : teinte
+                        border.width: entree.modelData.perso ? 0.15 * Jetons.u : 0
+                        border.color: teinte
+                    }
+                    // Trait d'insertion : l'entrée qu'on glisse tomberait juste au-dessus de celle-ci.
+                    Rectangle { visible: hote.cibleDepot === entree.modelData.cle; y: -0.2 * Jetons.u; width: parent.width; height: 0.15 * Jetons.u; color: Jetons.crete }
+                    // Glisser une entrée vers le haut ou le bas la change de place ; l'ordre est gardé (voir deposerEntree).
+                    DragHandler {
+                        id: glisseEntree
+                        target: entree
+                        xAxis.enabled: false
+                        onTranslationChanged: hote.cibleDepot = hote.entreeSousLaGlissee(entree)
+                        onActiveChanged: if (!active) hote.deposerEntree(entree.modelData.cle, hote.entreeSousLaGlissee(entree))
+                    }
+                    Texte {
+                        anchors { left: pastille.right; leftMargin: 0.7 * Jetons.u; right: parent.right; verticalCenter: parent.verticalCenter }
+                        text: entree.modelData.nom
+                        graisse: entree.actif ? 700 : 500
+                        color: entree.actif ? entree.modelData.surEncre : Jetons.texte
+                    }
+                    Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: entree.activeFocus }
+                    HoverHandler { id: survolEntree; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: hote.aller(entree.modelData.cle) }
+                    Keys.onReturnPressed: hote.aller(modelData.cle)
+                    Keys.onPressed: event => {
+                        const pas = event.key === Qt.Key_Up ? -1 : event.key === Qt.Key_Down ? 1 : 0
+                        if (pas !== 0 && (event.modifiers & Qt.ControlModifier)) { hote.deplacerEntree(modelData.cle, pas); event.accepted = true }
+                        else hote.toucheRail(event, entree)
+                    }
+                }
+            }
+            // Chaînes n'est pas un rayon : aucune des sept encres ne lui revient. Sa pastille est une mire entière.
             Rectangle {
-                id: entree
-                required property var modelData
-                readonly property bool actif: hote.vue === modelData.cle
+                id: entreeChaines
+                readonly property bool actif: hote.vue === "chaines"
                 Accessible.role: Accessible.PageTab
-                Accessible.name: modelData.nom
+                Accessible.name: "Chaînes"
                 Accessible.selected: actif
                 width: parent.width
                 height: 2.6 * Jetons.u
                 activeFocusOnTab: true
-                color: actif ? modelData.encre : survolEntree.hovered || glisseEntree.active ? Jetons.surface2 : "transparent"
-                z: glisseEntree.active ? 2 : 0
-                // Une catégorie reprend l'encre d'un rayon : sa pastille est cernée, celle du rayon est pleine.
-                Rectangle {
-                    id: pastille
-                    readonly property color teinte: entree.actif ? entree.modelData.surEncre : entree.modelData.encre
-                    x: 0.7 * Jetons.u
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 0.7 * Jetons.u; height: width
-                    color: entree.modelData.perso ? "transparent" : teinte
-                    border.width: entree.modelData.perso ? 0.15 * Jetons.u : 0
-                    border.color: teinte
-                }
-                // Trait d'insertion : l'entrée qu'on glisse tomberait juste au-dessus de celle-ci.
-                Rectangle { visible: hote.cibleDepot === entree.modelData.cle; y: -0.2 * Jetons.u; width: parent.width; height: 0.15 * Jetons.u; color: Jetons.crete }
-                // Glisser une entrée vers le haut ou le bas la change de place ; l'ordre est gardé (voir deposerEntree).
-                DragHandler {
-                    id: glisseEntree
-                    target: entree
-                    xAxis.enabled: false
-                    onTranslationChanged: hote.cibleDepot = hote.entreeSousLaGlissee(entree)
-                    onActiveChanged: if (!active) hote.deposerEntree(entree.modelData.cle, hote.entreeSousLaGlissee(entree))
-                }
-                Texte {
-                    anchors { left: pastille.right; leftMargin: 0.7 * Jetons.u; right: parent.right; verticalCenter: parent.verticalCenter }
-                    text: entree.modelData.nom
-                    graisse: entree.actif ? 700 : 500
-                    color: entree.actif ? entree.modelData.surEncre : Jetons.texte
-                }
-                Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: entree.activeFocus }
-                HoverHandler { id: survolEntree; cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: hote.aller(entree.modelData.cle) }
-                Keys.onReturnPressed: hote.aller(modelData.cle)
-                Keys.onPressed: event => {
-                    const pas = event.key === Qt.Key_Up ? -1 : event.key === Qt.Key_Down ? 1 : 0
-                    if (pas !== 0 && (event.modifiers & Qt.ControlModifier)) { hote.deplacerEntree(modelData.cle, pas); event.accepted = true }
-                    else hote.toucheRail(event, entree)
-                }
+                onActiveFocusChanged: if (activeFocus) defile.montrer(entreeChaines)
+                color: actif || survolChaines.hovered ? Jetons.surface2 : "transparent"
+                Barres { id: pastilleChaines; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width }
+                Texte { anchors { left: pastilleChaines.right; leftMargin: 0.7 * Jetons.u; right: parent.right; verticalCenter: parent.verticalCenter }
+                    text: "Chaînes"; graisse: entreeChaines.actif ? 700 : 500 }
+                Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: entreeChaines.activeFocus }
+                HoverHandler { id: survolChaines; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: hote.aller("chaines") }
+                Keys.onReturnPressed: hote.aller("chaines")
+                Keys.onPressed: event => hote.toucheRail(event, entreeChaines)
+                Rectangle { visible: hote.cibleDepot === hote.finDuRail; y: -0.2 * Jetons.u; width: parent.width; height: 0.15 * Jetons.u; color: Jetons.crete }
             }
-        }
-        // Chaînes n'est pas un rayon : aucune des sept encres ne lui revient. Sa pastille est une mire entière.
-        Rectangle {
-            id: entreeChaines
-            readonly property bool actif: hote.vue === "chaines"
-            Accessible.role: Accessible.PageTab
-            Accessible.name: "Chaînes"
-            Accessible.selected: actif
-            width: parent.width
-            height: 2.6 * Jetons.u
-            activeFocusOnTab: true
-            color: actif || survolChaines.hovered ? Jetons.surface2 : "transparent"
-            Barres { id: pastilleChaines; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width }
-            Texte { anchors { left: pastilleChaines.right; leftMargin: 0.7 * Jetons.u; right: parent.right; verticalCenter: parent.verticalCenter }
-                text: "Chaînes"; graisse: entreeChaines.actif ? 700 : 500 }
-            Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: entreeChaines.activeFocus }
-            HoverHandler { id: survolChaines; cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: hote.aller("chaines") }
-            Keys.onReturnPressed: hote.aller("chaines")
-            Keys.onPressed: event => hote.toucheRail(event, entreeChaines)
-            Rectangle { visible: hote.cibleDepot === hote.finDuRail; y: -0.2 * Jetons.u; width: parent.width; height: 0.15 * Jetons.u; color: Jetons.crete }
-        }
-        // Créer une catégorie : le nom se tape ici même, dans la colonne où elle va apparaître.
-        Rectangle {
-            id: entreeCategorie
-            property bool saisieOuverte: false
-            readonly property bool actif: false
-            function ouvrirSaisie() { saisieOuverte = true; hote.refusCategorie = ""; saisieCategorie.forceActiveFocus() }
-            Accessible.role: Accessible.Button
-            Accessible.name: "Créer une catégorie"
-            Accessible.onPressAction: ouvrirSaisie()
-            width: parent.width
-            height: 2.6 * Jetons.u
-            activeFocusOnTab: !saisieOuverte
-            color: survolCategorie.hovered && !saisieOuverte ? Jetons.surface2 : "transparent"
-            Texte { visible: !entreeCategorie.saisieOuverte; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; text: "+  Catégorie"; color: Jetons.texte2 }
-            TextField {
-                id: saisieCategorie
-                visible: entreeCategorie.saisieOuverte
-                anchors.fill: parent
-                placeholderText: "Son nom"
-                Accessible.name: "Nom de la nouvelle catégorie"
-                font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
-                color: Jetons.texte; leftPadding: 0.7 * Jetons.u
-                background: Rectangle { color: Jetons.fond; border.width: saisieCategorie.activeFocus ? 0.2 * Jetons.u : 1; border.color: saisieCategorie.activeFocus ? Jetons.crete : Jetons.trait }
-                onAccepted: hote.creerCategorie(text)
-                Keys.onEscapePressed: { entreeCategorie.saisieOuverte = false; hote.refusCategorie = "" }
-                // Cliquer ailleurs sans rien avoir tapé referme le champ : il ne doit pas rester ouvert pour rien.
-                onActiveFocusChanged: if (!activeFocus && text.trim() === "") { entreeCategorie.saisieOuverte = false; hote.refusCategorie = "" }
+            // Créer une catégorie : le nom se tape ici même, dans la colonne où elle va apparaître.
+            Rectangle {
+                id: entreeCategorie
+                property bool saisieOuverte: false
+                readonly property bool actif: false
+                function ouvrirSaisie() { saisieOuverte = true; hote.refusCategorie = ""; saisieCategorie.forceActiveFocus() }
+                Accessible.role: Accessible.Button
+                Accessible.name: "Créer une catégorie"
+                Accessible.onPressAction: ouvrirSaisie()
+                width: parent.width
+                height: 2.6 * Jetons.u
+                activeFocusOnTab: !saisieOuverte
+                onActiveFocusChanged: if (activeFocus) defile.montrer(entreeCategorie)
+                color: survolCategorie.hovered && !saisieOuverte ? Jetons.surface2 : "transparent"
+                Texte { visible: !entreeCategorie.saisieOuverte; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; text: "+  Catégorie"; color: Jetons.texte2 }
+                TextField {
+                    id: saisieCategorie
+                    visible: entreeCategorie.saisieOuverte
+                    anchors.fill: parent
+                    placeholderText: "Son nom"
+                    Accessible.name: "Nom de la nouvelle catégorie"
+                    font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
+                    color: Jetons.texte; leftPadding: 0.7 * Jetons.u
+                    background: Rectangle { color: Jetons.fond; border.width: saisieCategorie.activeFocus ? 0.2 * Jetons.u : 1; border.color: saisieCategorie.activeFocus ? Jetons.crete : Jetons.trait }
+                    onAccepted: hote.creerCategorie(text)
+                    Keys.onEscapePressed: { entreeCategorie.saisieOuverte = false; hote.refusCategorie = "" }
+                    // Cliquer ailleurs sans rien avoir tapé referme le champ : il ne doit pas rester ouvert pour rien.
+                    onActiveFocusChanged: if (!activeFocus && text.trim() === "") { entreeCategorie.saisieOuverte = false; hote.refusCategorie = "" }
+                }
+                Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: entreeCategorie.activeFocus }
+                HoverHandler { id: survolCategorie; cursorShape: Qt.PointingHandCursor }
+                TapHandler { enabled: !entreeCategorie.saisieOuverte; onTapped: entreeCategorie.ouvrirSaisie() }
+                Keys.onReturnPressed: if (!saisieOuverte) ouvrirSaisie()
+                Keys.onPressed: event => hote.toucheRail(event, entreeCategorie)
             }
-            Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: entreeCategorie.activeFocus }
-            HoverHandler { id: survolCategorie; cursorShape: Qt.PointingHandCursor }
-            TapHandler { enabled: !entreeCategorie.saisieOuverte; onTapped: entreeCategorie.ouvrirSaisie() }
-            Keys.onReturnPressed: if (!saisieOuverte) ouvrirSaisie()
-            Keys.onPressed: event => hote.toucheRail(event, entreeCategorie)
+            Texte { visible: hote.refusCategorie !== ""; width: parent.width; leftPadding: 0.7 * Jetons.u; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                text: hote.refusCategorie; color: Jetons.crete; taille: 0.87 * Jetons.u }
         }
-        Texte { visible: hote.refusCategorie !== ""; width: parent.width; leftPadding: 0.7 * Jetons.u; wrapMode: Text.WordWrap; elide: Text.ElideNone
-            text: hote.refusCategorie; color: Jetons.crete; taille: 0.87 * Jetons.u }
     }
     // Réglages : en bas du rail, carré au filet (ce n'est pas un rayon, il n'a pas d'encre).
     Rectangle {

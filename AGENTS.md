@@ -1037,3 +1037,11 @@ Aucun changement de comportement. Non publiée.
 - Vérifié : 21 essais conformes ; à l'écran, accueil, grille Films, recherche, série ouverte et lue en mode Canapé, page Playlists avec une playlist choisie au clavier. NON VÉRIFIÉ : menu des règles d'une playlist, glisser-déposer d'une carte vers une playlist, frise des vidéos perso après le découpage.
 - Outil d'essai : `MIRE_VUE` prend `accueil`, `recherche`, `playlists` en minuscules (les rayons gardent leur nom) ; `texte:` demande un clic dans le champ avant.
 - **Défaut trouvé, antérieur au découpage, non corrigé** : en mode Canapé avec quatre catégories ou plus, la colonne de gauche déborde, « Recherche » et « Chaînes » passent sous « Réglages » (vu avec `don_cat`, onze entrées). À corriger après choix de Cédric (colonne qui défile, ou entrées plus serrées).
+
+## 0.42.3 (2026-12-13) : la colonne de gauche défile
+
+Choix de Cédric (« colonne qui défile »). Non publiée. Corrige le défaut noté en 0.42.2.
+
+- `qml/Rail.qml` : les entrées sont dans un `Flickable` (`defile`) qui s'arrête au-dessus de « Réglages », resté fixe. `interactive: false` : le glissé à la souris reste au rangement des entrées (`DragHandler`) ; la molette fait défiler (`WheelHandler`, une entrée par cran) et l'entrée qui prend le focus se montre (`defile.montrer`).
+- Vu à l'écran avec onze entrées en mode Canapé : plus de chevauchement, la flèche Bas fait monter la liste jusqu'à « Recherche ». Mode Bureau inchangé (tout tient). 21 essais conformes.
+- NON VÉRIFIÉ : la molette réelle, le glisser-déposer d'une entrée quand la colonne défile (pas de défilement automatique près des bords). Rien n'indique à l'œil qu'il reste des entrées plus bas : à voir avec Cédric (fondu, flèche).
