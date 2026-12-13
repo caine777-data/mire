@@ -165,6 +165,7 @@ jobs:
           SetupIconFile=appli\mire\icone\mire.ico
           UninstallDisplayIcon={app}\Mire.exe
           WizardStyle=modern
+          DisableWelcomePage=no
           WizardImageFile=installeur_visuels\assistant.bmp
           WizardSmallImageFile=installeur_visuels\vignette.bmp
 
