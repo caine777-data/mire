@@ -25,6 +25,7 @@ import mpv
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 
 from mire import ecoute, generiques
+from mire.dates import ORIGINE_INTERNE, date_dans_metadonnees, date_de_tournage
 from mire.noms import analyser
 
 EXTENSIONS_VIDEO = {
@@ -79,6 +80,8 @@ COLONNES_AJOUTEES = {
     "episode": "INTEGER NOT NULL DEFAULT 0", "affiche": "INTEGER NOT NULL DEFAULT 0",
     # Date du fichier (dernière modification) : pour une vidéo de caméra ou de téléphone, c'est le jour du tournage.
     "date_fichier": "REAL NOT NULL DEFAULT 0",
+    # Date de tournage d'une vidéo perso et d'où elle vient (voir dates.py) : lue dans le fichier, dans son nom, ou date du fichier.
+    "tournage": "REAL NOT NULL DEFAULT 0", "tournage_origine": "TEXT NOT NULL DEFAULT ''",
     # Fiche en ligne (voir fiches.py) : identifiant TMDB, état (0 à chercher, 1 trouvée, 2 introuvable), date de la réponse.
     "fiche_id": "INTEGER NOT NULL DEFAULT 0", "fiche_etat": "INTEGER NOT NULL DEFAULT 0", "fiche_le": "REAL NOT NULL DEFAULT 0",
     "resume": "TEXT NOT NULL DEFAULT ''", "genres": "TEXT NOT NULL DEFAULT ''",
@@ -187,8 +190,11 @@ def decrire(chemin: str, rayon: str) -> dict:
             date_fichier = fichier.stat().st_mtime
         except OSError:
             date_fichier = 0.0
+        # Première estimation, sans ouvrir le fichier : la sonde la remplacera si le fichier porte sa propre date.
+        tournage, origine = date_de_tournage({}, fichier.name, date_fichier)
         return {"chemin": chemin, "titre": titre_depuis_fichier(fichier), "sous_titre": fichier.parent.name, "rayon": rayon,
-                "genre": "video", "annee": 0, "serie": "", "saison": 0, "episode": 0, "vignette": "", "date_fichier": date_fichier}
+                "genre": "video", "annee": 0, "serie": "", "saison": 0, "episode": 0, "vignette": "", "date_fichier": date_fichier,
+                "tournage": tournage, "tournage_origine": origine}
     identite = analyser(fichier.stem, (fichier.parent.name, fichier.parent.parent.name))
     if identite.est_un_episode:
         # Un épisode rejoint le rayon Séries même s'il traîne dans un dossier de films.
@@ -285,6 +291,7 @@ class Bibliotheque(QObject):
     restauree = Signal()                            # une sauvegarde vient d'être relue : les réglages sont à relire
     _fichiers_trouves = Signal(str, str, list, bool, object)    # dossier, rayon, fichiers décrits, parcours léger (nouveautés seules), relevé (vus, complet)
     _sonde_finie = Signal(str, str, float)          # chemin, vignette, durée
+    _tournage_lu = Signal(str, float)               # chemin, date de tournage inscrite dans le fichier
     _saison_ecoutee = Signal(list, list)            # empreintes nouvelles (chemin, octets), génériques (chemin, début, fin) de la saison
     _episode_ecoute = Signal(str, bytes)            # chemin, empreinte : noté tout de suite, une écoute interrompue ne perd rien
     _ecoute_finie = Signal()
@@ -322,6 +329,7 @@ class Bibliotheque(QObject):
 
         self._fichiers_trouves.connect(self._ranger_fichiers)
         self._sonde_finie.connect(self._noter_sonde)
+        self._tournage_lu.connect(self._noter_tournage)
         self.ecoute_active = True       # réglable : chercher les génériques par le son, en tâche de fond
         self._ecoute_en_cours = False
         self._ferme = False
@@ -349,6 +357,8 @@ class Bibliotheque(QObject):
             for nom, definition in colonnes.items():
                 if nom not in presentes:
                     self._base.execute(f"ALTER TABLE {table} ADD COLUMN {nom} {definition}")
+            if table == "medias" and "tournage" not in presentes:
+                self._dater_videos_perso()
         # Une playlist née avant la synchronisation reçoit son nom universel et une date.
         for ligne in self._base.execute("SELECT id FROM playlists WHERE cle = ''").fetchall():
             self._base.execute("UPDATE playlists SET cle = ?, modifie = ? WHERE id = ?", (uuid.uuid4().hex, time.time(), ligne["id"]))
@@ -356,6 +366,16 @@ class Bibliotheque(QObject):
         self._base.execute("DROP VIEW IF EXISTS presents")
         self._base.execute(VUE_PRESENTS)
         self._base.commit()
+
+    def _dater_videos_perso(self) -> None:
+        """Une seule fois, sur une base d'avant les dates de tournage : date chaque vidéo perso déjà rangée.
+
+        Le nom et la date du fichier donnent une date tout de suite. Les vidéos repassent ensuite à la sonde,
+        qui seule peut lire la date inscrite dans le fichier : compter un fichier ouvert par vidéo perso.
+        """
+        for ligne in self._base.execute("SELECT chemin, date_fichier FROM medias WHERE rayon = ? AND genre = 'video'", (RAYON_PERSO,)).fetchall():
+            tournage, origine = date_de_tournage({}, Path(ligne["chemin"]).name, ligne["date_fichier"])
+            self._base.execute("UPDATE medias SET tournage = ?, tournage_origine = ?, sonde = 0 WHERE chemin = ?", (tournage, origine, ligne["chemin"]))
 
     @property
     def base(self) -> sqlite3.Connection:
@@ -442,9 +462,11 @@ class Bibliotheque(QObject):
                     self._base.execute("UPDATE medias SET date_fichier = ? WHERE chemin = ? AND date_fichier = 0", (fiche["date_fichier"], fiche["chemin"]))
                 continue
             self._base.execute(
-                "INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, annee, serie, saison, episode, vignette, affiche, date_fichier, taille) "
-                "VALUES (:chemin, :titre, :sous_titre, :rayon, :genre, :ajoute, :annee, :serie, :saison, :episode, :vignette, :affiche, :date_fichier, :taille)",
-                {"date_fichier": 0.0, "taille": 0, **fiche, "ajoute": maintenant, "affiche": int(bool(fiche["vignette"]))},
+                "INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, annee, serie, saison, episode, vignette, affiche, date_fichier, taille, "
+                "tournage, tournage_origine) "
+                "VALUES (:chemin, :titre, :sous_titre, :rayon, :genre, :ajoute, :annee, :serie, :saison, :episode, :vignette, :affiche, :date_fichier, :taille, "
+                ":tournage, :tournage_origine)",
+                {"date_fichier": 0.0, "taille": 0, "tournage": 0.0, "tournage_origine": "", **fiche, "ajoute": maintenant, "affiche": int(bool(fiche["vignette"]))},
             )
             self._file_sondes.put(fiche["chemin"])
         self._base.commit()
@@ -631,9 +653,13 @@ class Bibliotheque(QObject):
         )
         durees: dict[str, float] = {}
         sonde.observe_property("duration", lambda _nom, valeur: valeur and durees.__setitem__("valeur", valeur))
+        # Les métadonnées du conteneur portent la date de tournage des caméras et des téléphones (voir dates.py).
+        metadonnees: dict[str, dict] = {}
+        sonde.observe_property("metadata", lambda _nom, valeur: valeur and metadonnees.__setitem__("valeur", valeur))
         while (chemin := self._file_sondes.get()) is not None:
             self._sonde_occupee = True
             durees["valeur"] = 0.0
+            metadonnees["valeur"] = {}
             vignette = ""
             if Path(chemin).suffix.lower() in EXTENSIONS_AUDIO:
                 # Un morceau n'a pas d'image à saisir, et sans piste son choisie mpv n'ouvre rien :
@@ -666,7 +692,17 @@ class Bibliotheque(QObject):
                 vignette = str(destination)
                 for reste in images[:-1]:
                     reste.unlink(missing_ok=True)
+            tournage = date_dans_metadonnees(metadonnees["valeur"])
+            if tournage:
+                self._tournage_lu.emit(chemin, tournage)
             self._sonde_finie.emit(chemin, vignette, durees["valeur"])
+
+    @Slot(str, float)
+    def _noter_tournage(self, chemin: str, tournage: float) -> None:
+        # Seules les vidéos perso sont datées : la date de fabrication du fichier d'un film ne dit rien du film.
+        # L'écriture est validée avec celle de la sonde, qui suit aussitôt.
+        self._base.execute("UPDATE medias SET tournage = ?, tournage_origine = ? WHERE chemin = ? AND rayon = ?",
+                           (tournage, ORIGINE_INTERNE, chemin, RAYON_PERSO))
 
     @Slot(str, str, float)
     def _noter_sonde(self, chemin: str, vignette: str, duree: float) -> None:

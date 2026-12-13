@@ -170,9 +170,11 @@ def _souvenirs_du_jour(perso: list[dict], jour: date) -> list[Emission]:
     """Les vidéos perso tournées autour de ce jour, une année passée, avec leur date en précision."""
     emissions = []
     for video in perso:
-        if not video["date_fichier"]:
+        # La date de tournage quand elle est connue ; une base d'avant elle n'a que la date du fichier.
+        quand_tourne = video.get("tournage") or video["date_fichier"]
+        if not quand_tourne:
             continue
-        tournage = datetime.fromtimestamp(video["date_fichier"]).date()
+        tournage = datetime.fromtimestamp(quand_tourne).date()
         if tournage.year < jour.year and _ecart_au_jour(jour, tournage) <= ECART_CE_JOUR_LA:
             quand = f"{tournage.day} {NOMS_MOIS[tournage.month - 1]} {tournage.year}"
             emissions.append(Emission(video["titre"], f"Vidéo perso, {quand}", RAYON_PERSO, (Piste(video["chemin"], video["duree"]),)))
