@@ -85,7 +85,7 @@ Item {
             color: Jetons.texte2
             taille: (Jetons.canape ? 1 : 0.8) * Jetons.u
             text: carte.avance > 0 ? "reste " + Jetons.duree(carte.duree * (1 - carte.avance))
-                : carte.duree > 0 ? carte.sousTitre + " · " + Jetons.duree(carte.duree) : carte.sousTitre
+                : carte.duree > 0 ? [carte.sousTitre, Jetons.duree(carte.duree)].filter(Boolean).join(" · ") : carte.sousTitre
         }
     }
     Rectangle {

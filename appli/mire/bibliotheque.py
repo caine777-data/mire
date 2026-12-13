@@ -28,7 +28,7 @@ from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer,
 from mire import ecoute, etiquettes, generiques, morceaux, regles, stations
 from mire.dates import ORIGINE_INTERNE, date_dans_metadonnees, date_de_tournage
 from mire.moments import composer_frise
-from mire.noms import analyser
+from mire.noms import analyser, series_a_reunir
 
 EXTENSIONS_VIDEO = {
     ".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".asf", ".flv", ".webm", ".ts", ".m2ts", ".mts",
@@ -97,6 +97,8 @@ COLONNES_AJOUTEES = {
     # Fiche en ligne (voir fiches.py) : identifiant TMDB, état (0 à chercher, 1 trouvée, 2 introuvable), date de la réponse.
     "fiche_id": "INTEGER NOT NULL DEFAULT 0", "fiche_etat": "INTEGER NOT NULL DEFAULT 0", "fiche_le": "REAL NOT NULL DEFAULT 0",
     "resume": "TEXT NOT NULL DEFAULT ''", "genres": "TEXT NOT NULL DEFAULT ''",
+    # Titre donné par la fiche en ligne d'un film ; vide tant qu'il n'y a pas de fiche (ou qu'elle date d'avant cette colonne).
+    "titre_fiche": "TEXT NOT NULL DEFAULT ''",
     # Jaquette en ligne de la série, répétée sur chacun de ses épisodes (leur propre vignette reste l'image de l'épisode).
     "affiche_serie": "TEXT NOT NULL DEFAULT ''",
     # Réalisateur du film, pour la chaîne Cycle (plusieurs noms séparés par « , »). NULL : pas encore demandé ;
@@ -114,7 +116,12 @@ COLONNES_AJOUTEES = {
 # Les titres dont le fichier est là : c'est ce que montrent les rayons, la recherche, les chaînes et les playlists.
 # La recherche trouve aussi par étiquette : « mamie » ramène les vidéos qui portent ce mot.
 PAR_ETIQUETTE = " OR chemin IN (SELECT chemin FROM etiquettes WHERE retiree = 0 AND nom LIKE ?)"
-VUE_PRESENTS = "CREATE VIEW presents AS SELECT * FROM medias WHERE absent_depuis = 0"
+# « lisibles » : les titres tels qu'on les montre. Un film qui a sa fiche en ligne porte le titre de la fiche
+# (« 20 000 lieues sous les mers ») ; le titre lu dans le nom du fichier reste dans la table, sous « titre_fichier » ici.
+# La liste des colonnes est écrite au lancement (voir _refaire_vues) : la vue doit connaître celles ajoutées depuis.
+VUE_LISIBLES = ("CREATE VIEW lisibles AS SELECT {colonnes}, CASE WHEN titre_fiche != '' THEN titre_fiche ELSE titre END AS titre, "
+                "titre AS titre_fichier FROM medias")
+VUE_PRESENTS = "CREATE VIEW presents AS SELECT * FROM lisibles WHERE absent_depuis = 0"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS dossiers (chemin TEXT PRIMARY KEY, rayon TEXT NOT NULL);
@@ -391,10 +398,36 @@ class Bibliotheque(QObject):
         # Une playlist née avant la synchronisation reçoit son nom universel et une date.
         for ligne in self._base.execute("SELECT id FROM playlists WHERE cle = ''").fetchall():
             self._base.execute("UPDATE playlists SET cle = ?, modifie = ? WHERE id = ?", (uuid.uuid4().hex, time.time(), ligne["id"]))
-        # La vue est refaite à chaque lancement : elle doit connaître les colonnes ajoutées depuis sa création.
-        self._base.execute("DROP VIEW IF EXISTS presents")
-        self._base.execute(VUE_PRESENTS)
+        self._refaire_vues()
+        self._reunir_series()
         self._base.commit()
+
+    def _refaire_vues(self) -> None:
+        """Les vues sont refaites à chaque lancement : elles doivent connaître les colonnes ajoutées depuis leur création."""
+        self._base.execute("DROP VIEW IF EXISTS presents")
+        self._base.execute("DROP VIEW IF EXISTS lisibles")
+        colonnes = ", ".join(c["name"] for c in self._base.execute("PRAGMA table_info(medias)") if c["name"] != "titre")
+        self._base.execute(VUE_LISIBLES.format(colonnes=colonnes))
+        self._base.execute(VUE_PRESENTS)
+
+    def _reunir_series(self) -> None:
+        """Range sous un seul nom une série que ses fichiers écrivent de deux façons (voir noms.series_a_reunir).
+
+        Les épisodes qui changent de nom reprennent la fiche en ligne de ceux qu'ils rejoignent : tous les
+        épisodes d'une série portent la même. Ne valide pas la base : l'appelant le fait.
+        """
+        episodes = self._base.execute("SELECT chemin, serie FROM medias WHERE rayon = ? AND serie != ''", (RAYON_SERIES,)).fetchall()
+        changements = series_a_reunir([(e["chemin"], e["serie"]) for e in episodes])
+        anciens = {e["chemin"]: e["serie"] for e in episodes}
+        for chemin, retenu in changements.items():
+            modele = self._base.execute(
+                "SELECT fiche_etat, fiche_id, fiche_le, resume, genres, affiche_serie FROM medias WHERE rayon = ? AND serie = ? LIMIT 1",
+                (RAYON_SERIES, retenu)).fetchone()
+            self._base.execute(
+                "UPDATE medias SET serie = ?, sous_titre = ?, fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, "
+                "affiche_serie = ? WHERE chemin = ?", (retenu, retenu, *modele, chemin))
+            # Le générique repéré pour l'ancien nom suit, sauf si le nouveau nom a déjà le sien pour cette saison.
+            self._base.execute("UPDATE OR IGNORE generiques SET serie = ? WHERE serie = ?", (retenu, anciens[chemin]))
 
     def _dater_videos_perso(self) -> None:
         """Une seule fois, sur une base d'avant les dates de tournage : date chaque vidéo perso déjà rangée.
@@ -498,6 +531,7 @@ class Bibliotheque(QObject):
                 {"date_fichier": 0.0, "taille": 0, "tournage": 0.0, "tournage_origine": "", **fiche, "ajoute": maintenant, "affiche": int(bool(fiche["vignette"]))},
             )
             self._file_sondes.put(fiche["chemin"])
+        self._reunir_series()
         self._base.commit()
         self._recharger()
         self.parcoursFini.emit(dossier, len(fiches))
@@ -865,7 +899,9 @@ class Bibliotheque(QObject):
         une série ne donne qu'une recherche, sous la cible « serie:Nom ». Une fiche refusée n'est jamais redemandée.
         """
         attente = f"(fiche_etat = {FICHE_A_CHERCHER} OR (fiche_etat IN ({FICHE_TROUVEE}, {FICHE_INTROUVABLE}, {FICHE_CHOISIE}) AND fiche_le < ?))"
-        films = self._base.execute(f"SELECT chemin, titre, annee, fiche_etat, fiche_id FROM presents WHERE rayon = 'Films' AND {attente}", (avant,))
+        # Une fiche rangée avant que Mire ne garde son titre est redemandée une fois, pour le recevoir.
+        sans_titre = f"(fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND titre_fiche = '')"
+        films = self._base.execute(f"SELECT chemin, titre, annee, fiche_etat, fiche_id FROM presents WHERE rayon = 'Films' AND ({attente} OR {sans_titre})", (avant,))
         cibles = [(f["chemin"], f["titre"], f["annee"], False, f["fiche_id"] if f["fiche_etat"] == FICHE_CHOISIE else 0) for f in films]
         # Tous les épisodes d'une série portent la même fiche : un seul suffit à la décrire.
         series = self._base.execute(f"SELECT serie, MAX(fiche_etat) AS etat, MAX(fiche_id) AS identifiant FROM presents "
@@ -907,7 +943,7 @@ class Bibliotheque(QObject):
             self._recharger()
             self.ficheNotee.emit()
             return
-        ligne = self._base.execute("SELECT affiche, vignette FROM medias WHERE chemin = ?", (cible,)).fetchone()
+        ligne = self._base.execute("SELECT affiche, vignette, titre FROM medias WHERE chemin = ?", (cible,)).fetchone()
         if ligne is None:
             return
         image = ligne["vignette"]
@@ -917,8 +953,12 @@ class Bibliotheque(QObject):
             elif etat in (FICHE_CHOISIE, FICHE_REFUSEE):
                 # La jaquette en place était celle de la mauvaise fiche : on revient à l'image de la vidéo.
                 image = self._image_tiree(cible)
+        # Le titre de la fiche ne vaut que pour une fiche trouvée ou choisie : refusée ou introuvable, le nom du fichier reprend la main.
+        # Une fiche sans titre garde celui du fichier : la colonne n'est jamais vide quand la fiche est là, ce qui
+        # évite de la redemander à chaque lancement (voir sans_fiche).
+        titre_fiche = (fiche.get("titre") or ligne["titre"]) if etat in (FICHE_TROUVEE, FICHE_CHOISIE) else ""
         self._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, vignette = ?, "
-                           "realisateur = ? WHERE chemin = ?", (*valeurs, image, fiche.get("realisateur", ""), cible))
+                           "realisateur = ?, titre_fiche = ? WHERE chemin = ?", (*valeurs, image, fiche.get("realisateur", ""), titre_fiche, cible))
         self._base.commit()
         self._rafraichir_media(cible)
         self.ficheNotee.emit()
@@ -940,7 +980,7 @@ class Bibliotheque(QObject):
     @Slot(str, result="QVariantMap")
     def fiche(self, chemin: str) -> dict:
         """Tout ce que la page d'un titre affiche : identité, avancement, résumé et genres venus de la fiche en ligne."""
-        e = self._base.execute("SELECT * FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        e = self._base.execute("SELECT * FROM lisibles WHERE chemin = ?", (chemin,)).fetchone()
         if e is None:
             return {}
         return {"chemin": chemin, "titre": e["titre"], "sousTitre": e["sous_titre"], "annee": e["annee"], "duree": e["duree"],
@@ -1009,7 +1049,7 @@ class Bibliotheque(QObject):
     @Slot(str, result="QVariantMap")
     def infos(self, chemin: str) -> dict:
         """Ce que l'interface doit savoir d'un média pour le lire : titre, genre, point de reprise."""
-        e = self._base.execute("SELECT * FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        e = self._base.execute("SELECT * FROM lisibles WHERE chemin = ?", (chemin,)).fetchone()
         if e is None:
             return {}
         reprise = e["position"] if e["position"] > SEUIL_REPRISE_S else 0.0
@@ -1288,7 +1328,7 @@ class Bibliotheque(QObject):
         self.modele_recents.charger(self._base.execute(f"SELECT {colonnes} FROM presents ORDER BY ajoute DESC, titre LIMIT 14").fetchall())
 
     def _rafraichir_media(self, chemin: str) -> None:
-        e = self._base.execute(f"SELECT {', '.join(COLONNES)} FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        e = self._base.execute(f"SELECT {', '.join(COLONNES)} FROM lisibles WHERE chemin = ?", (chemin,)).fetchone()
         if e is not None:
             for modele in self._modeles:
                 modele.rafraichir(e)

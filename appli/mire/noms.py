@@ -10,8 +10,10 @@ vraies bibliothèques : chacune porte son exemple en commentaire.
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
 
 ANNEE_MIN = 1900
 ANNEE_MAX = date.today().year + 1
@@ -251,3 +253,39 @@ def analyser(nom_fichier: str, dossiers: tuple[str, ...] = ()) -> Identite:
         titre, annee = titre_dossier, annee or annee_dossier
     titre_episode = _titre_et_annee(apres)[0]
     return Identite(titre or nom_fichier, annee, saison, episode, titre_episode)
+
+
+# --- Une même série écrite de deux façons ---
+
+# Mots qui ne distinguent pas une série d'une autre : « La caverne de la rose d or » et « La Caverne La Rose D or » sont la même.
+MOTS_VIDES = frozenset({"de", "du", "des", "la", "le", "les", "l", "d", "un", "une", "et", "the", "of", "a", "an", "and"})
+
+
+def cle_de_serie(nom: str) -> frozenset[str]:
+    """Les mots qui comptent dans un nom de série, sans casse ni accents ni mots vides."""
+    sans_accents = unicodedata.normalize("NFD", nom.lower()).encode("ascii", "ignore").decode()
+    return frozenset(re.findall(r"[a-z0-9]+", sans_accents)) - MOTS_VIDES
+
+
+def series_a_reunir(episodes: list[tuple[str, str]]) -> dict[str, str]:
+    """Pour des épisodes (chemin, série), dit lesquels doivent changer de nom de série : chemin -> nom retenu.
+
+    Deux noms sont réunis s'ils ont les mêmes mots qui comptent ET si leurs fichiers ont le même dossier
+    deux crans au-dessus (le dossier de la série, par-dessus ceux des saisons) : la ressemblance des noms
+    seule ne suffit pas. Le nom retenu est celui que portent le plus d'épisodes.
+    """
+    groupes: dict[tuple[frozenset[str], str], dict[str, list[str]]] = {}
+    for chemin, serie in episodes:
+        cle = cle_de_serie(serie)
+        if cle:
+            groupes.setdefault((cle, str(Path(chemin).parent.parent).lower()), {}).setdefault(serie, []).append(chemin)
+    changements = {}
+    for noms in groupes.values():
+        if len(noms) < 2:
+            continue
+        # À égalité, le premier par ordre alphabétique : le choix ne dépend pas de l'ordre de lecture des dossiers.
+        retenu = min(noms, key=lambda nom: (-len(noms[nom]), nom))
+        for nom, chemins in noms.items():
+            if nom != retenu:
+                changements.update(dict.fromkeys(chemins, retenu))
+    return changements

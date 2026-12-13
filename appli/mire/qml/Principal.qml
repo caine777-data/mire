@@ -233,6 +233,11 @@ ApplicationWindow {
     // Vide hors chaîne. Sinon la description rendue par chaines.lecture : numéro, nom, encre, programme, suite.
     property var chaineSuivie: ({})
     readonly property bool enChaine: chaineSuivie.numero !== undefined
+    // Une radio n'a ni image ni fil de lecture : les barres de mire battent avec son niveau, bande par bande.
+    // La mesure n'est demandée au lecteur que pendant une radio (elle passe le son en stéréo).
+    readonly property bool radioEnCours: lecteur.chemin !== "" && enCours.genre === "radio"
+    readonly property var niveauxRadio: radioEnCours && !lecteur.enPause ? lecteur.niveaux : []
+    onRadioEnCoursChanged: lecteur.mesurerNiveaux(radioEnCours)
     // debut négatif : on prend l'antenne en cours de route ; sinon le programme qui commence à cette minute, depuis le début.
     function ouvrirChaine(numero, debut) {
         const description = chaines.lecture(numero, debut)
@@ -761,7 +766,9 @@ ApplicationWindow {
             anchors { left: rail.right; right: parent.right; top: parent.top; bottom: pied.top }
             clip: true
 
-            Barres { id: bandeau; width: parent.width; height: 0.55 * Jetons.u; actif: fenetre.rangRayon }
+            // Pendant une radio, les barres battent avec le son : elles s'allongent dans la marge libre au-dessus des outils.
+            Barres { id: bandeau; width: parent.width; height: 0.55 * Jetons.u; actif: fenetre.rangRayon; z: 1
+                niveaux: fenetre.niveauxRadio; elan: fenetre.radioEnCours ? 0.8 * fenetre.margeV : 0 }
 
             // Barre d'outils : recherche, mode d'affichage.
             Row {
@@ -1106,7 +1113,9 @@ ApplicationWindow {
                         height: grille.cellHeight
                         Carte {
                             x: 0.5 * Jetons.u; y: 0.7 * Jetons.u
-                            chemin: case_.model.chemin; titre: case_.model.titre; sousTitre: case_.model.sousTitre
+                            chemin: case_.model.chemin; titre: case_.model.titre
+                            // Dans la page d'une série, son nom est déjà en titre : on ne le répète pas sous chaque épisode.
+                            sousTitre: fenetre.serieOuverte ? "" : case_.model.sousTitre
                             rayon: case_.model.rayon; genre: case_.model.genre; avance: case_.model.avance
                             vu: case_.model.vu; vignette: case_.model.vignette; duree: case_.model.duree; index: case_.index
                             paysage: grille.paysage
@@ -1480,7 +1489,9 @@ ApplicationWindow {
                 anchors { left: filPied.left; right: filPied.right; top: filPied.bottom }
                 height: 3.2 * Jetons.u
                 // Pastille à l'encre du rayon de ce qui joue.
-                Rectangle { id: origineEnCours; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(fenetre.enCours.rayon || "accueil").encre; border.width: 1; border.color: "#66000000" }
+                Battement { visible: fenetre.radioEnCours; anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                    width: 3.5 * Jetons.u; height: 2.2 * Jetons.u; niveaux: fenetre.niveauxRadio }
+                Rectangle { id: origineEnCours; visible: !fenetre.radioEnCours; anchors.verticalCenter: parent.verticalCenter; width: fenetre.radioEnCours ? 3.5 * Jetons.u : 0.7 * Jetons.u; height: width; color: Jetons.rayon(fenetre.enCours.rayon || "accueil").encre; border.width: 1; border.color: "#66000000" }
                 Column {
                     anchors { left: origineEnCours.right; leftMargin: 0.8 * Jetons.u; verticalCenter: parent.verticalCenter }
                     width: parent.width / 3

@@ -353,6 +353,8 @@ class Fiches(QObject):
         fiche = {"etat": etat, "identifiant": resultat["id"], "resume": resultat.get("overview") or "", "genres": ", ".join(genres), "affiche": ""}
         if not est_une_serie:
             fiche["realisateur"] = realisateur_de(resultat["id"], self._cle)
+            # Le titre de la fiche remplace à l'affichage celui tiré du nom du fichier (casse, accents, ponctuation).
+            fiche["titre"] = resultat.get("title") or ""
         image = resultat.get("poster_path")
         if image:
             # Films et séries ont chacun leur numérotation chez TMDB : le préfixe évite qu'une jaquette en écrase une autre.

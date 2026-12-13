@@ -7,6 +7,9 @@ Row {
     property int actif: -1          // rang du rayon courant, -1 pour des barres égales
     property real opaciteBarres: 1
     property bool enTravail: false
+    // Pendant une radio : sept niveaux de son entre 0 et 1, et de combien une barre s'allonge vers le bas à plein niveau.
+    property var niveaux: []
+    property real elan: 0
     readonly property int pasVague: 110        // ms entre deux barres : la vague traverse le bandeau en moins d'une seconde
     readonly property real creuxVague: 0.22    // opacité d'une barre au creux de la vague
     readonly property real demiVague: 2.5      // demi-largeur de la vague, en barres
@@ -25,7 +28,8 @@ Row {
         Rectangle {
             required property var modelData
             required property int index
-            height: barres.height
+            height: barres.height + barres.elan * (barres.niveaux[index] || 0)
+            Behavior on height { enabled: barres.elan > 0; NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
             width: barres.width * (index === barres.actif ? 5 : 1) / barres.parts
             color: modelData.encre
             // L'opacité se déduit de la distance à la crête de la vague : une seule animation pour tout le bandeau

@@ -16,6 +16,7 @@ Variables d'essai (facultatives) :
   MIRE_OUVERTURE=aucune    saute l'animation d'ouverture (ou « reduite » : logo fixe, « complete »)
 """
 
+import faulthandler
 import locale
 import os
 import sys
@@ -127,6 +128,11 @@ def main() -> int:
     # mpv ne sait dessiner dans la scène que par OpenGL : on impose ce moteur
     # à Qt Quick, qui prendrait Direct3D par défaut sous Windows.
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_UseDesktopOpenGL)
+    # Diagnostic : MIRE_TRACE_FIGE=<secondes> écrit dans la console ce que fait chaque fil au bout de ce délai,
+    # pour savoir où l'appli s'est figée. Sans effet sur une appli qui s'est fermée avant.
+    delai_trace = int(os.environ.get("MIRE_TRACE_FIGE") or 0)
+    if delai_trace and sys.stderr is not None:
+        faulthandler.dump_traceback_later(delai_trace, file=sys.stderr)
     QQuickWindow.setGraphicsApi(QSGRendererInterface.GraphicsApi.OpenGL)
     if sys.platform == "darwin":
         # macOS ne donne un OpenGL moderne (celui que mpv attend) que si on demande le profil « core » ;

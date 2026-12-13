@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "appli"))
-from mire.noms import analyser  # noqa: E402
+from mire.noms import analyser, series_a_reunir  # noqa: E402
 
 # (nom sans extension, dossiers parents du plus proche au plus lointain, titre, année, saison, épisode, titre d'épisode)
 CAS = [
@@ -112,7 +112,26 @@ def main() -> int:
             echecs += 1
             print(f"ÉCHEC  {nom}\n   attendu {attendu}\n   obtenu  {obtenu}")
     print(f"{len(CAS) - echecs} noms compris sur {len(CAS)}.")
+    echecs += series_reunies()
     return 1 if echecs else 0
+
+
+def series_reunies() -> int:
+    """Une série écrite de deux façons dans le même dossier est réunie sous le nom le plus porté ; ailleurs, non."""
+    racine = "A:/Classiques/Jeunesse/La caverne/"
+    episodes = [(racine + f"Saison{s}/ep{e}.avi", "La caverne de la rose d or") for s in (1, 2) for e in (1, 2)]
+    episodes += [(racine + "Saison5/ep1.avi", "La Caverne La Rose D or")]
+    # Mêmes mots, mais rangée ailleurs : ce n'est peut-être pas la même série, on n'y touche pas.
+    episodes += [("B:/Autre/Rose/Saison1/ep1.avi", "La Caverne La Rose D or")]
+    # Des mots différents dans le même dossier : deux séries.
+    episodes += [(racine + "Saison9/ep1.avi", "La caverne du dragon")]
+    attendu = {racine + "Saison5/ep1.avi": "La caverne de la rose d or"}
+    obtenu = series_a_reunir(episodes)
+    if obtenu != attendu:
+        print(f"ÉCHEC  séries à réunir\n   attendu {attendu}\n   obtenu  {obtenu}")
+        return 1
+    print("Séries écrites de deux façons : réunies comme attendu.")
+    return 0
 
 
 if __name__ == "__main__":

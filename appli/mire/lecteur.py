@@ -20,7 +20,7 @@ from PySide6.QtGui import QOpenGLContext
 from PySide6.QtOpenGL import QOpenGLFramebufferObject
 from PySide6.QtQuick import QQuickFramebufferObject
 
-from mire import generiques
+from mire import generiques, niveaux
 from mire.reglages_mpv import a_besoin_d_ombrage, couper_ytdl, options_mpv, regard_effectif, texte_ombrage
 
 # Ombrages écrits à la demande (un petit fichier par regard). Dossier temporaire : rien à sauvegarder.
@@ -96,6 +96,7 @@ class LecteurMpv(QQuickFramebufferObject):
     pistesChanged = Signal()
     chapitresChanged = Signal()
     sonChanged = Signal()           # volume ou coupure du son, changés par la télécommande
+    niveauxChanged = Signal()       # niveau du son par bande, pour les barres qui battent pendant une radio
     fini = Signal()                               # le fichier est arrivé à sa fin
     alerte = Signal(str)                          # message pour l'utilisateur
     a_enregistrer = Signal(str, float, float)     # chemin, position, durée
@@ -136,6 +137,8 @@ class LecteurMpv(QQuickFramebufferObject):
         self._image_etroite = False
         self._options_refusees: set[str] = set()
         self._options_posees: dict = {}
+        self._mesure_niveaux = False
+        self._niveaux = [0.0] * len(niveaux.BANDES_HZ)
         # Faux pour un titre pris en cours de route sur une chaîne : sa position n'est pas notée.
         self._garde_trace = True
         self._fermeture_demandee = False
@@ -164,6 +167,7 @@ class LecteurMpv(QQuickFramebufferObject):
         self.mpv.observe_property("track-list", self._sur_pistes)
         self.mpv.observe_property("chapter-list", self._sur_chapitres)
         self.mpv.observe_property("eof-reached", self._sur_fin)
+        self.mpv.observe_property(f"af-metadata/{niveaux.ETIQUETTE}", self._sur_niveaux)
         self.mpv.event_callback("file-loaded")(lambda _evenement: self._fichier_charge.emit())
         self.mpv.event_callback("end-file")(self._sur_fin_de_fichier)
 
@@ -176,6 +180,12 @@ class LecteurMpv(QQuickFramebufferObject):
         if valeur is not None and abs(valeur - self._position) >= PAS_POSITION_S:
             self._position = valeur
             self.positionChanged.emit()
+
+    def _sur_niveaux(self, _nom, mesures) -> None:
+        if not self._mesure_niveaux:
+            return
+        self._niveaux = niveaux.hauteurs(mesures)
+        self.niveauxChanged.emit()
 
     def _sur_duree(self, _nom, valeur) -> None:
         self._duree = valeur or 0.0
@@ -256,6 +266,26 @@ class LecteurMpv(QQuickFramebufferObject):
             # l'appli pour de bon : mpv attend le fil de rendu, qui attend lui-même le fil d'interface
             # (constaté en ouvrant les curseurs pendant la lecture).
             self.mpv.command_async("set", nom, str(valeur), callback=lambda erreur, _resultat, nom=nom, valeur=valeur: self._noter_refus(nom, valeur, erreur))
+            if nom == "af" and self._mesure_niveaux:
+                # Poser « af » remplace toute la chaîne de son : le filtre de mesure est à remettre derrière.
+                self._poser_mesure()
+
+    def _poser_mesure(self) -> None:
+        self.mpv.command_async("af", "add", niveaux.FILTRE, callback=lambda erreur, _resultat: self._noter_refus("af add", niveaux.ETIQUETTE, erreur))
+
+    @Slot(bool)
+    def mesurerNiveaux(self, actif: bool) -> None:
+        """Lance ou arrête la mesure du son par bande (voir niveaux.py). Le son écouté n'est pas changé,
+        mais il passe en stéréo : la mesure n'est demandée que pour les radios."""
+        if actif == self._mesure_niveaux:
+            return
+        self._mesure_niveaux = actif
+        if actif:
+            self._poser_mesure()
+            return
+        self.mpv.command_async("af", "remove", "@" + niveaux.ETIQUETTE)
+        self._niveaux = [0.0] * len(niveaux.BANDES_HZ)
+        self.niveauxChanged.emit()
 
     def _noter_refus(self, nom: str, valeur, erreur) -> None:
         """Appelé par mpv après chaque pose. Une option refusée est signalée une seule fois dans la console."""
@@ -409,6 +439,7 @@ class LecteurMpv(QQuickFramebufferObject):
     chemin = Property(str, lambda self: self._chemin, notify=cheminChanged)
     pistesSon = Property("QVariantList", lambda self: self._pistes_son, notify=pistesChanged)
     sousTitres = Property("QVariantList", lambda self: self._sous_titres, notify=pistesChanged)
+    niveaux = Property("QVariantList", lambda self: self._niveaux, notify=niveauxChanged)
 
     def _get_generique_du_fichier(self) -> dict:
         """Le générique de début d'après les chapitres du fichier : {debut, fin} en secondes, vide s'il n'y en a pas."""
