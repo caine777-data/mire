@@ -70,6 +70,7 @@ def essayer_repere() -> None:
     finis = []
     biblio.parcoursFini.connect(lambda dossier, nombre: finis.append(nombre))
     biblio.ajouterDossier(QUrl.fromLocalFile(str(series)), "Séries")
+    controler("le parcours d'un dossier se dit dans l'activité", biblio.activite() == "Lecture des dossiers")
     fin = time.time() + ATTENTE_MAX_S
     while not finis and time.time() < fin:
         appli.processEvents()
@@ -79,6 +80,7 @@ def essayer_repere() -> None:
         # Mire écrit les chemins à sa façon (barres du dossier tel que Qt le rend) : on les retrouve par comparaison.
         return next(l["chemin"] for l in biblio.base.execute("SELECT chemin FROM medias") if Path(l["chemin"]) == fichiers[nom])
 
+    controler("après le parcours, l'activité parle des images ou se tait", biblio.activite() == "" or biblio.activite().startswith("Images et durées : encore "))
     premier, second, autre_saison, film = (chemin(nom) for nom in fichiers)
     controler("l'épisode dit sa série et sa saison", biblio.infos(premier)["serie"] == "Essai" and biblio.infos(premier)["saison"] == 1)
     controler("sans repère, rien", biblio.generique(premier) == {})
@@ -145,6 +147,8 @@ def essayer_consensus() -> None:
     controler("un épisode au son illisible est ignoré", trouves[4] is None)
     controler("deux épisodes suffisent quand la saison n'en a que deux", proche(par_consensus([episode(30), episode(75)])[1], 75))
     controler("des épisodes sans rien de commun ne donnent rien", par_consensus([episode(None), episode(None), episode(None)]) == [None, None, None])
+    double = episode(60)
+    controler("deux fichiers identiques ne sont pas pris pour un générique", par_consensus([double, double]) == [None, None])
 
 
 def main() -> int:

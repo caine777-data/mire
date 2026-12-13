@@ -174,7 +174,21 @@ def main() -> int:
             lecteur.contexte_rendu.report_swap()
 
     # Connexion directe : ce signal est émis par le fil de rendu, où mpv attend d'être prévenu.
-    fenetre.frameSwapped.connect(signaler_affichage, Qt.ConnectionType.DirectConnection)
+    # Elle n'existe que pendant une lecture. Hors lecture, mpv n'attend rien, et un appel Python à chaque image
+    # depuis le fil de rendu peut bloquer l'appli : le fil principal attend ce fil en tenant le verrou de Python
+    # (constaté une fois sur cinq au passage en mode canapé, dès qu'une animation fait défiler les images).
+    suivi_affichage = {"branche": False}
+
+    def suivre_lecture() -> None:
+        en_lecture = bool(lecteur.chemin)
+        if en_lecture and not suivi_affichage["branche"]:
+            fenetre.frameSwapped.connect(signaler_affichage, Qt.ConnectionType.DirectConnection)
+        elif not en_lecture and suivi_affichage["branche"]:
+            fenetre.frameSwapped.disconnect(signaler_affichage)
+        suivi_affichage["branche"] = en_lecture
+
+    lecteur.cheminChanged.connect(suivre_lecture)
+    suivre_lecture()
 
     code = application.exec()
     # La position de reprise a été notée à la fermeture de la fenêtre (onClosing).

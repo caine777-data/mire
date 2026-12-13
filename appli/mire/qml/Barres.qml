@@ -9,6 +9,15 @@ Row {
     property bool enTravail: false
     readonly property int pasVague: 110        // ms entre deux barres : la vague traverse le bandeau en moins d'une seconde
     readonly property real creuxVague: 0.22    // opacité d'une barre au creux de la vague
+    readonly property real demiVague: 2.5      // demi-largeur de la vague, en barres
+    readonly property int pasDuTour: 14        // un tour, en pas : la vague entre, traverse les sept barres, sort, puis un court repos
+    property real phase: 0                     // position de la crête, en barres (elle part hors champ, à gauche)
+    NumberAnimation on phase {
+        running: barres.enTravail
+        loops: Animation.Infinite
+        from: 0; to: barres.pasDuTour
+        duration: barres.pasDuTour * barres.pasVague
+    }
     readonly property real parts: Jetons.rayons.length + (actif >= 0 ? 4 : 0)
 
     Repeater {
@@ -19,18 +28,11 @@ Row {
             height: barres.height
             width: barres.width * (index === barres.actif ? 5 : 1) / barres.parts
             color: modelData.encre
-            // « pouls » à part de l'opacité : la liaison avec opaciteBarres survit à l'animation.
-            property real pouls: 1
-            opacity: barres.opaciteBarres * pouls
-            SequentialAnimation on pouls {
-                running: barres.enTravail
-                loops: Animation.Infinite
-                onRunningChanged: if (!running) pouls = 1
-                PauseAnimation { duration: index * barres.pasVague }
-                NumberAnimation { to: barres.creuxVague; duration: 2 * barres.pasVague; easing.type: Easing.InOutSine }
-                NumberAnimation { to: 1; duration: 3 * barres.pasVague; easing.type: Easing.InOutSine }
-                PauseAnimation { duration: (Jetons.rayons.length - index + 2) * barres.pasVague }
-            }
+            // L'opacité se déduit de la distance à la crête de la vague : une seule animation pour tout le bandeau
+            // (une animation par barre figeait l'appli au passage en mode canapé, pendant un travail de fond).
+            opacity: barres.opaciteBarres * (barres.enTravail
+                ? Math.min(1, barres.creuxVague + (1 - barres.creuxVague) * Math.abs(barres.phase - index - barres.demiVague) / barres.demiVague)
+                : 1)
             Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
         }
     }

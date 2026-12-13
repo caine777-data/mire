@@ -73,6 +73,12 @@ TROU_MAX_S = 3                  # un passage commun peut contenir un bref désac
 VOISINS_COMPARES = 12
 ACCORD_MAX_S = 3.0              # deux comparaisons désignent le même générique si leurs bornes diffèrent de moins
 MARGE_DEBUT_S = 1.0             # la fenêtre glissante accroche une seconde trop tôt (mesuré contre un chapitre)
+# Elle lâche aussi trop tard : sur 11 épisodes d'une saison, le son commun s'arrête de 0 à 2 s avant la fin trouvée.
+# Une seconde de moins ramène l'écart à une seconde au plus, dans un sens ou dans l'autre.
+MARGE_FIN_S = 1.0
+# Deux fichiers qui se ressemblent presque d'un bout à l'autre sont le même épisode en double, pas deux épisodes
+# au même générique : au-delà de cette part du son écouté, le passage commun est écarté.
+PART_DOUBLON = 0.8
 
 
 def graphe_enveloppe() -> str:
@@ -155,6 +161,8 @@ def passage_commun(a: bytes, b: bytes) -> tuple[float, float, float, float] | No
             debut = None
     if meilleur is None or meilleur[1] - meilleur[0] < DUREE_MIN_S * TRAMES_PAR_S:
         return None
+    if meilleur[1] - meilleur[0] > PART_DOUBLON * min(len(a), len(b)):
+        return None
     return ((depart_a + meilleur[0]) / TRAMES_PAR_S, (depart_a + meilleur[1]) / TRAMES_PAR_S,
             (depart_b + meilleur[0]) / TRAMES_PAR_S, (depart_b + meilleur[1]) / TRAMES_PAR_S)
 
@@ -192,7 +200,7 @@ def par_consensus(empreintes: list[bytes]) -> list[tuple[float, float] | None]:
         if len(groupe) < accords_voulus:
             continue
         debut = statistics.median(c[0] for c in groupe) + MARGE_DEBUT_S
-        fin = statistics.median(c[1] for c in groupe)
+        fin = statistics.median(c[1] for c in groupe) - MARGE_FIN_S
         if DUREE_MIN_S <= fin - debut <= DUREE_MAX_S:
             resultats[rang] = (debut, fin)
 
@@ -204,9 +212,10 @@ def par_consensus(empreintes: list[bytes]) -> list[tuple[float, float] | None]:
         trouve = resultats[rang]
         if trouve is not None and trouve[1] - trouve[0] >= duree_saison - ACCORD_MAX_S:
             continue
-        # Les candidats partent une seconde trop tôt, comme plus haut : la durée se compare marge déduite.
-        entiers = [c for c in candidats if abs(c[1] - c[0] - MARGE_DEBUT_S - duree_saison) <= ACCORD_MAX_S]
+        # Les candidats partent une seconde trop tôt et finissent une seconde trop tard, comme plus haut :
+        # la durée se compare marges déduites.
+        entiers = [c for c in candidats if abs(c[1] - c[0] - MARGE_DEBUT_S - MARGE_FIN_S - duree_saison) <= ACCORD_MAX_S]
         if entiers:
-            choisi = min(entiers, key=lambda c: abs(c[1] - c[0] - MARGE_DEBUT_S - duree_saison))
-            resultats[rang] = (choisi[0] + MARGE_DEBUT_S, choisi[1])
+            choisi = min(entiers, key=lambda c: abs(c[1] - c[0] - MARGE_DEBUT_S - MARGE_FIN_S - duree_saison))
+            resultats[rang] = (choisi[0] + MARGE_DEBUT_S, choisi[1] - MARGE_FIN_S)
     return resultats

@@ -705,3 +705,17 @@ Demande de Cédric, piste A retenue parmi trois (barres du titre, ligne d'état 
 - **Non vérifié** : le mouvement lui-même (captures fixes seulement), les textes du parcours, des sondes et des fiches à l'écran, le mode canapé.
 - **Limites** : les barres font 3 pixels de haut, le signe est discret. En mode canapé, sans souris, l'étiquette n'est pas atteignable (le détail de l'écoute reste dans Réglages > Lecture). L'étiquette recouvre « Accueil » le temps du survol.
 - **Erreur à ne pas refaire** : `git add -A` a embarqué en 0.17.2 `FEUILLE_DE_ROUTE.md` et `maquette/telephone.html`, écrits par la session de planification. Ajouter les fichiers par leur nom quand une autre session travaille dans le dossier.
+
+## 0.18.1 (2026-12-13) : vérifications en retard, un blocage corrigé
+
+Vérifications demandées par Cédric avant de reprendre le plan (`FEUILLE_DE_ROUTE.md`, écrit par la session de planification, pas encore commité).
+
+- **Blocage corrigé (`lancer.py`)** : avec les barres animées, cliquer sur « Canapé » pendant un travail de fond figeait l'appli (4 fois sur 4 avec une animation par barre, 1 sur 5 avec une seule). Cause : `frameSwapped` appelait du Python depuis le fil de rendu à chaque image, pendant que le fil principal attendait ce fil en tenant le verrou de Python. La connexion n'existe plus que pendant une lecture (`suivre_lecture`, sur `lecteur.cheminChanged`). Après correctif : 12 passages sur 12, et la lecture vidéo fonctionne toujours. **À retenir : aucune animation infinie hors lecture ne posait ce problème avant la 0.18.0 ; pendant une lecture, la connexion est toujours là.**
+- **`Barres.qml`** : une seule animation (`phase`) dont chaque barre déduit son opacité, au lieu de sept.
+- **Bornes des génériques** contrôlées par le son sur les 11 épisodes (recalage au dixième de seconde sur trois autres épisodes) : débuts justes à une seconde près ; fins de 0 à 2 s trop tard, d'où `MARGE_FIN_S = 1.0`. Les génériques déjà notés dans une base gardent l'ancienne fin jusqu'à la prochaine écoute de leur saison.
+- **Doublons** : deux fichiers identiques de moins de 4 minutes donnaient un faux générique ; `PART_DOUBLON = 0.8` écarte un passage commun qui couvre presque tout le son. Essai ajouté.
+- **Épisodes courts** (4 épisodes fabriqués de 3 min 20, générique de 40 s à des places différentes) : trouvés tous les quatre, à une seconde près.
+- **Saison longue** : consensus sur 104 empreintes en 28 s de calcul (13 épisodes : 6 s), 88 trouvés. Calcul en fil de fond, fluidité de l'interface pendant ce temps non mesurée.
+- **Écoute pendant une lecture** : l'épisode joue, l'écoute va au bout (11 sur 13) et le bouton « Passer le générique » apparaît en cours de lecture.
+- **Barres** : mouvement vu sur deux captures à 350 ms d'écart, mode canapé vu, textes « Lecture des dossiers » et « Images et durées » contrôlés par l'essai automatique. Les dix essais passent.
+- **Toujours pas vérifié** : le Mac ; le texte « Fiches en ligne » à l'écran ; le rythme de la vague à l'œil (à juger par Cédric).
