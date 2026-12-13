@@ -612,7 +612,9 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
 - Vérifié ensuite (2026-12-13) : ligne « N introuvables » et bouton « Masquer ces titres » à l'écran (24 faux films, 14 supprimés) ;
   sous-dossier aux droits retirés (relevé incomplet, rien masqué) ; sur le NAS, en lecture seule : 530 empreintes identiques à la
   base, aucune en double. Rappel : le garde-fou ne joue qu'à partir de 10 titres disparus.
-- NON VÉRIFIÉ : renommage réel sur le NAS (je n'y écris pas) ; Mac (un appel de plus par fichier, coût sur un gros NAS à mesurer).
+- Renommage réel sur le NAS vérifié (2026-12-13) : après le rangement Plex des classiques, Mire relancée sur la copie de la base
+  a suivi 121 fichiers renommés, aucun masqué, aucune ligne neuve, historique gardé.
+- NON VÉRIFIÉ : Mac (un appel de plus par fichier, coût sur un gros NAS à mesurer).
 - Rappel (décision du 2026-12-12) : le gros chantier du moteur est la libmpv LGPL à compiler avant la première diffusion.
 - Suite : saut des génériques, build Mac, télécommande hors de la grille, `DESIGN.md`, puis avant diffusion (libmpv LGPL, licences, INPI, TMDB).
 
@@ -637,3 +639,18 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
   peut-il sortir le son du début d'un épisode sans outil de plus.
 - Suite : détection automatique des génériques (essai), build Mac, télécommande hors de la grille, `DESIGN.md`, puis avant
   diffusion (libmpv LGPL, licences, INPI, TMDB).
+
+## Essai du 2026-12-13 : détection automatique des génériques par le son (prototype, pas dans l'appli)
+
+- `essais\prototypes\generique_sonore.py <dossier de travail> <épisodes...>`. mpv seul suffit, aucun outil de plus : une instance
+  sans image (`ao=pcm`, `end=600`) écrit l'enveloppe de 8 bandes de fréquences (graphe lavfi, un canal par bande, 1000 Hz) ;
+  7 bits par dixième de seconde ; deux épisodes comparés à tous les décalages par XOR de grands entiers, puis recherche du plus
+  long passage où 75 % des bits coïncident sur 4 s glissantes. Python pur, pas de numpy.
+- Mesures sur le NAS : extraction 2,4 à 4,8 s par épisode (10 premières minutes), empreinte 0,2 s, comparaison instantanée.
+- Série animée, épisodes 3 à 5 : générique de 91,5 s trouvé à 2:03, 0:44 et 0:27 selon l'épisode (place variable : le repère manuel
+  de saison y serait faux), bornes cohérentes à 0,7 s près entre paires ; début réel 2:04,5 d'après le chapitre du fichier, soit
+  environ 1 s d'avance. L'épisode 2 ne partage que 23 s avec un autre ; l'épisode 1 rien (pas de générique, probablement).
+- Série à carton-titre de quelques secondes : rien trouvé, aucun faux positif (gain 450 bits contre 2500).
+- Reste à faire pour l'intégrer : repère par ÉPISODE dans la table `generiques` (aujourd'hui par saison), consensus entre plusieurs
+  épisodes voisins, tâche de fond après la sonde (une saison à la fois, NAS allumé), retrait d'une seconde de marge au début,
+  réglage pour couper l'analyse, essai sur davantage de séries, Mac.
