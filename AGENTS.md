@@ -655,14 +655,27 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
   épisodes voisins, tâche de fond après la sonde (une saison à la fois, NAS allumé), retrait d'une seconde de marge au début,
   réglage pour couper l'analyse, essai sur davantage de séries, Mac.
 
-## 0.17.0 (2026-12-13) : génériques trouvés par le son (EN COURS, pas encore essayé dans l'appli)
+## 0.17.0 (2026-12-13) : génériques trouvés par le son
 
-- `generiques.py` : `graphe_enveloppe`, `empreinte_du_son`, `passage_commun`, `par_consensus` (4 voisins, 2 comparaisons d'accord dès
-  3 épisodes, 1 s de marge au début). `ecoute.py` : `empreinte_sonore` (mpv, `ao=pcm`).
+- `generiques.py` : `graphe_enveloppe`, `empreinte_du_son`, `passage_commun`, `par_consensus`. Consensus : chaque épisode est comparé à
+  ses 12 plus proches voisins ; il faut 2 comparaisons d'accord (à 3 s près) dès 3 épisodes ; 1 s de marge au début ; second temps :
+  un épisode sans résultat, ou au résultat trop court, reçoit le passage qui a la durée médiane du générique de la saison.
+  `ecoute.py` : `empreinte_sonore` (mpv seul, `ao=pcm`, 10 premières minutes).
 - `bibliotheque.py` : table `ecoutes` (chemin, empreinte, debut, fin, origine son/manuel/refus) ; `_lancer_ecoute` après chaque
-  parcours, fil `_ecouter` (une saison à la fois), `_noter_ecoute` ; `generiqueEpisode`, `episodesAEcouter` ; `marquerGenerique`
-  note aussi l'épisode ; `oublierGenerique` pose un refus. Réglage `generiques_auto` (Réglages > Lecture), branché dans `lancer.py`.
+  parcours, fil `_ecouter` (une saison à la fois, saisons d'au moins 2 épisodes), `_noter_ecoute` ; `generiqueEpisode`,
+  `episodesAEcouter` ; `marquerGenerique` note aussi l'épisode ; `oublierGenerique` pose un refus. Un fichier injoignable n'est pas
+  noté (réécouté plus tard). Réglage `generiques_auto` (Réglages > Lecture, « Chercher les génériques »), branché dans `lancer.py`.
 - Ordre appliqué par `Principal.qml` : noté pour l'épisode (manuel ou son), puis chapitres, puis repère de saison.
-- Vérifié : `essais\test_generiques.py` seulement (consensus sur empreintes fabriquées, table des écoutes).
-- NON VÉRIFIÉ, À FAIRE EN PREMIER : lancer l'appli (QML modifié jamais chargé), écoute réelle d'une série du NAS dans l'appli,
-  les neuf autres essais, `episodesAEcouter` n'est pas encore affiché dans les Réglages.
+- Barre de lecture : `Bouton.largeurMax` coupe les libellés de pistes trop longs ; quand la place manque (mode canapé à 1440,
+  fenêtre étroite), les commandes de droite passent sur une seconde ligne (`barreLecture.serree`) ; bouton du générique, bandeau
+  de chaîne et volet se placent d'après la hauteur réelle de la barre.
+- Vérifié : les dix essais passent (`test_generiques.py` : chapitres, consensus sur empreintes fabriquées, table des écoutes).
+  Série animée du NAS, 13 épisodes : écoute complète en 50 s, consensus en 2,4 s, 11 génériques de 90 s environ à des places
+  différentes, 2 épisodes sans rien (non regardés). Dans l'appli, épisode 3 : bouton à 2:33, Entrée amène à 3:36, l'épisode
+  reprend. Barre vue en bureau et en canapé avec des libellés très longs, et sur un vrai fichier à 12 pistes son.
+- NON VÉRIFIÉ : justesse image par image des 11 bornes (une seule comparée à un chapitre, 1 s d'écart avant la marge) ; séries à
+  épisodes de moins de 10 minutes ; saisons très longues (consensus en N x 12 comparaisons) ; écoute pendant une lecture ; Mac.
+- Limites connues : des fichiers au son identique de bout en bout (doublons, fichiers d'essai) peuvent donner un faux générique ;
+  `episodesAEcouter` n'est pas affiché dans les Réglages ; une saison déjà écoutée n'est recalculée que si un épisode arrive.
+- Suite : build Windows de contrôle et build Mac (sur accord), télécommande hors de la grille, finitions, puis avant diffusion
+  (libmpv LGPL, licences, INPI, TMDB). Une session de planification est ouverte à part (feuille de route à venir).

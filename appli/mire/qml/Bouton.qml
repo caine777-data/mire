@@ -8,9 +8,10 @@ Rectangle {
     property bool clair: false
     property color encre: Jetons.crete
     property color surEncre: Jetons.fond
+    property real largeurMax: 0     // au-delà, le libellé est coupé par des points de suspension ; 0 : pas de limite
     signal clique()
 
-    implicitWidth: libelle.implicitWidth + 2 * Jetons.u
+    implicitWidth: largeurMax > 0 ? Math.min(libelle.implicitWidth + 2 * Jetons.u, largeurMax) : libelle.implicitWidth + 2 * Jetons.u
     implicitHeight: 2.9 * Jetons.u
     activeFocusOnTab: true
     color: principal ? encre : survol.hovered ? (clair ? "#22000000" : Jetons.surface2) : "transparent"
@@ -20,6 +21,7 @@ Rectangle {
     Texte {
         id: libelle
         anchors.centerIn: parent
+        width: Math.min(implicitWidth, bouton.width - 2 * Jetons.u)
         text: bouton.texte
         graisse: 600
         color: bouton.principal ? bouton.surEncre : bouton.clair ? Jetons.fond : Jetons.texte

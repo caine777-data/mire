@@ -923,7 +923,7 @@ ApplicationWindow {
             id: bandeauChaine
             visible: habillage.montre && fenetre.enChaine
             x: fenetre.marge
-            anchors { bottom: parent.bottom; bottomMargin: 8.4 * Jetons.u + fenetre.margeV }
+            anchors { bottom: parent.bottom; bottomMargin: barreLecture.height + Jetons.u }
             width: Math.min(27 * Jetons.u, parent.width - 2 * fenetre.marge)
             height: texteBandeau.height + 1.6 * Jetons.u
             color: Jetons.fond
@@ -967,7 +967,7 @@ ApplicationWindow {
         // Passer le générique : reste à l'écran même quand l'habillage s'est effacé, le temps du générique.
         Rectangle {
             visible: fenetre.dansGenerique && !voletReglages.visible
-            anchors { right: parent.right; bottom: parent.bottom; rightMargin: fenetre.marge; bottomMargin: 8.4 * Jetons.u + fenetre.margeV }
+            anchors { right: parent.right; bottom: parent.bottom; rightMargin: fenetre.marge; bottomMargin: barreLecture.height + Jetons.u }
             width: boutonGenerique.width; height: boutonGenerique.height
             color: Jetons.fond
             Bouton { id: boutonGenerique; principal: true; texte: "Passer le générique"; onClique: fenetre.passerGenerique() }
@@ -975,9 +975,12 @@ ApplicationWindow {
 
         // Bas : fil de lecture, temps, commandes.
         Rectangle {
+            id: barreLecture
             visible: habillage.montre
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: 7.4 * Jetons.u + fenetre.margeV
+            // Fenêtre étroite ou mode canapé : les commandes de droite passent sur une seconde ligne plutôt que de recouvrir celles de gauche.
+            readonly property bool serree: filVideo.width - commandesGauche.width - commandesDroite.fixes - 2 * Jetons.u < 14 * Jetons.u
+            height: (serree ? 10.9 : 7.4) * Jetons.u + fenetre.margeV
             color: "#e60c0c0c"
             Fil {
                 id: filVideo
@@ -993,6 +996,7 @@ ApplicationWindow {
                 text: "reste " + Jetons.duree(lecteur.duree - lecteur.position) + " · fin à " + fenetre.heureDeFin()
             }
             Row {
+                id: commandesGauche
                 anchors { left: filVideo.left; top: filVideo.bottom; topMargin: 2 * Jetons.u }
                 spacing: 0.4 * Jetons.u
                 Bouton { principal: true; texte: lecteur.enPause ? "Lecture" : "Pause"; onClique: lecteur.basculerPause() }
@@ -1002,27 +1006,35 @@ ApplicationWindow {
                 Bouton { texte: "Suivant"; visible: fenetre.file.length > 1; onClique: fenetre.suivant() }
             }
             Row {
-                anchors { right: filVideo.right; top: filVideo.bottom; topMargin: 2 * Jetons.u }
+                id: commandesDroite
+                anchors { right: filVideo.right; top: filVideo.bottom; topMargin: (barreLecture.serree ? 5.5 : 2) * Jetons.u }
                 spacing: 0.4 * Jetons.u
+                // Les libellés de pistes viennent des fichiers et peuvent être très longs : « Son » et « Sous-titres » se partagent
+                // ce qui reste de la barre une fois comptés les autres boutons, pour ne jamais recouvrir les commandes de gauche.
+                readonly property real fixes: (boutonGenerique2.visible ? boutonGenerique2.width + spacing : 0) + boutonImageSon.width + boutonPleinEcran.width + 3 * spacing
+                readonly property real placePistes: filVideo.width - fixes - (barreLecture.serree ? 0 : commandesGauche.width + 2 * Jetons.u)
                 Bouton {
                     readonly property var choisie: lecteur.pistesSon.find(p => p.choisie)
                     visible: lecteur.pistesSon.length > 0
+                    largeurMax: commandesDroite.placePistes / 2
                     texte: "Son : " + (choisie ? choisie.libelle : "coupé") + (lecteur.pistesSon.length > 1 ? "  (" + lecteur.pistesSon.length + " pistes)" : "")
                     onClique: lecteur.pisteSonSuivante()
                 }
                 Bouton {
                     readonly property var choisis: lecteur.sousTitres.find(p => p.choisie)
                     visible: lecteur.sousTitres.length > 0
+                    largeurMax: commandesDroite.placePistes / 2
                     texte: "Sous-titres : " + (choisis ? choisis.libelle : "aucun")
                     onClique: lecteur.sousTitresSuivants()
                 }
                 Bouton {
+                    id: boutonGenerique2
                     visible: fenetre.estEpisode
                     texte: fenetre.aUnRepere ? "Oublier le générique" : fenetre.debutMarque < 0 ? "Générique : début" : "Générique : fin"
                     onClique: fenetre.marquerGenerique()
                 }
-                Bouton { texte: "Image et son"; principal: voletReglages.visible; onClique: voletReglages.visible = !voletReglages.visible }
-                Bouton { texte: "Plein écran"; onClique: fenetre.visibility = fenetre.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }
+                Bouton { id: boutonImageSon; texte: "Image et son"; principal: voletReglages.visible; onClique: voletReglages.visible = !voletReglages.visible }
+                Bouton { id: boutonPleinEcran; texte: "Plein écran"; onClique: fenetre.visibility = fenetre.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }
             }
         }
     }
@@ -1034,7 +1046,7 @@ ApplicationWindow {
         visible: false
         chemin: fenetre.enCours.chemin || ""
         sortie: lecteur.sortieSon
-        anchors { right: parent.right; top: parent.top; bottom: parent.bottom; rightMargin: fenetre.marge; topMargin: fenetre.margeV; bottomMargin: 8.2 * Jetons.u + fenetre.margeV }
+        anchors { right: parent.right; top: parent.top; bottom: parent.bottom; rightMargin: fenetre.marge; topMargin: fenetre.margeV; bottomMargin: barreLecture.height + 0.8 * Jetons.u }
         onComparer: actif => { lecteur.comparer(actif); fenetre.compare = actif }
     }
     // Étiquettes de la comparaison : posées de part et d'autre du filet que dessine le lecteur au milieu de l'image.

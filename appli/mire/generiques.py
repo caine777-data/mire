@@ -68,7 +68,9 @@ BITS_PAR_TRAME = len(BANDES_HZ) - 1
 FENETRE_S = 4                   # la ressemblance est jugée sur quatre secondes glissantes
 SEUIL_RESSEMBLANCE = 0.75       # part de bits identiques : 0,5 au hasard, près de 1 pour le même son
 TROU_MAX_S = 3                  # un passage commun peut contenir un bref désaccord (bruitage, coupe)
-VOISINS_COMPARES = 4            # chaque épisode est comparé à ses quatre plus proches voisins de la saison
+# Chaque épisode est comparé à ses douze plus proches voisins de la saison. Quatre ne suffisaient pas : sur une vraie
+# saison, le générique change par endroits (bruitages, variantes) et un épisode ne s'accorde qu'avec certains autres.
+VOISINS_COMPARES = 12
 ACCORD_MAX_S = 3.0              # deux comparaisons désignent le même générique si leurs bornes diffèrent de moins
 MARGE_DEBUT_S = 1.0             # la fenêtre glissante accroche une seconde trop tôt (mesuré contre un chapitre)
 
@@ -163,11 +165,16 @@ def par_consensus(empreintes: list[bytes]) -> list[tuple[float, float] | None]:
     empreintes : dans l'ordre des épisodes ; une empreinte vide (son illisible) est ignorée.
     Dès que la saison compte trois épisodes écoutés, il faut deux comparaisons d'accord : un passage
     partagé avec un seul autre épisode (un rappel, une chanson) n'est pas un générique.
+
+    Second temps : le générique d'une saison a une durée, celle que la plupart des épisodes ont donnée.
+    Un épisode resté sans résultat, ou dont le résultat est nettement plus court (le générique y est
+    couvert par endroits), reçoit le passage de cette durée qu'une seule comparaison a trouvé.
     """
     ecoutes = [rang for rang, empreinte in enumerate(empreintes) if empreinte]
     accords_voulus = 2 if len(ecoutes) >= 3 else 1
     passages: dict[tuple[int, int], tuple[float, float, float, float] | None] = {}
     resultats: list[tuple[float, float] | None] = [None] * len(empreintes)
+    tous_candidats: dict[int, list[tuple[float, float]]] = {}
     for rang in ecoutes:
         voisins = sorted((autre for autre in ecoutes if autre != rang), key=lambda autre: abs(autre - rang))[:VOISINS_COMPARES]
         candidats = []
@@ -178,6 +185,7 @@ def par_consensus(empreintes: list[bytes]) -> list[tuple[float, float] | None]:
             passage = passages[paire]
             if passage is not None:
                 candidats.append(passage[:2] if rang == paire[0] else passage[2:])
+        tous_candidats[rang] = candidats
         # Le groupe de comparaisons qui s'accordent le mieux, autour de chaque candidat.
         groupe = max(([c for c in candidats if abs(c[0] - pivot[0]) <= ACCORD_MAX_S and abs(c[1] - pivot[1]) <= ACCORD_MAX_S] for pivot in candidats),
                      key=len, default=[])
@@ -187,4 +195,18 @@ def par_consensus(empreintes: list[bytes]) -> list[tuple[float, float] | None]:
         fin = statistics.median(c[1] for c in groupe)
         if DUREE_MIN_S <= fin - debut <= DUREE_MAX_S:
             resultats[rang] = (debut, fin)
+
+    durees = [fin - debut for debut, fin in filter(None, resultats)]
+    if len(durees) < accords_voulus:
+        return resultats
+    duree_saison = statistics.median(durees)
+    for rang, candidats in tous_candidats.items():
+        trouve = resultats[rang]
+        if trouve is not None and trouve[1] - trouve[0] >= duree_saison - ACCORD_MAX_S:
+            continue
+        # Les candidats partent une seconde trop tôt, comme plus haut : la durée se compare marge déduite.
+        entiers = [c for c in candidats if abs(c[1] - c[0] - MARGE_DEBUT_S - duree_saison) <= ACCORD_MAX_S]
+        if entiers:
+            choisi = min(entiers, key=lambda c: abs(c[1] - c[0] - MARGE_DEBUT_S - duree_saison))
+            resultats[rang] = (choisi[0] + MARGE_DEBUT_S, choisi[1])
     return resultats
