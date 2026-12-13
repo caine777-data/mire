@@ -284,6 +284,7 @@ class Bibliotheque(QObject):
     _sonde_finie = Signal(str, str, float)          # chemin, vignette, durée
     _saison_ecoutee = Signal(list, list)            # empreintes nouvelles (chemin, octets), génériques (chemin, début, fin) de la saison
     _ecoute_finie = Signal()
+    ecouteChanged = Signal()                        # l'écoute des génériques a avancé : la page Réglages relit ce qu'il reste
     playlistChanged = Signal()
     mediaMesure = Signal()                          # la durée d'un fichier vient d'être lue : les chaînes sont à recomposer
     ficheNotee = Signal()                           # genres ou réalisateur viennent de changer : les chaînes qui en vivent aussi
@@ -861,6 +862,7 @@ class Bibliotheque(QObject):
         if not a_ecouter:
             return
         self._ecoute_en_cours = True
+        self.ecouteChanged.emit()
         threading.Thread(target=self._ecouter, args=(a_ecouter,), daemon=True).start()
 
     def _ecouter(self, saisons: list[list[tuple[str, bytes | None]]]) -> None:
@@ -899,16 +901,29 @@ class Bibliotheque(QObject):
             self._base.execute("UPDATE ecoutes SET debut = ?, fin = ?, origine = ? WHERE chemin = ? AND origine IN ('', ?)",
                                (debut, fin, GENERIQUE_SON if fin > debut else "", chemin, GENERIQUE_SON))
         self._base.commit()
+        self.ecouteChanged.emit()
 
     @Slot()
     def _apres_ecoute(self) -> None:
         self._ecoute_en_cours = False
+        self.ecouteChanged.emit()
+
+    @Slot(result=bool)
+    def ecouteEnCours(self) -> bool:
+        """Vrai tant que le fil d'écoute travaille (pour la page Réglages)."""
+        return self._ecoute_en_cours
 
     @Slot(result=int)
     def episodesAEcouter(self) -> int:
-        """Nombre d'épisodes dont le son n'a pas encore été écouté (pour la page Réglages)."""
+        """Nombre d'épisodes dont le son n'a pas encore été écouté (pour la page Réglages).
+
+        Un épisode seul dans sa saison n'est pas compté : il n'a personne à qui être comparé
+        et ne sera jamais écouté (voir _lancer_ecoute), le compteur ne retomberait donc jamais à zéro.
+        """
         return self._base.execute(
-            "SELECT COUNT(*) FROM presents m LEFT JOIN ecoutes e ON e.chemin = m.chemin WHERE m.serie != '' AND m.genre = 'video' AND e.chemin IS NULL").fetchone()[0]
+            "SELECT COUNT(*) FROM presents m LEFT JOIN ecoutes e ON e.chemin = m.chemin "
+            "WHERE m.serie != '' AND m.genre = 'video' AND e.empreinte IS NULL AND "
+            "(SELECT COUNT(*) FROM presents v WHERE v.genre = 'video' AND v.serie = m.serie COLLATE NOCASE AND v.saison = m.saison) >= 2").fetchone()[0]
 
     # --- Ce que l'interface affiche ---
 

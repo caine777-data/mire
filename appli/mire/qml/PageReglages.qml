@@ -37,6 +37,17 @@ Item {
     Component.onCompleted: relireSources()
     onVisibleChanged: if (visible) relireSources()
     Connections { target: bibliotheque; function onDossiersChanged() { page.relireSources() } }
+    // Où en est l'écoute des génériques : relu quand elle avance, et quand le réglage change.
+    property int ecouteRelue: 0
+    Connections { target: bibliotheque; function onEcouteChanged() { page.ecouteRelue++ } }
+    readonly property string etatEcoute: {
+        ecouteRelue; reglages.version
+        if (reglages.valeur("generiques_auto") !== "oui") return ""
+        const reste = bibliotheque.episodesAEcouter()
+        const episodes = reste > 1 ? reste + " épisodes" : "1 épisode"
+        if (bibliotheque.ecouteEnCours()) return reste > 0 ? " Écoute en cours : encore " + episodes + "." : " Écoute en cours."
+        return reste > 0 ? " Encore " + episodes + " à écouter, à la prochaine actualisation." : " Tous les épisodes ont été écoutés."
+    }
     Connections {
         target: reseau
         function onPostesTrouves(trouves) {
@@ -220,7 +231,7 @@ Item {
                 LigneReglage { titre: "Un titre compte comme vu"; cle: "part_vu"; options: [{ v: 0.9, t: "À 90 %" }, { v: 0.95, t: "À 95 %" }, { v: 0.99, t: "À la fin" }] }
                 LigneReglage { titre: "Enchaîner le titre suivant"; aide: "La musique s'enchaîne toujours."; cle: "enchainer"
                     options: [{ v: "non", t: "Non" }, { v: "series", t: "Séries seulement" }, { v: "toujours", t: "Toujours" }] }
-                LigneReglage { titre: "Chercher les génériques"; aide: "Mire écoute le début des épisodes d'une saison et repère le son qu'ils partagent. Quelques secondes par épisode, en tâche de fond."; cle: "generiques_auto"
+                LigneReglage { titre: "Chercher les génériques"; aide: "Mire écoute le début des épisodes d'une saison et repère le son qu'ils partagent. Quelques secondes par épisode, en tâche de fond." + page.etatEcoute; cle: "generiques_auto"
                     options: [{ v: "oui", t: "Oui" }, { v: "non", t: "Non" }] }
                 LigneReglage { titre: "Saut en arrière"; cle: "saut_arriere"; options: [{ v: 5, t: "5 s" }, { v: 10, t: "10 s" }, { v: 30, t: "30 s" }] }
                 LigneReglage { titre: "Saut en avant"; cle: "saut_avant"; options: [{ v: 15, t: "15 s" }, { v: 30, t: "30 s" }, { v: 60, t: "60 s" }] }

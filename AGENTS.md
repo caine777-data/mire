@@ -679,3 +679,11 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
   `episodesAEcouter` n'est pas affiché dans les Réglages ; une saison déjà écoutée n'est recalculée que si un épisode arrive.
 - Suite : build Windows de contrôle et build Mac (sur accord), télécommande hors de la grille, finitions, puis avant diffusion
   (libmpv LGPL, licences, INPI, TMDB). Une session de planification est ouverte à part (feuille de route à venir).
+
+## 0.17.1 (2026-12-13) : l'avancement de l'écoute dans les Réglages
+
+- **Réglages > Lecture > « Chercher les génériques »** : l'aide de la ligne se termine par l'état de l'écoute. Trois textes : « Écoute en cours : encore N épisodes. », « Encore N épisodes à écouter, à la prochaine actualisation. », « Tous les épisodes ont été écoutés. ». Rien n'est ajouté quand le réglage est sur Non.
+- `bibliotheque.py` : signal public `ecouteChanged` (émis au départ de l'écoute, après chaque saison notée et à la fin), slot `ecouteEnCours()`. `episodesAEcouter()` ne compte plus les épisodes seuls dans leur saison : ils ne sont jamais écoutés, le compteur ne serait jamais retombé à zéro.
+- `PageReglages.qml` : propriété `etatEcoute`, relue sur `ecouteChanged` et à chaque changement de réglage.
+- **Vérifié à l'écran** sur la série du NAS (13 épisodes, table `ecoutes` vidée dans une copie de la base) : « encore 13 épisodes » pendant l'écoute, puis « Tous les épisodes ont été écoutés. » sans quitter la page. Écoute complète en 78 s cette fois (50 s la première), 11 génériques sur 13 comme avant. Les dix essais passent (`test_reglages` a échoué une fois puis réussi deux fois sans changement : essai instable déjà connu).
+- **Limites** : le compteur descend par saison entière, pas épisode par épisode (les empreintes sont notées en fin de saison ; une écoute interrompue repart donc de zéro pour la saison en cours). Un épisode marqué ou refusé à la main avant d'avoir été écouté garde une empreinte vide : il n'est jamais écouté et ne sert pas de voisin aux autres. Sur une bibliothèque sans série, le texte dit quand même « Tous les épisodes ont été écoutés. ».

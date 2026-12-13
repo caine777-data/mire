@@ -82,6 +82,7 @@ def essayer_repere() -> None:
     premier, second, autre_saison, film = (chemin(nom) for nom in fichiers)
     controler("l'épisode dit sa série et sa saison", biblio.infos(premier)["serie"] == "Essai" and biblio.infos(premier)["saison"] == 1)
     controler("sans repère, rien", biblio.generique(premier) == {})
+    controler("deux épisodes attendent d'être écoutés", biblio.episodesAEcouter() == 2)     # ceux de la saison 1 ; l'épisode seul de la saison 2 n'a personne à qui être comparé
     controler("le repère est accepté", biblio.marquerGenerique(premier, 40.0, 100.0))
     controler("il vaut pour un autre épisode de la saison", biblio.generique(second) == {"debut": 40.0, "fin": 100.0})
     controler("il ne vaut pas pour une autre saison", biblio.generique(autre_saison) == {})
@@ -95,7 +96,6 @@ def essayer_repere() -> None:
     controler("le repère oublié disparaît pour toute la saison", biblio.generique(premier) == {} and biblio.generiqueEpisode(second) == {})
 
     # --- Ce que rapporte l'écoute de fond (ici donné à la main : les faux fichiers n'ont pas de son) ---
-    controler("trois épisodes attendent d'être écoutés", biblio.episodesAEcouter() == 1)     # premier et second ont déjà une ligne, par le marquage
     biblio._noter_ecoute([(premier, b"abc"), (second, b"abc"), (autre_saison, b"abc")], [(premier, 30.0, 120.0), (second, 45.0, 135.0), (autre_saison, 0.0, 0.0)])
     controler("plus rien à écouter", biblio.episodesAEcouter() == 0)
     controler("l'écoute ne remplace pas un marquage fait à la main", biblio.generiqueEpisode(premier)["origine"] == "manuel")
