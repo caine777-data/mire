@@ -194,7 +194,7 @@ Item {
                 z: 0
                 x: page.colonne + page.part(page.maintenant) * (liste.width - page.colonne) - 1
                 width: 2
-                height: liste.contentHeight - (liste.footerItem ? liste.footerItem.height : 0)     // les lignes, pas la note du bas
+                height: liste.contentHeight
                 color: Jetons.crete
             }
 
@@ -271,10 +271,20 @@ Item {
                             function choisir() { page.choix = { numero: ligne.modelData.numero, debut: modelData.debut } }
                             // Vers la ligne voisine : le bloc qui passe au même moment (au milieu de la partie visible de celui-ci).
                             function allerLigne(pas) {
-                                const voisine = liste.itemAtIndex(ligne.index + pas)
                                 const milieu = (Math.max(page.debut, modelData.debut) + Math.min(page.debut + page.fenetreMin, modelData.fin)) / 2
-                                const cible = voisine ? voisine.blocA(milieu) : null
-                                if (cible) { liste.positionViewAtIndex(ligne.index + pas, ListView.Contain); cible.forceActiveFocus() }
+                                // Une chaîne en relâche n'a aucun bloc : on l'enjambe, sinon les flèches restent
+                                // bloquées devant elle et les chaînes suivantes sont hors d'atteinte.
+                                // On cherche dans les données, sans toucher à la vue : une ligne hors de l'écran
+                                // n'existe pas encore, et la liste ne doit bouger que si l'on a où aller.
+                                for (let rang = ligne.index + pas; rang >= 0 && rang < liste.count; rang += pas) {
+                                    const programmes = page.lignes[rang].programmes
+                                    if (!programmes.some(p => p.debut <= milieu && milieu < p.fin)) continue
+                                    liste.positionViewAtIndex(rang, ListView.Contain)
+                                    const voisine = liste.itemAtIndex(rang)
+                                    const cible = voisine ? voisine.blocA(milieu) : null
+                                    if (cible) cible.forceActiveFocus()
+                                    return
+                                }
                             }
 
                             visible: droite > gauche
@@ -322,13 +332,6 @@ Item {
                     }
                 }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
-            }
-
-            footer: Item {
-                width: liste.width
-                height: suite.implicitHeight + 1.6 * Jetons.u
-                Texte { id: suite; x: 0.9 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; color: Jetons.texte2
-                    text: "À venir avec les fiches en ligne : les chaînes Genres, Cycle, Jeunesse et Séance de minuit." }
             }
         }
     }

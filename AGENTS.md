@@ -552,3 +552,21 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
   réalisateurs sur une base d'avant la 0.13 dans l'appli (essai automatique seulement). Le compteur « fiches restantes » compte
   aussi les réalisateurs à demander. `DESIGN.md` toujours à mettre à jour.
 - Suite : logo TMDB dans « À propos », « Ce n'est pas la bonne série », retrait des fichiers disparus, saut des génériques, build Mac.
+
+## 0.13.1 (2026-12-13) : les nouvelles chaînes vérifiées à l'écran, flèches de la grille corrigées
+
+- Vérifié sur la base d'essai des classiques (NAS) : lecture en cours de route des chaînes 11, 12, 13 ; zapping 13 vers 14, 13 vers 12,
+  12 vers 11, 11 vers 10 (bandeau et « Ensuite » justes à chaque fois). Grille en canapé : descente jusqu'à la chaîne 19 et retour
+  à la chaîne 1 aux flèches, la liste suit. Base d'avant la 0.13 (copie sans la colonne `realisateur`) : colonne recréée, 505
+  réalisateurs retrouvés en deux minutes, chaîne Cycle apparue.
+- Corrigé : une chaîne en relâche bloquait les flèches haut et bas dans la grille (le dimanche, rien sous la chaîne 3).
+  `allerLigne` enjambe les lignes sans programme, en cherchant dans les données (`page.lignes`) et non dans les éléments affichés.
+  Piège rencontré : appeler `positionViewAtIndex` sans destination (en bout de grille) figeait l'appli après un aller-retour.
+- Retiré : la note du bas de grille « À venir avec les fiches en ligne », devenue fausse.
+- Choix de Séance de minuit : Cédric garde la chaîne large (« Laisse comme ça »).
+- Constaté, à décider : à la télécommande, les flèches n'entrent pas dans la grille depuis le bouton « Prendre en cours de route »
+  (il faut Tab) ; un clic sur un bloc envoie le focus sur ce bouton. Avec `MIRE_HEURE`, « fin à » de la barre de lecture reste à l'heure réelle.
+- Outils d'essai utiles : `Start-Process` avec délai d'attente plutôt qu'un tube (une appli figée bloque le tube),
+  et `faulthandler.dump_traceback_later` pour savoir où le fil principal attend.
+- Suite : logo TMDB dans « À propos » (la mention écrite y est déjà), « Ce n'est pas la bonne série », retrait des fichiers disparus,
+  saut des génériques, build Mac.
