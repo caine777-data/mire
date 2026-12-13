@@ -654,3 +654,15 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
 - Reste à faire pour l'intégrer : repère par ÉPISODE dans la table `generiques` (aujourd'hui par saison), consensus entre plusieurs
   épisodes voisins, tâche de fond après la sonde (une saison à la fois, NAS allumé), retrait d'une seconde de marge au début,
   réglage pour couper l'analyse, essai sur davantage de séries, Mac.
+
+## 0.17.0 (2026-12-13) : génériques trouvés par le son (EN COURS, pas encore essayé dans l'appli)
+
+- `generiques.py` : `graphe_enveloppe`, `empreinte_du_son`, `passage_commun`, `par_consensus` (4 voisins, 2 comparaisons d'accord dès
+  3 épisodes, 1 s de marge au début). `ecoute.py` : `empreinte_sonore` (mpv, `ao=pcm`).
+- `bibliotheque.py` : table `ecoutes` (chemin, empreinte, debut, fin, origine son/manuel/refus) ; `_lancer_ecoute` après chaque
+  parcours, fil `_ecouter` (une saison à la fois), `_noter_ecoute` ; `generiqueEpisode`, `episodesAEcouter` ; `marquerGenerique`
+  note aussi l'épisode ; `oublierGenerique` pose un refus. Réglage `generiques_auto` (Réglages > Lecture), branché dans `lancer.py`.
+- Ordre appliqué par `Principal.qml` : noté pour l'épisode (manuel ou son), puis chapitres, puis repère de saison.
+- Vérifié : `essais\test_generiques.py` seulement (consensus sur empreintes fabriquées, table des écoutes).
+- NON VÉRIFIÉ, À FAIRE EN PREMIER : lancer l'appli (QML modifié jamais chargé), écoute réelle d'une série du NAS dans l'appli,
+  les neuf autres essais, `episodesAEcouter` n'est pas encore affiché dans les Réglages.

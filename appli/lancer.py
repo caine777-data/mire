@@ -126,6 +126,7 @@ def main() -> int:
 
     def suivre_seuil_vu() -> None:
         bibliotheque.part_vu = float(reglages.valeur("part_vu"))
+        bibliotheque.ecoute_active = reglages.valeur("generiques_auto") == "oui"
 
     reglages.change.connect(suivre_seuil_vu)
     bibliotheque.restauree.connect(reglages.relire)

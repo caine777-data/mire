@@ -220,6 +220,8 @@ Item {
                 LigneReglage { titre: "Un titre compte comme vu"; cle: "part_vu"; options: [{ v: 0.9, t: "À 90 %" }, { v: 0.95, t: "À 95 %" }, { v: 0.99, t: "À la fin" }] }
                 LigneReglage { titre: "Enchaîner le titre suivant"; aide: "La musique s'enchaîne toujours."; cle: "enchainer"
                     options: [{ v: "non", t: "Non" }, { v: "series", t: "Séries seulement" }, { v: "toujours", t: "Toujours" }] }
+                LigneReglage { titre: "Chercher les génériques"; aide: "Mire écoute le début des épisodes d'une saison et repère le son qu'ils partagent. Quelques secondes par épisode, en tâche de fond."; cle: "generiques_auto"
+                    options: [{ v: "oui", t: "Oui" }, { v: "non", t: "Non" }] }
                 LigneReglage { titre: "Saut en arrière"; cle: "saut_arriere"; options: [{ v: 5, t: "5 s" }, { v: 10, t: "10 s" }, { v: 30, t: "30 s" }] }
                 LigneReglage { titre: "Saut en avant"; cle: "saut_avant"; options: [{ v: 15, t: "15 s" }, { v: 30, t: "30 s" }, { v: 60, t: "60 s" }] }
                 LigneReglage { titre: "Langue du son"; aide: "Quand le fichier a plusieurs pistes."; cle: "langue_son"; options: [{ v: "fr", t: "Français d'abord" }, { v: "fichier", t: "Celle du fichier" }] }

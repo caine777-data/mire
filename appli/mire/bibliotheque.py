@@ -15,6 +15,7 @@ import os
 import queue
 import shutil
 import sqlite3
+import tempfile
 import threading
 import time
 import uuid
@@ -23,7 +24,7 @@ from pathlib import Path
 import mpv
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QUrl, Signal, Slot
 
-from mire import generiques
+from mire import ecoute, generiques
 from mire.noms import analyser
 
 EXTENSIONS_VIDEO = {
@@ -53,6 +54,10 @@ FICHE_A_CHERCHER = 0
 FICHE_TROUVEE = 1         # trouvée par la recherche automatique
 FICHE_INTROUVABLE = 2     # la recherche n'a rien rendu d'assez sûr
 FICHE_CHOISIE = 3         # choisie à la main : se rafraîchit par son identifiant, jamais par une nouvelle recherche
+# Origine du générique noté pour un épisode (table ecoutes). Vide : écouté, rien trouvé pour l'instant.
+GENERIQUE_SON = "son"           # trouvé par le son commun aux épisodes de la saison
+GENERIQUE_MANUEL = "manuel"     # marqué par l'utilisateur sur cet épisode
+GENERIQUE_REFUS = "refus"       # l'utilisateur n'en veut pas : l'écoute ne le remplit plus
 FICHE_REFUSEE = 4         # l'utilisateur n'en veut pas : on ne cherche plus
 OUBLI_APRES_S = 30 * 24 * 3600   # un titre dont le fichier a disparu reste masqué 30 jours, puis il est oublié
 PART_RETRAIT_MASSIF = 0.5        # au-delà de la moitié d'une source disparue d'un coup, on demande confirmation
@@ -101,6 +106,9 @@ CREATE TABLE IF NOT EXISTS elements (playlist INTEGER NOT NULL, rang INTEGER NOT
 CREATE TABLE IF NOT EXISTS generiques (
     serie TEXT NOT NULL COLLATE NOCASE, saison INTEGER NOT NULL, debut REAL NOT NULL, fin REAL NOT NULL,
     PRIMARY KEY (serie, saison));
+CREATE TABLE IF NOT EXISTS ecoutes (
+    chemin TEXT PRIMARY KEY, empreinte BLOB NOT NULL DEFAULT x'', debut REAL NOT NULL DEFAULT 0, fin REAL NOT NULL DEFAULT 0,
+    origine TEXT NOT NULL DEFAULT '');
 """
 COLONNES = ("chemin", "titre", "sous_titre", "rayon", "genre", "duree", "position", "vu", "vignette")
 
@@ -274,6 +282,8 @@ class Bibliotheque(QObject):
     restauree = Signal()                            # une sauvegarde vient d'être relue : les réglages sont à relire
     _fichiers_trouves = Signal(str, str, list, bool, object)    # dossier, rayon, fichiers décrits, parcours léger (nouveautés seules), relevé (vus, complet)
     _sonde_finie = Signal(str, str, float)          # chemin, vignette, durée
+    _saison_ecoutee = Signal(list, list)            # empreintes nouvelles (chemin, octets), génériques (chemin, début, fin) de la saison
+    _ecoute_finie = Signal()
     playlistChanged = Signal()
     mediaMesure = Signal()                          # la durée d'un fichier vient d'être lue : les chaînes sont à recomposer
     ficheNotee = Signal()                           # genres ou réalisateur viennent de changer : les chaînes qui en vivent aussi
@@ -306,6 +316,11 @@ class Bibliotheque(QObject):
 
         self._fichiers_trouves.connect(self._ranger_fichiers)
         self._sonde_finie.connect(self._noter_sonde)
+        self.ecoute_active = True       # réglable : chercher les génériques par le son, en tâche de fond
+        self._ecoute_en_cours = False
+        self._ferme = False
+        self._saison_ecoutee.connect(self._noter_ecoute)
+        self._ecoute_finie.connect(self._apres_ecoute)
         self._file_sondes: queue.Queue[str | None] = queue.Queue()
         threading.Thread(target=self._sonder_en_fond, daemon=True).start()
 
@@ -404,6 +419,7 @@ class Bibliotheque(QObject):
         if leger and not fiches and not change:
             # Rien de neuf : on ne dérange ni l'affichage, ni les chaînes, ni la recherche des fiches.
             self._base.commit()
+            self._lancer_ecoute()
             return
         connus = {ligne["chemin"] for ligne in self._base.execute("SELECT chemin FROM medias")}
         maintenant = time.time()
@@ -423,6 +439,7 @@ class Bibliotheque(QObject):
         self._recharger()
         self.parcoursFini.emit(dossier, len(fiches))
         self.dossiersChanged.emit()
+        self._lancer_ecoute()
 
     # --- Fichiers disparus, revenus, déplacés ---
 
@@ -501,6 +518,7 @@ class Bibliotheque(QObject):
         for chemin in perimes:
             self._base.execute("DELETE FROM medias WHERE chemin = ?", (chemin,))
             self._base.execute("DELETE FROM elements WHERE chemin = ?", (chemin,))
+            self._base.execute("DELETE FROM ecoutes WHERE chemin = ?", (chemin,))
         return change, restantes
 
     def _faire_suivre(self, ancien: str, fiche: dict) -> None:
@@ -521,6 +539,7 @@ class Bibliotheque(QObject):
             "vignette = CASE WHEN :vignette != '' THEN :vignette WHEN affiche = 1 THEN '' ELSE vignette END, "
             "affiche = :affiche WHERE chemin = :ancien", valeurs)
         self._base.execute("UPDATE elements SET chemin = ? WHERE chemin = ?", (fiche["chemin"], ancien))
+        self._base.execute("UPDATE OR REPLACE ecoutes SET chemin = ? WHERE chemin = ?", (fiche["chemin"], ancien))
         if self._base.execute("SELECT sonde FROM medias WHERE chemin = ?", (fiche["chemin"],)).fetchone()["sonde"] == 0:
             self._file_sondes.put(fiche["chemin"])
 
@@ -574,6 +593,7 @@ class Bibliotheque(QObject):
         """Oublie une source et ses titres. Les fichiers eux-mêmes ne sont pas touchés."""
         self._base.execute("DELETE FROM medias WHERE chemin LIKE ? ESCAPE '|'", (self._motif_sous(dossier),))
         self._base.execute("DELETE FROM elements WHERE chemin NOT IN (SELECT chemin FROM medias)")
+        self._base.execute("DELETE FROM ecoutes WHERE chemin NOT IN (SELECT chemin FROM medias)")
         self._base.execute("DELETE FROM dossiers WHERE chemin = ?", (dossier,))
         self._introuvables.pop(dossier, None)
         self._base.commit()
@@ -766,7 +786,11 @@ class Bibliotheque(QObject):
         return {"chemin": chemin, "titre": e["titre"], "sousTitre": e["sous_titre"], "genre": e["genre"], "rayon": e["rayon"], "reprise": reprise,
                 "serie": e["serie"], "saison": e["saison"]}
 
-    # --- Générique : le repère marqué une fois vaut pour toute la saison ---
+    # --- Générique : ce que dit l'épisode, puis le repère de sa saison ---
+    #
+    # Pour un épisode, dans l'ordre (l'ordre est appliqué par Principal.qml) : ce qui est noté pour lui
+    # (marqué à la main sur cet épisode, ou trouvé par le son), puis les chapitres de son fichier, puis
+    # le repère de la saison, qui est le dernier marquage fait à la main sur un de ses épisodes.
 
     def _saison_de(self, chemin: str) -> tuple[str, int] | None:
         e = self._base.execute("SELECT serie, saison FROM medias WHERE chemin = ?", (chemin,)).fetchone()
@@ -781,22 +805,110 @@ class Bibliotheque(QObject):
         e = self._base.execute("SELECT debut, fin FROM generiques WHERE serie = ? AND saison = ?", saison).fetchone()
         return {"debut": e["debut"], "fin": e["fin"]} if e is not None else {}
 
+    @Slot(str, result="QVariantMap")
+    def generiqueEpisode(self, chemin: str) -> dict:
+        """Le générique noté pour cet épisode précis : {debut, fin, origine}, vide s'il n'y en a pas."""
+        e = self._base.execute("SELECT debut, fin, origine FROM ecoutes WHERE chemin = ? AND origine IN (?, ?)",
+                               (chemin, GENERIQUE_SON, GENERIQUE_MANUEL)).fetchone()
+        return {"debut": e["debut"], "fin": e["fin"], "origine": e["origine"]} if e is not None else {}
+
+    def _noter_generique_episode(self, chemin: str, debut: float, fin: float, origine: str) -> None:
+        # L'empreinte déjà relevée reste : elle sert encore à comparer les autres épisodes de la saison.
+        self._base.execute(
+            "INSERT INTO ecoutes (chemin, debut, fin, origine) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(chemin) DO UPDATE SET debut = excluded.debut, fin = excluded.fin, origine = excluded.origine", (chemin, debut, fin, origine))
+
     @Slot(str, float, float, result=bool)
     def marquerGenerique(self, chemin: str, debut: float, fin: float) -> bool:
-        """Retient le générique de la saison de cet épisode. Faux si ce n'est pas un épisode ou si la durée est invraisemblable."""
+        """Retient le générique marqué à la main : pour cet épisode, et comme repère du reste de la saison.
+
+        Faux si ce n'est pas un épisode ou si la durée est invraisemblable.
+        """
         saison = self._saison_de(chemin)
         if saison is None or not generiques.DUREE_MIN_S <= fin - debut <= generiques.DUREE_MAX_S:
             return False
         self._base.execute("INSERT OR REPLACE INTO generiques (serie, saison, debut, fin) VALUES (?, ?, ?, ?)", (*saison, debut, fin))
+        self._noter_generique_episode(chemin, debut, fin, GENERIQUE_MANUEL)
         self._base.commit()
         return True
 
     @Slot(str)
     def oublierGenerique(self, chemin: str) -> None:
+        """Oublie le générique de cet épisode. Trouvé par le son : il ne sera plus proposé pour lui. Marqué à la main, ou sans rien de noté pour l'épisode : le repère de la saison part aussi."""
         saison = self._saison_de(chemin)
-        if saison is not None:
+        if saison is None:
+            return
+        note = self.generiqueEpisode(chemin)
+        if note:
+            self._noter_generique_episode(chemin, 0.0, 0.0, GENERIQUE_REFUS)
+        if note.get("origine") != GENERIQUE_SON:
             self._base.execute("DELETE FROM generiques WHERE serie = ? AND saison = ?", saison)
-            self._base.commit()
+        self._base.commit()
+
+    # --- Écoute des saisons en tâche de fond (voir generiques.py et ecoute.py) ---
+
+    def _lancer_ecoute(self) -> None:
+        """Lance l'écoute des saisons dont un épisode n'a pas encore d'empreinte. Une seule écoute à la fois."""
+        if not self.ecoute_active or self._ecoute_en_cours or self._ferme:
+            return
+        saisons: dict[tuple[str, int], list[tuple[str, bytes | None]]] = {}
+        for ligne in self._base.execute(
+            "SELECT m.chemin, m.serie, m.saison, e.empreinte FROM presents m LEFT JOIN ecoutes e ON e.chemin = m.chemin "
+            "WHERE m.serie != '' AND m.genre = 'video' ORDER BY m.saison, m.episode, m.chemin"):
+            saisons.setdefault((ligne["serie"].lower(), ligne["saison"]), []).append((ligne["chemin"], ligne["empreinte"]))
+        # Un épisode seul n'a personne à qui être comparé ; une saison déjà écoutée en entier n'apprend rien de neuf.
+        a_ecouter = [episodes for episodes in saisons.values() if len(episodes) >= 2 and any(empreinte is None for _chemin, empreinte in episodes)]
+        if not a_ecouter:
+            return
+        self._ecoute_en_cours = True
+        threading.Thread(target=self._ecouter, args=(a_ecouter,), daemon=True).start()
+
+    def _ecouter(self, saisons: list[list[tuple[str, bytes | None]]]) -> None:
+        """Fil de fond : relève l'empreinte des épisodes qui n'en ont pas, puis cherche le générique de chaque saison."""
+        dossier_temporaire = Path(tempfile.mkdtemp(prefix="mire_ecoute_"))
+        try:
+            for episodes in saisons:
+                nouvelles: list[tuple[str, bytes]] = []
+                empreintes: list[bytes] = []
+                for chemin, empreinte in episodes:
+                    if self._ferme or not self.ecoute_active:
+                        return
+                    if empreinte is None:
+                        if not os.path.exists(chemin):
+                            # Disque absent ou NAS éteint : rien n'est noté, l'épisode sera écouté une autre fois.
+                            empreintes.append(b"")
+                            continue
+                        empreinte = ecoute.empreinte_sonore(chemin, dossier_temporaire)
+                        nouvelles.append((chemin, empreinte))
+                    empreintes.append(empreinte)
+                trouves = generiques.par_consensus(empreintes)
+                resultats = [(chemin, *(trouve or (0.0, 0.0))) for (chemin, _empreinte), trouve in zip(episodes, trouves)]
+                self._saison_ecoutee.emit(nouvelles, resultats)
+        finally:
+            shutil.rmtree(dossier_temporaire, ignore_errors=True)
+            self._ecoute_finie.emit()
+
+    @Slot(list, list)
+    def _noter_ecoute(self, nouvelles: list, resultats: list) -> None:
+        if self._ferme:
+            return
+        for chemin, empreinte in nouvelles:
+            self._base.execute("INSERT INTO ecoutes (chemin, empreinte) VALUES (?, ?) ON CONFLICT(chemin) DO UPDATE SET empreinte = excluded.empreinte", (chemin, empreinte))
+        for chemin, debut, fin in resultats:
+            # Ce que l'utilisateur a marqué ou refusé sur un épisode n'est jamais remplacé par l'écoute.
+            self._base.execute("UPDATE ecoutes SET debut = ?, fin = ?, origine = ? WHERE chemin = ? AND origine IN ('', ?)",
+                               (debut, fin, GENERIQUE_SON if fin > debut else "", chemin, GENERIQUE_SON))
+        self._base.commit()
+
+    @Slot()
+    def _apres_ecoute(self) -> None:
+        self._ecoute_en_cours = False
+
+    @Slot(result=int)
+    def episodesAEcouter(self) -> int:
+        """Nombre d'épisodes dont le son n'a pas encore été écouté (pour la page Réglages)."""
+        return self._base.execute(
+            "SELECT COUNT(*) FROM presents m LEFT JOIN ecoutes e ON e.chemin = m.chemin WHERE m.serie != '' AND m.genre = 'video' AND e.chemin IS NULL").fetchone()[0]
 
     # --- Ce que l'interface affiche ---
 
@@ -1057,6 +1169,7 @@ class Bibliotheque(QObject):
         return f"Playlist « {fichier.stem} » créée : {len(chemins)} titre(s) sur {len(candidats)}."
 
     def fermer(self) -> None:
+        self._ferme = True
         self._file_sondes.put(None)
         self._base.commit()
         self._base.close()

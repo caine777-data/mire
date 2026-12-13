@@ -7,6 +7,7 @@ Lancement : python test_generiques.py   (code de sortie 1 si un contrôle échou
 """
 
 import os
+import random
 import sys
 import tempfile
 import time
@@ -19,7 +20,7 @@ os.environ["PATH"] = str(ICI.parent / "banc_qml" / "libmpv") + os.pathsep + os.e
 from PySide6.QtCore import QCoreApplication, QUrl  # noqa: E402
 
 from mire.bibliotheque import REPOS_FICHIER_S, Bibliotheque  # noqa: E402
-from mire.generiques import DUREE_MAX_S, depuis_chapitres  # noqa: E402
+from mire.generiques import DUREE_MAX_S, TRAMES_PAR_S, depuis_chapitres, par_consensus  # noqa: E402
 
 ATTENTE_MAX_S = 20
 DUREE_EPISODE_S = 1500.0
@@ -65,6 +66,7 @@ def essayer_repere() -> None:
         fichiers[nom] = fichier
 
     biblio = Bibliotheque(racine / "donnees")
+    biblio.ecoute_active = False        # de faux fichiers n'ont pas de son : l'écoute de fond est essayée à part, ci-dessous
     finis = []
     biblio.parcoursFini.connect(lambda dossier, nombre: finis.append(nombre))
     biblio.ajouterDossier(QUrl.fromLocalFile(str(series)), "Séries")
@@ -88,13 +90,60 @@ def essayer_repere() -> None:
     controler("un générique de dix minutes est refusé", not biblio.marquerGenerique(premier, 0.0, 600.0))
     controler("le repère refusé n'a rien changé", biblio.generique(premier) == {"debut": 50.0, "fin": 110.0})
     controler("une vidéo hors série ne reçoit pas de repère", not biblio.marquerGenerique(film, 40.0, 100.0) and biblio.generique(film) == {})
+    controler("le marquage vaut d'abord pour l'épisode où il est fait", biblio.generiqueEpisode(second) == {"debut": 50.0, "fin": 110.0, "origine": "manuel"})
     biblio.oublierGenerique(second)
-    controler("le repère oublié disparaît pour toute la saison", biblio.generique(premier) == {})
+    controler("le repère oublié disparaît pour toute la saison", biblio.generique(premier) == {} and biblio.generiqueEpisode(second) == {})
+
+    # --- Ce que rapporte l'écoute de fond (ici donné à la main : les faux fichiers n'ont pas de son) ---
+    controler("trois épisodes attendent d'être écoutés", biblio.episodesAEcouter() == 1)     # premier et second ont déjà une ligne, par le marquage
+    biblio._noter_ecoute([(premier, b"abc"), (second, b"abc"), (autre_saison, b"abc")], [(premier, 30.0, 120.0), (second, 45.0, 135.0), (autre_saison, 0.0, 0.0)])
+    controler("plus rien à écouter", biblio.episodesAEcouter() == 0)
+    controler("l'écoute ne remplace pas un marquage fait à la main", biblio.generiqueEpisode(premier)["origine"] == "manuel")
+    controler("ni un refus", biblio.generiqueEpisode(second) == {})
+    controler("un épisode sans générique trouvé n'en a pas", biblio.generiqueEpisode(autre_saison) == {})
+    biblio._noter_ecoute([], [(autre_saison, 20.0, 80.0)])
+    controler("un générique trouvé par le son est noté pour l'épisode", biblio.generiqueEpisode(autre_saison) == {"debut": 20.0, "fin": 80.0, "origine": "son"})
+    biblio.marquerGenerique(autre_saison, 25.0, 85.0)
+    biblio._noter_ecoute([], [(autre_saison, 20.0, 80.0)])
+    controler("marqué ensuite à la main, il n'est plus remplacé", biblio.generiqueEpisode(autre_saison)["debut"] == 25.0)
+    biblio._base.execute("UPDATE ecoutes SET origine = 'son' WHERE chemin = ?", (autre_saison,))
+    biblio.oublierGenerique(autre_saison)
+    controler("oublier un générique trouvé par le son garde le repère de la saison", biblio.generiqueEpisode(autre_saison) == {} and biblio.generique(autre_saison) == {"debut": 25.0, "fin": 85.0})
     biblio.fermer()
+
+
+def essayer_consensus() -> None:
+    hasard = random.Random(1986)
+
+    def bruit(trames: int) -> bytes:
+        return bytes(hasard.randrange(128) for _ in range(trames))
+
+    generique, chanson = bruit(90 * TRAMES_PAR_S), bruit(40 * TRAMES_PAR_S)
+
+    def episode(debut_s: int | None, avec_chanson: bool = False) -> bytes:
+        son = bytearray(bruit(600 * TRAMES_PAR_S))
+        if debut_s is not None:
+            son[debut_s * TRAMES_PAR_S:debut_s * TRAMES_PAR_S + len(generique)] = generique
+        if avec_chanson:
+            son[400 * TRAMES_PAR_S:400 * TRAMES_PAR_S + len(chanson)] = chanson
+        return bytes(son)
+
+    def proche(trouve, debut_s: int) -> bool:
+        return trouve is not None and abs(trouve[0] - debut_s) <= 2 and abs(trouve[1] - (debut_s + 90)) <= 2
+
+    # Le générique change de place ; le premier épisode n'en a pas ; une chanson n'est commune qu'à deux épisodes.
+    saison = [episode(None, avec_chanson=True), episode(120), episode(40, avec_chanson=True), episode(25), b"", episode(200)]
+    trouves = par_consensus(saison)
+    controler("le générique est trouvé à sa place dans chaque épisode", all(proche(trouves[rang], debut) for rang, debut in ((1, 120), (2, 40), (3, 25), (5, 200))))
+    controler("un épisode sans générique n'en reçoit pas", trouves[0] is None)
+    controler("un épisode au son illisible est ignoré", trouves[4] is None)
+    controler("deux épisodes suffisent quand la saison n'en a que deux", proche(par_consensus([episode(30), episode(75)])[1], 75))
+    controler("des épisodes sans rien de commun ne donnent rien", par_consensus([episode(None), episode(None), episode(None)]) == [None, None, None])
 
 
 def main() -> int:
     essayer_chapitres()
+    essayer_consensus()
     essayer_repere()
     print(f"\n{len(echecs)} échec(s)" if echecs else "\nTout passe.")
     return 1 if echecs else 0

@@ -22,6 +22,7 @@ DEFAUTS = {
     "enchainer": "non",            # non | series | toujours
     "saut_arriere": 10,
     "saut_avant": 30,
+    "generiques_auto": "oui",     # oui | non : chercher les génériques par le son, en tâche de fond
     "langue_son": "fr",            # fr | fichier
     "decodage": "auto",            # auto | processeur
     # Sous-titres

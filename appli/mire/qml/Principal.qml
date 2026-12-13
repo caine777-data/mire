@@ -81,6 +81,7 @@ ApplicationWindow {
         videoOuverte = enCours.genre === "video"
         propositionTraitee = false
         repereSaison = bibliotheque.generique(enCours.chemin)
+        repereEpisode = bibliotheque.generiqueEpisode(enCours.chemin)
         debutMarque = -1
         appliquerReglages()
         lecteur.ouvrir(enCours.chemin, position !== undefined ? position : reglages.valeur("reprise") === "debut" ? 0 : enCours.reprise)
@@ -91,11 +92,14 @@ ApplicationWindow {
         habillage.montrer()
     }
 
-    // --- Générique : le repère marqué pour la saison l'emporte sur les chapitres du fichier ---
+    // --- Générique : ce qui est noté pour l'épisode (marqué à la main ou trouvé par le son), puis les chapitres
+    // du fichier, puis le repère de la saison (voir bibliotheque.py) ---
     property var repereSaison: ({})
+    property var repereEpisode: ({})
+    readonly property bool aUnRepere: repereEpisode.fin !== undefined || repereSaison.fin !== undefined
     property real debutMarque: -1        // début du générique en cours de marquage, en secondes ; négatif hors marquage
     readonly property bool estEpisode: !!enCours.serie
-    readonly property var generique: repereSaison.fin !== undefined ? repereSaison : lecteur.generiqueDuFichier
+    readonly property var generique: repereEpisode.fin !== undefined ? repereEpisode : lecteur.generiqueDuFichier.fin !== undefined ? lecteur.generiqueDuFichier : repereSaison
     // La dernière seconde est exclue : le bouton ne doit pas clignoter au moment où l'on arrive à la fin.
     readonly property bool dansGenerique: videoOuverte && generique.fin !== undefined && lecteur.position >= generique.debut && lecteur.position < generique.fin - 1
     function dire(message) { messageAlerte = message; effacerAlerte.restart() }
@@ -105,16 +109,19 @@ ApplicationWindow {
     }
     // Un seul bouton, trois temps : marquer le début, marquer la fin, puis oublier le repère.
     function marquerGenerique() {
-        if (repereSaison.fin !== undefined) {
+        if (aUnRepere) {
+            const trouveParLeSon = repereEpisode.origine === "son"
             bibliotheque.oublierGenerique(enCours.chemin)
-            repereSaison = ({})
-            dire("Repère du générique oublié pour cette saison.")
+            repereSaison = bibliotheque.generique(enCours.chemin)
+            repereEpisode = ({})
+            dire(trouveParLeSon ? "Générique oublié pour cet épisode." : "Repère du générique oublié pour cette saison.")
         } else if (debutMarque < 0) {
             debutMarque = lecteur.position
             dire("Début du générique noté à " + Jetons.duree(debutMarque) + ". Avancez jusqu'à sa fin, puis marquez-la.")
         } else {
             if (bibliotheque.marquerGenerique(enCours.chemin, debutMarque, lecteur.position)) {
                 repereSaison = bibliotheque.generique(enCours.chemin)
+                repereEpisode = bibliotheque.generiqueEpisode(enCours.chemin)
                 dire("Générique noté de " + Jetons.duree(repereSaison.debut) + " à " + Jetons.duree(repereSaison.fin) + ", pour toute la saison " + enCours.saison + ".")
             } else dire("Repère refusé : un générique dure entre 15 secondes et 4 minutes. Recommencez par le début.")
             debutMarque = -1
@@ -1011,7 +1018,7 @@ ApplicationWindow {
                 }
                 Bouton {
                     visible: fenetre.estEpisode
-                    texte: fenetre.repereSaison.fin !== undefined ? "Oublier le générique" : fenetre.debutMarque < 0 ? "Générique : début" : "Générique : fin"
+                    texte: fenetre.aUnRepere ? "Oublier le générique" : fenetre.debutMarque < 0 ? "Générique : début" : "Générique : fin"
                     onClique: fenetre.marquerGenerique()
                 }
                 Bouton { texte: "Image et son"; principal: voletReglages.visible; onClique: voletReglages.visible = !voletReglages.visible }
