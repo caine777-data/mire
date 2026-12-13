@@ -240,6 +240,16 @@ def decrire(chemin: str, rayon: str) -> dict:
             "vignette": affiche_locale(fichier, False)}
 
 
+# Les saisons d'au moins deux épisodes (les seules que l'écoute des génériques traite), avec leur nombre
+# d'épisodes et ceux qui n'ont pas encore d'empreinte sonore. Un seul passage sur la bibliothèque : compter
+# la saison de chaque épisode par une sous-requête figeait l'interface plusieurs dizaines de secondes à partir
+# de quelques milliers d'épisodes (ces comptes sont demandés par l'interface à chaque épisode écouté).
+SAISONS_ECOUTABLES = (
+    "SELECT COUNT(*) AS episodes, SUM(e.empreinte IS NULL OR length(e.empreinte) = 0) AS sans_empreinte "
+    "FROM presents m LEFT JOIN ecoutes e ON e.chemin = m.chemin WHERE m.serie != '' AND m.genre = 'video' "
+    "GROUP BY m.serie COLLATE NOCASE, m.saison HAVING COUNT(*) >= 2")
+
+
 class ModeleMedias(QAbstractListModel):
     """Liste de médias pour une grille ou une rangée de l'interface."""
 
@@ -1235,9 +1245,7 @@ class Bibliotheque(QObject):
     @Slot(result=int)
     def episodesDeSaisons(self) -> int:
         """Nombre d'épisodes que l'écoute peut traiter : ceux des saisons d'au moins deux épisodes (pour la page Réglages)."""
-        return self._base.execute(
-            "SELECT COUNT(*) FROM presents m WHERE m.serie != '' AND m.genre = 'video' AND "
-            "(SELECT COUNT(*) FROM presents v WHERE v.genre = 'video' AND v.serie = m.serie COLLATE NOCASE AND v.saison = m.saison) >= 2").fetchone()[0]
+        return self._base.execute(f"SELECT COALESCE(SUM(episodes), 0) FROM ({SAISONS_ECOUTABLES})").fetchone()[0]
 
     @Slot(result=int)
     def episodesAEcouter(self) -> int:
@@ -1246,10 +1254,7 @@ class Bibliotheque(QObject):
         Un épisode seul dans sa saison n'est pas compté : il n'a personne à qui être comparé
         et ne sera jamais écouté (voir _lancer_ecoute), le compteur ne retomberait donc jamais à zéro.
         """
-        return self._base.execute(
-            "SELECT COUNT(*) FROM presents m LEFT JOIN ecoutes e ON e.chemin = m.chemin "
-            "WHERE m.serie != '' AND m.genre = 'video' AND (e.empreinte IS NULL OR length(e.empreinte) = 0) AND "
-            "(SELECT COUNT(*) FROM presents v WHERE v.genre = 'video' AND v.serie = m.serie COLLATE NOCASE AND v.saison = m.saison) >= 2").fetchone()[0]
+        return self._base.execute(f"SELECT COALESCE(SUM(sans_empreinte), 0) FROM ({SAISONS_ECOUTABLES})").fetchone()[0]
 
     # --- Ce que l'interface affiche ---
 

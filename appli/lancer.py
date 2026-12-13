@@ -127,6 +127,10 @@ def mode_ouverture(choisie: str) -> str:
     return choisie
 
 
+PERIODE_BATTEMENT_MS = 50
+SEUIL_FIGE_MS = 250       # au-delà, un geste de l'utilisateur reste sans réponse visible
+
+
 def chrono(etape: str) -> None:
     """Diagnostic : avec MIRE_CHRONO=1, écrit dans la console le temps écoulé depuis le lancement à chaque étape."""
     if os.environ.get("MIRE_CHRONO") == "1" and sys.stderr is not None:
@@ -230,6 +234,19 @@ def main() -> int:
     if os.environ.get("MIRE_CHRONO") == "1":
         fenetre.frameSwapped.connect(noter_premiere_image, Qt.ConnectionType.DirectConnection)
     telecommande.fenetre = fenetre
+    # Diagnostic (MIRE_CHRONO=1) : un battement toutes les 50 ms ; s'il arrive en retard, l'interface était figée.
+    if os.environ.get("MIRE_CHRONO") == "1":
+        dernier = {"t": time.perf_counter()}
+
+        def battre() -> None:
+            ecart_ms = (time.perf_counter() - dernier["t"]) * 1000
+            dernier["t"] = time.perf_counter()
+            if ecart_ms > SEUIL_FIGE_MS:
+                chrono(f"interface figée {ecart_ms:.0f} ms, jusqu'à")
+
+        battement = QTimer(fenetre, interval=PERIODE_BATTEMENT_MS)
+        battement.timeout.connect(battre)
+        battement.start()
     # Mise à jour en un clic : l'installeur est lancé, Mire se ferme par le chemin habituel (mpv arrêté proprement).
     veille.pretAFermer.connect(fenetre.close)
     lecteur = fenetre.findChild(LecteurMpv, "lecteur")
