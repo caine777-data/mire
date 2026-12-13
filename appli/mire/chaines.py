@@ -405,8 +405,8 @@ class Chaines(QObject):
             medias.append(media)
         playlists = []
         for playlist in base.execute("SELECT id, nom FROM playlists ORDER BY nom COLLATE NOCASE, id").fetchall():
-            chemins = [e["chemin"] for e in base.execute("SELECT chemin FROM elements WHERE playlist = ? ORDER BY rang", (playlist["id"],))]
-            playlists.append((playlist["nom"], chemins))
+            # Par la bibliothèque : une playlist par règles n'a pas d'éléments rangés, elle se compose à la demande.
+            playlists.append((playlist["nom"], self._bibliotheque.chemins_de_playlist(playlist["id"])))
         return medias, playlists
 
     def du_jour(self, jour: date) -> list[Chaine]:

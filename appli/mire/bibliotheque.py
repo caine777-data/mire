@@ -25,7 +25,7 @@ from pathlib import Path
 import mpv
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 
-from mire import ecoute, etiquettes, generiques
+from mire import ecoute, etiquettes, generiques, regles
 from mire.dates import ORIGINE_INTERNE, date_dans_metadonnees, date_de_tournage
 from mire.moments import composer_frise
 from mire.noms import analyser
@@ -75,7 +75,8 @@ PAS_ATTENTE_DUREE_S = 0.02    # attente entre deux regards sur la durée d'un mo
 DELAI_MAX_VIGNETTE_S = 20     # un NAS endormi ou un fichier abîmé ne doit pas bloquer la file
 
 # « cle » : nom universel d'une playlist, le même sur tous les postes synchronisés.
-COLONNES_PLAYLISTS = {"cle": "TEXT NOT NULL DEFAULT ''", "modifie": "REAL NOT NULL DEFAULT 0"}
+# « regle » : vide pour une playlist manuelle, sinon la règle (JSON, voir regles.py) d'une playlist qui se compose seule.
+COLONNES_PLAYLISTS = {"cle": "TEXT NOT NULL DEFAULT ''", "modifie": "REAL NOT NULL DEFAULT 0", "regle": "TEXT NOT NULL DEFAULT ''"}
 # Colonnes ajoutées après la première version, posées aussi sur les bases existantes.
 COLONNES_AJOUTEES = {
     "annee": "INTEGER NOT NULL DEFAULT 0", "serie": "TEXT NOT NULL DEFAULT ''", "saison": "INTEGER NOT NULL DEFAULT 0",
@@ -264,7 +265,8 @@ class ModeleMedias(QAbstractListModel):
 class ModelePlaylists(QAbstractListModel):
     """Liste des playlists : identifiant, nom, nombre d'éléments."""
 
-    ROLES = {Qt.ItemDataRole.UserRole + 1: b"identifiant", Qt.ItemDataRole.UserRole + 2: b"nom", Qt.ItemDataRole.UserRole + 3: b"nombre"}
+    ROLES = {Qt.ItemDataRole.UserRole + 1: b"identifiant", Qt.ItemDataRole.UserRole + 2: b"nom", Qt.ItemDataRole.UserRole + 3: b"nombre",
+             Qt.ItemDataRole.UserRole + 4: b"parRegles"}
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -1150,19 +1152,78 @@ class Bibliotheque(QObject):
     # --- Playlists ---
 
     def _charger_playlists(self) -> None:
-        self.modele_playlists.charger(self._base.execute(
-            "SELECT p.id AS identifiant, p.nom AS nom, COUNT(e.chemin) AS nombre FROM playlists p "
-            "LEFT JOIN elements e ON e.playlist = p.id GROUP BY p.id ORDER BY p.nom COLLATE NOCASE"
-        ).fetchall())
+        lignes = [dict(ligne) for ligne in self._base.execute(
+            "SELECT p.id AS identifiant, p.nom AS nom, COUNT(e.chemin) AS nombre, p.regle != '' AS parRegles FROM playlists p "
+            "LEFT JOIN elements e ON e.playlist = p.id GROUP BY p.id ORDER BY p.nom COLLATE NOCASE")]
+        par_regles = [ligne for ligne in lignes if ligne["parRegles"]]
+        if par_regles:
+            # Une playlist par règles n'a pas d'éléments rangés : son compte est celui des titres que sa phrase retient aujourd'hui.
+            medias, posees = self._medias_pour_regles()
+            for ligne in par_regles:
+                ligne["nombre"] = len(regles.choisir(medias, self._regle(ligne["identifiant"]), posees, time.time()))
+        self.modele_playlists.charger(lignes)
         self._charger_elements()
 
     def _charger_elements(self) -> None:
-        colonnes = ", ".join("m." + c for c in COLONNES)
-        self.modele_elements.charger(self._base.execute(
-            f"SELECT {colonnes} FROM elements e JOIN presents m ON m.chemin = e.chemin WHERE e.playlist = ? ORDER BY e.rang",
-            (self._playlist_ouverte,),
-        ).fetchall())
+        if self._regle_brute(self._playlist_ouverte):
+            medias, posees = self._medias_pour_regles()
+            self.modele_elements.charger(regles.choisir(medias, self._regle(self._playlist_ouverte), posees, time.time()))
+        else:
+            colonnes = ", ".join("m." + c for c in COLONNES)
+            self.modele_elements.charger(self._base.execute(
+                f"SELECT {colonnes} FROM elements e JOIN presents m ON m.chemin = e.chemin WHERE e.playlist = ? ORDER BY e.rang",
+                (self._playlist_ouverte,),
+            ).fetchall())
         self.playlistChanged.emit()
+
+    # --- Playlists par règles (voir regles.py) ---
+
+    def _regle_brute(self, identifiant: int) -> str:
+        ligne = self._base.execute("SELECT regle FROM playlists WHERE id = ?", (identifiant,)).fetchone()
+        return ligne["regle"] if ligne else ""
+
+    def _regle(self, identifiant: int) -> dict[str, str]:
+        return regles.lire(self._regle_brute(identifiant))
+
+    def _medias_pour_regles(self) -> tuple[list[dict], dict[str, list[str]]]:
+        """Tous les titres présents et leurs étiquettes : ce que les règles trient."""
+        return [dict(m) for m in self._base.execute("SELECT * FROM presents")], etiquettes.par_chemin(self._base)
+
+    def chemins_de_playlist(self, identifiant: int) -> list[str]:
+        """Les titres d'une playlist, dans l'ordre, qu'elle soit manuelle ou par règles (pour les chaînes et les exports)."""
+        if self._regle_brute(identifiant):
+            medias, posees = self._medias_pour_regles()
+            return [m["chemin"] for m in regles.choisir(medias, self._regle(identifiant), posees, time.time())]
+        return [e["chemin"] for e in self._base.execute("SELECT chemin FROM elements WHERE playlist = ? ORDER BY rang", (identifiant,))]
+
+    @Slot(str, result=int)
+    def creerPlaylistParRegles(self, nom: str) -> int:
+        """Une playlist qui se compose seule. Sa règle de départ prend tout : on la resserre ensuite d'un appui sur la phrase."""
+        identifiant = self._base.execute(
+            "INSERT INTO playlists (nom, cle, modifie, regle) VALUES (?, ?, ?, ?)",
+            (nom.strip() or "Nouvelle playlist", uuid.uuid4().hex, time.time(), regles.ecrire(regles.lire("")))).lastrowid
+        self._base.commit()
+        self._playlist_ouverte = identifiant
+        self._charger_playlists()
+        return identifiant
+
+    @Slot(int, result="QVariantList")
+    def phrasePlaylist(self, identifiant: int) -> list[dict]:
+        """La phrase d'une playlist par règles, morceau par morceau ; liste vide pour une playlist manuelle."""
+        if not self._regle_brute(identifiant):
+            return []
+        return regles.phrase(self._regle(identifiant), [e["nom"] for e in etiquettes.connues(self._base)])
+
+    @Slot(int, str)
+    def changerRegle(self, identifiant: int, critere: str) -> None:
+        """Un appui sur une partie de la phrase : ce critère passe à son choix suivant."""
+        if not self._regle_brute(identifiant):
+            return
+        suivante = regles.suivante(self._regle(identifiant), critere, [e["nom"] for e in etiquettes.connues(self._base)])
+        self._base.execute("UPDATE playlists SET regle = ? WHERE id = ?", (regles.ecrire(suivante), identifiant))
+        self._toucher_playlist(identifiant)
+        self._base.commit()
+        self._charger_playlists()
 
     @Slot(str, result=int)
     def creerPlaylist(self, nom: str) -> int:
@@ -1181,6 +1242,8 @@ class Bibliotheque(QObject):
 
     @Slot(int, str)
     def ajouterAPlaylist(self, identifiant: int, chemin: str) -> None:
+        if self._regle_brute(identifiant):
+            return      # une playlist par règles choisit seule ses titres
         rang = self._base.execute("SELECT COALESCE(MAX(rang), -1) + 1 FROM elements WHERE playlist = ?", (identifiant,)).fetchone()[0]
         self._base.execute("INSERT INTO elements VALUES (?, ?, ?)", (identifiant, rang, chemin))
         self._toucher_playlist(identifiant)
@@ -1191,7 +1254,7 @@ class Bibliotheque(QObject):
     def deplacerElement(self, depuis: int, vers: int) -> None:
         """Déplace un élément de la playlist ouverte, puis renumérote les rangs."""
         chemins = self.modele_elements.chemins()
-        if not (0 <= depuis < len(chemins) and 0 <= vers < len(chemins)) or depuis == vers:
+        if not (0 <= depuis < len(chemins) and 0 <= vers < len(chemins)) or depuis == vers or self._regle_brute(self._playlist_ouverte):
             return
         chemins.insert(vers, chemins.pop(depuis))
         self._ecrire_elements(chemins)
@@ -1199,7 +1262,7 @@ class Bibliotheque(QObject):
     @Slot(int)
     def retirerElement(self, rang: int) -> None:
         chemins = self.modele_elements.chemins()
-        if 0 <= rang < len(chemins):
+        if 0 <= rang < len(chemins) and not self._regle_brute(self._playlist_ouverte):
             del chemins[rang]
             self._ecrire_elements(chemins)
 
@@ -1289,7 +1352,7 @@ class Bibliotheque(QObject):
         playlists = self._base.execute("SELECT id, nom FROM playlists ORDER BY nom").fetchall()
         try:
             for playlist in playlists:
-                chemins = [e["chemin"] for e in self._base.execute("SELECT chemin FROM elements WHERE playlist = ? ORDER BY rang", (playlist["id"],))]
+                chemins = self.chemins_de_playlist(playlist["id"])
                 nom = "".join(c if c not in '<>:"/\\|?*' else "_" for c in playlist["nom"]).strip() or f"playlist {playlist['id']}"
                 (dossier / f"{nom}.m3u8").write_text("#EXTM3U\n" + "\n".join(chemins) + "\n", encoding="utf-8")
         except OSError as erreur:

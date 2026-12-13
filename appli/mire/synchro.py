@@ -83,10 +83,12 @@ def exporter(base: sqlite3.Connection) -> dict:
         if cle:
             positions[cle] = [round(ligne["position"], 1), round(ligne["duree"], 1), ligne["vu"], ligne["lu_le"]]
     playlists = []
-    for playlist in base.execute("SELECT id, cle, nom, modifie FROM playlists WHERE cle != ''").fetchall():
+    for playlist in base.execute("SELECT id, cle, nom, modifie, regle FROM playlists WHERE cle != ''").fetchall():
         chemins = base.execute("SELECT chemin FROM elements WHERE playlist = ? ORDER BY rang", (playlist["id"],))
         titres = [cle for cle in (cle_portable(e["chemin"], sources) for e in chemins) if cle]
-        playlists.append({"cle": playlist["cle"], "nom": playlist["nom"], "modifie": playlist["modifie"], "titres": titres})
+        playlists.append({"cle": playlist["cle"], "nom": playlist["nom"], "modifie": playlist["modifie"], "titres": titres,
+                          # Une playlist par règles voyage par sa phrase, pas par ses titres : chaque poste la compose avec ses fichiers.
+                          "regle": playlist["regle"]})
     return {"format": FORMAT, "positions": positions, "playlists": playlists,
             "etiquettes": etiquettes.exporter(base, lambda chemin: cle_portable(chemin, sources))}
 
@@ -114,20 +116,21 @@ def integrer(base: sqlite3.Connection, etat: dict) -> int:
 
 
 def _integrer_playlist(base: sqlite3.Connection, playlist: dict, index: dict[str, sqlite3.Row]) -> int:
+    regle = playlist.get("regle", "") if isinstance(playlist.get("regle", ""), str) else ""
     chemins = [index[cle]["chemin"] for cle in playlist["titres"] if cle in index]
-    if playlist["titres"] and not chemins:
+    if playlist["titres"] and not chemins and not regle:
         return 0    # aucun de ses titres n'existe sur ce poste : une playlist vide n'apprendrait rien
     locale = base.execute("SELECT id, modifie FROM playlists WHERE cle = ?", (playlist["cle"],)).fetchone()
     if locale is not None and playlist["modifie"] <= locale["modifie"] + TOLERANCE_S:
         return 0
     if locale is None:
         identifiant = base.execute(
-            "INSERT INTO playlists (nom, cle, modifie) VALUES (?, ?, ?)", (playlist["nom"], playlist["cle"], playlist["modifie"])
+            "INSERT INTO playlists (nom, cle, modifie, regle) VALUES (?, ?, ?, ?)", (playlist["nom"], playlist["cle"], playlist["modifie"], regle)
         ).lastrowid
     else:
         identifiant = locale["id"]
         # La date reprise est celle de l'autre poste : ce poste n'a rien modifié lui-même.
-        base.execute("UPDATE playlists SET nom = ?, modifie = ? WHERE id = ?", (playlist["nom"], playlist["modifie"], identifiant))
+        base.execute("UPDATE playlists SET nom = ?, modifie = ?, regle = ? WHERE id = ?", (playlist["nom"], playlist["modifie"], regle, identifiant))
         base.execute("DELETE FROM elements WHERE playlist = ?", (identifiant,))
     base.executemany("INSERT INTO elements VALUES (?, ?, ?)", [(identifiant, rang, chemin) for rang, chemin in enumerate(chemins)])
     return 1

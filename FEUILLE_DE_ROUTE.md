@@ -53,6 +53,17 @@ Non retenues :
   de la règle « tout avant la première diffusion » : on décidera à ce moment-là s'il passe avant ou après.
 - **Étage 3, Plex complet** (conversion, accès distant, applis télé) : déconseillé, Jellyfin le fait déjà.
 
+## 4 bis. Demandes de Cédric du 2026-12-13 (après C2)
+
+- **Builds à la fin** : Windows, Mac, **Linux** et **Android**. Windows et Mac suivent le modèle PodAdmin (GitHub Actions).
+  Linux : même chaîne, libmpv du système ou embarqué (AppImage à étudier). **Android : à étudier avant de promettre**, ce n'est
+  pas un simple build de plus (PySide6 sur Android reste limité, libmpv à compiler pour ARM, accès aux fichiers et au NAS à
+  revoir, interface tactile). Piste réaliste : la page web du serveur léger (lot 8) sert le téléphone et la tablette.
+- **Jaquettes pour la musique** : chercher la pochette d'un album. D'abord l'image embarquée dans le fichier et le `cover.jpg`
+  du dossier (rien à télécharger), puis une source en ligne à choisir (MusicBrainz et Cover Art Archive : gratuits, sans clé).
+- **Radios** : flux radio en ligne dans le rayon Musique ou comme chaînes (mpv lit les flux directement). Liste de stations à
+  choisir : saisie d'une adresse à la main, et annuaire libre (Radio Browser) à étudier.
+
 ## 5. Finitions
 
 Fermeture propre de mpv (sortie par `os._exit` aujourd'hui), `DESIGN.md` à jour, réglage « Animation d'ouverture »,
