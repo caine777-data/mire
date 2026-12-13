@@ -457,7 +457,9 @@ ApplicationWindow {
     Shortcut { sequences: ["Menu", "M"]; enabled: Jetons.canape && grille.activeFocus && grille.currentItem !== null
         onActivated: { menuCarte.chemin = grille.currentItem.model.chemin; menuCarte.popup(grille.currentItem, Jetons.u, Jetons.u) } }
     // Télécommande : Retour remonte d'un cran dans la bibliothèque (voir retour()). Un champ de saisie garde son Retour arrière.
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible; onActivated: fenetre.remonter() }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible && !menuRegle.visible; onActivated: fenetre.remonter() }
+    // Un menu ouvert se referme à Retour, comme à Échap.
+    Shortcut { sequence: "Backspace"; enabled: Jetons.canape && menuRegle.visible; onActivated: menuRegle.close() }
     // En passant en mode canapé, et au démarrage dans ce mode, le focus se pose sur la colonne : sans lui, aucune flèche ne mène nulle part.
     // Le mode est gardé d'un lancement à l'autre : une télécommande ne peut pas cliquer sur « Canapé ».
     Connections {
@@ -1106,7 +1108,31 @@ ApplicationWindow {
                 Item {
                     anchors { left: colonnePlaylists.right; leftMargin: 2.2 * Jetons.u; right: parent.right; top: parent.top; bottom: parent.bottom }
                     Titre { id: titrePlaylist; text: vuePlaylists.choisie ? vuePlaylists.nomChoisie : "Choisissez une playlist"; taille: 2.6 * Jetons.u }
-                    // La règle se lit comme une phrase ; chaque partie encadrée change d'un appui (elle passe au choix suivant).
+                    // La règle se lit comme une phrase ; chaque partie encadrée ouvre le menu de ses choix.
+                    Menu {
+                        id: menuRegle
+                        property string critere: ""
+                        property var choix: []          // [{ code, mots, choisi }]
+                        // Genres et séries peuvent être nombreux : le menu défile plutôt que de sortir de la fenêtre.
+                        height: Math.min(implicitHeight, fenetre.height * 0.6)
+                        Instantiator {
+                            model: menuRegle.choix
+                            delegate: MenuItem {
+                                required property var modelData
+                                text: modelData.mots
+                                font.bold: modelData.choisi
+                                // À la taille du reste de l'interface : celle par défaut est illisible du canapé.
+                                font.family: Jetons.policeTexte
+                                font.pixelSize: Jetons.u
+                                onTriggered: {
+                                    if (Jetons.canape) vuePlaylists.critereEnMain = menuRegle.critere
+                                    bibliotheque.reglerPlaylist(vuePlaylists.choisie, menuRegle.critere, modelData.code)
+                                }
+                            }
+                            onObjectAdded: (rang, objet) => menuRegle.insertItem(rang, objet)
+                            onObjectRemoved: (rang, objet) => menuRegle.removeItem(objet)
+                        }
+                    }
                     Flow {
                         id: phraseRegle
                         visible: vuePlaylists.parRegles
@@ -1120,13 +1146,17 @@ ApplicationWindow {
                                 required property var modelData
                                 required property int index
                                 spacing: 0.5 * Jetons.u
-                                Texte { anchors.verticalCenter: parent.verticalCenter; color: Jetons.texte2; text: morceau.modelData.avant.replace(/^, /, "") }
+                                Texte { anchors.verticalCenter: parent.verticalCenter; color: Jetons.texte2; text: morceau.modelData.avant }
                                 Bouton {
                                     id: partie
                                     texte: morceau.modelData.mots
                                     // La liste est refaite à chaque appui : le focus revient sur la partie qu'on vient de changer.
                                     Component.onCompleted: if (vuePlaylists.critereEnMain === morceau.modelData.critere) { vuePlaylists.critereEnMain = ""; forceActiveFocus() }
-                                    onClique: { if (activeFocus) vuePlaylists.critereEnMain = morceau.modelData.critere; bibliotheque.changerRegle(vuePlaylists.choisie, morceau.modelData.critere) }
+                                    onClique: {
+                                        menuRegle.critere = morceau.modelData.critere
+                                        menuRegle.choix = bibliotheque.choixRegle(vuePlaylists.choisie, morceau.modelData.critere)
+                                        menuRegle.popup(partie, 0, partie.height)
+                                    }
                                 }
                             }
                         }

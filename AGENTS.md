@@ -834,3 +834,11 @@ En mode canapé seulement ; le mode bureau est inchangé (vérifié : aucun focu
 - **Vérifié à l'écran** (18 vidéos fabriquées) : création, phrase, liste recomposée (durée puis étiquette : 18 titres puis 5), défilement d'une partie à la télécommande avec focus gardé, message quand rien ne répond.
 - **NON vérifié** : chaîne tirée d'une playlist par règles à l'écran, synchronisation d'une règle entre deux vrais postes, bibliothèque de milliers de titres (la liste des playlists recompose chaque playlist par règles à chaque chargement), Mac.
 - **Pas fait dans C3** : critères de genre, d'année et de série ; tri au choix ; choix dans un menu plutôt qu'en défilant ; passer une playlist manuelle en règles et inversement.
+
+## 0.26.0 (2026-12-13) : règles complétées (genre, année, série, ordre) et choix par menu
+
+- `regles.py` : neuf critères. Ajoutés : `genre` (genres des fiches, colonne `genres`), `serie`, `annee` (avant 1970, par décennie, 2020 ou après ; année inconnue écartée), `ordre` (derniers ajoutés, alphabétique, plus anciens, plus courts, au hasard avec un tirage par jour). Critères « libres » (`LIBRES` : genre, série, étiquette) dont les choix viennent de la bibliothèque (`listes_de`). `suivante` remplacée par `choix` et `regler`.
+- `Bibliotheque` : `choixRegle(id, critere)` et `reglerPlaylist(id, critere, code)` remplacent `changerRegle`.
+- Interface : chaque partie de la phrase ouvre un menu (`menuRegle`, défilant au-delà de 60 % de la hauteur) au lieu de faire défiler les choix ; choix courant en gras ; Retour ferme le menu en mode canapé.
+- Essais : `test_regles.py` à 31 contrôles. Vu à l'écran : phrase à neuf parties, menu du rayon, choix au clavier, liste recomposée.
+- NON vérifié : menu des genres et des séries sur une vraie bibliothèque (les données d'essai perso n'en ont pas), menu à la télécommande.

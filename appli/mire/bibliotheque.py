@@ -1212,14 +1212,26 @@ class Bibliotheque(QObject):
         """La phrase d'une playlist par règles, morceau par morceau ; liste vide pour une playlist manuelle."""
         if not self._regle_brute(identifiant):
             return []
-        return regles.phrase(self._regle(identifiant), [e["nom"] for e in etiquettes.connues(self._base)])
+        return regles.phrase(self._regle(identifiant), self._listes_pour_regles())
 
-    @Slot(int, str)
-    def changerRegle(self, identifiant: int, critere: str) -> None:
-        """Un appui sur une partie de la phrase : ce critère passe à son choix suivant."""
+    def _listes_pour_regles(self) -> dict[str, list[str]]:
+        """Genres, séries et étiquettes de la bibliothèque : les choix des critères libres."""
+        medias = [dict(m) for m in self._base.execute("SELECT genres, serie FROM presents")]
+        return regles.listes_de(medias, [e["nom"] for e in etiquettes.connues(self._base)])
+
+    @Slot(int, str, result="QVariantList")
+    def choixRegle(self, identifiant: int, critere: str) -> list[dict]:
+        """Le menu d'une partie de la phrase : [{"code", "mots", "choisi"}]."""
+        regle = self._regle(identifiant)
+        return [{"code": code, "mots": mots, "choisi": code == regle.get(critere)}
+                for code, mots in regles.choix(critere, regle, self._listes_pour_regles())]
+
+    @Slot(int, str, str)
+    def reglerPlaylist(self, identifiant: int, critere: str, code: str) -> None:
+        """Un choix fait dans le menu d'une partie de la phrase."""
         if not self._regle_brute(identifiant):
             return
-        suivante = regles.suivante(self._regle(identifiant), critere, [e["nom"] for e in etiquettes.connues(self._base)])
+        suivante = regles.regler(self._regle(identifiant), critere, code, self._listes_pour_regles())
         self._base.execute("UPDATE playlists SET regle = ? WHERE id = ?", (regles.ecrire(suivante), identifiant))
         self._toucher_playlist(identifiant)
         self._base.commit()
