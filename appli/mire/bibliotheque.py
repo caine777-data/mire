@@ -11,6 +11,7 @@ résultats par signal.
 """
 
 import hashlib
+import logging
 import os
 import queue
 import shutil
@@ -25,7 +26,7 @@ from pathlib import Path
 import mpv
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 
-from mire import categories, ecoute, etiquettes, generiques, morceaux, regles, stations
+from mire import categories, ecoute, etiquettes, generiques, morceaux, regles, sauvegarde, stations
 from mire.dates import ORIGINE_INTERNE, date_dans_metadonnees, date_de_tournage
 from mire.moments import composer_frise
 from mire.noms import analyser, series_a_reunir
@@ -49,6 +50,24 @@ A_FICHES_DE_FILM = "rayon NOT IN ('Séries', 'Vidéos perso', 'Musique')"
 FILTRE_GENRE = "(', ' || genres || ', ') LIKE ?"
 ANNEES_PAR_DECENNIE = 10
 SANS_FILTRE = {"genre": "", "decennie": 0, "non_vus": False}
+REPRENDRE_MAX = 6                # cartes de la rangée « Reprendre » de l'accueil
+RECENTS_MAX = 14                 # cartes de la rangée « Ajoutés récemment »
+# Des épisodes arrivés à moins d'une semaine d'écart sont une même livraison : une seule carte pour la série.
+FENETRE_NOUVEAUTES_S = 7 * 24 * 3600
+# Tout ce qui se trouve sous un dossier : un intervalle sur le chemin, que l'index de la clé sait suivre
+# (un LIKE relit toute la table). La borne haute est le préfixe suivi du plus grand caractère possible.
+SOUS_DOSSIER = "chemin >= ? AND chemin < ?"
+FIN_DE_PREFIXE = chr(0x10FFFF)
+# Index posés au lancement, sur les bases existantes aussi. Les séries se comparent sans la casse : l'index aussi,
+# sinon SQLite ne s'en sert pas. Les étiquettes n'en ont pas besoin : leur clé (chemin, nom) commence par le chemin.
+INDEX = (
+    "CREATE INDEX IF NOT EXISTS medias_par_rayon ON medias (rayon, serie COLLATE NOCASE, saison, episode)",
+    "CREATE INDEX IF NOT EXISTS medias_par_serie ON medias (serie COLLATE NOCASE, saison, episode)",
+    "CREATE INDEX IF NOT EXISTS medias_par_ajout ON medias (ajoute)",
+    "CREATE INDEX IF NOT EXISTS elements_par_playlist ON elements (playlist, rang)",
+    "CREATE INDEX IF NOT EXISTS extraits_par_chemin ON extraits (chemin)",
+)
+journal = logging.getLogger(__name__)
 # Images posées à côté d'un film ou dans le dossier d'une série (convention de Kodi et Jellyfin).
 NOMS_AFFICHE = ("poster", "folder", "cover", "affiche")
 EXTENSIONS_IMAGE = (".jpg", ".jpeg", ".png", ".webp")
@@ -360,8 +379,12 @@ class Bibliotheque(QObject):
         self._dossier_donnees = dossier_donnees
         self._dossier_vignettes = dossier_donnees / "vignettes"
         self._dossier_vignettes.mkdir(parents=True, exist_ok=True)
+        deja_la = (dossier_donnees / "mire.sqlite").is_file()
         self._base = sqlite3.connect(dossier_donnees / "mire.sqlite")
         self._base.row_factory = sqlite3.Row
+        if deja_la:
+            # Avant toute retouche du schéma : si une mise à jour abîme la base, la copie d'avant existe.
+            self._sauvegarder_du_jour()
         self._base.executescript(SCHEMA)
         self._base.executescript(etiquettes.SCHEMA)
         self._base.executescript(categories.SCHEMA)
@@ -425,7 +448,17 @@ class Bibliotheque(QObject):
             self._base.execute("UPDATE playlists SET cle = ?, modifie = ? WHERE id = ?", (uuid.uuid4().hex, time.time(), ligne["id"]))
         self._refaire_vues()
         self._reunir_series()
+        for ordre in INDEX:
+            self._base.execute(ordre)
         self._base.commit()
+
+    def _sauvegarder_du_jour(self) -> None:
+        """Une copie de la base par jour de lancement (voir sauvegarde.py). Un échec n'empêche pas d'ouvrir Mire."""
+        try:
+            sauvegarde.faire(self._base, self._dossier_donnees / sauvegarde.DOSSIER, date.today())
+        except (OSError, sqlite3.Error) as erreur:
+            # Disque plein ou dossier protégé : on le note, la bibliothèque reste utilisable.
+            journal.warning("Sauvegarde automatique impossible : %s", erreur)
 
     def _refaire_vues(self) -> None:
         """Les vues sont refaites à chaque lancement : elles doivent connaître les colonnes ajoutées depuis leur création."""
@@ -510,7 +543,7 @@ class Bibliotheque(QObject):
         self.activiteChanged.emit()
         connus = None
         if leger:
-            connus = frozenset(ligne["chemin"] for ligne in self._base.execute("SELECT chemin FROM medias WHERE chemin LIKE ? ESCAPE '|'", (self._motif_sous(dossier),)))
+            connus = frozenset(ligne["chemin"] for ligne in self._base.execute(f"SELECT chemin FROM medias WHERE {SOUS_DOSSIER}", self._bornes_sous(dossier)))
         threading.Thread(target=self._parcourir, args=(dossier, rayon, connus), daemon=True).start()
 
     def _parcourir(self, dossier: str, rayon: str, connus: frozenset[str] | None = None) -> None:
@@ -576,8 +609,8 @@ class Bibliotheque(QObject):
         """
         maintenant = time.time()
         lignes = {ligne["chemin"]: ligne for ligne in self._base.execute(
-            "SELECT chemin, taille, date_fichier, absent_depuis, position, vu, lu_le, ajoute FROM medias WHERE chemin LIKE ? ESCAPE '|'",
-            (self._motif_sous(dossier),))}
+            f"SELECT chemin, taille, date_fichier, absent_depuis, position, vu, lu_le, ajoute FROM medias WHERE {SOUS_DOSSIER}",
+            self._bornes_sous(dossier))}
         change = False
 
         # 1. Fichiers vus : taille et date tenues à jour, et retour des titres masqués.
@@ -702,7 +735,7 @@ class Bibliotheque(QObject):
         """Sources déclarées, pour la page Réglages : chemin, rayon, nombre de titres. Leur état (en ligne ou non) est vérifié à part, en fil de fond (reseau.py) : un NAS éteint met de longues secondes à répondre."""
         sources = []
         for d in self._base.execute("SELECT chemin, rayon FROM dossiers ORDER BY rayon, chemin").fetchall():
-            nombre = self._base.execute("SELECT COUNT(*) FROM presents WHERE chemin LIKE ? ESCAPE '|'", (self._motif_sous(d["chemin"]),)).fetchone()[0]
+            nombre = self._base.execute(f"SELECT COUNT(*) FROM presents WHERE {SOUS_DOSSIER}", self._bornes_sous(d["chemin"])).fetchone()[0]
             # « introuvables » : disparition massive constatée, que l'utilisateur doit confirmer (voir _suivre_fichiers).
             sources.append({"chemin": d["chemin"], "rayon": d["rayon"], "nombre": nombre, "introuvables": self._introuvables.get(d["chemin"], 0)})
         return sources
@@ -712,10 +745,16 @@ class Bibliotheque(QObject):
         """Motif LIKE de tout ce qui se trouve sous un dossier (les caractères jokers du chemin sont neutralisés)."""
         return dossier.replace("|", "||").replace("%", "|%").replace("_", "|_").rstrip("\\/") + "%"
 
+    @staticmethod
+    def _bornes_sous(dossier: str) -> tuple[str, str]:
+        """Bornes de SOUS_DOSSIER pour un dossier : son chemin sans barre finale, et le même suivi du plus grand caractère."""
+        debut = dossier.rstrip("\\/")
+        return debut, debut + FIN_DE_PREFIXE
+
     @Slot(str)
     def retirerDossier(self, dossier: str) -> None:
         """Oublie une source et ses titres. Les fichiers eux-mêmes ne sont pas touchés."""
-        self._base.execute("DELETE FROM medias WHERE chemin LIKE ? ESCAPE '|'", (self._motif_sous(dossier),))
+        self._base.execute(f"DELETE FROM medias WHERE {SOUS_DOSSIER}", self._bornes_sous(dossier))
         self._base.execute("DELETE FROM elements WHERE chemin NOT IN (SELECT chemin FROM medias)")
         self._base.execute("DELETE FROM ecoutes WHERE chemin NOT IN (SELECT chemin FROM medias)")
         self._base.execute("DELETE FROM extraits WHERE chemin NOT IN (SELECT chemin FROM medias)")
@@ -1448,11 +1487,75 @@ class Bibliotheque(QObject):
         self._charger_accueil()
 
     def _charger_accueil(self) -> None:
+        self.modele_reprendre.charger(self._a_reprendre())
+        self.modele_recents.charger(self._recents())
+
+    def _a_reprendre(self) -> list:
+        """La rangée « Reprendre » : les titres commencés, et l'épisode qui suit le dernier qu'on a fini.
+
+        Finir S01E03 doit proposer S01E04 : sans cela, la série disparaît de l'accueil au moment où on la suit.
+        Le tout est rangé par date de dernière lecture, la plus récente d'abord.
+        """
         colonnes = ", ".join(COLONNES)
-        self.modele_reprendre.charger(self._base.execute(
-            f"SELECT {colonnes} FROM presents WHERE position > ? AND vu = 0 ORDER BY lu_le DESC LIMIT 6", (SEUIL_REPRISE_S,)
-        ).fetchall())
-        self.modele_recents.charger(self._base.execute(f"SELECT {colonnes} FROM presents ORDER BY ajoute DESC, titre LIMIT 14").fetchall())
+        cartes = [(ligne["lu_le"], ligne) for ligne in self._base.execute(
+            f"SELECT {colonnes}, lu_le FROM presents WHERE position > ? AND vu = 0 ORDER BY lu_le DESC LIMIT ?",
+            (SEUIL_REPRISE_S, REPRENDRE_MAX))]
+        deja = {ligne["chemin"] for _, ligne in cartes}
+        for serie in self._base.execute(
+                "SELECT serie, MAX(lu_le) AS lu_le FROM presents WHERE rayon = ? AND serie != '' AND lu_le > 0 "
+                "GROUP BY serie COLLATE NOCASE ORDER BY lu_le DESC LIMIT ?", (RAYON_SERIES, REPRENDRE_MAX)).fetchall():
+            dernier = self._base.execute(
+                "SELECT chemin, vu FROM presents WHERE serie = ? COLLATE NOCASE AND lu_le = ?", (serie["serie"], serie["lu_le"])).fetchone()
+            # Un dernier épisode pas fini est déjà dans la rangée, comme titre commencé.
+            if dernier is None or not dernier["vu"]:
+                continue
+            suivant = self.episodeSuivant(dernier["chemin"])
+            if suivant and suivant not in deja:
+                ligne = self._base.execute(f"SELECT {colonnes} FROM presents WHERE chemin = ?", (suivant,)).fetchone()
+                if not ligne["vu"]:
+                    cartes.append((serie["lu_le"], ligne))
+                    deja.add(suivant)
+        cartes.sort(key=lambda carte: carte[0], reverse=True)
+        return [ligne for _, ligne in cartes[:REPRENDRE_MAX]]
+
+    @Slot(str, result=str)
+    def episodeSuivant(self, chemin: str) -> str:
+        """L'épisode qui suit celui-ci dans sa série (saison puis numéro), ou « » : dernier épisode, ou pas un épisode."""
+        episode = self._base.execute(
+            "SELECT serie, saison, episode FROM presents WHERE chemin = ? AND rayon = ? AND serie != ''", (chemin, RAYON_SERIES)).fetchone()
+        if episode is None:
+            return ""
+        suivant = self._base.execute(
+            "SELECT chemin FROM presents WHERE rayon = ? AND serie = ? COLLATE NOCASE AND (saison > ? OR (saison = ? AND episode > ?)) "
+            "ORDER BY saison, episode LIMIT 1",
+            (RAYON_SERIES, episode["serie"], episode["saison"], episode["saison"], episode["episode"])).fetchone()
+        return suivant["chemin"] if suivant else ""
+
+    def _recents(self) -> list:
+        """La rangée « Ajoutés récemment ». Une saison copiée d'un coup tient en une carte : « 8 nouveaux épisodes »."""
+        colonnes = ", ".join(COLONNES)
+        cartes, series_vues = [], set()
+        # Sans LIMIT : on s'arrête dès que la rangée est pleine, et une saison entière ne compte que pour une carte.
+        for ligne in self._base.execute(f"SELECT {colonnes}, serie, ajoute FROM presents ORDER BY ajoute DESC, titre"):
+            if len(cartes) >= RECENTS_MAX:
+                break
+            if ligne["rayon"] != RAYON_SERIES or not ligne["serie"]:
+                cartes.append(ligne)
+                continue
+            cle = ligne["serie"].casefold()
+            if cle in series_vues:
+                continue
+            series_vues.add(cle)
+            nouveaux = self._base.execute(
+                "SELECT COUNT(*) FROM presents WHERE rayon = ? AND serie = ? COLLATE NOCASE AND ajoute >= ?",
+                (RAYON_SERIES, ligne["serie"], ligne["ajoute"] - FENETRE_NOUVEAUTES_S)).fetchone()[0]
+            if nouveaux < 2:
+                cartes.append(ligne)
+                continue
+            cartes.append({"chemin": PREFIXE_SERIE + ligne["serie"], "titre": ligne["serie"], "sous_titre": f"{nouveaux} nouveaux épisodes",
+                           "rayon": RAYON_SERIES, "genre": "serie", "duree": 0.0, "position": 0.0, "vu": False,
+                           "vignette": self._image_de_serie(ligne["serie"])})
+        return cartes
 
     def _rafraichir_media(self, chemin: str) -> None:
         e = self._base.execute(f"SELECT {', '.join(COLONNES)} FROM lisibles WHERE chemin = ?", (chemin,)).fetchone()
@@ -1663,18 +1766,39 @@ class Bibliotheque(QObject):
             source = source / NOM_SAUVEGARDE
         if not (source / "mire.sqlite").is_file():
             return "Ce dossier ne contient pas de sauvegarde de Mire."
+        return self._reprendre_base(source / "mire.sqlite", source / "reglages.json", autre_poste=True)
+
+    @Slot(result="QVariantList")
+    def sauvegardesAuto(self) -> list[dict]:
+        """Les sauvegardes automatiques, la plus récente d'abord, pour la page Réglages : fichier et jour en clair."""
+        return [{"fichier": str(s["fichier"]), "jour": sauvegarde.jour_en_clair(s["jour"])}
+                for s in sauvegarde.liste(self._dossier_donnees / sauvegarde.DOSSIER)]
+
+    @Slot(str, result=str)
+    def revenirASauvegarde(self, fichier: str) -> str:
+        """Remplace la bibliothèque par une sauvegarde automatique. Les réglages ne changent pas."""
+        # On ne relit que ce que la liste a montré : pas un fichier quelconque passé par l'interface.
+        if fichier not in {s["fichier"] for s in self.sauvegardesAuto()}:
+            return "Cette sauvegarde n'existe plus."
+        return self._reprendre_base(Path(fichier), None, autre_poste=False)
+
+    def _reprendre_base(self, fichier_base: Path, fichier_reglages: Path | None, autre_poste: bool) -> str:
+        """Recopie une base sauvegardée par-dessus la base ouverte, puis relit tout. Rend un message pour l'écran."""
         try:
-            sauvegarde = sqlite3.connect(source / "mire.sqlite")
-            with self._base:
-                sauvegarde.backup(self._base)
-            sauvegarde.close()
-            if (source / "reglages.json").is_file():
-                shutil.copy2(source / "reglages.json", self._dossier_donnees / "reglages.json")
+            copie = sqlite3.connect(fichier_base)
+            try:
+                with self._base:
+                    copie.backup(self._base)
+            finally:
+                copie.close()
+            if fichier_reglages is not None and fichier_reglages.is_file():
+                shutil.copy2(fichier_reglages, self._dossier_donnees / "reglages.json")
         except (OSError, sqlite3.Error) as erreur:
             return f"La restauration a échoué : {erreur}"
         self._ajouter_colonnes_manquantes()
-        # Les vignettes de la sauvegarde pointent peut-être vers un autre poste : on les refait.
-        self._base.execute("UPDATE medias SET vignette = '', sonde = 0 WHERE affiche = 0")
+        if autre_poste:
+            # Les vignettes de la sauvegarde pointent peut-être vers un autre poste : on les refait.
+            self._base.execute("UPDATE medias SET vignette = '', sonde = 0 WHERE affiche = 0")
         self._base.commit()
         for ligne in self._base.execute("SELECT chemin FROM medias WHERE sonde = 0").fetchall():
             self._file_sondes.put(ligne["chemin"])

@@ -371,6 +371,11 @@ ApplicationWindow {
         else if (dUneTraite || enCours.genre !== "video" || regle === "toujours" || (regle === "series" && enCours.rayon === "Séries")) suivant()
         else arreterLecture()
     }
+    function ouvrirRecent(chemin) {
+        // Une saison arrivée d'un coup tient en une carte : elle mène à la série, dans son rayon.
+        if (chemin.startsWith("serie:")) { aller("Séries"); ouvrirCarte(chemin, 0) }
+        else lire([chemin], 0)
+    }
     function ouvrirCarte(chemin, rang) {
         if (chemin.startsWith("serie:")) {
             rangSerieOuverte = Math.max(0, rang)
@@ -959,7 +964,7 @@ ApplicationWindow {
                         delegate: Carte {
                             y: 0.6 * Jetons.u
                             enFocus: ListView.isCurrentItem && listeRecents.activeFocus
-                            onOuvrir: fenetre.lire([chemin], 0)
+                            onOuvrir: fenetre.ouvrirRecent(chemin)
                             onMenu: { menuCarte.chemin = chemin; menuCarte.popup() }
                         }
                         activeFocusOnTab: true

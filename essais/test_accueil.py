@@ -1,0 +1,140 @@
+"""
+Essai de l'accueil, des index et de la sauvegarde automatique, sans interface.
+
+Vérifie que « Reprendre » propose l'épisode qui suit celui qu'on vient de finir,
+que « Ajoutés récemment » réunit une saison arrivée d'un coup en une carte,
+que les index sont posés et servent, et que la sauvegarde du jour se fait une
+seule fois, se relit et s'efface au-delà de cinq.
+
+Lancement : python essais/test_accueil.py
+"""
+
+import os
+import sys
+import tempfile
+import time
+from datetime import date, timedelta
+from pathlib import Path
+
+RACINE = Path(__file__).resolve().parent.parent
+os.environ["PATH"] = str(RACINE / "banc_qml" / "libmpv") + os.pathsep + os.environ["PATH"]
+sys.path.insert(0, str(RACINE / "appli"))
+
+from PySide6.QtCore import QCoreApplication  # noqa: E402
+
+from mire import sauvegarde  # noqa: E402
+from mire.bibliotheque import PREFIXE_SERIE, Bibliotheque  # noqa: E402
+
+JOUR_S = 24 * 3600
+
+
+def poser(base, chemin, rayon, serie="", saison=0, episode=0, ajoute=0.0, position=0.0, vu=0, lu_le=0.0):
+    """Range un titre dans la base, comme le ferait un parcours, sans toucher au disque."""
+    base.execute(
+        "INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, duree, position, vu, ajoute, lu_le, sonde, serie, saison, episode) "
+        "VALUES (?, ?, ?, ?, 'video', 3000, ?, ?, ?, ?, 1, ?, ?, ?)",
+        (chemin, Path(chemin).stem, serie, rayon, position, vu, ajoute, lu_le, serie, saison, episode))
+
+
+def chemins(modele):
+    return modele.chemins()
+
+
+def main() -> int:
+    appli = QCoreApplication.instance() or QCoreApplication(sys.argv)
+    maintenant = time.time()
+    with tempfile.TemporaryDirectory() as dossier:
+        donnees = Path(dossier)
+        biblio = Bibliotheque(donnees)
+        base = biblio.base
+
+        # --- Reprendre : l'épisode suivant ---
+        for numero in range(1, 5):
+            poser(base, f"S:\\Dallas\\S01E0{numero}.mkv", "Séries", "Dallas", 1, numero, ajoute=maintenant - 90 * JOUR_S)
+        base.execute("UPDATE medias SET vu = 1, lu_le = ? WHERE chemin LIKE '%E01.mkv'", (maintenant - 300,))
+        base.execute("UPDATE medias SET vu = 1, lu_le = ? WHERE chemin LIKE '%E02.mkv'", (maintenant - 200,))
+        poser(base, "F:\\Film commencé.mkv", "Films", ajoute=maintenant - 80 * JOUR_S, position=600, lu_le=maintenant - 100)
+        base.commit()
+        biblio.relire_tout()
+        assert chemins(biblio.modele_reprendre) == ["F:\\Film commencé.mkv", "S:\\Dallas\\S01E03.mkv"], chemins(biblio.modele_reprendre)
+        assert biblio.episodeSuivant("S:\\Dallas\\S01E04.mkv") == "", "le dernier épisode n'a pas de suivant"
+        assert biblio.episodeSuivant("F:\\Film commencé.mkv") == "", "un film n'a pas d'épisode suivant"
+
+        # Un épisode commencé puis laissé : il est dans la rangée une seule fois, comme titre commencé.
+        biblio.noterPosition("S:\\Dallas\\S01E03.mkv", 900.0, 3000.0)
+        assert chemins(biblio.modele_reprendre).count("S:\\Dallas\\S01E03.mkv") == 1
+        assert chemins(biblio.modele_reprendre)[0] == "S:\\Dallas\\S01E03.mkv"
+        # Fini : la rangée passe au suivant ; après le dernier, la série quitte la rangée.
+        biblio.noterPosition("S:\\Dallas\\S01E03.mkv", 2990.0, 3000.0)
+        assert chemins(biblio.modele_reprendre)[0] == "S:\\Dallas\\S01E04.mkv", chemins(biblio.modele_reprendre)
+        biblio.noterPosition("S:\\Dallas\\S01E04.mkv", 2990.0, 3000.0)
+        assert chemins(biblio.modele_reprendre) == ["F:\\Film commencé.mkv"], chemins(biblio.modele_reprendre)
+
+        # --- Ajoutés récemment : une saison d'un coup, une seule carte ---
+        for numero in range(1, 9):
+            poser(base, f"S:\\Maigret\\S02E0{numero}.mkv", "Séries", "Maigret", 2, numero, ajoute=maintenant - 3600 + numero)
+        poser(base, "S:\\Maigret\\S01E01.mkv", "Séries", "Maigret", 1, 1, ajoute=maintenant - 200 * JOUR_S)
+        poser(base, "S:\\Columbo\\S01E01.mkv", "Séries", "Columbo", 1, 1, ajoute=maintenant - 1800)
+        poser(base, "F:\\Film neuf.mkv", "Films", ajoute=maintenant - 60)
+        base.commit()
+        biblio.relire_tout()
+        recents = chemins(biblio.modele_recents)
+        assert recents[:3] == ["F:\\Film neuf.mkv", "S:\\Columbo\\S01E01.mkv", PREFIXE_SERIE + "Maigret"], recents[:3]
+        assert not any("Maigret\\S0" in chemin for chemin in recents), "les épisodes réunis ne reparaissent pas un par un"
+        carte = biblio.modele_recents._lignes[2]
+        assert carte["sousTitre"] == "8 nouveaux épisodes", carte["sousTitre"]
+
+        # --- Index : posés, et suivis par les requêtes qu'ils visent ---
+        noms = {ligne["name"] for ligne in base.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+        for attendu in ("medias_par_rayon", "medias_par_serie", "medias_par_ajout", "elements_par_playlist", "extraits_par_chemin"):
+            assert attendu in noms, attendu
+        plan = " ".join(ligne["detail"] for ligne in base.execute(
+            "EXPLAIN QUERY PLAN SELECT COUNT(*) FROM medias WHERE chemin >= ? AND chemin < ?", biblio._bornes_sous("S:\\Dallas")))
+        assert "SEARCH" in plan, plan
+        plan = " ".join(ligne["detail"] for ligne in base.execute(
+            "EXPLAIN QUERY PLAN SELECT chemin FROM medias WHERE serie = ? COLLATE NOCASE ORDER BY saison, episode", ("Dallas",)))
+        assert "medias_par_serie" in plan, plan
+
+        # Les sources se comptent par intervalle : un dossier voisin au nom plus long n'est pas compté deux fois de travers.
+        base.execute("INSERT INTO dossiers VALUES ('S:\\Dallas\\', 'Séries')")
+        base.commit()
+        assert [d["nombre"] for d in biblio.dossiers()] == [4], biblio.dossiers()
+        biblio.retirerDossier("S:\\Dallas\\")
+        assert base.execute("SELECT COUNT(*) FROM medias WHERE serie = 'Dallas'").fetchone()[0] == 0
+        assert base.execute("SELECT COUNT(*) FROM medias WHERE serie = 'Maigret'").fetchone()[0] == 9
+
+        # --- Sauvegarde automatique ---
+        rangement = donnees / sauvegarde.DOSSIER
+        assert sauvegarde.liste(rangement) == [], "une base neuve n'a rien à sauvegarder au premier lancement"
+        aujourdhui = date.today()
+        assert sauvegarde.faire(base, rangement, aujourdhui) is not None
+        assert sauvegarde.faire(base, rangement, aujourdhui) is None, "une seule sauvegarde par jour"
+        for recul in range(1, 8):
+            sauvegarde.faire(base, rangement, aujourdhui - timedelta(days=recul))
+        gardees = sauvegarde.liste(rangement)
+        assert len(gardees) == sauvegarde.A_GARDER, len(gardees)
+        assert gardees[0]["jour"] == aujourdhui, "la plus récente d'abord"
+        (rangement / "mire-brouillon.sqlite").write_text("pas une sauvegarde")
+        assert len(sauvegarde.liste(rangement)) == sauvegarde.A_GARDER, "un fichier sans date n'est pas pris"
+
+        # Revenir à une sauvegarde : ce qui a été fait depuis disparaît, la base reste utilisable.
+        proposees = biblio.sauvegardesAuto()
+        assert proposees[0]["jour"] == sauvegarde.jour_en_clair(aujourdhui), proposees[0]
+        base.execute("DELETE FROM medias")
+        base.commit()
+        assert biblio.revenirASauvegarde("C:\\ailleurs\\mire.sqlite") == "Cette sauvegarde n'existe plus."
+        assert biblio.revenirASauvegarde(proposees[0]["fichier"]) == "Sauvegarde restaurée."
+        assert base.execute("SELECT COUNT(*) FROM medias WHERE serie = 'Maigret'").fetchone()[0] == 9
+        biblio.fermer()
+
+        # Au lancement suivant, la base existe : la sauvegarde du jour est déjà là, rien n'est refait ni perdu.
+        biblio = Bibliotheque(donnees)
+        assert len(sauvegarde.liste(rangement)) == sauvegarde.A_GARDER
+        biblio.fermer()
+    appli.processEvents()
+    print("tout est conforme")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -40,6 +40,8 @@ Item {
 
     property var etats: ({})              // chemin d'une source -> { joignable, hote, mac }, rempli en fil de fond
     property string messageBibliotheque: ""
+    // Relue à chaque message : un retour à une sauvegarde ne change pas la liste, mais l'ouverture de la page la remplit.
+    property var sauvegardesAuto: bibliotheque.sauvegardesAuto()
     // Recherche des fiches en ligne : tenus à jour par le signal « avance » de fiches.py.
     property int fichesRestantes: fiches.restant()
     property string etatFiches: fiches.etat()
@@ -433,6 +435,29 @@ Item {
                     spacing: 0.6 * Jetons.u
                     Bouton { texte: "Sauvegarder"; onClique: { choixDossierBibliotheque.action = "sauvegarder"; choixDossierBibliotheque.open() } }
                     Bouton { texte: "Restaurer"; onClique: { choixDossierBibliotheque.action = "restaurer"; choixDossierBibliotheque.open() } }
+                }
+                // Sauvegardes automatiques : une par jour de lancement, sur ce poste (voir sauvegarde.py).
+                Note { visible: page.sauvegardesAuto.length > 0; width: parent.width; topPadding: 0.8 * Jetons.u
+                       text: "Mire garde aussi une copie de sa bibliothèque à chaque jour d'utilisation, sur ce poste. Les cinq dernières :" }
+                Repeater {
+                    model: page.sauvegardesAuto
+                    Row {
+                        id: ligneSauvegarde
+                        required property var modelData
+                        // Deux appuis : revenir en arrière efface ce qui a été fait depuis ce jour-là.
+                        property bool aConfirmer: false
+                        spacing: 0.6 * Jetons.u
+                        topPadding: 0.4 * Jetons.u
+                        Bouton {
+                            texte: ligneSauvegarde.aConfirmer ? "Confirmer le retour au " + ligneSauvegarde.modelData.jour : "Revenir au " + ligneSauvegarde.modelData.jour
+                            onClique: {
+                                if (!ligneSauvegarde.aConfirmer) { ligneSauvegarde.aConfirmer = true; return }
+                                page.messageBibliotheque = bibliotheque.revenirASauvegarde(ligneSauvegarde.modelData.fichier)
+                                ligneSauvegarde.aConfirmer = false
+                            }
+                        }
+                        Bouton { visible: ligneSauvegarde.aConfirmer; texte: "Annuler"; onClique: ligneSauvegarde.aConfirmer = false }
+                    }
                 }
                 Rubrique { text: "Plusieurs postes" }
                 Note { width: parent.width; text: "Choisissez un dossier commun (sur votre NAS, par exemple), le même sur chaque poste. Mire y dépose ses positions de lecture et ses playlists à l'ouverture et à la fermeture, et reprend celles des autres postes : un film commencé au salon se reprend au bureau. Chaque poste garde sa propre bibliothèque." }
