@@ -768,3 +768,8 @@ En mode canapé seulement ; le mode bureau est inchangé (vérifié : aucun focu
 - **Non vérifié** : lignes de playlist (la base d'essai n'en a aucune), choix d'une proposition dans la fiche, curseurs du volet, vraie télécommande, Mac.
 - **À décider (conception)** : dans Réglages, « Retirer » une source agit sans confirmation ; à la télécommande, droite depuis le sommaire y mène. Proposer une confirmation.
 - **Touche M** : si le champ de recherche a le focus, le raccourci est inactif (il exige le focus sur la grille).
+
+## 0.20.1 (2026-12-13) : retrait d'une source en deux temps
+
+- Réglages, Sources : « Retirer » devient « Confirmer » au premier appui (bouton plein), et ne retire qu'au second. La demande retombe au bout de 6 s (`delaiConfirmationMs`) ou dès que le focus quitte le bouton. Vérifié à l'écran : premier appui, oubli après le délai, retrait confirmé sur une copie des données d'essai. Les dix essais passent.
+- **Suite** : C1 de `FEUILLE_DE_ROUTE.md` (vraie date et « moments » du rayon Vidéos perso).

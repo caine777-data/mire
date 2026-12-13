@@ -6,6 +6,7 @@ import QtQuick.Dialogs
 
 Item {
     id: page
+    readonly property int delaiConfirmationMs: 6000     // temps laissé pour confirmer le retrait d'une source
     property string section: "sources"
     property string rayonCible: "Films"
     property var sources: []
@@ -154,7 +155,21 @@ Item {
                                 onClique: { page.etatReseau = reseau.reveiller(source.mac) ? "Réveil envoyé. Nouvelle vérification dans vingt secondes." : "Le réveil n'a pas pu être envoyé."; recontrole.restart() } }
                             Bouton { visible: source.etatConnu !== undefined && !source.enLigne && source.mac === ""; texte: "Réessayer"; onClique: page.verifierSources() }
                             Bouton { visible: source.introuvables > 0; texte: "Masquer ces titres"; onClique: bibliotheque.confirmerRetrait(source.modelData.chemin) }
-                            Bouton { texte: "Retirer"; onClique: bibliotheque.retirerDossier(source.modelData.chemin) }
+                            Bouton {
+                                // Retrait en deux temps : un appui de trop, à la télécommande surtout, ne retire pas une source.
+                                // La demande retombe seule au bout de quelques secondes ou dès que le focus part ailleurs.
+                                id: boutonRetirer
+                                property bool aConfirmer: false
+                                texte: aConfirmer ? "Confirmer" : "Retirer"
+                                principal: aConfirmer
+                                onClique: {
+                                    if (!aConfirmer) { aConfirmer = true; oubli.restart(); return }
+                                    aConfirmer = false
+                                    bibliotheque.retirerDossier(source.modelData.chemin)
+                                }
+                                onActiveFocusChanged: if (!activeFocus) aConfirmer = false
+                                Timer { id: oubli; interval: page.delaiConfirmationMs; onTriggered: boutonRetirer.aConfirmer = false }
+                            }
                         }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                     }
