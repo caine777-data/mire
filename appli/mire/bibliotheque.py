@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 import uuid
+from datetime import date
 from pathlib import Path
 
 import mpv
@@ -26,6 +27,7 @@ from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer,
 
 from mire import ecoute, generiques
 from mire.dates import ORIGINE_INTERNE, date_dans_metadonnees, date_de_tournage
+from mire.moments import composer_frise
 from mire.noms import analyser
 
 EXTENSIONS_VIDEO = {
@@ -329,6 +331,8 @@ class Bibliotheque(QObject):
 
         self._fichiers_trouves.connect(self._ranger_fichiers)
         self._sonde_finie.connect(self._noter_sonde)
+        # Le jour que suit « Ce jour-là » : le lanceur le remplace par l'horloge des chaînes, qu'un essai peut figer.
+        self.aujourdhui = date.today
         self._tournage_lu.connect(self._noter_tournage)
         self.ecoute_active = True       # réglable : chercher les génériques par le son, en tâche de fond
         self._ecoute_en_cours = False
@@ -827,6 +831,15 @@ class Bibliotheque(QObject):
         self._base.commit()
         self._rafraichir_media(chemin)
         self._charger_accueil()
+
+    @Slot(result="QVariant")
+    def frisePerso(self) -> dict:
+        """Le rayon Vidéos perso en frise : années, mois, moments d'un même jour, et le moment de « Ce jour-là »."""
+        videos = self._base.execute(
+            "SELECT chemin, titre, tournage, duree, vignette FROM presents WHERE rayon = ? AND genre = 'video'", (RAYON_PERSO,)).fetchall()
+        # Même forme d'adresse que pour les cartes : l'interface charge l'image telle quelle.
+        adresse = lambda vignette: QUrl.fromLocalFile(vignette).toString() if vignette else ""  # noqa: E731
+        return composer_frise([{**dict(v), "vignette": adresse(v["vignette"])} for v in videos], self.aujourdhui())
 
     @Slot(str, result="QVariantMap")
     def infos(self, chemin: str) -> dict:

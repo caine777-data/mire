@@ -24,6 +24,7 @@ from datetime import date, datetime, timedelta
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
+from .moments import ECART_CE_JOUR_LA, NOMS_MOIS, ecart_au_jour
 from .bibliotheque import RAYON_MUSIQUE, RAYON_PERSO, RAYON_SERIES, Bibliotheque
 from .synchro import cle_portable, sources_suivies
 
@@ -44,7 +45,7 @@ ANCIENNETE_TIROIR_S = 365 * JOUR_S      # Le fond du tiroir : ajouté depuis plu
 EPISODES_MIN_MARATHON = 4
 # Ce jour-là : les vidéos perso tournées autour de cette date, les années passées. Le jour exact
 # donnerait trop peu : on prend la semaine qui l'entoure, et deux titres suffisent à ouvrir la chaîne.
-ECART_CE_JOUR_LA = 3            # jours avant et après
+# L'écart toléré et le calcul de l'anniversaire sont ceux de la frise des vidéos perso (moments.py).
 TITRES_MIN_CE_JOUR_LA = 2
 # Pris en route à moins d'une minute du début : autant commencer au début.
 SEUIL_DEBUT_S = 60
@@ -86,7 +87,6 @@ JOURS_PAR_SEMAINE = 7
 DELAI_FICHES_MS = 2000
 
 NOMS_JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
-NOMS_MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
 
 
 @dataclass(frozen=True)
@@ -154,18 +154,6 @@ def _emission(media: dict) -> Emission:
     return Emission(media["titre"], precision, media["rayon"], piste)
 
 
-def _ecart_au_jour(jour: date, tournage: date) -> int:
-    """Nombre de jours entre le jour donné et l'anniversaire le plus proche du tournage."""
-    ecarts = []
-    for annee in (jour.year - 1, jour.year, jour.year + 1):
-        try:
-            anniversaire = tournage.replace(year=annee)
-        except ValueError:      # un 29 février, une année qui n'en a pas
-            anniversaire = date(annee, 2, 28)
-        ecarts.append(abs((anniversaire - jour).days))
-    return min(ecarts)
-
-
 def _souvenirs_du_jour(perso: list[dict], jour: date) -> list[Emission]:
     """Les vidéos perso tournées autour de ce jour, une année passée, avec leur date en précision."""
     emissions = []
@@ -175,7 +163,7 @@ def _souvenirs_du_jour(perso: list[dict], jour: date) -> list[Emission]:
         if not quand_tourne:
             continue
         tournage = datetime.fromtimestamp(quand_tourne).date()
-        if tournage.year < jour.year and _ecart_au_jour(jour, tournage) <= ECART_CE_JOUR_LA:
+        if tournage.year < jour.year and ecart_au_jour(jour, tournage) <= ECART_CE_JOUR_LA:
             quand = f"{tournage.day} {NOMS_MOIS[tournage.month - 1]} {tournage.year}"
             emissions.append(Emission(video["titre"], f"Vidéo perso, {quand}", RAYON_PERSO, (Piste(video["chemin"], video["duree"]),)))
     return emissions

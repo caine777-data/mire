@@ -117,6 +117,7 @@ def main() -> int:
 
     DOSSIER_DONNEES.mkdir(parents=True, exist_ok=True)
     bibliotheque = Bibliotheque(DOSSIER_DONNEES)
+    bibliotheque.aujourdhui = lambda: horloge_des_chaines().date()
     reglages = Reglages(DOSSIER_DONNEES / "reglages.json", lambda chemin: bibliotheque.infos(chemin).get("rayon", ""))
     reseau = Reseau()
     synchro = Synchro(bibliotheque, reglages, DOSSIER_DONNEES)
@@ -174,9 +175,8 @@ def main() -> int:
             lecteur.contexte_rendu.report_swap()
 
     # Connexion directe : ce signal est émis par le fil de rendu, où mpv attend d'être prévenu.
-    # Elle n'existe que pendant une lecture. Hors lecture, mpv n'attend rien, et un appel Python à chaque image
-    # depuis le fil de rendu peut bloquer l'appli : le fil principal attend ce fil en tenant le verrou de Python
-    # (constaté une fois sur cinq au passage en mode canapé, dès qu'une animation fait défiler les images).
+    # Elle n'existe que pendant une lecture : hors lecture, mpv n'attend rien, et c'est un appel Python de moins
+    # par image sur le fil de rendu.
     suivi_affichage = {"branche": False}
 
     def suivre_lecture() -> None:

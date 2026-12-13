@@ -129,8 +129,8 @@ def main() -> int:
     ce_jour = par_numero[7]
     controler("Ce jour-là : les deux vidéos des années passées, autour du 12 décembre", sorted(e.titre for e in ce_jour.emissions) == ["Neige 2022", "Sapin 2024"])
     controler("Ce jour-là : la précision donne la date du tournage", {e.precision for e in ce_jour.emissions} == {"Vidéo perso, 10 décembre 2024", "Vidéo perso, 14 décembre 2022"})
-    controler("Ce jour-là : un 29 février se retrouve fin février", chaines._ecart_au_jour(date(2027, 2, 27), date(2024, 2, 29)) == 1)
-    controler("Ce jour-là : le 31 décembre est à deux jours du 2 janvier", chaines._ecart_au_jour(date(2027, 1, 2), date(2020, 12, 31)) == 2)
+    controler("Ce jour-là : un 29 février se retrouve fin février", chaines.ecart_au_jour(date(2027, 2, 27), date(2024, 2, 29)) == 1)
+    controler("Ce jour-là : le 31 décembre est à deux jours du 2 janvier", chaines.ecart_au_jour(date(2027, 1, 2), date(2020, 12, 31)) == 2)
     marathon = par_numero[9]
     controler("Marathon : une seule saison, dans l'ordre", len(marathon.emissions) == 5 and marathon.emissions[0].titre.endswith("E01"))
     controler("Marathon émet le samedi, Soir de semaine est en relâche", marathon.emet(SAMEDI) and not par_numero[10].emet(SAMEDI))

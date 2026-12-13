@@ -48,6 +48,10 @@ ApplicationWindow {
     property string vue: "accueil"       // clé d'un rayon de Jetons.rayons
     readonly property var rayonCourant: Jetons.rayon(vue)
     readonly property int rangRayon: Jetons.rayons.findIndex(r => r.cle === vue)
+    // Vidéos perso : en frise (années, mois, moments) ou en grille. Le choix est gardé d'un lancement à l'autre.
+    property string affichagePerso: reglages.valeur("affichage_perso")
+    readonly property bool enFrise: vue === "Vidéos perso" && affichagePerso === "frise" && !sansFicheOuverte && ficheOuverte === ""
+    function afficherPerso(mode) { affichagePerso = mode; reglages.regler("affichage_perso", mode); frisePerso.relire() }
     readonly property bool vueRayon: ["Films", "Séries", "Vidéos perso", "Musique"].includes(vue)
     readonly property real marge: Jetons.canape ? width * 0.05 : 2.2 * Jetons.u   // zone sûre de 5 % sur une télé
     readonly property real margeV: Jetons.canape ? height * 0.05 : 1.4 * Jetons.u
@@ -79,8 +83,11 @@ ApplicationWindow {
     property bool videoOuverte: false
     property string messageAlerte: ""
 
-    function lire(chemins, rang) {
+    // dUneTraite : la file se lit jusqu'au bout quel que soit le réglage « Enchaîner » (un moment des vidéos perso).
+    property bool dUneTraite: false
+    function lire(chemins, rang, traite) {
         if (!chemins.length) return
+        dUneTraite = traite === true
         // Ouvrir un titre par les voies ordinaires fait quitter la chaîne suivie.
         chaineSuivie = ({})
         file = chemins
@@ -176,7 +183,8 @@ ApplicationWindow {
         }
         // La musique s'enchaîne toujours ; pour la vidéo, c'est le réglage « Enchaîner » qui décide.
         const regle = reglages.valeur("enchainer")
-        if (enCours.genre !== "video" || regle === "toujours" || (regle === "series" && enCours.rayon === "Séries")) suivant()
+        if (dUneTraite && rangFile + 1 >= file.length) arreterLecture()
+        else if (dUneTraite || enCours.genre !== "video" || regle === "toujours" || (regle === "series" && enCours.rayon === "Séries")) suivant()
         else arreterLecture()
     }
     function ouvrirCarte(chemin, rang) {
@@ -219,6 +227,7 @@ ApplicationWindow {
     }
     function entrerContenu() {
         if (vue === "chaines") { pageChaines.entrerGrille(); return }
+        if (enFrise) { frisePerso.entrer(); return }
         if (vue === "reglages") { premierFocus(pageReglages); return }
         if (vue === "playlists") { premierFocus(vuePlaylists); return }
         const cible = vue !== "accueil" ? (grille.visible ? grille : null) : listeReprendre.count > 0 ? listeReprendre : listeRecents
@@ -274,7 +283,7 @@ ApplicationWindow {
     }
     // --- Télécommande : navigation par voisinage, pour les pages faites de boutons (fiche, « Sans fiche », Réglages,
     // Playlists, volet « Image et son »). La flèche mène à l'élément atteignable le plus proche dans sa direction. ---
-    readonly property real poidsTravers: 3      // un écart de travers coûte double : on reste d'abord sur sa ligne ou sa colonne
+    readonly property real poidsAvance: 13      // la distance dans le sens de la flèche pèse bien plus que l'écart de travers : on va d'abord à la ligne voisine
     function atteignables(racine, trouves) {
         for (const enfant of racine.children) {
             if (!enfant.visible || enfant.enabled === false) continue
@@ -306,26 +315,32 @@ ApplicationWindow {
         prendreFocus(trouves[0])
         return true
     }
-    function toucheSpatiale(event, racine, sortieGauche) {
+    function toucheSpatiale(event, racine, sortieGauche, sortieHaut) {
         if (!Jetons.canape) return
         const sens = event.key === Qt.Key_Left ? [-1, 0] : event.key === Qt.Key_Right ? [1, 0]
                    : event.key === Qt.Key_Up ? [0, -1] : event.key === Qt.Key_Down ? [0, 1] : null
         if (!sens) return
         event.accepted = true
         const depart = fenetre.activeFocusItem
-        const origine = depart ? centre(depart) : Qt.point(0, 0)
+        const cadre = element => { const p = element.mapToItem(null, 0, 0); return { x: p.x, y: p.y, l: element.width, h: element.height } }
+        const d = depart ? cadre(depart) : { x: 0, y: 0, l: 0, h: 0 }
+        const horizontal = sens[0] !== 0
         let meilleur = null, cout = Infinity
         for (const candidat of atteignables(racine, [])) {
             if (candidat === depart) continue
-            const point = centre(candidat)
-            const avance = (point.x - origine.x) * sens[0] + (point.y - origine.y) * sens[1]
-            const travers = Math.abs((point.x - origine.x) * sens[1]) + Math.abs((point.y - origine.y) * sens[0])
-            // Il faut avancer franchement dans la direction demandée, et plus qu'on ne s'en écarte.
-            if (avance < 1 || travers > avance * poidsTravers * 2) continue
-            if (avance + poidsTravers * travers < cout) { meilleur = candidat; cout = avance + poidsTravers * travers }
+            const c = cadre(candidat)
+            // Distance entre les bords qui se font face : le candidat doit être franchement de ce côté-là.
+            const avance = horizontal ? (sens[0] > 0 ? c.x - (d.x + d.l) : d.x - (c.x + c.l)) : (sens[1] > 0 ? c.y - (d.y + d.h) : d.y - (c.y + c.h))
+            if (avance < -1) continue
+            // Un candidat qui fait face au départ n'a aucun écart de travers ; de biais, l'écart se mesure entre les centres.
+            const face = horizontal ? c.y < d.y + d.h && c.y + c.h > d.y : c.x < d.x + d.l && c.x + c.l > d.x
+            const travers = face ? 0 : horizontal ? (c.y + c.h / 2) - (d.y + d.h / 2) : (c.x + c.l / 2) - (d.x + d.l / 2)
+            const prix = poidsAvance * avance * avance + travers * travers
+            if (prix < cout) { meilleur = candidat; cout = prix }
         }
         if (meilleur) prendreFocus(meilleur)
         else if (sens[0] === -1 && sortieGauche) sortieGauche()
+        else if (sens[1] === -1 && sortieHaut) sortieHaut()
     }
 
     // Le bouton de l'en-tête d'une série. Hors série, l'en-tête existe encore, replié : son bouton prendrait le focus sans se voir.
@@ -731,7 +746,7 @@ ApplicationWindow {
 
                 Titre {
                     id: titreRayon
-                    width: Math.min(implicitWidth, (boutonSansFiche.visible ? boutonSansFiche.x : boutonDossier.visible ? boutonDossier.x : parent.width) - 1.2 * Jetons.u)
+                    width: Math.min(implicitWidth, (boutonSansFiche.visible ? boutonSansFiche.x : boutonFrise.visible ? boutonFrise.x : boutonDossier.visible ? boutonDossier.x : parent.width) - 1.2 * Jetons.u)
                     text: fenetre.vue === "recherche" ? "« " + saisie.text + " »" : fenetre.serieOuverte || fenetre.rayonCourant.nom
                     taille: 2.6 * Jetons.u
                 }
@@ -758,19 +773,51 @@ ApplicationWindow {
                 }
                 Bouton {
                     id: boutonDossier
-                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: [boutonSansFiche, fenetre.focusRail], haut: modeCanape,
+                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: [boutonGrille, boutonSansFiche, fenetre.focusRail], haut: modeCanape,
                         bas: [fenetre.boutonSerie(), fenetre.entrerContenu] })
                     visible: fenetre.vueRayon && grille.count > 0
                     anchors { right: parent.right; rightMargin: fenetre.marge; verticalCenter: titreRayon.verticalCenter }
                     texte: fenetre.serieOuverte ? "Toutes les séries" : "Ajouter un dossier"
                     onClique: fenetre.serieOuverte ? fenetre.aller("Séries") : fenetre.choisirDossier(fenetre.vue, "")
                 }
+                // Vidéos perso : les deux affichages du rayon, côte à côte comme un seul sélecteur.
+                Bouton {
+                    id: boutonGrille
+                    visible: boutonFrise.visible
+                    anchors { right: boutonDossier.left; rightMargin: 0.6 * Jetons.u; verticalCenter: titreRayon.verticalCenter }
+                    texte: "Grille"
+                    principal: fenetre.affichagePerso === "grille"; encre: fenetre.rayonCourant.encre
+                    onClique: fenetre.afficherPerso("grille")
+                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: boutonFrise, droite: boutonDossier, haut: modeCanape, bas: fenetre.entrerContenu })
+                }
+                Bouton {
+                    id: boutonFrise
+                    visible: fenetre.vue === "Vidéos perso" && grille.count > 0
+                    anchors { right: boutonGrille.left; verticalCenter: titreRayon.verticalCenter }
+                    texte: "Frise"
+                    principal: fenetre.affichagePerso === "frise"; encre: fenetre.rayonCourant.encre
+                    onClique: fenetre.afficherPerso("frise")
+                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, droite: boutonGrille, haut: modeCanape, bas: fenetre.entrerContenu })
+                }
+                FrisePerso {
+                    id: frisePerso
+                    visible: fenetre.enFrise && grille.count > 0
+                    anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u }
+                    marge: fenetre.marge
+                    onLire: (chemins, rang) => fenetre.lire(chemins, rang, chemins.length > 1)
+                    Keys.onPressed: event => fenetre.toucheSpatiale(event, frisePerso, fenetre.focusRail, () => boutonFrise.forceActiveFocus())
+                    // Relue à l'arrivée sur le rayon, puis au fil des sondes : une durée ou une date vient d'être lue.
+                    function relire() { if (visible) charger(bibliotheque.frisePerso()) }
+                    onVisibleChanged: relire()
+                    Timer { id: relectureFrise; interval: 1500; onTriggered: frisePerso.relire() }
+                    Connections { target: bibliotheque; function onMediaMesure() { relectureFrise.start() } function onParcoursFini() { relectureFrise.start() } }
+                }
                 GridView {
                     id: grille
                     readonly property bool paysage: fenetre.vue === "Vidéos perso"
                     readonly property real largeurCarte: (paysage ? 16 : 10) * Jetons.u
                     anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u; rightMargin: fenetre.marge - Jetons.u }
-                    visible: count > 0
+                    visible: count > 0 && !fenetre.enFrise
                     clip: true
                     cellWidth: largeurCarte + 1.1 * Jetons.u
                     cellHeight: (paysage ? 9 : fenetre.vue === "Musique" ? 10 : 15) * Jetons.u + 5 * Jetons.u
