@@ -25,7 +25,7 @@ from pathlib import Path
 import mpv
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 
-from mire import ecoute, etiquettes, generiques, morceaux, regles
+from mire import ecoute, etiquettes, generiques, morceaux, regles, stations
 from mire.dates import ORIGINE_INTERNE, date_dans_metadonnees, date_de_tournage
 from mire.moments import composer_frise
 from mire.noms import analyser
@@ -108,6 +108,8 @@ COLONNES_AJOUTEES = {
     "absent_depuis": "REAL NOT NULL DEFAULT 0",
     # Ce qu'un morceau dit de lui-même (voir morceaux.py) ; son genre va dans « genres », son année dans « annee ».
     "artiste": "TEXT NOT NULL DEFAULT ''", "album": "TEXT NOT NULL DEFAULT ''", "piste": "INTEGER NOT NULL DEFAULT 0",
+    # Nombre de fois où le titre a été lu jusqu'au bout : c'est ce que comptent les stations maison (voir stations.py).
+    "lectures": "INTEGER NOT NULL DEFAULT 0",
 }
 # Les titres dont le fichier est là : c'est ce que montrent les rayons, la recherche, les chaînes et les playlists.
 # La recherche trouve aussi par étiquette : « mamie » ramène les vidéos qui portent ce mot.
@@ -955,10 +957,15 @@ class Bibliotheque(QObject):
             # Un flux n'a ni point de reprise ni fin : la « durée » que mpv lui donne n'est que ce qu'il a déjà reçu.
             return
         vu = duree > 0 and position >= self.part_vu * duree
+        # Une lecture de plus, comptée une seule fois : la position est notée plusieurs fois pendant les dernières
+        # secondes, mais dès la première elle est remise à zéro. Un titre très court n'est noté qu'à sa fin : pour lui,
+        # c'est le temps passé depuis la dernière note qui dit qu'il s'agit bien d'une nouvelle écoute.
+        avant = self._base.execute("SELECT position, lu_le FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        nouvelle_lecture = vu and avant is not None and (avant["position"] > 0 or time.time() - avant["lu_le"] > duree)
         self._base.execute(
-            "UPDATE medias SET position = ?, duree = ?, vu = MAX(vu, ?), lu_le = ? WHERE chemin = ?",
+            "UPDATE medias SET position = ?, duree = ?, vu = MAX(vu, ?), lu_le = ?, lectures = lectures + ? WHERE chemin = ?",
             # Un titre terminé repart du début la fois suivante.
-            (0.0 if vu else position, duree, int(vu), time.time(), chemin),
+            (0.0 if vu else position, duree, int(vu), time.time(), int(nouvelle_lecture), chemin),
         )
         self._base.commit()
         self._rafraichir_media(chemin)
@@ -1267,7 +1274,7 @@ class Bibliotheque(QObject):
         else:
             # Les radios passent en tête du rayon Musique : mêlées aux morceaux, on ne les retrouverait pas.
             # Les morceaux se rangent par artiste, album et piste : un disque reste d'un seul tenant (ailleurs ces colonnes sont vides).
-            lignes = self._base.execute(
+            lignes = (self._stations() if self._rayon_affiche == RAYON_MUSIQUE else []) + self._base.execute(
                 f"SELECT {colonnes} FROM presents WHERE rayon = ? ORDER BY genre != '{GENRE_RADIO}', artiste COLLATE NOCASE, album COLLATE NOCASE, piste, titre COLLATE NOCASE", (self._rayon_affiche,)
             ).fetchall()
         self.modele_rayon.charger(lignes)
@@ -1394,6 +1401,8 @@ class Bibliotheque(QObject):
     def ajouterAPlaylist(self, identifiant: int, chemin: str) -> None:
         if self._regle_brute(identifiant):
             return      # une playlist par règles choisit seule ses titres
+        if self._base.execute("SELECT 1 FROM medias WHERE chemin = ?", (chemin,)).fetchone() is None:
+            return      # la carte d'une série ou d'une station n'est pas un titre : rien à ranger
         rang = self._base.execute("SELECT COALESCE(MAX(rang), -1) + 1 FROM elements WHERE playlist = ?", (identifiant,)).fetchone()[0]
         self._base.execute("INSERT INTO elements VALUES (?, ?, ?)", (identifiant, rang, chemin))
         self._toucher_playlist(identifiant)
@@ -1439,7 +1448,24 @@ class Bibliotheque(QObject):
 
     @Slot(result="QStringList")
     def cheminsRayon(self) -> list[str]:
-        return self.modele_rayon.chemins()
+        """Les titres du rayon affiché, dans l'ordre de la grille, sans les cartes de station (ce ne sont pas des titres)."""
+        return [chemin for chemin in self.modele_rayon.chemins() if not chemin.startswith(stations.PREFIXE)]
+
+    # --- Stations maison (voir stations.py) ---
+
+    def _morceaux(self) -> list[dict]:
+        return [dict(m) for m in self._base.execute("SELECT chemin, genres, annee, vu, lectures, lu_le FROM presents WHERE genre = 'audio'")]
+
+    def _stations(self) -> list[dict]:
+        """Une carte par station qui a de quoi jouer, en tête du rayon Musique."""
+        return [{"chemin": stations.PREFIXE + s["cle"], "titre": s["nom"], "sous_titre": f"Station · {s['nombre']} morceaux",
+                 "rayon": RAYON_MUSIQUE, "genre": "station", "duree": 0.0, "position": 0.0, "vu": False, "vignette": ""}
+                for s in stations.composer(self._morceaux(), time.time())]
+
+    @Slot(str, result="QStringList")
+    def cheminsStation(self, carte: str) -> list[str]:
+        """Les morceaux de la station dont on a ouvert la carte, dans un ordre tiré au sort à chaque ouverture."""
+        return stations.chemins_de(carte.removeprefix(stations.PREFIXE), self._morceaux(), time.time())
 
     # --- Sauvegarde, restauration, playlists en fichiers ---
 

@@ -315,11 +315,14 @@ ApplicationWindow {
             // Télécommande : le focus se pose sur le premier épisode de la grille qui vient de se recharger.
             if (Jetons.canape) Qt.callLater(entrerContenu)
         }
+        // Une station maison : ses morceaux, mêlés à chaque ouverture, lus d'une traite.
+        else if (chemin.startsWith("station:")) lire(bibliotheque.cheminsStation(chemin), 0)
         // À la racine du rayon Séries, la grille mêle séries et vidéos isolées : on lit le titre seul.
         else if (vue === "Séries" && !serieOuverte) lire([chemin], 0)
         // Un film s'ouvre sur sa page : on y lit le résumé avant de le lancer.
         else if (vue === "Films") { rangFiche = rang; ficheOuverte = chemin }
-        else lire(bibliotheque.cheminsRayon(), rang)
+        // La grille porte aussi des cartes qui ne sont pas des titres (stations) : on retrouve le titre par son chemin.
+        else { const chemins = bibliotheque.cheminsRayon(); lire(chemins, Math.max(0, chemins.indexOf(chemin))) }
     }
     // --- Télécommande (mode canapé seulement) : la colonne de gauche, le passage au contenu, la touche Retour. ---
     // La règle complète est dans AGENTS.md (« B1, règle de focus »). En mode bureau, ces fonctions ne font rien.
@@ -582,6 +585,8 @@ ApplicationWindow {
     Menu {
         id: menuCarte
         property string chemin: ""
+        // La carte d'une station n'est pas un titre : rien de ce menu ne s'y applique.
+        onAboutToShow: if (chemin.startsWith("station:")) Qt.callLater(close)
         Instantiator {
             model: modelePlaylists
             delegate: MenuItem {

@@ -76,6 +76,18 @@ def essais_de_la_bibliotheque(biblio: Bibliotheque) -> None:
     biblio.retirerExtrait(notes[0]["identifiant"])
     controler("un extrait retiré disparaît, l'autre reste", [e["debut"] for e in biblio.extraits()] == [5.0])
 
+    # Compte des lectures (ce que lisent les stations maison) : un morceau fictif suffit, aucun fichier n'est ouvert.
+    biblio.base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, sonde) VALUES ('m.mp3', 'M', '', ?, 'audio', 1, 3)", (RAYON_MUSIQUE,))
+    for position in (60.0, 199.0, 199.5, 200.0):
+        biblio.noterPosition("m.mp3", position, 200.0)
+    lectures = lambda: biblio.base.execute("SELECT lectures FROM medias WHERE chemin = 'm.mp3'").fetchone()[0]  # noqa: E731
+    controler("une écoute menée au bout compte une fois, malgré plusieurs notes à la fin", lectures() == 1)
+    biblio.noterPosition("m.mp3", 80.0, 200.0)
+    biblio.noterPosition("m.mp3", 199.0, 200.0)
+    controler("une seconde écoute compte à son tour", lectures() == 2)
+    controler("une carte de station n'entre pas dans une playlist", biblio.ajouterAPlaylist(biblio.creerPlaylist("P"), "station:jamais") is None
+              and biblio.base.execute("SELECT COUNT(*) FROM elements").fetchone()[0] == 0)
+
     service.retirer(FLUX)
     controler("la radio retirée n'est plus dans la base", biblio.infos(FLUX) == {})
     controler("ses extraits ne sont plus montrés", biblio.extraits() == [])
