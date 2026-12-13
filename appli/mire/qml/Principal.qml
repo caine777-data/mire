@@ -226,7 +226,53 @@ ApplicationWindow {
         if (cible.currentIndex < 0 || cible.currentIndex >= cible.count) cible.currentIndex = 0
         cible.forceActiveFocus()
     }
-    function retour() {
+    // Flèches d'un bouton vers ses voisins. « voisins » : { gauche, droite, haut, bas }, chacun un élément, une fonction,
+    // ou une liste dont le premier élément visible l'emporte (un bouton masqué laisse passer au suivant).
+    function toucheVoisins(event, voisins) {
+        if (!Jetons.canape) return
+        const sens = event.key === Qt.Key_Left ? "gauche" : event.key === Qt.Key_Right ? "droite"
+                   : event.key === Qt.Key_Up ? "haut" : event.key === Qt.Key_Down ? "bas" : ""
+        if (sens === "") return
+        event.accepted = true
+        for (const cible of [].concat(voisins[sens] || [])) {
+            if (typeof cible === "function") { cible(); return }
+            if (cible && cible.visible && cible.enabled) { cible.forceActiveFocus(); return }
+        }
+    }
+    // --- Télécommande, dans le lecteur. « barreEnMain » : la barre a été appelée par une touche, les flèches la parcourent. ---
+    function boutonsDe(racine, trouves) {
+        for (const enfant of racine.children) {
+            if (!enfant.visible) continue
+            if (enfant.texte !== undefined && enfant.clique !== undefined) trouves.push(enfant)
+            else boutonsDe(enfant, trouves)
+        }
+        return trouves
+    }
+    function boutonsBarre() { return boutonsDe(commandesDroite, boutonsDe(commandesGauche, [retour])) }
+    function prendreBarre(cible) {
+        habillage.barreEnMain = true
+        habillage.montrer()
+        // Sans cible, le premier bouton de la barre : lecture ou pause.
+        const boutons = boutonsBarre()
+        ;(cible || boutons[1] || retour).forceActiveFocus()
+    }
+    function focusBarre(pas) {
+        habillage.montrer()
+        const boutons = boutonsBarre()
+        const rang = boutons.indexOf(fenetre.activeFocusItem)
+        boutons[rang < 0 ? Math.min(1, boutons.length - 1) : Math.max(0, Math.min(boutons.length - 1, rang + pas))].forceActiveFocus()
+    }
+    function retourLecteur() {
+        if (voletReglages.visible) { voletReglages.visible = false; prendreBarre(boutonImageSon); return }
+        // Premier appui : la barre vient, focus sur « Retour ». Un second appui, focus resté là, arrête la lecture.
+        // Ailleurs dans la barre, Retour ne fait que la ranger : un appui malheureux ne coupe pas le film.
+        if (!habillage.montre || !habillage.barreEnMain) prendreBarre(retour)
+        else if (retour.activeFocus) arreterLecture()
+        else habillage.montre = false
+    }
+    // Le bouton de l'en-tête d'une série. Hors série, l'en-tête existe encore, replié : son bouton prendrait le focus sans se voir.
+    function boutonSerie() { return serieOuverte !== "" && grille.headerItem ? grille.headerItem.boutonAutreSerie : null }
+    function remonter() {
         // Un cran à la fois : de la page d'une série à la liste des séries, puis du contenu à la colonne.
         // La grille se recharge : la première carte n'est sélectionnable qu'au tour suivant.
         // On retrouve la série que l'on vient de quitter, pas la première de la liste.
@@ -281,21 +327,39 @@ ApplicationWindow {
 
     // --- Raccourcis ---
     Shortcut { sequence: "Space"; enabled: lecteur.chemin !== "" && !saisie.activeFocus; onActivated: lecteur.basculerPause() }
-    Shortcut { sequence: "Left"; enabled: fenetre.videoOuverte; onActivated: { lecteur.sauter(-fenetre.sautArriere); habillage.montrer() } }
-    Shortcut { sequence: "Right"; enabled: fenetre.videoOuverte; onActivated: { lecteur.sauter(fenetre.sautAvant); habillage.montrer() } }
-    Shortcut { sequence: "Escape"; enabled: fenetre.videoOuverte; onActivated: fenetre.arreterLecture() }
+    Shortcut { sequence: "Left"; enabled: fenetre.videoOuverte && !fenetre.telecommandeSurBarre; onActivated: { lecteur.sauter(-fenetre.sautArriere); habillage.montrer() } }
+    Shortcut { sequence: "Right"; enabled: fenetre.videoOuverte && !fenetre.telecommandeSurBarre; onActivated: { lecteur.sauter(fenetre.sautAvant); habillage.montrer() } }
+    Shortcut { sequence: "Escape"; enabled: fenetre.videoOuverte && !Jetons.canape; onActivated: fenetre.arreterLecture() }
+    // Télécommande, dans le lecteur (mode canapé). La règle est dans AGENTS.md ; les fonctions sont plus haut.
+    readonly property bool telecommandeSurBarre: Jetons.canape && habillage.barreEnMain && habillage.montre
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.videoOuverte && Jetons.canape; onActivated: fenetre.retourLecteur() }
+    Shortcut { sequence: "Left"; enabled: fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.focusBarre(-1) }
+    Shortcut { sequence: "Right"; enabled: fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.focusBarre(1) }
+    Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.prendreBarre(retour) }
+    Shortcut { sequence: "Down"; enabled: fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.prendreBarre(null) }
+    // Barre rangée, hors chaîne (où haut et bas zappent) : haut ou bas l'appellent, Entrée met en pause ou relance.
+    Shortcut { sequences: ["Up", "Down"]; enabled: fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.prendreBarre(null) }
+    Shortcut { sequences: ["Return", "Enter"]; enabled: fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.dansGenerique && !voletReglages.visible
+        onActivated: { lecteur.basculerPause(); habillage.montrer() } }
     Shortcut { sequence: "Escape"; enabled: !fenetre.videoOuverte && fenetre.ficheOuverte !== ""; onActivated: fenetre.fermerFiche() }
     // Télécommande : Retour remonte d'un cran dans la bibliothèque (voir retour()). Un champ de saisie garde son Retour arrière.
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus; onActivated: fenetre.retour() }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus; onActivated: fenetre.remonter() }
     // En passant en mode canapé, et au démarrage dans ce mode, le focus se pose sur la colonne : sans lui, aucune flèche ne mène nulle part.
-    Connections { target: Jetons; function onCanapeChanged() { if (Jetons.canape) fenetre.focusRail() } }
-    Timer { interval: 0; running: true; onTriggered: if (Jetons.canape) fenetre.focusRail() }
+    // Le mode est gardé d'un lancement à l'autre : une télécommande ne peut pas cliquer sur « Canapé ».
+    Connections {
+        target: Jetons
+        function onCanapeChanged() {
+            reglages.regler("canape", Jetons.canape ? "oui" : "non")
+            if (Jetons.canape) fenetre.focusRail()
+        }
+    }
+    Timer { interval: 0; running: true; onTriggered: if (reglages.valeur("canape") === "oui") Jetons.canape = true }
     Shortcut { sequence: "Escape"; enabled: !fenetre.videoOuverte && fenetre.sansFicheOuverte; onActivated: fenetre.sansFicheOuverte = false }
     // Volet ouvert, les flèches gardent leur rôle habituel : on doit pouvoir parcourir ses réglages.
-    Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.zapper(1) }
-    Shortcut { sequence: "Down"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.zapper(-1) }
+    Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible && !fenetre.telecommandeSurBarre; onActivated: fenetre.zapper(1) }
+    Shortcut { sequence: "Down"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible && !fenetre.telecommandeSurBarre; onActivated: fenetre.zapper(-1) }
     // Entrée (OK de la télécommande) passe le générique tant que le bouton est à l'écran.
-    Shortcut { sequences: ["Return", "Enter"]; enabled: fenetre.dansGenerique && !voletReglages.visible; onActivated: fenetre.passerGenerique() }
+    Shortcut { sequences: ["Return", "Enter"]; enabled: fenetre.dansGenerique && !voletReglages.visible && !fenetre.telecommandeSurBarre; onActivated: fenetre.passerGenerique() }
     Shortcut { sequence: "F11"; onActivated: fenetre.visibility = fenetre.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }
 
     FolderDialog {
@@ -468,8 +532,10 @@ ApplicationWindow {
                     onTextEdited: fenetre.aller("recherche")
                 }
                 Item { width: parent.width - saisie.width - modeBureau.width - modeCanape.width - 3 * parent.spacing; height: 1 }
-                Bouton { id: modeBureau; texte: "Bureau"; principal: !Jetons.canape; onClique: Jetons.canape = false }
-                Bouton { id: modeCanape; texte: "Canapé"; principal: Jetons.canape; onClique: Jetons.canape = true }
+                Bouton { id: modeBureau; texte: "Bureau"; principal: !Jetons.canape; onClique: Jetons.canape = false
+                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, droite: modeCanape, bas: [boutonSansFiche, boutonDossier, fenetre.entrerContenu] }) }
+                Bouton { id: modeCanape; texte: "Canapé"; principal: Jetons.canape; onClique: Jetons.canape = true
+                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: modeBureau, bas: [boutonDossier, boutonSansFiche, fenetre.entrerContenu] }) }
             }
 
             // ---------- Accueil ----------
@@ -505,6 +571,7 @@ ApplicationWindow {
                         Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
                         Keys.onLeftPressed: event => { if (Jetons.canape && currentIndex <= 0) fenetre.focusRail(); else event.accepted = false }
                         Keys.onDownPressed: event => { if (Jetons.canape && listeRecents.count > 0) listeRecents.forceActiveFocus(); else event.accepted = false }
+                        Keys.onUpPressed: event => { if (Jetons.canape) modeCanape.forceActiveFocus(); else event.accepted = false }
                     }
 
                     Titre { visible: listeRecents.count > 0; text: "Ajoutés récemment"; taille: (listeReprendre.count > 0 ? 1.05 : 2.6) * Jetons.u }
@@ -525,7 +592,7 @@ ApplicationWindow {
                         activeFocusOnTab: true
                         Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
                         Keys.onLeftPressed: event => { if (Jetons.canape && currentIndex <= 0) fenetre.focusRail(); else event.accepted = false }
-                        Keys.onUpPressed: event => { if (Jetons.canape && listeReprendre.count > 0) listeReprendre.forceActiveFocus(); else event.accepted = false }
+                        Keys.onUpPressed: event => { if (!Jetons.canape) event.accepted = false; else if (listeReprendre.count > 0) listeReprendre.forceActiveFocus(); else modeCanape.forceActiveFocus() }
                     }
 
                     // Bibliothèque vide : la mire d'attente dit quoi faire.
@@ -594,6 +661,7 @@ ApplicationWindow {
 
                 Titre {
                     id: titreRayon
+                    width: Math.min(implicitWidth, (boutonSansFiche.visible ? boutonSansFiche.x : boutonDossier.visible ? boutonDossier.x : parent.width) - 1.2 * Jetons.u)
                     text: fenetre.vue === "recherche" ? "« " + saisie.text + " »" : fenetre.serieOuverte || fenetre.rayonCourant.nom
                     taille: 2.6 * Jetons.u
                 }
@@ -611,6 +679,8 @@ ApplicationWindow {
                 }
                 // Les titres que TMDB n'a pas reconnus : une page pour les corriger à la chaîne.
                 Bouton {
+                    id: boutonSansFiche
+                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, droite: boutonDossier, haut: modeCanape, bas: fenetre.entrerContenu })
                     visible: fenetre.nombreSansFiche > 0 && !fenetre.serieOuverte && (fenetre.vue === "Films" || fenetre.vue === "Séries")
                     anchors { right: boutonDossier.left; rightMargin: 0.6 * Jetons.u; verticalCenter: titreRayon.verticalCenter }
                     texte: fenetre.nombreSansFiche + " sans fiche"
@@ -618,6 +688,8 @@ ApplicationWindow {
                 }
                 Bouton {
                     id: boutonDossier
+                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: [boutonSansFiche, fenetre.focusRail], haut: modeCanape,
+                        bas: [fenetre.boutonSerie(), fenetre.entrerContenu] })
                     visible: fenetre.vueRayon && grille.count > 0
                     anchors { right: parent.right; rightMargin: fenetre.marge; verticalCenter: titreRayon.verticalCenter }
                     texte: fenetre.serieOuverte ? "Toutes les séries" : "Ajouter un dossier"
@@ -643,6 +715,7 @@ ApplicationWindow {
                         readonly property int etatACherche: 0
                         readonly property int etatTrouvee: 1
                         readonly property int etatChoisie: 3
+                        property alias boutonAutreSerie: boutonAutreSerie      // atteint depuis la grille et le bouton « Toutes les séries »
                         readonly property bool aUneFiche: serie.ficheEtat === etatTrouvee || serie.ficheEtat === etatChoisie
                         // Relu à chaque changement de la série : le réglage « Jaquettes et résumés en ligne » a pu bouger.
                         readonly property bool enLigne: { fenetre.serieDecrite; return fiches.actives() }
@@ -699,6 +772,8 @@ ApplicationWindow {
                                             : enTete.serie.ficheEtat === enTete.etatACherche ? "Recherche en cours." : "Aucune fiche pour cette série."
                                     }
                                     Bouton {
+                                        id: boutonAutreSerie
+                                        Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, haut: boutonDossier, bas: fenetre.entrerContenu })
                                         visible: !choixSerie.visible && enTete.serie.ficheEtat !== enTete.etatACherche
                                         texte: enTete.aUneFiche ? "Ce n'est pas la bonne série" : "Chercher une fiche"
                                         onClique: { choixSerie.visible = true; choixSerie.ouvrir(fenetre.serieOuverte) }
@@ -735,6 +810,12 @@ ApplicationWindow {
                         }
                     }
                     Keys.onReturnPressed: if (currentItem) fenetre.ouvrirCarte(currentItem.model.chemin, currentIndex)
+                    // Télécommande : haut depuis la première ligne mène aux boutons au-dessus de la grille.
+                    Keys.onUpPressed: event => {
+                        if (Jetons.canape && currentIndex < Math.max(1, Math.floor(width / cellWidth)))
+                            fenetre.toucheVoisins(event, { haut: [fenetre.boutonSerie(), boutonDossier, boutonSansFiche, modeCanape] })
+                        else event.accepted = false
+                    }
                     // Télécommande : gauche depuis la première colonne ramène à la colonne des rayons.
                     Keys.onLeftPressed: event => {
                         if (Jetons.canape && currentIndex % Math.max(1, Math.floor(width / cellWidth)) === 0) fenetre.focusRail()
@@ -987,9 +1068,16 @@ ApplicationWindow {
         anchors.fill: parent
         visible: fenetre.videoOuverte
         property bool montre: true
+        property bool barreEnMain: false       // la barre a été appelée à la télécommande : les flèches la parcourent
+        onMontreChanged: if (!montre) barreEnMain = false
+        onVisibleChanged: {
+            barreEnMain = false
+            // Lecture finie ou arrêtée : le focus retourne à la bibliothèque, sinon plus aucune flèche ne répond.
+            if (!visible && Jetons.canape && fenetre.ficheOuverte === "") Qt.callLater(fenetre.entrerContenu)
+        }
         function montrer() { montre = true; cacher.restart() }
         // L'habillage s'efface après trois secondes sans geste, pour laisser l'image seule.
-        Timer { id: cacher; interval: 3000; onTriggered: if (!lecteur.enPause && !voletReglages.visible) habillage.montre = false }
+        Timer { id: cacher; interval: habillage.barreEnMain ? 8000 : 3000; onTriggered: if (!lecteur.enPause && !voletReglages.visible) habillage.montre = false }
 
         MouseArea {
             anchors.fill: parent
