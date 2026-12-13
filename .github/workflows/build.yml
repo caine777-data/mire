@@ -285,12 +285,12 @@ jobs:
           git clone --depth 1 --branch "$MPV_VERSION" https://github.com/mpv-player/mpv.git mpv
           cd mpv
           export PKG_CONFIG_PATH="$PREFIXE/lib/pkgconfig:$PKG_CONFIG_PATH"
-          # Ni lecteur en ligne de commande, ni scripts, ni les parties écrites en Swift (fenêtre de mpv, barre tactile) :
-          # Mire dessine dans sa propre fenêtre.
+          # Ni lecteur en ligne de commande, ni scripts, ni la partie Cocoa de mpv (sa fenêtre, son presse-papiers, écrits
+          # en partie en Swift) : Mire dessine dans sa propre fenêtre, par l'API de rendu, et n'a besoin que du son et du décodage.
           meson setup build --prefix="$PREFIXE" --buildtype=release -Dgpl=false -Dlibmpv=true -Dcplayer=false \
             -Dlua=disabled -Djavascript=disabled -Drubberband=disabled -Dcdda=disabled -Ddvdnav=disabled \
             -Dlibbluray=disabled -Dlibarchive=disabled \
-            -Dswift-build=disabled -Dmacos-cocoa-cb=disabled -Dmacos-touchbar=disabled -Dmacos-media-player=disabled
+            -Dcocoa=disabled
           meson compile -C build
           meson install -C build
 
