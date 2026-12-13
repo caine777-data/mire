@@ -219,6 +219,8 @@ ApplicationWindow {
     }
     function entrerContenu() {
         if (vue === "chaines") { pageChaines.entrerGrille(); return }
+        if (vue === "reglages") { premierFocus(pageReglages); return }
+        if (vue === "playlists") { premierFocus(vuePlaylists); return }
         const cible = vue !== "accueil" ? (grille.visible ? grille : null) : listeReprendre.count > 0 ? listeReprendre : listeRecents
         if (!cible || cible.count === 0) return
         // Une vue qui n'a encore rien de sélectionné avalerait le premier appui sans rien montrer.
@@ -270,6 +272,62 @@ ApplicationWindow {
         else if (retour.activeFocus) arreterLecture()
         else habillage.montre = false
     }
+    // --- Télécommande : navigation par voisinage, pour les pages faites de boutons (fiche, « Sans fiche », Réglages,
+    // Playlists, volet « Image et son »). La flèche mène à l'élément atteignable le plus proche dans sa direction. ---
+    readonly property real poidsTravers: 3      // un écart de travers coûte double : on reste d'abord sur sa ligne ou sa colonne
+    function atteignables(racine, trouves) {
+        for (const enfant of racine.children) {
+            if (!enfant.visible || enfant.enabled === false) continue
+            // Un élément atteignable n'est pas fouillé : une grille ou un bouton gère lui-même ce qu'il contient.
+            if (enfant.activeFocusOnTab === true && enfant.width > 0 && enfant.height > 0) trouves.push(enfant)
+            else atteignables(enfant, trouves)
+        }
+        return trouves
+    }
+    function centre(element) { return element.mapToItem(null, element.width / 2, element.height / 2) }
+    function montrerEntier(element) {
+        // Dans une page qui défile, l'élément qui reçoit le focus est ramené dans la partie visible.
+        for (let parent = element.parent; parent; parent = parent.parent) {
+            const defilant = parent.parent
+            if (!defilant || defilant.contentItem !== parent || defilant.contentY === undefined) continue
+            const haut = element.mapToItem(parent, 0, 0).y
+            const marge = 2 * Jetons.u
+            if (haut - marge < defilant.contentY) defilant.contentY = Math.max(0, haut - marge)
+            else if (haut + element.height + marge > defilant.contentY + defilant.height) defilant.contentY = haut + element.height + marge - defilant.height
+            return
+        }
+    }
+    function prendreFocus(element) { element.forceActiveFocus(); montrerEntier(element) }
+    function premierFocus(racine) {
+        // L'élément le plus haut, puis le plus à gauche.
+        const trouves = atteignables(racine, [])
+        if (trouves.length === 0) return false
+        trouves.sort((a, b) => { const pa = centre(a), pb = centre(b); return pa.y - pb.y || pa.x - pb.x })
+        prendreFocus(trouves[0])
+        return true
+    }
+    function toucheSpatiale(event, racine, sortieGauche) {
+        if (!Jetons.canape) return
+        const sens = event.key === Qt.Key_Left ? [-1, 0] : event.key === Qt.Key_Right ? [1, 0]
+                   : event.key === Qt.Key_Up ? [0, -1] : event.key === Qt.Key_Down ? [0, 1] : null
+        if (!sens) return
+        event.accepted = true
+        const depart = fenetre.activeFocusItem
+        const origine = depart ? centre(depart) : Qt.point(0, 0)
+        let meilleur = null, cout = Infinity
+        for (const candidat of atteignables(racine, [])) {
+            if (candidat === depart) continue
+            const point = centre(candidat)
+            const avance = (point.x - origine.x) * sens[0] + (point.y - origine.y) * sens[1]
+            const travers = Math.abs((point.x - origine.x) * sens[1]) + Math.abs((point.y - origine.y) * sens[0])
+            // Il faut avancer franchement dans la direction demandée, et plus qu'on ne s'en écarte.
+            if (avance < 1 || travers > avance * poidsTravers * 2) continue
+            if (avance + poidsTravers * travers < cout) { meilleur = candidat; cout = avance + poidsTravers * travers }
+        }
+        if (meilleur) prendreFocus(meilleur)
+        else if (sens[0] === -1 && sortieGauche) sortieGauche()
+    }
+
     // Le bouton de l'en-tête d'une série. Hors série, l'en-tête existe encore, replié : son bouton prendrait le focus sans se voir.
     function boutonSerie() { return serieOuverte !== "" && grille.headerItem ? grille.headerItem.boutonAutreSerie : null }
     function remonter() {
@@ -327,8 +385,8 @@ ApplicationWindow {
 
     // --- Raccourcis ---
     Shortcut { sequence: "Space"; enabled: lecteur.chemin !== "" && !saisie.activeFocus; onActivated: lecteur.basculerPause() }
-    Shortcut { sequence: "Left"; enabled: fenetre.videoOuverte && !fenetre.telecommandeSurBarre; onActivated: { lecteur.sauter(-fenetre.sautArriere); habillage.montrer() } }
-    Shortcut { sequence: "Right"; enabled: fenetre.videoOuverte && !fenetre.telecommandeSurBarre; onActivated: { lecteur.sauter(fenetre.sautAvant); habillage.montrer() } }
+    Shortcut { sequence: "Left"; enabled: fenetre.videoOuverte && !fenetre.telecommandeSurBarre && !(Jetons.canape && voletReglages.visible); onActivated: { lecteur.sauter(-fenetre.sautArriere); habillage.montrer() } }
+    Shortcut { sequence: "Right"; enabled: fenetre.videoOuverte && !fenetre.telecommandeSurBarre && !(Jetons.canape && voletReglages.visible); onActivated: { lecteur.sauter(fenetre.sautAvant); habillage.montrer() } }
     Shortcut { sequence: "Escape"; enabled: fenetre.videoOuverte && !Jetons.canape; onActivated: fenetre.arreterLecture() }
     // Télécommande, dans le lecteur (mode canapé). La règle est dans AGENTS.md ; les fonctions sont plus haut.
     readonly property bool telecommandeSurBarre: Jetons.canape && habillage.barreEnMain && habillage.montre
@@ -342,6 +400,12 @@ ApplicationWindow {
     Shortcut { sequences: ["Return", "Enter"]; enabled: fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.dansGenerique && !voletReglages.visible
         onActivated: { lecteur.basculerPause(); habillage.montrer() } }
     Shortcut { sequence: "Escape"; enabled: !fenetre.videoOuverte && fenetre.ficheOuverte !== ""; onActivated: fenetre.fermerFiche() }
+    Shortcut { sequence: "Backspace"; enabled: Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte !== ""; onActivated: fenetre.fermerFiche() }
+    Shortcut { sequence: "Backspace"; enabled: Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && fenetre.sansFicheOuverte
+        onActivated: { fenetre.sansFicheOuverte = false; Qt.callLater(fenetre.entrerContenu) } }
+    // Touche Menu (ou M) : le menu de la carte qui a le focus, pour l'ajouter à une playlist sans souris.
+    Shortcut { sequences: ["Menu", "M"]; enabled: Jetons.canape && grille.activeFocus && grille.currentItem !== null
+        onActivated: { menuCarte.chemin = grille.currentItem.model.chemin; menuCarte.popup(grille.currentItem, Jetons.u, Jetons.u) } }
     // Télécommande : Retour remonte d'un cran dans la bibliothèque (voir retour()). Un champ de saisie garde son Retour arrière.
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus; onActivated: fenetre.remonter() }
     // En passant en mode canapé, et au démarrage dans ce mode, le focus se pose sur la colonne : sans lui, aucune flèche ne mène nulle part.
@@ -624,6 +688,7 @@ ApplicationWindow {
             // ---------- Réglages ----------
             FicheTitre {
                 id: ficheTitre
+                Keys.onPressed: event => fenetre.toucheSpatiale(event, ficheTitre, fenetre.focusRail)
                 visible: fenetre.ficheOuverte !== ""
                 anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
                 marge: fenetre.marge
@@ -633,6 +698,9 @@ ApplicationWindow {
                 onMenu: { menuCarte.chemin = fenetre.ficheOuverte; menuCarte.popup() }
             }
             PageSansFiche {
+                id: pageSansFiche
+                Keys.onPressed: event => fenetre.toucheSpatiale(event, pageSansFiche, fenetre.focusRail)
+                onVisibleChanged: if (visible && Jetons.canape) Qt.callLater(() => fenetre.premierFocus(pageSansFiche))
                 visible: fenetre.sansFicheOuverte
                 anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
                 marge: fenetre.marge
@@ -640,6 +708,7 @@ ApplicationWindow {
             }
             PageChaines {
                 id: pageChaines
+                onSortirAGauche: if (Jetons.canape) fenetre.focusRail()
                 visible: fenetre.vue === "chaines"
                 anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
                 marge: fenetre.marge
@@ -648,6 +717,7 @@ ApplicationWindow {
 
             PageReglages {
                 id: pageReglages
+                Keys.onPressed: event => fenetre.toucheSpatiale(event, pageReglages, fenetre.focusRail)
                 visible: fenetre.vue === "reglages"
                 anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
                 marge: fenetre.marge
@@ -857,6 +927,7 @@ ApplicationWindow {
             // ---------- Playlists ----------
             Item {
                 id: vuePlaylists
+                Keys.onPressed: event => fenetre.toucheSpatiale(event, vuePlaylists, fenetre.focusRail)
                 property int choisie: 0
                 property string nomChoisie: ""
                 visible: fenetre.vue === "playlists"
@@ -878,8 +949,12 @@ ApplicationWindow {
                             width: parent.width
                             height: 3.2 * Jetons.u
                             color: actif ? Jetons.surface2 : "transparent"
-                            border.width: 1
-                            border.color: Jetons.trait
+                            activeFocusOnTab: true
+                            border.width: activeFocus ? 0.2 * Jetons.u : 1
+                            border.color: activeFocus ? Jetons.crete : Jetons.trait
+                            function ouvrir() { vuePlaylists.choisie = identifiant; vuePlaylists.nomChoisie = nom; bibliotheque.ouvrirPlaylist(identifiant) }
+                            Keys.onReturnPressed: ouvrir()
+                            Keys.onEnterPressed: ouvrir()
                             Texte { x: 0.8 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.6 * Jetons.u; text: lignePlaylist.nom; graisse: 600 }
                             Texte { x: 0.8 * Jetons.u; y: 1.7 * Jetons.u; text: lignePlaylist.nombre + (lignePlaylist.nombre > 1 ? " éléments" : " élément"); color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u }
                             HoverHandler { cursorShape: Qt.PointingHandCursor }
@@ -1073,7 +1148,7 @@ ApplicationWindow {
         onVisibleChanged: {
             barreEnMain = false
             // Lecture finie ou arrêtée : le focus retourne à la bibliothèque, sinon plus aucune flèche ne répond.
-            if (!visible && Jetons.canape && fenetre.ficheOuverte === "") Qt.callLater(fenetre.entrerContenu)
+            if (!visible && Jetons.canape) Qt.callLater(fenetre.ficheOuverte === "" ? fenetre.entrerContenu : ficheTitre.reprendreFocus)
         }
         function montrer() { montre = true; cacher.restart() }
         // L'habillage s'efface après trois secondes sans geste, pour laisser l'image seule.
@@ -1231,6 +1306,8 @@ ApplicationWindow {
     // Volet Image et son : à droite de l'image, au-dessus de la barre de commandes.
     VoletImageSon {
         id: voletReglages
+        Keys.onPressed: event => fenetre.toucheSpatiale(event, voletReglages, null)
+        onVisibleChanged: if (visible && Jetons.canape) Qt.callLater(() => fenetre.premierFocus(voletReglages))
         parent: habillage
         visible: false
         chemin: fenetre.enCours.chemin || ""

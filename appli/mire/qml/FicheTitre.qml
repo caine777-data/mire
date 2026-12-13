@@ -29,6 +29,7 @@ Item {
     readonly property string meta: [f.annee > 0 ? String(f.annee) : "", f.duree > 0 ? Jetons.duree(f.duree) : "", f.genres || "",
                                     f.reprise > 0 ? "Vu à " + Math.round(f.avance * 100) + " %" : f.vu ? "Vu" : ""].filter(Boolean).join(" · ")
 
+    function reprendreFocus() { boutonLire.forceActiveFocus() }     // après une lecture lancée d'ici
     function relire() {
         f = chemin ? bibliotheque.fiche(chemin) : ({})
         enLigne = f.rayon === "Films" && fiches.actives()

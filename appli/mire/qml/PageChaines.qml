@@ -9,6 +9,7 @@ Item {
 
     // debut négatif : prendre l'antenne en cours de route ; sinon le programme qui commence à cette minute.
     signal regarder(int numero, real debut)
+    signal sortirAGauche()      // télécommande : gauche depuis le bord, la fenêtre rend le focus à la colonne
     property real marge: 2.2 * Jetons.u
 
     readonly property int pasGraduation: 30
@@ -130,6 +131,7 @@ Item {
                     onClique: page.regarder(page.choix.numero, panneau.enCours ? -1 : page.choix.debut)
                     Keys.onDownPressed: page.entrerGrille()
                     Keys.onRightPressed: if (boutonDebut.visible) boutonDebut.forceActiveFocus()
+                    Keys.onLeftPressed: page.sortirAGauche()
                 }
                 Bouton {
                     id: boutonDebut
@@ -343,7 +345,7 @@ Item {
                             TapHandler { onTapped: { bloc.choisir(); boutonPrincipal.forceActiveFocus() } }
                             Keys.onReturnPressed: { choisir(); boutonPrincipal.clique() }
                             Keys.onEnterPressed: { choisir(); boutonPrincipal.clique() }
-                            Keys.onLeftPressed: { const voisin = blocs.itemAt(index - 1); if (voisin && voisin.visible) voisin.forceActiveFocus() }
+                            Keys.onLeftPressed: { const voisin = blocs.itemAt(index - 1); if (voisin && voisin.visible) voisin.forceActiveFocus(); else page.sortirAGauche() }
                             Keys.onRightPressed: { const voisin = blocs.itemAt(index + 1); if (voisin && voisin.visible) voisin.forceActiveFocus() }
                             Keys.onUpPressed: allerLigne(-1)
                             Keys.onDownPressed: allerLigne(1)
