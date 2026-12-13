@@ -82,7 +82,7 @@ Fermeture propre de mpv (sortie par `os._exit` aujourd'hui), `DESIGN.md` à jour
 bandeau et zapping en chaîne Musique, heures d'antenne de la chaîne Jeunesse (section 3), essais instables (`test_synchro`, `test_reglages`), les deux panneaux de choix de
 fiche à réunir, vignettes M2TS et TS.
 
-## 6. Juste avant la diffusion
+## 6. Juste avant la diffusion (faits en 0.34.0 à 0.36.0 : libmpv LGPL et banc rejoué, licences dans « À propos », builds Windows, Mac, Linux, audit ; restent les points soumis au feu vert de Cédric, et l'essai des trois builds sur de vrais postes)
 
 libmpv LGPL compilée en CI puis banc de compatibilité rejoué ; mentions de licences dans « À propos » ; nom « Mire » à
 l'INPI (classes 9, 38, 41) ; question à TMDB sur la clé partagée ; dépôt public `mire-releases` et jeton (feu vert de Cédric).
