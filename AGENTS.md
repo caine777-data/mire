@@ -871,3 +871,13 @@ En mode canapé seulement ; le mode bureau est inchangé (vérifié : aucun focu
 - **Connu** : un message d'échec d'ouverture ne s'affiche que dans le lecteur vidéo ; pour un morceau ou une radio qui ne s'ouvre pas, rien n'est dit. Avertissement Qt `stackAfter` au lancement (ancien). Extraits et radios ne sont pas synchronisés entre postes.
 - **Pas fait** : export d'un extrait en fichier (à étudier : commande `dump-cache` de mpv, sinon ffmpeg), pochettes en ligne (MusicBrainz), titre du morceau en cours d'une radio, logo des stations.
 - **Suite décidée par Cédric (2026-12-13)** : enchaîner sans s'arrêter sur stations maison, finitions, serveur léger (lot 8), libmpv LGPL compilée en CI puis banc rejoué, builds (dépôt privé), mentions de licences, puis un **audit complet** (finition, design, fonctionnel) à la place de la préparation de la diffusion. INPI, question à TMDB et dépôt public attendent son feu vert.
+
+## 0.30.0 (2026-12-13) : ce que les morceaux disent d'eux-mêmes
+
+- `appli/mire/morceaux.py` (sans fichier ni réseau, `essais/test_morceaux.py`, 16 contrôles) : `lire_etiquettes(metadonnees)` rend titre, artiste, album, genre, année, piste à partir du dictionnaire de libmpv (clés de casse variable) ; `sous_titre`.
+- La sonde les range (`_morceau_lu`, `_noter_morceau`) : le titre du fichier remplace le nom du fichier s'il existe, le sous-titre devient « Artiste · Album » (sinon le dossier), colonnes neuves `artiste`, `album`, `piste` ; le genre va dans `genres`, l'année dans `annee`. La recherche trouve donc par artiste ou album.
+- Rayon Musique rangé par artiste, album, piste, puis titre (radios toujours en tête).
+- Colonne `sonde` des morceaux : 3 (`SONDE_MORCEAU_LU`) ; ceux d'avant repassent une fois à la sonde.
+- Corrigé : le partage de pochette dans un dossier ne s'appuie plus sur le sous-titre ni sur un motif du chemin entier (les chemins rangés mêlent « / » et « \ »).
+- Vérifié pour de vrai : MP3, OGG et M4A fabriqués reçoivent titre, artiste, album, genre, année, piste, et la pochette du voisin. NON vérifié : une vraie discothèque (étiquettes mal remplies, compilations), un fichier renommé (il reprend le nom du fichier jusqu'à la prochaine sonde).
+- C'est le socle des **stations maison** (à venir) : genres, artistes et décennies sont maintenant en base.

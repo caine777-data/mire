@@ -25,7 +25,7 @@ from pathlib import Path
 import mpv
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 
-from mire import ecoute, etiquettes, generiques, regles
+from mire import ecoute, etiquettes, generiques, morceaux, regles
 from mire.dates import ORIGINE_INTERNE, date_dans_metadonnees, date_de_tournage
 from mire.moments import composer_frise
 from mire.noms import analyser
@@ -73,10 +73,11 @@ PART_VU = 0.95                # au-delà de 95 %, le titre est tenu pour vu (le 
 LARGEUR_VIGNETTE = 480
 PAS_ATTENTE_DUREE_S = 0.02    # attente entre deux regards sur la durée d'un morceau
 DELAI_MAX_VIGNETTE_S = 20     # un NAS endormi ou un fichier abîmé ne doit pas bloquer la file
-# Colonne « sonde » : 0 à ouvrir, 1 ouvert. Un morceau passe à 2 quand sa pochette a été cherchée dans le fichier :
-# ceux qu'une version d'avant la 0.29.0 avait ouverts (1) y repassent une fois, pour recevoir leur pochette.
+# Colonne « sonde » : 0 à ouvrir, 1 ouvert. Un morceau passe à 3 quand sa pochette et ses étiquettes (artiste, album...)
+# ont été lues dans le fichier : ceux qu'une version précédente avait ouverts (1, ou 2 en 0.29.0 : pochette seule)
+# y repassent une fois.
 SONDE_FAITE = 1
-SONDE_POCHETTE_CHERCHEE = 2
+SONDE_MORCEAU_LU = 3
 GENRE_RADIO = "radio"         # un flux en ligne, rangé au rayon Musique ; son « chemin » est l'adresse du flux
 SOUS_TITRE_RADIO = "Radio"
 EXTRAIT_MIN_S = 1             # en dessous, c'est un double appui sur le bouton, pas un extrait
@@ -105,6 +106,8 @@ COLONNES_AJOUTEES = {
     "taille": "INTEGER NOT NULL DEFAULT 0",
     # Instant où le fichier a été constaté manquant, dossier joignable (0 : présent). Le titre est alors masqué, pas effacé.
     "absent_depuis": "REAL NOT NULL DEFAULT 0",
+    # Ce qu'un morceau dit de lui-même (voir morceaux.py) ; son genre va dans « genres », son année dans « annee ».
+    "artiste": "TEXT NOT NULL DEFAULT ''", "album": "TEXT NOT NULL DEFAULT ''", "piste": "INTEGER NOT NULL DEFAULT 0",
 }
 # Les titres dont le fichier est là : c'est ce que montrent les rayons, la recherche, les chaînes et les playlists.
 # La recherche trouve aussi par étiquette : « mamie » ramène les vidéos qui portent ce mot.
@@ -308,6 +311,7 @@ class Bibliotheque(QObject):
     _fichiers_trouves = Signal(str, str, list, bool, object)    # dossier, rayon, fichiers décrits, parcours léger (nouveautés seules), relevé (vus, complet)
     _sonde_finie = Signal(str, str, float)          # chemin, vignette, durée
     _tournage_lu = Signal(str, float)               # chemin, date de tournage inscrite dans le fichier
+    _morceau_lu = Signal(str, dict)                 # chemin, étiquettes du morceau (voir morceaux.py)
     _saison_ecoutee = Signal(list, list)            # empreintes nouvelles (chemin, octets), génériques (chemin, début, fin) de la saison
     _episode_ecoute = Signal(str, bytes)            # chemin, empreinte : noté tout de suite, une écoute interrompue ne perd rien
     _ecoute_finie = Signal()
@@ -351,6 +355,7 @@ class Bibliotheque(QObject):
         # Le jour que suit « Ce jour-là » : le lanceur le remplace par l'horloge des chaînes, qu'un essai peut figer.
         self.aujourdhui = date.today
         self._tournage_lu.connect(self._noter_tournage)
+        self._morceau_lu.connect(self._noter_morceau)
         self.ecoute_active = True       # réglable : chercher les génériques par le son, en tâche de fond
         self._ecoute_en_cours = False
         self._ferme = False
@@ -366,7 +371,7 @@ class Bibliotheque(QObject):
         self._charger_playlists()
         # Les morceaux sans durée sont repris aussi : les versions d'avant la 0.6.0 ne savaient pas la mesurer.
         for ligne in self._base.execute(
-                f"SELECT chemin FROM presents WHERE sonde = 0 OR (genre = 'audio' AND (duree = 0 OR sonde < {SONDE_POCHETTE_CHERCHEE}))"):
+                f"SELECT chemin FROM presents WHERE sonde = 0 OR (genre = 'audio' AND (duree = 0 OR sonde < {SONDE_MORCEAU_LU}))"):
             self._file_sondes.put(ligne["chemin"])
         # Au lancement, on repasse sur les dossiers connus : des fichiers ont pu arriver depuis.
         for dossier in self._base.execute("SELECT chemin, rayon FROM dossiers").fetchall():
@@ -720,6 +725,7 @@ class Bibliotheque(QObject):
                         time.sleep(PAS_ATTENTE_DUREE_S)
                     sonde.command("stop")
                     sonde["aid"] = "no"
+                self._morceau_lu.emit(chemin, morceaux.lire_etiquettes(metadonnees["valeur"]))
                 self._sonde_finie.emit(chemin, vignette, durees["valeur"])
                 continue
             # Image prise à 10 % du film ; certains conteneurs (TS, M2TS) ne savent pas s'y
@@ -746,6 +752,15 @@ class Bibliotheque(QObject):
         self._base.execute("UPDATE medias SET tournage = ?, tournage_origine = ? WHERE chemin = ? AND rayon = ?",
                            (tournage, ORIGINE_INTERNE, chemin, RAYON_PERSO))
 
+    @Slot(str, dict)
+    def _noter_morceau(self, chemin: str, lues: dict) -> None:
+        """Range ce que le morceau dit de lui-même. Un champ absent du fichier ne remplace rien : le nom du fichier reste."""
+        # L'écriture est validée avec celle de la sonde, qui suit aussitôt.
+        self._base.execute(
+            "UPDATE medias SET titre = CASE WHEN :titre != '' THEN :titre ELSE titre END, sous_titre = :sous_titre, artiste = :artiste, "
+            "album = :album, genres = :genre, annee = :annee, piste = :piste WHERE chemin = :chemin AND genre = 'audio'",
+            {**lues, "chemin": chemin, "sous_titre": morceaux.sous_titre(lues, Path(chemin).parent.name)})
+
     @Slot(str, str, float)
     def _noter_sonde(self, chemin: str, vignette: str, duree: float) -> None:
         # La sonde suivante, s'il y en a une, relève le drapeau aussitôt : le compte de activite() reste juste à un fichier près.
@@ -755,7 +770,7 @@ class Bibliotheque(QObject):
             # La sonde finit parfois après la recherche en ligne : l'image tirée de la vidéo ne doit pas chasser la jaquette.
             "UPDATE medias SET vignette = CASE WHEN affiche = 1 OR ? = '' "
             f"OR (fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND vignette != '') THEN vignette ELSE ? END, "
-            f"duree = MAX(duree, ?), sonde = CASE WHEN genre = 'audio' THEN {SONDE_POCHETTE_CHERCHEE} ELSE {SONDE_FAITE} END WHERE chemin = ?",
+            f"duree = MAX(duree, ?), sonde = CASE WHEN genre = 'audio' THEN {SONDE_MORCEAU_LU} ELSE {SONDE_FAITE} END WHERE chemin = ?",
             (vignette, vignette, duree, chemin),
         )
         for voisin in self._partager_pochette(chemin):
@@ -774,7 +789,10 @@ class Bibliotheque(QObject):
         if ligne is None or ligne["genre"] != "audio":
             return []
         dossier = Path(chemin).parent
-        voisins = [dict(v) for v in self._base.execute("SELECT chemin, vignette FROM medias WHERE genre = 'audio' AND sous_titre = ?", (dossier.name,))
+        # Le nom du dossier dégrossit dans la base, Path tranche : les chemins rangés mêlent « / » et « \ »
+        # (ils viennent tels quels du parcours), un motif sur le chemin entier en manquerait.
+        voisins = [dict(v) for v in self._base.execute("SELECT chemin, vignette FROM medias WHERE genre = 'audio' AND chemin LIKE ? ESCAPE '|'",
+                                                        ("%" + self._motif_sous(dossier.name),))
                    if Path(v["chemin"]).parent == dossier and v["chemin"] != chemin]
         if ligne["vignette"]:
             sans_image = [v["chemin"] for v in voisins if not v["vignette"]]
@@ -1248,8 +1266,9 @@ class Bibliotheque(QObject):
             ).fetchall()
         else:
             # Les radios passent en tête du rayon Musique : mêlées aux morceaux, on ne les retrouverait pas.
+            # Les morceaux se rangent par artiste, album et piste : un disque reste d'un seul tenant (ailleurs ces colonnes sont vides).
             lignes = self._base.execute(
-                f"SELECT {colonnes} FROM presents WHERE rayon = ? ORDER BY genre != '{GENRE_RADIO}', titre COLLATE NOCASE", (self._rayon_affiche,)
+                f"SELECT {colonnes} FROM presents WHERE rayon = ? ORDER BY genre != '{GENRE_RADIO}', artiste COLLATE NOCASE, album COLLATE NOCASE, piste, titre COLLATE NOCASE", (self._rayon_affiche,)
             ).fetchall()
         self.modele_rayon.charger(lignes)
         self._charger_accueil()
