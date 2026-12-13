@@ -16,18 +16,17 @@ import os
 import queue
 import shutil
 import sqlite3
-import tempfile
 import threading
 import time
 import uuid
 from datetime import date
 from pathlib import Path
 
-import mpv
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 
-from mire import categories, ecoute, etiquettes, generiques, morceaux, regles, sauvegarde, stations
-from mire.dates import ORIGINE_INTERNE, date_dans_metadonnees, date_de_tournage
+from mire import categories, ecoute_fond, etiquettes, generiques, morceaux, regles, sauvegarde, sonde, stations
+from mire.dates import ORIGINE_INTERNE, date_de_tournage
+from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
 from mire.noms import analyser, series_a_reunir
 
@@ -101,18 +100,12 @@ FICHE_CHOISIE = 3         # choisie à la main : se rafraîchit par son identifi
 GENERIQUE_SON = "son"           # trouvé par le son commun aux épisodes de la saison
 GENERIQUE_MANUEL = "manuel"     # marqué par l'utilisateur sur cet épisode
 GENERIQUE_REFUS = "refus"
-# Empreinte notée quand un épisode a été écouté sans rien donner (fichier muet, illisible). Une empreinte vide
-# veut dire « pas encore écouté » : c'est celle d'un épisode marqué à la main avant que l'écoute ne passe.
-EMPREINTE_SANS_SON = b"\x00"       # l'utilisateur n'en veut pas : l'écoute ne le remplit plus
 FICHE_REFUSEE = 4         # l'utilisateur n'en veut pas : on ne cherche plus
 OUBLI_APRES_S = 30 * 24 * 3600   # un titre dont le fichier a disparu reste masqué 30 jours, puis il est oublié
 PART_RETRAIT_MASSIF = 0.5        # au-delà de la moitié d'une source disparue d'un coup, on demande confirmation
 RETRAIT_MASSIF_MIN = 10          # ... sauf pour une poignée de titres : vider un petit dossier est un geste ordinaire
 SEUIL_REPRISE_S = 30          # en dessous, on considère que le titre n'a pas été commencé
 PART_VU = 0.95                # au-delà de 95 %, le titre est tenu pour vu (le générique ne compte pas)
-LARGEUR_VIGNETTE = 480
-PAS_ATTENTE_DUREE_S = 0.02    # attente entre deux regards sur la durée d'un morceau
-DELAI_MAX_VIGNETTE_S = 20     # un NAS endormi ou un fichier abîmé ne doit pas bloquer la file
 # Colonne « sonde » : 0 à ouvrir, 1 ouvert. Un morceau passe à 3 quand sa pochette et ses étiquettes (artiste, album...)
 # ont été lues dans le fichier : ceux qu'une version précédente avait ouverts (1, ou 2 en 0.29.0 : pochette seule)
 # y repassent une fois.
@@ -121,7 +114,6 @@ SONDE_MORCEAU_LU = 3
 GENRE_RADIO = "radio"         # un flux en ligne, rangé au rayon Musique ; son « chemin » est l'adresse du flux
 SOUS_TITRE_RADIO = "Radio"
 EXTRAIT_MIN_S = 1             # en dessous, c'est un double appui sur le bouton, pas un extrait
-PISTE_POCHETTE = "1"          # mpv présente l'image rangée dans un morceau comme sa première piste vidéo
 
 # « cle » : nom universel d'une playlist, le même sur tous les postes synchronisés.
 # « regle » : vide pour une playlist manuelle, sinon la règle (JSON, voir regles.py) d'une playlist qui se compose seule.
@@ -814,78 +806,12 @@ class Bibliotheque(QObject):
     # --- Vignettes et durées (fil de fond) ---
 
     def _sonder_en_fond(self) -> None:
-        """Ouvre chaque fichier avec libmpv pour en tirer une image et sa durée."""
-        dossier_sortie = self._dossier_vignettes / "_en_cours"
-        dossier_sortie.mkdir(exist_ok=True)
-        # « vo=image » écrit l'image décodée dans un fichier : pas besoin d'embarquer ffmpeg.
-        sonde = mpv.MPV(
-            vo="image", vo_image_format="jpg", vo_image_outdir=str(dossier_sortie), vo_image_jpeg_quality=85,
-            ao="null", aid="no", sid="no", frames=1, start="10%", hwdec="no",
-            vf=f"scale={LARGEUR_VIGNETTE}:-2", network_timeout=10,
+        """Fil de fond : ouvre chaque fichier de la file (voir sonde.py) et rend les résultats par signal."""
+        sonde.sonder(
+            self._file_sondes, self._dossier_vignettes, EXTENSIONS_AUDIO,
+            au_debut=lambda: setattr(self, "_sonde_occupee", True),
+            sur_morceau=self._morceau_lu.emit, sur_tournage=self._tournage_lu.emit, sur_fin=self._sonde_finie.emit,
         )
-        durees: dict[str, float] = {}
-        sonde.observe_property("duration", lambda _nom, valeur: valeur and durees.__setitem__("valeur", valeur))
-        # Les métadonnées du conteneur portent la date de tournage des caméras et des téléphones (voir dates.py).
-        metadonnees: dict[str, dict] = {}
-        sonde.observe_property("metadata", lambda _nom, valeur: valeur and metadonnees.__setitem__("valeur", valeur))
-
-        def garder_image(chemin: str) -> str:
-            """Range la dernière image écrite par mpv sous le nom du média ; rend son chemin, ou rien."""
-            images = sorted(dossier_sortie.glob("*.jpg"))
-            if not images:
-                return ""
-            destination = self._dossier_vignettes / (hashlib.sha1(chemin.encode()).hexdigest() + ".jpg")
-            shutil.move(images[-1], destination)
-            for reste in images[:-1]:
-                reste.unlink(missing_ok=True)
-            return str(destination)
-
-        while (chemin := self._file_sondes.get()) is not None:
-            self._sonde_occupee = True
-            durees["valeur"] = 0.0
-            metadonnees["valeur"] = {}
-            vignette = ""
-            if Path(chemin).suffix.lower() in EXTENSIONS_AUDIO:
-                # Pochette rangée dans le morceau : sans piste son, mpv ne la choisit pas de lui-même, on la désigne.
-                # Un morceau sans pochette n'a pas cette piste : mpv refuse aussitôt, et l'on passe à la suite.
-                sonde["vid"] = PISTE_POCHETTE
-                sonde["start"] = "0"
-                try:
-                    sonde.play(chemin)
-                    sonde.wait_for_playback(timeout=DELAI_MAX_VIGNETTE_S)
-                except Exception:  # noqa: BLE001  (pas de pochette, fichier abîmé, disque absent : le morceau reste sans image)
-                    sonde.command("stop")
-                sonde["vid"] = "auto"
-                vignette = garder_image(chemin)
-                if not durees["valeur"]:
-                    # Sans image ni piste son choisie mpv n'ouvre rien : on lui rend le son (muet, sortie « null »),
-                    # le temps de lire la durée, puis on arrête.
-                    sonde["aid"] = "auto"
-                    sonde.play(chemin)
-                    limite = time.monotonic() + DELAI_MAX_VIGNETTE_S
-                    while not durees["valeur"] and time.monotonic() < limite:
-                        time.sleep(PAS_ATTENTE_DUREE_S)
-                    sonde.command("stop")
-                    sonde["aid"] = "no"
-                self._morceau_lu.emit(chemin, morceaux.lire_etiquettes(metadonnees["valeur"]))
-                self._sonde_finie.emit(chemin, vignette, durees["valeur"])
-                continue
-            # Image prise à 10 % du film ; certains conteneurs (TS, M2TS) ne savent pas s'y
-            # rendre sans durée connue : on retente alors depuis le début.
-            for depart in ("10%", "0"):
-                sonde["start"] = depart
-                try:
-                    sonde.play(chemin)
-                    sonde.wait_for_playback(timeout=DELAI_MAX_VIGNETTE_S)
-                except Exception:  # noqa: BLE001  (fichier abîmé, disque absent, délai dépassé : le média reste sans vignette)
-                    sonde.command("stop")
-                vignette = garder_image(chemin)
-                if vignette:
-                    break
-            tournage = date_dans_metadonnees(metadonnees["valeur"])
-            if tournage:
-                self._tournage_lu.emit(chemin, tournage)
-            self._sonde_finie.emit(chemin, vignette, durees["valeur"])
 
     @Slot(str, float)
     def _noter_tournage(self, chemin: str, tournage: float) -> None:
@@ -1247,7 +1173,7 @@ class Bibliotheque(QObject):
             self._base.execute("DELETE FROM generiques WHERE serie = ? AND saison = ?", saison)
         self._base.commit()
 
-    # --- Écoute des saisons en tâche de fond (voir generiques.py et ecoute.py) ---
+    # --- Écoute des saisons en tâche de fond (voir ecoute_fond.py) ---
 
     def _lancer_ecoute(self) -> None:
         """Lance l'écoute des saisons dont un épisode n'a pas encore d'empreinte. Une seule écoute à la fois."""
@@ -1268,28 +1194,13 @@ class Bibliotheque(QObject):
         threading.Thread(target=self._ecouter, args=(a_ecouter,), daemon=True).start()
 
     def _ecouter(self, saisons: list[list[tuple[str, bytes | None]]]) -> None:
-        """Fil de fond : relève l'empreinte des épisodes qui n'en ont pas, puis cherche le générique de chaque saison."""
-        dossier_temporaire = Path(tempfile.mkdtemp(prefix="mire_ecoute_"))
+        """Fil de fond : écoute ces saisons (voir ecoute_fond.py) et rend les résultats par signal."""
         try:
-            for episodes in saisons:
-                empreintes: list[bytes] = []
-                for chemin, empreinte in episodes:
-                    if self._ferme or not self.ecoute_active:
-                        return
-                    if empreinte is None:
-                        if not os.path.exists(chemin):
-                            # Disque absent ou NAS éteint : rien n'est noté, l'épisode sera écouté une autre fois.
-                            empreintes.append(b"")
-                            continue
-                        empreinte = ecoute.empreinte_sonore(chemin, dossier_temporaire)
-                        self._episode_ecoute.emit(chemin, empreinte or EMPREINTE_SANS_SON)
-                    # Un épisode écouté sans résultat ne dit rien aux autres : le consensus attend une empreinte vide.
-                    empreintes.append(b"" if empreinte == EMPREINTE_SANS_SON else empreinte)
-                trouves = generiques.par_consensus(empreintes)
-                resultats = [(chemin, *(trouve or (0.0, 0.0))) for (chemin, _empreinte), trouve in zip(episodes, trouves)]
-                self._saison_ecoutee.emit([], resultats)
+            ecoute_fond.ecouter(
+                saisons, doit_arreter=lambda: self._ferme or not self.ecoute_active,
+                sur_episode=self._episode_ecoute.emit, sur_saison=lambda resultats: self._saison_ecoutee.emit([], resultats),
+            )
         finally:
-            shutil.rmtree(dossier_temporaire, ignore_errors=True)
             self._ecoute_finie.emit()
 
     @Slot(str, bytes)
