@@ -408,7 +408,8 @@ class Chaines(QObject):
         base: sqlite3.Connection = self._bibliotheque.base
         sources = sources_suivies(base)
         medias = []
-        for ligne in base.execute("SELECT * FROM medias"):
+        # Vue « presents » : un titre dont le fichier a disparu ne passe pas à l'antenne.
+        for ligne in base.execute("SELECT * FROM presents"):
             media = dict(ligne)
             media["cle"] = cle_portable(media["chemin"], sources)
             medias.append(media)

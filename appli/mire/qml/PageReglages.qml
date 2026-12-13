@@ -111,14 +111,17 @@ Item {
                         readonly property var etatConnu: page.etats[modelData.chemin]
                         readonly property bool enLigne: etatConnu !== undefined && etatConnu.joignable
                         readonly property string mac: etatConnu !== undefined && !etatConnu.joignable ? page.macConnue(etatConnu.hote) : ""
+                        // Plus de la moitié des titres manquent d'un coup : Mire ne masque rien sans confirmation (voir Bibliotheque._suivre_fichiers).
+                        readonly property int introuvables: modelData.introuvables || 0
                         readonly property string libelle: etatConnu === undefined ? "Vérification…" : enLigne ? "En ligne" : mac ? "Endormi ou éteint" : "Injoignable"
                         width: corps.width; height: 3.9 * Jetons.u
                         Rectangle { id: encre; width: 0.7 * Jetons.u; height: width; anchors.verticalCenter: parent.verticalCenter; color: Jetons.rayon(source.modelData.rayon).encre }
                         Column {
                             anchors { left: encre.right; leftMargin: 0.7 * Jetons.u; right: etat.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
                             Texte { width: parent.width; text: source.modelData.chemin; elide: Text.ElideMiddle }
-                            Texte { width: parent.width; color: Jetons.texte2; taille: 0.87 * Jetons.u
-                                text: "Rayon " + source.modelData.rayon + " · " + source.modelData.nombre + (source.modelData.nombre > 1 ? " titres" : " titre") }
+                            Texte { width: parent.width; color: source.introuvables > 0 ? "#e6432e" : Jetons.texte2; taille: 0.87 * Jetons.u
+                                text: "Rayon " + source.modelData.rayon + " · " + source.modelData.nombre + (source.modelData.nombre > 1 ? " titres" : " titre")
+                                    + (source.introuvables > 0 ? " · " + source.introuvables + " introuvables : vérifiez le dossier" : "") }
                         }
                         // L'état se lit dans le libellé ; le carré ne fait que le rappeler.
                         Row {
@@ -138,12 +141,13 @@ Item {
                             Bouton { visible: source.mac !== ""; texte: "Réveiller"
                                 onClique: { page.etatReseau = reseau.reveiller(source.mac) ? "Réveil envoyé. Nouvelle vérification dans vingt secondes." : "Le réveil n'a pas pu être envoyé."; recontrole.restart() } }
                             Bouton { visible: source.etatConnu !== undefined && !source.enLigne && source.mac === ""; texte: "Réessayer"; onClique: page.verifierSources() }
+                            Bouton { visible: source.introuvables > 0; texte: "Masquer ces titres"; onClique: bibliotheque.confirmerRetrait(source.modelData.chemin) }
                             Bouton { texte: "Retirer"; onClique: bibliotheque.retirerDossier(source.modelData.chemin) }
                         }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                     }
                 }
-                Note { visible: page.sources.length > 0; width: parent.width; text: "Retirer une source l'enlève de Mire, avec les positions de lecture de ses titres. Les fichiers ne sont pas touchés." }
+                Note { visible: page.sources.length > 0; width: parent.width; text: "Retirer une source l'enlève de Mire, avec les positions de lecture de ses titres. Les fichiers ne sont pas touchés. Un titre dont le fichier a disparu est masqué, puis oublié au bout de 30 jours s'il ne revient pas ; un fichier déplacé ou renommé garde son historique." }
 
                 Rubrique { text: "Ajouter une source" }
                 Row {

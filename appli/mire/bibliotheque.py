@@ -53,6 +53,9 @@ FICHE_TROUVEE = 1         # trouvée par la recherche automatique
 FICHE_INTROUVABLE = 2     # la recherche n'a rien rendu d'assez sûr
 FICHE_CHOISIE = 3         # choisie à la main : se rafraîchit par son identifiant, jamais par une nouvelle recherche
 FICHE_REFUSEE = 4         # l'utilisateur n'en veut pas : on ne cherche plus
+OUBLI_APRES_S = 30 * 24 * 3600   # un titre dont le fichier a disparu reste masqué 30 jours, puis il est oublié
+PART_RETRAIT_MASSIF = 0.5        # au-delà de la moitié d'une source disparue d'un coup, on demande confirmation
+RETRAIT_MASSIF_MIN = 10          # ... sauf pour une poignée de titres : vider un petit dossier est un geste ordinaire
 SEUIL_REPRISE_S = 30          # en dessous, on considère que le titre n'a pas été commencé
 PART_VU = 0.95                # au-delà de 95 %, le titre est tenu pour vu (le générique ne compte pas)
 LARGEUR_VIGNETTE = 480
@@ -75,7 +78,13 @@ COLONNES_AJOUTEES = {
     # Réalisateur du film, pour la chaîne Cycle (plusieurs noms séparés par « , »). NULL : pas encore demandé ;
     # vide : demandé, TMDB n'en donne pas. Cette différence évite de reposer la question à chaque lancement.
     "realisateur": "TEXT",
+    # Taille du fichier : avec sa date, elle reconnaît un fichier déplacé ou renommé (0 : pas encore relevée).
+    "taille": "INTEGER NOT NULL DEFAULT 0",
+    # Instant où le fichier a été constaté manquant, dossier joignable (0 : présent). Le titre est alors masqué, pas effacé.
+    "absent_depuis": "REAL NOT NULL DEFAULT 0",
 }
+# Les titres dont le fichier est là : c'est ce que montrent les rayons, la recherche, les chaînes et les playlists.
+VUE_PRESENTS = "CREATE VIEW presents AS SELECT * FROM medias WHERE absent_depuis = 0"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS dossiers (chemin TEXT PRIMARY KEY, rayon TEXT NOT NULL);
@@ -111,6 +120,43 @@ def en_cours_de_copie(chemin: str) -> bool:
         return time.time() - os.path.getmtime(chemin) < REPOS_FICHIER_S
     except OSError:
         return True
+
+
+def relever(dossier: str) -> tuple[dict[str, tuple[int, float]], bool]:
+    """Fil de fond : taille et date de chaque fichier lisible sous un dossier, et si le relevé est complet.
+
+    Un relevé incomplet (racine injoignable, sous-dossier illisible) ne permet de conclure à aucune
+    disparition : c'est ce qui distingue un NAS éteint d'un fichier vraiment supprimé.
+    """
+    vus: dict[str, tuple[int, float]] = {}
+    complet = True
+    a_voir = [dossier]
+    while a_voir:
+        courant = a_voir.pop()
+        try:
+            with os.scandir(courant) as entrees:
+                for entree in entrees:
+                    try:
+                        if entree.is_dir():
+                            # Comme os.walk : on n'entre pas dans un lien, qui peut mener hors du dossier ou boucler.
+                            if not entree.is_symlink():
+                                a_voir.append(entree.path)
+                            continue
+                        if Path(entree.name).suffix.lower() not in EXTENSIONS_VIDEO | EXTENSIONS_AUDIO:
+                            continue
+                        etat = entree.stat()
+                    except OSError:
+                        complet = False
+                        continue
+                    vus[entree.path] = (etat.st_size, etat.st_mtime)
+        except OSError:
+            complet = False
+    return vus, complet
+
+
+def empreinte(taille: int, date_fichier: float) -> tuple[int, int]:
+    """Ce qui reconnaît un même fichier sous un autre nom : sa taille et sa date, à la seconde (les disques n'ont pas tous la même finesse)."""
+    return taille, int(date_fichier)
 
 
 def decrire(chemin: str, rayon: str) -> dict:
@@ -222,7 +268,7 @@ class Bibliotheque(QObject):
     parcoursFini = Signal(str, int)                 # dossier, nombre de fichiers trouvés
     dossiersChanged = Signal()
     restauree = Signal()                            # une sauvegarde vient d'être relue : les réglages sont à relire
-    _fichiers_trouves = Signal(str, str, list, bool)    # dossier, rayon, fichiers décrits, parcours léger (nouveautés seules)
+    _fichiers_trouves = Signal(str, str, list, bool, object)    # dossier, rayon, fichiers décrits, parcours léger (nouveautés seules), relevé (vus, complet)
     _sonde_finie = Signal(str, str, float)          # chemin, vignette, durée
     playlistChanged = Signal()
     mediaMesure = Signal()                          # la durée d'un fichier vient d'être lue : les chaînes sont à recomposer
@@ -251,6 +297,8 @@ class Bibliotheque(QObject):
         self._playlist_ouverte = 0
         self._parcours_en_cours: set[str] = set()   # dossiers dont le parcours n'est pas fini (un NAS éteint répond très tard)
         self._dernier_parcours = time.time()
+        self._introuvables: dict[str, int] = {}     # source -> titres disparus en masse, en attente d'une confirmation
+        self._retraits_confirmes: set[str] = set()  # sources dont l'utilisateur a confirmé la disparition massive
 
         self._fichiers_trouves.connect(self._ranger_fichiers)
         self._sonde_finie.connect(self._noter_sonde)
@@ -260,7 +308,7 @@ class Bibliotheque(QObject):
         self._charger_accueil()
         self._charger_playlists()
         # Les morceaux sans durée sont repris aussi : les versions d'avant la 0.6.0 ne savaient pas la mesurer.
-        for ligne in self._base.execute("SELECT chemin FROM medias WHERE sonde = 0 OR (genre = 'audio' AND duree = 0)"):
+        for ligne in self._base.execute("SELECT chemin FROM presents WHERE sonde = 0 OR (genre = 'audio' AND duree = 0)"):
             self._file_sondes.put(ligne["chemin"])
         # Au lancement, on repasse sur les dossiers connus : des fichiers ont pu arriver depuis.
         for dossier in self._base.execute("SELECT chemin, rayon FROM dossiers").fetchall():
@@ -276,6 +324,9 @@ class Bibliotheque(QObject):
         # Une playlist née avant la synchronisation reçoit son nom universel et une date.
         for ligne in self._base.execute("SELECT id FROM playlists WHERE cle = ''").fetchall():
             self._base.execute("UPDATE playlists SET cle = ?, modifie = ? WHERE id = ?", (uuid.uuid4().hex, time.time(), ligne["id"]))
+        # La vue est refaite à chaque lancement : elle doit connaître les colonnes ajoutées depuis sa création.
+        self._base.execute("DROP VIEW IF EXISTS presents")
+        self._base.execute(VUE_PRESENTS)
         self._base.commit()
 
     @property
@@ -309,7 +360,7 @@ class Bibliotheque(QObject):
 
         Appelée quand la fenêtre revient au premier plan, puis de loin en loin (voir Principal.qml). On ne
         surveille pas les dossiers en continu : sur un NAS, cela empêcherait ses disques de se mettre en veille.
-        Les fichiers disparus ne sont pas retirés : un NAS éteint ferait croire que tout a disparu.
+        Les fichiers disparus sont masqués, à condition que le dossier ait répondu en entier (voir _suivre_fichiers).
         """
         if time.time() - self._dernier_parcours < PAUSE_ENTRE_PARCOURS_S:
             return
@@ -331,22 +382,24 @@ class Bibliotheque(QObject):
 
         Avec « connus » (parcours léger), seuls les fichiers nouveaux et au repos sont décrits.
         """
+        vus, complet = relever(dossier)
         trouves = []
-        for racine, _dossiers, fichiers in os.walk(dossier, onerror=lambda _erreur: None):
-            for nom in fichiers:
-                if Path(nom).suffix.lower() not in EXTENSIONS_VIDEO | EXTENSIONS_AUDIO:
-                    continue
-                chemin = os.path.join(racine, nom)
-                if connus is not None and (chemin in connus or en_cours_de_copie(chemin)):
-                    continue
-                trouves.append(decrire(chemin, rayon))
-        self._fichiers_trouves.emit(dossier, rayon, trouves, connus is not None)
+        for chemin, (taille, date_fichier) in vus.items():
+            if connus is not None and (chemin in connus or en_cours_de_copie(chemin)):
+                continue
+            trouves.append({**decrire(chemin, rayon), "taille": taille, "date_fichier": date_fichier})
+        self._fichiers_trouves.emit(dossier, rayon, trouves, connus is not None, {"vus": vus, "complet": complet})
 
-    @Slot(str, str, list, bool)
-    def _ranger_fichiers(self, dossier: str, rayon: str, fiches: list, leger: bool) -> None:
+    @Slot(str, str, list, bool, object)
+    def _ranger_fichiers(self, dossier: str, rayon: str, fiches: list, leger: bool, releve: dict) -> None:
         self._parcours_en_cours.discard(dossier)
-        if leger and not fiches:
+        signales = dict(self._introuvables)
+        change, fiches = self._suivre_fichiers(dossier, fiches, releve["vus"], releve["complet"])
+        if signales != self._introuvables:
+            self.dossiersChanged.emit()
+        if leger and not fiches and not change:
             # Rien de neuf : on ne dérange ni l'affichage, ni les chaînes, ni la recherche des fiches.
+            self._base.commit()
             return
         connus = {ligne["chemin"] for ligne in self._base.execute("SELECT chemin FROM medias")}
         maintenant = time.time()
@@ -357,9 +410,9 @@ class Bibliotheque(QObject):
                     self._base.execute("UPDATE medias SET date_fichier = ? WHERE chemin = ? AND date_fichier = 0", (fiche["date_fichier"], fiche["chemin"]))
                 continue
             self._base.execute(
-                "INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, annee, serie, saison, episode, vignette, affiche, date_fichier) "
-                "VALUES (:chemin, :titre, :sous_titre, :rayon, :genre, :ajoute, :annee, :serie, :saison, :episode, :vignette, :affiche, :date_fichier)",
-                {"date_fichier": 0.0, **fiche, "ajoute": maintenant, "affiche": int(bool(fiche["vignette"]))},
+                "INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, annee, serie, saison, episode, vignette, affiche, date_fichier, taille) "
+                "VALUES (:chemin, :titre, :sous_titre, :rayon, :genre, :ajoute, :annee, :serie, :saison, :episode, :vignette, :affiche, :date_fichier, :taille)",
+                {"date_fichier": 0.0, "taille": 0, **fiche, "ajoute": maintenant, "affiche": int(bool(fiche["vignette"]))},
             )
             self._file_sondes.put(fiche["chemin"])
         self._base.commit()
@@ -367,13 +420,144 @@ class Bibliotheque(QObject):
         self.parcoursFini.emit(dossier, len(fiches))
         self.dossiersChanged.emit()
 
+    # --- Fichiers disparus, revenus, déplacés ---
+
+    def _suivre_fichiers(self, dossier: str, fiches: list[dict], vus: dict[str, tuple[int, float]], complet: bool) -> tuple[bool, list[dict]]:
+        """Met la base d'accord avec ce que le parcours d'une source vient de voir.
+
+        Dans l'ordre : les titres revenus reparaissent ; un nouveau fichier qui a la taille et la date d'un
+        titre sans fichier en reprend la ligne (déplacé ou renommé : l'historique suit) ; les autres titres
+        sans fichier sont masqués, puis oubliés après OUBLI_APRES_S. Rien n'est masqué ni oublié si le relevé
+        est incomplet (NAS éteint), ni, sans confirmation, si plus de la moitié de la source manque d'un coup.
+        Rend (quelque chose a changé à l'écran, fiches qui restent à ranger comme nouveaux titres).
+        """
+        maintenant = time.time()
+        lignes = {ligne["chemin"]: ligne for ligne in self._base.execute(
+            "SELECT chemin, taille, date_fichier, absent_depuis, position, vu, lu_le, ajoute FROM medias WHERE chemin LIKE ? ESCAPE '|'",
+            (self._motif_sous(dossier),))}
+        change = False
+
+        # 1. Fichiers vus : taille et date tenues à jour, et retour des titres masqués.
+        for chemin, ligne in lignes.items():
+            if chemin not in vus:
+                continue
+            taille, date_fichier = vus[chemin]
+            if ligne["absent_depuis"] or ligne["taille"] != taille or ligne["date_fichier"] != date_fichier:
+                self._base.execute("UPDATE medias SET taille = ?, date_fichier = ?, absent_depuis = 0 WHERE chemin = ?", (taille, date_fichier, chemin))
+                change = change or bool(ligne["absent_depuis"])
+
+        # 2. Déplacés et renommés. « Sans fichier » : les titres déjà masqués, de toute source (un fichier peut
+        # changer de dossier), et ceux que ce relevé, s'il est complet, n'a pas revus.
+        sans_fichier = [(ligne["chemin"], empreinte(ligne["taille"], ligne["date_fichier"])) for ligne in self._base.execute(
+            "SELECT chemin, taille, date_fichier FROM medias WHERE absent_depuis > 0 AND taille > 0")]
+        if complet:
+            sans_fichier += [(chemin, empreinte(ligne["taille"], ligne["date_fichier"])) for chemin, ligne in lignes.items()
+                             if chemin not in vus and not ligne["absent_depuis"] and ligne["taille"] > 0]
+        connus = {ligne["chemin"] for ligne in self._base.execute("SELECT chemin FROM medias")}
+        nouvelles = [fiche for fiche in fiches if fiche["chemin"] not in connus]
+        orphelins: dict[tuple[int, int], list[str]] = {}
+        for chemin, marque in sans_fichier:
+            orphelins.setdefault(marque, []).append(chemin)
+        arrivees: dict[tuple[int, int], int] = {}
+        for fiche in nouvelles:
+            marque = empreinte(fiche.get("taille", 0), fiche.get("date_fichier", 0.0))
+            arrivees[marque] = arrivees.get(marque, 0) + 1
+        suivis: set[str] = set()
+        restantes = []
+        for fiche in nouvelles:
+            marque = empreinte(fiche.get("taille", 0), fiche.get("date_fichier", 0.0))
+            # Un seul candidat de chaque côté : deux copies de même taille et de même date ne se départagent pas.
+            if marque[0] > 0 and len(orphelins.get(marque, [])) == 1 and arrivees[marque] == 1:
+                self._faire_suivre(orphelins[marque][0], fiche)
+                suivis.add(orphelins[marque][0])
+                change = True
+            else:
+                restantes.append(fiche)
+
+        if not complet:
+            return change, restantes
+
+        # 3. Disparus : masqués, sauf disparition massive non confirmée.
+        disparus = [chemin for chemin, ligne in lignes.items() if chemin not in vus and not ligne["absent_depuis"] and chemin not in suivis]
+        presents = sum(1 for ligne in lignes.values() if not ligne["absent_depuis"])
+        massif = len(disparus) >= RETRAIT_MASSIF_MIN and len(disparus) > PART_RETRAIT_MASSIF * presents
+        if massif and dossier not in self._retraits_confirmes:
+            self._introuvables[dossier] = len(disparus)
+        else:
+            self._introuvables.pop(dossier, None)
+            self._retraits_confirmes.discard(dossier)
+            for chemin in disparus:
+                if not self._reporter_historique(lignes[chemin]):
+                    self._base.execute("UPDATE medias SET absent_depuis = ? WHERE chemin = ?", (maintenant, chemin))
+            change = change or bool(disparus)
+
+        # 4. Oubli : les titres masqués depuis longtemps, que ce relevé complet n'a toujours pas revus.
+        perimes = [chemin for chemin, ligne in lignes.items()
+                   if ligne["absent_depuis"] and chemin not in vus and chemin not in suivis and ligne["absent_depuis"] < maintenant - OUBLI_APRES_S]
+        for chemin in perimes:
+            self._base.execute("DELETE FROM medias WHERE chemin = ?", (chemin,))
+            self._base.execute("DELETE FROM elements WHERE chemin = ?", (chemin,))
+        return change, restantes
+
+    def _faire_suivre(self, ancien: str, fiche: dict) -> None:
+        """Le fichier d'un titre a changé de place ou de nom : sa ligne prend le nouveau chemin et garde son historique.
+
+        Titre, série et saison sont relus sur le nouveau nom. Une fiche en ligne trouvée toute seule est
+        redemandée si le nom a changé (un renommage corrige souvent un nom mal reconnu) ; une fiche choisie
+        ou refusée à la main reste.
+        """
+        valeurs = {"date_fichier": 0.0, "taille": 0, **fiche, "ancien": ancien, "affiche": int(bool(fiche["vignette"]))}
+        self._base.execute(
+            "UPDATE medias SET chemin = :chemin, titre = :titre, sous_titre = :sous_titre, rayon = :rayon, genre = :genre, annee = :annee, "
+            "serie = :serie, saison = :saison, episode = :episode, taille = :taille, date_fichier = :date_fichier, absent_depuis = 0, "
+            f"fiche_etat = CASE WHEN fiche_etat IN ({FICHE_TROUVEE}, {FICHE_INTROUVABLE}) AND (titre != :titre OR serie != :serie) "
+            f"THEN {FICHE_A_CHERCHER} ELSE fiche_etat END, "
+            # L'image posée près de l'ancien fichier n'a pas forcément suivi : sans image près du nouveau, on en retire une de la vidéo.
+            "sonde = CASE WHEN :vignette = '' AND affiche = 1 THEN 0 ELSE sonde END, "
+            "vignette = CASE WHEN :vignette != '' THEN :vignette WHEN affiche = 1 THEN '' ELSE vignette END, "
+            "affiche = :affiche WHERE chemin = :ancien", valeurs)
+        self._base.execute("UPDATE elements SET chemin = ? WHERE chemin = ?", (fiche["chemin"], ancien))
+        if self._base.execute("SELECT sonde FROM medias WHERE chemin = ?", (fiche["chemin"],)).fetchone()["sonde"] == 0:
+            self._file_sondes.put(fiche["chemin"])
+
+    def _reporter_historique(self, ligne: sqlite3.Row) -> bool:
+        """Cas où le fichier déplacé a été rangé comme nouveau titre avant que l'ancien soit constaté manquant.
+
+        Arrive quand il change de source : la source d'arrivée est parcourue la première. Si un seul titre
+        présent, jamais lu, porte la même empreinte, il reçoit l'historique et les playlists de l'ancien,
+        qui est effacé. Rend True si le report a eu lieu.
+        """
+        if ligne["taille"] <= 0:
+            return False
+        jumeaux = self._base.execute(
+            "SELECT chemin FROM medias WHERE taille = ? AND CAST(date_fichier AS INTEGER) = ? AND absent_depuis = 0 AND chemin != ? "
+            "AND lu_le = 0 AND position = 0 AND vu = 0", (ligne["taille"], int(ligne["date_fichier"]), ligne["chemin"])).fetchall()
+        if len(jumeaux) != 1:
+            return False
+        nouveau = jumeaux[0]["chemin"]
+        self._base.execute("UPDATE medias SET position = ?, vu = ?, lu_le = ?, ajoute = ? WHERE chemin = ?",
+                           (ligne["position"], ligne["vu"], ligne["lu_le"], ligne["ajoute"], nouveau))
+        self._base.execute("UPDATE elements SET chemin = ? WHERE chemin = ?", (nouveau, ligne["chemin"]))
+        self._base.execute("DELETE FROM medias WHERE chemin = ?", (ligne["chemin"],))
+        return True
+
+    @Slot(str)
+    def confirmerRetrait(self, dossier: str) -> None:
+        """L'utilisateur confirme que les titres introuvables d'une source ont bien disparu : le prochain parcours les masque."""
+        source = self._base.execute("SELECT rayon FROM dossiers WHERE chemin = ?", (dossier,)).fetchone()
+        if source is None:
+            return
+        self._retraits_confirmes.add(dossier)
+        self._lancer_parcours(dossier, source["rayon"], leger=True)
+
     @Slot(result="QVariantList")
     def dossiers(self) -> list[dict]:
         """Sources déclarées, pour la page Réglages : chemin, rayon, nombre de titres. Leur état (en ligne ou non) est vérifié à part, en fil de fond (reseau.py) : un NAS éteint met de longues secondes à répondre."""
         sources = []
         for d in self._base.execute("SELECT chemin, rayon FROM dossiers ORDER BY rayon, chemin").fetchall():
-            nombre = self._base.execute("SELECT COUNT(*) FROM medias WHERE chemin LIKE ? ESCAPE '|'", (self._motif_sous(d["chemin"]),)).fetchone()[0]
-            sources.append({"chemin": d["chemin"], "rayon": d["rayon"], "nombre": nombre})
+            nombre = self._base.execute("SELECT COUNT(*) FROM presents WHERE chemin LIKE ? ESCAPE '|'", (self._motif_sous(d["chemin"]),)).fetchone()[0]
+            # « introuvables » : disparition massive constatée, que l'utilisateur doit confirmer (voir _suivre_fichiers).
+            sources.append({"chemin": d["chemin"], "rayon": d["rayon"], "nombre": nombre, "introuvables": self._introuvables.get(d["chemin"], 0)})
         return sources
 
     @staticmethod
@@ -387,6 +571,7 @@ class Bibliotheque(QObject):
         self._base.execute("DELETE FROM medias WHERE chemin LIKE ? ESCAPE '|'", (self._motif_sous(dossier),))
         self._base.execute("DELETE FROM elements WHERE chemin NOT IN (SELECT chemin FROM medias)")
         self._base.execute("DELETE FROM dossiers WHERE chemin = ?", (dossier,))
+        self._introuvables.pop(dossier, None)
         self._base.commit()
         self._recharger()
         self._charger_playlists()
@@ -469,10 +654,10 @@ class Bibliotheque(QObject):
         une série ne donne qu'une recherche, sous la cible « serie:Nom ». Une fiche refusée n'est jamais redemandée.
         """
         attente = f"(fiche_etat = {FICHE_A_CHERCHER} OR (fiche_etat IN ({FICHE_TROUVEE}, {FICHE_INTROUVABLE}, {FICHE_CHOISIE}) AND fiche_le < ?))"
-        films = self._base.execute(f"SELECT chemin, titre, annee, fiche_etat, fiche_id FROM medias WHERE rayon = 'Films' AND {attente}", (avant,))
+        films = self._base.execute(f"SELECT chemin, titre, annee, fiche_etat, fiche_id FROM presents WHERE rayon = 'Films' AND {attente}", (avant,))
         cibles = [(f["chemin"], f["titre"], f["annee"], False, f["fiche_id"] if f["fiche_etat"] == FICHE_CHOISIE else 0) for f in films]
         # Tous les épisodes d'une série portent la même fiche : un seul suffit à la décrire.
-        series = self._base.execute(f"SELECT serie, MAX(fiche_etat) AS etat, MAX(fiche_id) AS identifiant FROM medias "
+        series = self._base.execute(f"SELECT serie, MAX(fiche_etat) AS etat, MAX(fiche_id) AS identifiant FROM presents "
                                     f"WHERE rayon = ? AND serie != '' AND {attente} GROUP BY serie", (RAYON_SERIES, avant))
         return cibles + [(PREFIXE_SERIE + s["serie"], s["serie"], 0, True, s["identifiant"] if s["etat"] == FICHE_CHOISIE else 0) for s in series]
 
@@ -482,9 +667,9 @@ class Bibliotheque(QObject):
 
         « fichier » rappelle d'où vient le titre lu : c'est souvent le nom du fichier qui explique l'échec.
         """
-        films = self._base.execute("SELECT chemin, titre, annee FROM medias WHERE rayon = 'Films' AND fiche_etat = ? "
+        films = self._base.execute("SELECT chemin, titre, annee FROM presents WHERE rayon = 'Films' AND fiche_etat = ? "
                                    "ORDER BY titre COLLATE NOCASE", (FICHE_INTROUVABLE,))
-        series = self._base.execute("SELECT serie, COUNT(*) AS episodes FROM medias WHERE rayon = ? AND serie != '' AND fiche_etat = ? "
+        series = self._base.execute("SELECT serie, COUNT(*) AS episodes FROM presents WHERE rayon = ? AND serie != '' AND fiche_etat = ? "
                                     "GROUP BY serie ORDER BY serie COLLATE NOCASE", (RAYON_SERIES, FICHE_INTROUVABLE))
         liste = [{"cible": f["chemin"], "titre": f["titre"], "annee": f["annee"], "serie": False, "fichier": Path(f["chemin"]).name} for f in films]
         return liste + [{"cible": PREFIXE_SERIE + s["serie"], "titre": s["serie"], "annee": 0, "serie": True,
@@ -532,7 +717,7 @@ class Bibliotheque(QObject):
 
         Ce sont les fiches rangées avant que Mire ne garde le réalisateur ; les nouvelles le reçoivent avec la fiche.
         """
-        films = self._base.execute(f"SELECT chemin, fiche_id FROM medias WHERE rayon = 'Films' AND fiche_id > 0 "
+        films = self._base.execute(f"SELECT chemin, fiche_id FROM presents WHERE rayon = 'Films' AND fiche_id > 0 "
                                    f"AND fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND realisateur IS NULL")
         return [(f["chemin"], f["fiche_id"]) for f in films]
 
@@ -592,7 +777,7 @@ class Bibliotheque(QObject):
     def _image_de_serie(self, serie: str) -> str:
         """L'image d'une série : l'affiche posée dans son dossier, sinon la jaquette en ligne, sinon l'image d'un épisode."""
         image = self._base.execute(
-            "SELECT vignette, affiche, affiche_serie FROM medias WHERE serie = ? AND (vignette != '' OR affiche_serie != '') "
+            "SELECT vignette, affiche, affiche_serie FROM presents WHERE serie = ? AND (vignette != '' OR affiche_serie != '') "
             "ORDER BY affiche DESC, saison, episode LIMIT 1", (serie,)
         ).fetchone()
         if image is None:
@@ -604,7 +789,7 @@ class Bibliotheque(QObject):
         """Ce que l'en-tête d'une série affiche au-dessus de ses épisodes."""
         e = self._base.execute(
             "SELECT COUNT(*) AS episodes, COUNT(DISTINCT saison) AS saisons, MAX(resume) AS resume, MAX(genres) AS genres, "
-            "MAX(fiche_etat) AS etat FROM medias WHERE rayon = ? AND serie = ?", (RAYON_SERIES, serie)
+            "MAX(fiche_etat) AS etat FROM presents WHERE rayon = ? AND serie = ?", (RAYON_SERIES, serie)
         ).fetchone()
         image = self._image_de_serie(serie)
         # Tous les épisodes portent la même fiche ; un épisode ajouté depuis attend encore la sienne, d'où le MAX.
@@ -615,7 +800,7 @@ class Bibliotheque(QObject):
         """Une carte par série, avec son image (voir _image_de_serie)."""
         cartes = []
         for s in self._base.execute(
-            "SELECT serie, COUNT(*) AS episodes, COUNT(DISTINCT saison) AS saisons, SUM(vu) AS vus FROM medias "
+            "SELECT serie, COUNT(*) AS episodes, COUNT(DISTINCT saison) AS saisons, SUM(vu) AS vus FROM presents "
             "WHERE rayon = ? AND serie != '' GROUP BY serie COLLATE NOCASE ORDER BY serie COLLATE NOCASE", (RAYON_SERIES,)
         ).fetchall():
             saisons = f"{s['saisons']} saison" + ("s" if s["saisons"] > 1 else "")
@@ -634,21 +819,21 @@ class Bibliotheque(QObject):
         colonnes = ", ".join(COLONNES)
         if self._recherche:
             lignes = self._base.execute(
-                f"SELECT {colonnes} FROM medias WHERE titre LIKE ? OR sous_titre LIKE ? ORDER BY titre COLLATE NOCASE",
+                f"SELECT {colonnes} FROM presents WHERE titre LIKE ? OR sous_titre LIKE ? ORDER BY titre COLLATE NOCASE",
                 (f"%{self._recherche}%",) * 2,
             ).fetchall()
         elif self._rayon_affiche == RAYON_SERIES and self._serie_ouverte:
             lignes = self._base.execute(
-                f"SELECT {colonnes} FROM medias WHERE serie = ? COLLATE NOCASE ORDER BY saison, episode", (self._serie_ouverte,)
+                f"SELECT {colonnes} FROM presents WHERE serie = ? COLLATE NOCASE ORDER BY saison, episode", (self._serie_ouverte,)
             ).fetchall()
         elif self._rayon_affiche == RAYON_SERIES:
             # Les vidéos du rayon sans numéro d'épisode restent visibles, après les séries.
             lignes = self._series() + self._base.execute(
-                f"SELECT {colonnes} FROM medias WHERE rayon = ? AND serie = '' ORDER BY titre COLLATE NOCASE", (RAYON_SERIES,)
+                f"SELECT {colonnes} FROM presents WHERE rayon = ? AND serie = '' ORDER BY titre COLLATE NOCASE", (RAYON_SERIES,)
             ).fetchall()
         else:
             lignes = self._base.execute(
-                f"SELECT {colonnes} FROM medias WHERE rayon = ? ORDER BY titre COLLATE NOCASE", (self._rayon_affiche,)
+                f"SELECT {colonnes} FROM presents WHERE rayon = ? ORDER BY titre COLLATE NOCASE", (self._rayon_affiche,)
             ).fetchall()
         self.modele_rayon.charger(lignes)
         self._charger_accueil()
@@ -656,9 +841,9 @@ class Bibliotheque(QObject):
     def _charger_accueil(self) -> None:
         colonnes = ", ".join(COLONNES)
         self.modele_reprendre.charger(self._base.execute(
-            f"SELECT {colonnes} FROM medias WHERE position > ? AND vu = 0 ORDER BY lu_le DESC LIMIT 6", (SEUIL_REPRISE_S,)
+            f"SELECT {colonnes} FROM presents WHERE position > ? AND vu = 0 ORDER BY lu_le DESC LIMIT 6", (SEUIL_REPRISE_S,)
         ).fetchall())
-        self.modele_recents.charger(self._base.execute(f"SELECT {colonnes} FROM medias ORDER BY ajoute DESC, titre LIMIT 14").fetchall())
+        self.modele_recents.charger(self._base.execute(f"SELECT {colonnes} FROM presents ORDER BY ajoute DESC, titre LIMIT 14").fetchall())
 
     def _rafraichir_media(self, chemin: str) -> None:
         e = self._base.execute(f"SELECT {', '.join(COLONNES)} FROM medias WHERE chemin = ?", (chemin,)).fetchone()
@@ -678,7 +863,7 @@ class Bibliotheque(QObject):
     def _charger_elements(self) -> None:
         colonnes = ", ".join("m." + c for c in COLONNES)
         self.modele_elements.charger(self._base.execute(
-            f"SELECT {colonnes} FROM elements e JOIN medias m ON m.chemin = e.chemin WHERE e.playlist = ? ORDER BY e.rang",
+            f"SELECT {colonnes} FROM elements e JOIN presents m ON m.chemin = e.chemin WHERE e.playlist = ? ORDER BY e.rang",
             (self._playlist_ouverte,),
         ).fetchall())
         self.playlistChanged.emit()
@@ -723,6 +908,12 @@ class Bibliotheque(QObject):
             self._ecrire_elements(chemins)
 
     def _ecrire_elements(self, chemins: list[str]) -> None:
+        # Les titres masqués (fichier absent) ne sont pas dans la liste affichée : on les garde, en fin de playlist,
+        # pour qu'ils y reparaissent si leur fichier revient.
+        masques = [e["chemin"] for e in self._base.execute(
+            "SELECT e.chemin FROM elements e JOIN medias m ON m.chemin = e.chemin WHERE e.playlist = ? AND m.absent_depuis > 0 ORDER BY e.rang",
+            (self._playlist_ouverte,))]
+        chemins = list(chemins) + [c for c in masques if c not in chemins]
         self._base.execute("DELETE FROM elements WHERE playlist = ?", (self._playlist_ouverte,))
         self._base.executemany("INSERT INTO elements VALUES (?, ?, ?)", [(self._playlist_ouverte, r, c) for r, c in enumerate(chemins)])
         self._toucher_playlist(self._playlist_ouverte)

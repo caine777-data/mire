@@ -589,3 +589,27 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
   (le dossier `icone` est déjà embarqué, le rendu SVG en version installée reste à voir).
 - Suite : retrait des fichiers disparus (distinguer NAS éteint), saut des génériques, build Mac ; navigation à la télécommande
   hors de la grille (menu, rayons, réglages) ; `DESIGN.md` ; avant diffusion : libmpv LGPL, licences, INPI, question à TMDB.
+## 0.15.0 (2026-12-13) : fichiers disparus, revenus, déplacés ou renommés
+
+- Choix de Cédric : un titre dont le fichier a disparu est MASQUÉ puis oublié après 30 jours ; un fichier déplacé ou renommé est
+  reconnu par sa taille et sa date et garde son historique ; garde-fou à 50 % avec confirmation.
+- Base : colonnes `taille` et `absent_depuis` (0 = présent), vue `presents` (refaite à chaque lancement). Rayons, recherche,
+  chaînes, playlists affichées, fiches en ligne et sondes lisent `presents` ; les accès par chemin et la synchronisation lisent `medias`.
+- `relever(dossier)` (os.scandir) rend taille et date de chaque fichier et dit si le relevé est COMPLET : racine injoignable ou
+  sous-dossier illisible = incomplet = aucune disparition conclue (c'est la distinction avec un NAS éteint).
+- `Bibliotheque._suivre_fichiers`, à chaque parcours d'une source : 1) retour des titres masqués, taille et date tenues à jour ;
+  2) renommés : nouveau fichier dont l'empreinte (taille, date à la seconde) désigne un seul titre sans fichier, de toute source
+  (`_faire_suivre` : la ligne et les playlists suivent, titre et série relus, fiche automatique redemandée si le nom a changé) ;
+  3) disparus masqués, sauf si plus de la moitié de la source (et au moins 10 titres) manque : `introuvables` dans `dossiers()`,
+  bouton « Masquer ces titres » dans Réglages > Sources (`confirmerRetrait`) ; 4) oubli après `OUBLI_APRES_S`.
+  `_reporter_historique` : fichier passé dans une autre source parcourue la première (rangé comme nouveau, puis fusionné).
+- Une playlist réécrite garde ses titres masqués, en fin de liste.
+- LIMITE : la reconnaissance d'un renommage demande que la taille ait été relevée AVANT (un passage de la 0.15 sur la source).
+  Un renommage fait avant ce premier passage donne des titres neufs, et les anciens sont masqués (ou signalés si massif).
+- Vérifié : `essais\test_disparus.py` (19 contrôles : disparu, revenu, dossier injoignable, renommé, déplacé entre sources,
+  disparition massive et confirmation, oubli) ; les neuf essais passent ; Mire sur une copie de la base des classiques (NAS) :
+  530 tailles relevées au premier passage, aucun faux absent.
+- NON VÉRIFIÉ : ligne « introuvables » et bouton dans Réglages à l'écran ; renommage réel sur le NAS (je n'y écris pas) ;
+  sous-dossier illisible ; Mac (un appel de plus par fichier au parcours, coût sur un gros NAS à mesurer).
+- Rappel (décision du 2026-12-12) : le gros chantier du moteur est la libmpv LGPL à compiler avant la première diffusion.
+- Suite : saut des génériques, build Mac, télécommande hors de la grille, `DESIGN.md`, puis avant diffusion (libmpv LGPL, licences, INPI, TMDB).
