@@ -890,3 +890,36 @@ En mode canapé seulement ; le mode bureau est inchangé (vérifié : aucun focu
 - Vérifié : cartes à l'écran sur les données d'essai (Jamais entendus, Jazz, Détente, Concentration, Années 1950), morceaux d'une station lus sur la vraie base d'essai, compte des lectures. NON vérifié : le clic sur une carte de station à l'écran (l'outil d'essai fige sur les cartes), une vraie discothèque (genres mal remplis), les stations à la télécommande et sur le téléphone (elles n'y sont pas proposées).
 - À régler avec Cédric : la liste des genres et des ambiances (constantes de `stations.py`), le nombre de cartes en tête du rayon sur une grande discothèque (jusqu'à une trentaine).
 - `test_telecommande.py` a échoué une fois sur toute la série puis réussi seul (32 sur 32) : essai instable, à ranger avec ceux de la section Finitions.
+
+## 0.32.0 (2026-12-13) : finitions (section 5 de la feuille de route)
+
+- Fermeture propre de mpv : `Principal.qml` (`onClosing`) appelle `lecteur.preparerFermeture()`, le fil de rendu libère le contexte (`liberer_rendu`, branché sur `sceneGraphInvalidated`), puis `mpv.terminate()` sur le fil d'interface et `application.quit()`. Garde-fou de 2 s dans `lancer.py` ; `os._exit` reste en dernière ligne. Vérifié à l'écran, avec et sans lecture, code 0.
+- Heures d'antenne de la chaîne Jeunesse (réglage `antenne_jeunesse`, Réglages, Lecture) : hors antenne, la chaîne dit « fin des programmes, reprise à 8 h » et le zapping la saute.
+- Réglage « Animation d'ouverture » (`ouverture` : complète, logo fixe, aucune). Chaîne Musique : bandeau « Chaîne 6 · Musique · … », boutons « Chaîne − » et « Chaîne + », `PgUp` / `PgDown`. Le zapping au clavier n'a pas été vu à l'écran (une seule chaîne dans la base d'essai).
+- Un seul panneau de choix de fiche (`ChoixFiche.qml`), pour les films comme pour les séries.
+- Essais stabilisés : `test_synchro` (vraie course sur le fichier provisoire, verrou `_VERROU_DEPOT` dans `synchro.py`), `test_reglages`, `test_telecommande`.
+- Vignettes TS et M2TS : ce n'est pas un défaut de Mire. Les deux échantillons du banc (`cas_15.m2ts`, `cas_17.ts`) n'ont aucune image clé complète ; `vd-lavc-show-all` sort une image grise. Rien changé.
+
+## 0.33.0 (2026-12-13) : serveur léger, première brique (lot 8)
+
+- Le serveur de la télécommande sert aussi la bibliothèque : `appli/mire/partage.py` (rayons, titres, séries, épisodes, clé d'un titre = SHA-1 de son chemin), routes `GET /media/<clé>` (requêtes partielles, 200 / 206 / 416) et `GET /vignette/<clé>` dans `telecommande.py`, témoin `mire_jeton` (HttpOnly, SameSite=Strict) posé par `POST /api/temoin` pour les balises `<video>`, `<audio>`, `<img>`.
+- Réglage `partage` (« Regarder sur le téléphone ou la tablette », Réglages, Télécommande), éteint par défaut. Page du téléphone : cinquième onglet « Bibliothèque » (lire ici, reprendre, lire sur le poste, message si le navigateur ne lit pas le format).
+- `appli/serveur.py` : Mire sans fenêtre (`--donnees`, `--dossier RAYON=CHEMIN`, `--synchro`, `--hote`), adresse et code d'appairage dans la console. `serveur/` : Dockerfile, docker-compose, LISEZMOI.
+- Sous Windows, `allow_reuse_address` laissait deux programmes écouter le même port : désactivé (`_Serveur`).
+- Vérifié : `essais/test_partage.py` (33 contrôles), serveur lancé sur des dossiers d'essai, page ouverte dans un navigateur à 375 px (lecture d'un MP4, WMV refusé avec le bon message, positions notées).
+- NON vérifié : le conteneur Docker (pas de Docker sur ce poste), un vrai téléphone, la page à 1024 px, la lecture audio et la reprise dans le navigateur, les séries dans l'onglet, `--synchro`, le partage allumé depuis l'appli de bureau, un gros fichier du NAS. L'onglet Télécommande n'a pas d'objet sur un serveur sans lecteur. Les postes Mire ne lisent pas encore la bibliothèque d'un serveur : étage suivant.
+
+## 0.34.0 (2026-12-13) : Linux et Mac, lecteur sans code propre à Windows
+
+- `lecteur.py` : les fonctions OpenGL sont demandées à Qt (`QOpenGLContext.getProcAddress`), plus à WGL. Vérifié en lecture sous Windows.
+- `lancer.py` : profil OpenGL « core » 4.1 demandé sous macOS ; `DYLD_FALLBACK_LIBRARY_PATH` pour l'appli Mac compilée.
+- `.github/workflows/build.yml` : trois jobs. Windows (installeur Inno Setup, il lui manquait la page du téléphone : ajoutée). Linux (archive `Mire-Linux-x86_64.tar.gz`, libmpv du système, paquet `libmpv2`, non embarquée ; essai de lancement sur écran factice réussi, capture dans l'artefact). Mac (`macos-15`, puce Apple, libmpv et FFmpeg compilés sous LGPL dans le job, `.dmg` non signé ; essai de lancement non bloquant).
+- Mac, pièges : `macos-14` n'est plus servi ; mpv sans Swift ne se compile pas (`clipboard-mac.m`) ; mpv avec `-Dcocoa=disabled` se compile mais ne se charge pas (`_cfstr_from_cstr` manquant). Il faut donc Cocoa et Swift. Voir plus bas où en est l'essai de lancement.
+- Aucun vrai Mac ni vrai poste Linux n'a lancé ces builds : seuls les essais de lancement de la CI en disent quelque chose. `mouvement_reduit` du Mac et `reseau.py` (montage en invité) restent en TODO.
+
+## 0.35.0 (2026-12-13) : « À propos », audit
+
+- Réglages, « À propos » : version, éditeur, liste des composants et de leurs licences (mpv, FFmpeg, libass, libplacebo, dav1d, Qt et PySide6, python-mpv, segno, certifi, polices, TMDB, Radio Browser), mention LGPL et mention TMDB.
+- Audit sur captures de tous les écrans (base : grands classiques du NAS, musique et vidéos perso d'essai). Corrigé : avertissement `stackAfter` à chaque lancement (étiquettes de comparaison), boucle de liaison de `Bouton.qml` (`largeurMax`), page Playlists vide (« Aucune playlist pour l'instant »), chemins des sources montrés comme l'Explorateur, recherche vide (« Tapez un titre… » au lieu de « Aucun titre ne correspond »), durée « 0 min » sur le téléphone, `MIRE_*` vides acceptés par `lancer.py`.
+- Relevé, non corrigé (à voir avec Cédric) : deux cartes pour une même série quand les dossiers l'écrivent de deux façons (« La caverne de la rose d or », « La Caverne La Rose … ») ; sous chaque épisode, le nom de la série répété ; titres de films en capitales de nom de fichier (« 20000 Lieues Sous Les Mers ») alors que la fiche TMDB a le bon titre ; `_albums` des chaînes regroupe par « Artiste · Album » (une compilation se disperse) ; blocage de la recherche radio non reproduit ; nombre de cartes de station sur une grande discothèque ; liste des genres et ambiances.
+- Non revu à cet audit : le mode Canapé (revu aux lots B1), le clic sur les cartes à l'écran, la télécommande sur un vrai téléphone.

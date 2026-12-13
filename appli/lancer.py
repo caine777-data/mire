@@ -16,6 +16,7 @@ Variables d'essai (facultatives) :
   MIRE_OUVERTURE=aucune    saute l'animation d'ouverture (ou « reduite » : logo fixe, « complete »)
 """
 
+import locale
 import os
 import sys
 from datetime import datetime
@@ -134,6 +135,9 @@ def main() -> int:
         forme.setProfile(QSurfaceFormat.OpenGLContextProfile.CoreProfile)
         QSurfaceFormat.setDefaultFormat(forme)
     application = QGuiApplication(sys.argv)
+    # Sous macOS et Linux, Qt règle le programme sur la langue du système ; mpv refuse alors de démarrer
+    # (il lit ses nombres avec un point, pas une virgule). On lui rend l'écriture « C » des nombres.
+    locale.setlocale(locale.LC_NUMERIC, "C")
     application.setApplicationName("Mire")
     application.setWindowIcon(QIcon(str(DOSSIER / "mire" / "icone" / "mire.png")))
     qmlRegisterType(LecteurMpv, "Mire", 1, 0, "LecteurMpv")

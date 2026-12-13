@@ -44,7 +44,7 @@ Non retenues :
 - **Bilan de santé de la bibliothèque** : la page « Sans fiche » et le suivi des fichiers disparus en font l'essentiel.
 - **A. Ce qui est dit** (non retenue pour l'instant) : sous-titres Whisper en local, traduction, recherche dans les dialogues.
 
-## 4. Mode serveur
+## 4. Mode serveur (première brique faite en 0.33.0 : bibliothèque servie au navigateur, `appli/serveur.py` ; reste : les postes Mire qui lisent la bibliothèque d'un serveur, le conteneur à essayer)
 
 - **Étage 2, serveur léger** : un Mire serveur (Docker sur le NAS ou poste allumé) tient l'index, les fiches, les positions
   et les chaînes, servis en HTTP sur le réseau local ; postes Mire clients, page web pour téléphone et tablette ; lecture
@@ -76,7 +76,7 @@ Non retenues :
 - Restent soumis au feu vert de Cédric : INPI, question à TMDB, dépôt public `mire-releases`.
 - Restes de C4 et des pochettes : export d'un extrait en fichier, pochettes en ligne (MusicBrainz).
 
-## 5. Finitions
+## 5. Finitions (faites en 0.32.0, voir AGENTS.md ; vignettes M2TS et TS : pas un défaut de Mire)
 
 Fermeture propre de mpv (sortie par `os._exit` aujourd'hui), `DESIGN.md` à jour, réglage « Animation d'ouverture »,
 bandeau et zapping en chaîne Musique, heures d'antenne de la chaîne Jeunesse (section 3), essais instables (`test_synchro`, `test_reglages`), les deux panneaux de choix de

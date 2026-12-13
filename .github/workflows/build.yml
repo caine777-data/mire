@@ -218,7 +218,10 @@ jobs:
       # Sans carte graphique, OpenGL est rendu par le processeur : c'est lent, mais cela suffit à voir l'interface se charger.
       - name: Essai de lancement
         run: |
-          MIRE_QUITTER=1 MIRE_OUVERTURE=aucune MIRE_CAPTURE="$RUNNER_TEMP/capture.png" MIRE_DONNEES="$RUNNER_TEMP/donnees" \
+          # En français, comme chez l'utilisateur : mpv refuse de démarrer si les nombres s'écrivent avec une virgule,
+          # et la machine de compilation, réglée en anglais, ne le montrerait pas.
+          sudo locale-gen fr_FR.UTF-8 > /dev/null
+          LANG=fr_FR.UTF-8 LC_ALL=fr_FR.UTF-8 MIRE_QUITTER=1 MIRE_OUVERTURE=aucune MIRE_CAPTURE="$RUNNER_TEMP/capture.png" MIRE_DONNEES="$RUNNER_TEMP/donnees" \
             timeout 120 xvfb-run -a -s "-screen 0 1440x900x24" dist/Mire/Mire
           test -s "$RUNNER_TEMP/capture.png"
 
@@ -333,7 +336,7 @@ jobs:
       - name: Essai de lancement
         continue-on-error: true
         run: |
-          MIRE_QUITTER=1 MIRE_OUVERTURE=aucune MIRE_CAPTURE="$RUNNER_TEMP/capture.png" MIRE_DONNEES="$RUNNER_TEMP/donnees" \
+          LANG=fr_FR.UTF-8 LC_ALL=fr_FR.UTF-8 MIRE_QUITTER=1 MIRE_OUVERTURE=aucune MIRE_CAPTURE="$RUNNER_TEMP/capture.png" MIRE_DONNEES="$RUNNER_TEMP/donnees" \
             dist/Mire.app/Contents/MacOS/Mire &
           appli=$!
           for _ in $(seq 60); do

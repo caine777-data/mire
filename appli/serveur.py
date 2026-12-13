@@ -15,6 +15,7 @@ navigateur ne connaît pas. L'adresse et le code à donner au téléphone s'affi
 """
 
 import argparse
+import locale
 import os
 import signal
 import sys
@@ -73,6 +74,9 @@ def main() -> int:
     arguments.donnees.mkdir(parents=True, exist_ok=True)
 
     application = QCoreApplication(sys.argv)
+    # Sous macOS et Linux, Qt règle le programme sur la langue du système ; mpv refuse alors de démarrer
+    # (il lit ses nombres avec un point, pas une virgule). On lui rend l'écriture « C » des nombres.
+    locale.setlocale(locale.LC_NUMERIC, "C")
     bibliotheque = Bibliotheque(arguments.donnees)
     reglages = Reglages(arguments.donnees / "reglages.json", lambda chemin: bibliotheque.infos(chemin).get("rayon", ""))
     # Un serveur n'a pas de page Réglages : ce qui fait sa raison d'être est allumé d'office.

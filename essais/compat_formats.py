@@ -8,6 +8,8 @@ et que le son avance. Le reproche fait aux lecteurs du commerce est précis
 
 ffmpeg ne sert qu'ici, à fabriquer les échantillons : l'appli ne l'embarque pas.
 Lancement : python compat_formats.py   (résultat dans compat_resultats.md)
+Pour éprouver une autre libmpv (la compilation LGPL de la CI, par exemple) : MIRE_LIBMPV=<dossier de la DLL>
+et MIRE_COMPAT_SORTIE=<fichier de résultats>, pour ne pas écraser le relevé de référence.
 """
 
 import os
@@ -17,9 +19,9 @@ import time
 from pathlib import Path
 
 DOSSIER = Path(__file__).parent
-DOSSIER_LIBMPV = DOSSIER.parent / "banc_qml" / "libmpv"
+DOSSIER_LIBMPV = Path(os.environ.get("MIRE_LIBMPV") or DOSSIER.parent / "banc_qml" / "libmpv")
 DOSSIER_ECHANTILLONS = DOSSIER / "echantillons"
-FICHIER_RESULTATS = DOSSIER / "compat_resultats.md"
+FICHIER_RESULTATS = Path(os.environ.get("MIRE_COMPAT_SORTIE") or DOSSIER / "compat_resultats.md")
 
 # python-mpv cherche libmpv-2.dll dans le PATH au moment de l'import.
 os.environ["PATH"] = str(DOSSIER_LIBMPV) + os.pathsep + os.environ["PATH"]
