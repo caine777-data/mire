@@ -7,6 +7,10 @@ Item {
     property bool clair: false       // vrai sur la barre blanche du bas
     signal chercher(real part)
     implicitHeight: 1.2 * Jetons.u
+    // Pour les lecteurs d'écran : un curseur, dont la valeur est la part du titre déjà lue.
+    Accessible.role: Accessible.Slider
+    Accessible.name: "Position dans le titre"
+    Accessible.description: Math.round(part * 100) + " pour cent"
 
     readonly property color plein: clair ? Jetons.fond : Jetons.crete
     Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 0.22 * Jetons.u; color: fil.plein; opacity: 0.25 }

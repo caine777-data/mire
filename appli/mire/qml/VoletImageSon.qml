@@ -8,6 +8,8 @@ Rectangle {
     property string chemin
     property string sortie
     signal comparer(bool actif)   // tenu : montrer l'image sans son regard
+    Accessible.role: Accessible.Pane
+    Accessible.name: "Image et son"
 
     readonly property var blocs: [
         { cle: "image", titre: "Image", options: [{ v: "naturelle", t: "Naturelle" }, { v: "cinema", t: "Cinéma" }, { v: "vive", t: "Vive" }, { v: "vieux", t: "Vieux film" }, { v: "animation", t: "Animation" }] },

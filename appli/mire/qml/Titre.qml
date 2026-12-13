@@ -12,4 +12,7 @@ Text {
     font.variableAxes: ({ "wght": graisse })
     font.letterSpacing: -0.02 * taille
     elide: Text.ElideRight
+    // Pour les lecteurs d'écran : un titre, par lequel on saute d'une partie de la page à l'autre.
+    Accessible.role: Accessible.Heading
+    Accessible.name: text
 }

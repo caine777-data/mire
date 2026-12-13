@@ -53,6 +53,11 @@ SANS_FILTRE = {"genre": "", "decennie": 0, "non_vus": False}
 # Numéro de révision de la base (PRAGMA user_version) : il dit quelles reprises de données ont déjà été faites.
 # 1 : les fiches de séries rangées avant que Mire ne garde leur année sont redemandées une fois (version 0.42.0).
 REVISION_ANNEE_DES_SERIES = 1
+# Les résultats des travaux de fond (sondes, écoute, fiches) arrivent un par un, parfois par centaines. Valider la base
+# à chacun, c'est une écriture forcée sur le disque à chaque fois, sur le fil d'interface : on les valide par paquets.
+# En cas de plantage, on perd au plus ce délai de résultats, que le lancement suivant refait.
+VALIDATION_DIFFEREE_MS = 500
+ECRITURES_EN_ATTENTE_MAX = 50
 REPRENDRE_MAX = 6                # cartes de la rangée « Reprendre » de l'accueil
 RECENTS_MAX = 14                 # cartes de la rangée « Ajoutés récemment »
 # Des épisodes arrivés à moins d'une semaine d'écart sont une même livraison : une seule carte pour la série.
@@ -410,6 +415,11 @@ class Bibliotheque(QObject):
         self._introuvables: dict[str, int] = {}     # source -> titres disparus en masse, en attente d'une confirmation
         self._retraits_confirmes: set[str] = set()  # sources dont l'utilisateur a confirmé la disparition massive
 
+        self._ecritures_en_attente = 0
+        self._minuterie_validation = QTimer(self)
+        self._minuterie_validation.setSingleShot(True)
+        self._minuterie_validation.setInterval(VALIDATION_DIFFEREE_MS)
+        self._minuterie_validation.timeout.connect(self._valider)
         self._fichiers_trouves.connect(self._ranger_fichiers)
         self._sonde_finie.connect(self._noter_sonde)
         # Le jour que suit « Ce jour-là » : le lanceur le remplace par l'horloge des chaînes, qu'un essai peut figer.
@@ -464,6 +474,25 @@ class Bibliotheque(QObject):
             self._base.execute(f"UPDATE medias SET fiche_le = 0 WHERE rayon = ? AND serie != '' AND annee = 0 "
                                f"AND fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE})", (RAYON_SERIES,))
             self._base.execute(f"PRAGMA user_version = {REVISION_ANNEE_DES_SERIES}")
+
+    def _valider_bientot(self) -> None:
+        """Valide l'écriture qui vient d'être faite avec les suivantes : dans une demi-seconde, ou dès qu'il y en a cinquante.
+
+        Pour les résultats des travaux de fond seulement. Un geste de l'utilisateur (position, playlist, étiquette)
+        se valide tout de suite, et emporte au passage ce qui attendait.
+        """
+        self._ecritures_en_attente += 1
+        if self._ecritures_en_attente >= ECRITURES_EN_ATTENTE_MAX:
+            self._valider()
+        elif not self._minuterie_validation.isActive():
+            self._minuterie_validation.start()
+
+    @Slot()
+    def _valider(self) -> None:
+        self._minuterie_validation.stop()
+        self._ecritures_en_attente = 0
+        if not self._ferme:
+            self._base.commit()
 
     def _sauvegarder_du_jour(self) -> None:
         """Une copie de la base par jour de lancement (voir sauvegarde.py). Un échec n'empêche pas d'ouvrir Mire."""
@@ -888,7 +917,7 @@ class Bibliotheque(QObject):
         )
         for voisin in self._partager_pochette(chemin):
             self._rafraichir_media(voisin)
-        self._base.commit()
+        self._valider_bientot()
         self._rafraichir_media(chemin)
         self.mediaMesure.emit()
 
@@ -1020,7 +1049,7 @@ class Bibliotheque(QObject):
                                "affiche_serie = CASE WHEN ? = '' AND ? = 1 THEN affiche_serie ELSE ? END, "
                                "annee = CASE WHEN ? > 0 THEN ? ELSE annee END WHERE rayon = ? AND serie = ?",
                                (*valeurs, affiche, garder, affiche, annee, annee, RAYON_SERIES, cible[len(PREFIXE_SERIE):]))
-            self._base.commit()
+            self._valider_bientot()
             self._recharger()
             self.ficheNotee.emit()
             return
@@ -1040,7 +1069,7 @@ class Bibliotheque(QObject):
         titre_fiche = (fiche.get("titre") or ligne["titre"]) if etat in (FICHE_TROUVEE, FICHE_CHOISIE) else ""
         self._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, vignette = ?, "
                            "realisateur = ?, titre_fiche = ? WHERE chemin = ?", (*valeurs, image, fiche.get("realisateur", ""), titre_fiche, cible))
-        self._base.commit()
+        self._valider_bientot()
         self._rafraichir_media(cible)
         self.ficheNotee.emit()
 
@@ -1055,7 +1084,7 @@ class Bibliotheque(QObject):
 
     def noter_realisateur(self, chemin: str, realisateur: str) -> None:
         self._base.execute("UPDATE medias SET realisateur = ? WHERE chemin = ?", (realisateur, chemin))
-        self._base.commit()
+        self._valider_bientot()
         self.ficheNotee.emit()
 
     @Slot(str, result="QVariantMap")
@@ -1268,7 +1297,7 @@ class Bibliotheque(QObject):
         if self._ferme:
             return
         self._base.execute("INSERT INTO ecoutes (chemin, empreinte) VALUES (?, ?) ON CONFLICT(chemin) DO UPDATE SET empreinte = excluded.empreinte", (chemin, empreinte))
-        self._base.commit()
+        self._valider_bientot()
         self.ecouteChanged.emit()
 
     @Slot(list, list)

@@ -211,6 +211,10 @@ Item {
                                 required property var modelData
                                 required property int index
                                 readonly property var clips: modelData.clips
+                                // Pour les lecteurs d'écran : le jour du moment et son nombre de vidéos.
+                                Accessible.role: Accessible.Button
+                                Accessible.name: frise.titreDe(modelData)
+                                Accessible.onPressAction: frise.activer(modelData)
                                 readonly property bool plusieurs: clips.length > 1
                                 readonly property bool estOuvert: frise.ouvert === modelData.cle && plusieurs
                                 width: frise.largeurMoment
@@ -319,6 +323,9 @@ Item {
                                         height: imageClip.height + legendeClip.height + 0.4 * Jetons.u
                                         activeFocusOnTab: true
                                         function lancer() { frise.lire(frise.chemins(mois.momentOuvert), index) }
+                                        Accessible.role: Accessible.Button
+                                        Accessible.name: titreClip
+                                        Accessible.onPressAction: lancer()
                                         onActiveFocusChanged: if (activeFocus) frise.dernierFocus = clip
                                         Keys.onReturnPressed: lancer()
                                         Keys.onEnterPressed: lancer()

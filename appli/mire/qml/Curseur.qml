@@ -11,6 +11,10 @@ Item {
     property real maxi: 100
     property real pas: 5
     signal regle(real nouvelle)
+    // Pour les lecteurs d'écran : un curseur, avec son libellé et sa valeur.
+    Accessible.role: Accessible.Slider
+    Accessible.name: titre
+    Accessible.description: String(enCours)
 
     // Pendant le glissement, le repère suit la main ; la valeur réelle ne change qu'à la fin.
     property real enCours: valeur

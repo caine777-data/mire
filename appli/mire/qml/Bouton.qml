@@ -28,6 +28,8 @@ Rectangle {
 
     Texte {
         id: libelle
+        // Le bouton porte déjà ce libellé : lu une seule fois.
+        Accessible.ignored: true
         anchors.centerIn: parent
         width: Math.min(bouton.largeurLibelle, bouton.width - 2 * Jetons.u)
         text: bouton.texte

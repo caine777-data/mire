@@ -288,6 +288,10 @@ Item {
                             readonly property bool enCours: !passe && modelData.debut <= page.maintenant
                             readonly property bool choisi: page.choix !== null && page.choix.numero === ligne.modelData.numero && page.choix.debut === modelData.debut
                             function choisir() { page.choix = { numero: ligne.modelData.numero, debut: modelData.debut } }
+                            // Pour les lecteurs d'écran : la chaîne, le programme, ses heures, et s'il passe en ce moment.
+                            Accessible.role: Accessible.Button
+                            Accessible.name: ligne.modelData.nom + " : " + modelData.titre + ", de " + page.heureDite(modelData.debut) + " à " + page.heureDite(modelData.fin) + (enCours ? ", en ce moment" : "")
+                            Accessible.onPressAction: choisir()
                             // Vers la ligne voisine : le bloc qui passe au même moment (au milieu de la partie visible de celui-ci).
                             function allerLigne(pas) {
                                 const milieu = (Math.max(page.debut, modelData.debut) + Math.min(page.debut + page.fenetreMin, modelData.fin)) / 2
