@@ -1,0 +1,127 @@
+name: libmpv LGPL
+
+# Compile la bibliothèque de mpv sous licence LGPL, pour pouvoir la distribuer avec Mire sans
+# placer Mire sous GPL. Les builds tout faits (shinchiro) activent les parties GPL de FFmpeg et
+# de mpv : ici, FFmpeg est configuré sans --enable-gpl ni --enable-nonfree, et mpv avec -Dgpl=false.
+#
+# Ce que -Dgpl=false retire à mpv sous Windows : la sortie Direct3D 9 (« direct3d »). Mire dessine
+# par l'API de rendu dans son propre contexte OpenGL : elle ne s'en sert pas.
+#
+# Résultat : un artefact « libmpv-lgpl-windows » (libmpv-2.dll, les bibliothèques dont elle dépend,
+# et LICENCES.txt qui dit d'où vient chacune). Rien n'est publié : on l'essaie d'abord avec le banc
+# de compatibilité (essais/compat_formats.py), puis on le range à la main dans la Release « libmpv ».
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Versions figées : une compilation refaite demain donne la même bibliothèque.
+  # mpv 0.42.0 est sorti après FFmpeg 9.0 : les deux vont ensemble.
+  MPV_VERSION: v0.42.0
+  FFMPEG_VERSION: n9.0.3
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      # UCRT64 : la bibliothèque C moderne de Windows, celle que Python utilise aussi.
+      # Seules les dépendances utiles à Mire sont installées : une fonction de mpv dont la bibliothèque
+      # manque se désactive d'elle-même. Pas de rubberband, libcdio ni libdvdnav, qui sont sous GPL.
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            make
+            diffutils
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-ntldd
+            mingw-w64-ucrt-x86_64-dav1d
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-libass
+            mingw-w64-ucrt-x86_64-libplacebo
+            mingw-w64-ucrt-x86_64-lcms2
+            mingw-w64-ucrt-x86_64-libjpeg-turbo
+            mingw-w64-ucrt-x86_64-uchardet
+            mingw-w64-ucrt-x86_64-zimg
+
+      - name: Compiler FFmpeg (LGPL)
+        run: |
+          git clone --depth 1 --branch "$FFMPEG_VERSION" https://github.com/FFmpeg/FFmpeg.git ffmpeg
+          cd ffmpeg
+          # Ni --enable-gpl ni --enable-nonfree : la licence reste LGPL. Les décodeurs de FFmpeg lui-même
+          # couvrent le banc (H.264, HEVC, VP9, MPEG-2, AC-3, DTS, TrueHD...) ; dav1d ajoute l'AV1.
+          # Les encodeurs restent : la bibliothèque de Mire écrit ses vignettes en JPEG par mpv.
+          ./configure --prefix="$PWD/../prefixe" --enable-shared --disable-static \
+            --disable-programs --disable-doc --disable-debug --enable-libdav1d
+          # Garde-fou : la compilation s'arrête si la configuration a quand même retenu une partie GPL ou non libre.
+          grep -q "^#define CONFIG_GPL 0" config.h
+          grep -q "^#define CONFIG_NONFREE 0" config.h
+          grep "^License:" ffbuild/config.log || grep -m1 "License" ffbuild/config.log || true
+          make -j"$(nproc)"
+          make install
+
+      - name: Compiler libmpv (LGPL)
+        run: |
+          git clone --depth 1 --branch "$MPV_VERSION" https://github.com/mpv-player/mpv.git mpv
+          cd mpv
+          export PKG_CONFIG_PATH="$PWD/../prefixe/lib/pkgconfig:$PKG_CONFIG_PATH"
+          # Pas de lecteur en ligne de commande, pas de scripts Lua ni JavaScript : Mire n'utilise que la bibliothèque.
+          meson setup build --buildtype=release -Dgpl=false -Dlibmpv=true -Dcplayer=false \
+            -Dlua=disabled -Djavascript=disabled -Drubberband=disabled -Dcdda=disabled -Ddvdnav=disabled \
+            -Dlibbluray=disabled -Dlibarchive=disabled
+          meson compile -C build
+          ls -la build/*.dll
+
+      - name: Réunir la bibliothèque et ses dépendances
+        run: |
+          mkdir sortie
+          cp mpv/build/libmpv-2.dll sortie/
+          cp prefixe/bin/*.dll sortie/
+          # Les autres bibliothèques dont libmpv a besoin viennent de MSYS2 (ucrt64/bin) : on les copie toutes,
+          # de proche en proche, sauf celles de Windows.
+          export PATH="$PWD/prefixe/bin:$PATH"
+          ntldd -R sortie/libmpv-2.dll | grep -i "ucrt64" | sed -E 's/.*=> ([^ ]+) .*/\1/' | sort -u | while read -r dll; do
+            cp "$(cygpath -u "$dll")" sortie/
+          done
+          ls -la sortie
+
+      - name: Dresser la liste des licences
+        run: |
+          {
+            echo "libmpv LGPL pour Mire"
+            echo "mpv $MPV_VERSION, compilé avec -Dgpl=false (LGPL-2.1-or-later) : https://github.com/mpv-player/mpv"
+            echo "FFmpeg $FFMPEG_VERSION, sans --enable-gpl ni --enable-nonfree (LGPL-2.1-or-later) : https://ffmpeg.org"
+            echo
+            echo "Bibliothèques reprises telles quelles de MSYS2 (paquet, version, licence) :"
+            for dll in sortie/*.dll; do
+              nom="$(basename "$dll")"
+              paquet="$(pacman -Qoq "/ucrt64/bin/$nom" 2>/dev/null || true)"
+              if [ -n "$paquet" ]; then
+                version="$(pacman -Qi "$paquet" | sed -n 's/^Version *: //p')"
+                licence="$(pacman -Qi "$paquet" | sed -n 's/^Licenses *: //p')"
+                echo "  $nom : $paquet $version, $licence"
+              fi
+            done
+            echo
+            echo "Options de mpv :"
+            grep -E "^#define (HAVE_GPL|MPV_VERSION|CONFIGURATION)" mpv/build/config.h mpv/build/common/version.h 2>/dev/null || true
+          } > sortie/LICENCES.txt
+          cat sortie/LICENCES.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-lgpl-windows
+          path: sortie/
+          retention-days: 14
