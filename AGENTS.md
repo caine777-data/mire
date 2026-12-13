@@ -531,3 +531,24 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
   (« 48h », « Rencontres du 3eme type », « Tortue ninja I », « Le fantôme et Mme Muir », « Ring 0 Bâsudei »), « Quant+Harry… ».
   C'est le rôle de la page « Sans fiche ».
 - Pas relu : l'ensemble des fiches « ok~ » (retenues sans titre identique), seulement celles que cette passe a changées.
+
+## 0.13.0 (2026-12-13) : chaînes tirées des fiches (Cycle, Jeunesse, Séance de minuit, sept chaînes de genre)
+
+- Choix de Cédric : sept familles de genres (pas une chaîne par genre), Cycle sur le réalisateur seul, Jeunesse par genres
+  (sans classification par âge), Séance de minuit tous les jours sur 24 h.
+- Numéros : 11 Cycle, 12 Jeunesse, 13 Séance de minuit, 14 à 20 familles (`FAMILLES` dans `chaines.py`), « Vos chaînes » à partir de 21
+  (c'était 11). Chaînes de genre et Séance de minuit : films seulement. Séance de minuit écarte ce qui va sur Jeunesse (choix de
+  Claude : le genre Fantastique de TMDB couvre aussi les contes pour enfants).
+- Cycle : réalisateurs ayant au moins 3 films, à tour de rôle (ordre fixe, un par semaine du lundi au dimanche), films par année.
+- Réalisateur : colonne `realisateur` (NULL = jamais demandé, vide = TMDB n'en donne pas), `fiches.realisateur_de`
+  (`/movie/{id}/credits`, champ `job == "Director"`), une demande de plus par film. Les fiches déjà rangées le reçoivent au
+  lancement suivant (`Bibliotheque.sans_realisateur`, cible « realisateur:chemin » dans la file).
+- Signal `Bibliotheque.ficheNotee` : les chaînes se recomposent deux secondes après la première fiche d'une rafale.
+- Vérifié : les huit essais ; Mire sur `A:\LES GRANDS CLASSIQUES` (base d'essai `essais\_donnees_classiques`, hors dépôt) :
+  530 fichiers, 516 fiches, 505 réalisateurs, 13 chaînes composées, grille regardée sur capture (Cycle : John McTiernan, 5 films).
+- Constaté : Séance de minuit est large (221 films sur 520 : « Excalibur », « Le Samouraï » y passent, par Fantastique et Thriller) ;
+  Jeunesse contient « E.T. » et « Jason et les Argonautes » (genre Familial). À resserrer si Cédric le souhaite.
+- NON VÉRIFIÉ : zapping et lecture depuis les nouvelles chaînes, défilement de la grille à 14 lignes en mode canapé, arrivée des
+  réalisateurs sur une base d'avant la 0.13 dans l'appli (essai automatique seulement). Le compteur « fiches restantes » compte
+  aussi les réalisateurs à demander. `DESIGN.md` toujours à mettre à jour.
+- Suite : logo TMDB dans « À propos », « Ce n'est pas la bonne série », retrait des fichiers disparus, saut des génériques, build Mac.

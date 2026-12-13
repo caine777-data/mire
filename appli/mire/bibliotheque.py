@@ -72,6 +72,9 @@ COLONNES_AJOUTEES = {
     "resume": "TEXT NOT NULL DEFAULT ''", "genres": "TEXT NOT NULL DEFAULT ''",
     # Jaquette en ligne de la série, répétée sur chacun de ses épisodes (leur propre vignette reste l'image de l'épisode).
     "affiche_serie": "TEXT NOT NULL DEFAULT ''",
+    # Réalisateur du film, pour la chaîne Cycle (plusieurs noms séparés par « , »). NULL : pas encore demandé ;
+    # vide : demandé, TMDB n'en donne pas. Cette différence évite de reposer la question à chaque lancement.
+    "realisateur": "TEXT",
 }
 
 SCHEMA = """
@@ -223,6 +226,7 @@ class Bibliotheque(QObject):
     _sonde_finie = Signal(str, str, float)          # chemin, vignette, durée
     playlistChanged = Signal()
     mediaMesure = Signal()                          # la durée d'un fichier vient d'être lue : les chaînes sont à recomposer
+    ficheNotee = Signal()                           # genres ou réalisateur viennent de changer : les chaînes qui en vivent aussi
 
     def __init__(self, dossier_donnees: Path, parent=None) -> None:
         super().__init__(parent)
@@ -505,6 +509,7 @@ class Bibliotheque(QObject):
                                (*valeurs, affiche, garder, affiche, RAYON_SERIES, cible[len(PREFIXE_SERIE):]))
             self._base.commit()
             self._recharger()
+            self.ficheNotee.emit()
             return
         ligne = self._base.execute("SELECT affiche, vignette FROM medias WHERE chemin = ?", (cible,)).fetchone()
         if ligne is None:
@@ -516,10 +521,25 @@ class Bibliotheque(QObject):
             elif etat in (FICHE_CHOISIE, FICHE_REFUSEE):
                 # La jaquette en place était celle de la mauvaise fiche : on revient à l'image de la vidéo.
                 image = self._image_tiree(cible)
-        self._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, vignette = ? WHERE chemin = ?",
-                           (*valeurs, image, cible))
+        self._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, vignette = ?, "
+                           "realisateur = ? WHERE chemin = ?", (*valeurs, image, fiche.get("realisateur", ""), cible))
         self._base.commit()
         self._rafraichir_media(cible)
+        self.ficheNotee.emit()
+
+    def sans_realisateur(self) -> list[tuple[str, int]]:
+        """Les films qui ont une fiche mais dont le réalisateur n'a jamais été demandé : (chemin, identifiant TMDB).
+
+        Ce sont les fiches rangées avant que Mire ne garde le réalisateur ; les nouvelles le reçoivent avec la fiche.
+        """
+        films = self._base.execute(f"SELECT chemin, fiche_id FROM medias WHERE rayon = 'Films' AND fiche_id > 0 "
+                                   f"AND fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND realisateur IS NULL")
+        return [(f["chemin"], f["fiche_id"]) for f in films]
+
+    def noter_realisateur(self, chemin: str, realisateur: str) -> None:
+        self._base.execute("UPDATE medias SET realisateur = ? WHERE chemin = ?", (realisateur, chemin))
+        self._base.commit()
+        self.ficheNotee.emit()
 
     @Slot(str, result="QVariantMap")
     def fiche(self, chemin: str) -> dict:

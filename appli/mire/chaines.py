@@ -11,7 +11,8 @@ chaque jour, avec un nouveau tirage.
 Limites connues :
   - « Ce jour-là » se fie à la date du fichier (dernière modification), qui est le jour du
     tournage pour une vidéo de caméra ou de téléphone, pas pour un fichier retravaillé depuis.
-  - Genres, Cycle, Jeunesse et Séance de minuit attendent les fiches en ligne.
+  - Cycle, Jeunesse, Séance de minuit et les chaînes de genre vivent des fiches en ligne : un titre
+    sans fiche n'y entre pas. Jeunesse se fie aux genres, pas à une classification par âge.
   - Un fichier dont la durée n'a pas encore été mesurée n'entre dans aucune chaîne.
 """
 
@@ -21,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
 from .bibliotheque import RAYON_MUSIQUE, RAYON_PERSO, RAYON_SERIES, Bibliotheque
 from .synchro import cle_portable, sources_suivies
@@ -56,7 +57,33 @@ SAMEDI = 5
 # Numéros fixes : une chaîne garde le sien même quand une autre manque.
 NUMERO_CINE, NUMERO_JAMAIS_VUS, NUMERO_SERIES, NUMERO_COURTS, NUMERO_SOUVENIRS = 1, 2, 3, 4, 5
 NUMERO_MUSIQUE, NUMERO_CE_JOUR_LA, NUMERO_TIROIR, NUMERO_MARATHON, NUMERO_SEMAINE = 6, 7, 8, 9, 10
-PREMIER_NUMERO_PERSO = 11
+NUMERO_CYCLE, NUMERO_JEUNESSE, NUMERO_MINUIT = 11, 12, 13
+PREMIER_NUMERO_FAMILLE = 14
+PREMIER_NUMERO_PERSO = 21
+
+# --- Chaînes tirées des fiches en ligne. Les genres sont ceux de TMDB en français (listes lues le 2026-12-13). ---
+SEPARATEUR_LISTE = ", "         # entre deux genres, entre deux réalisateurs (écrit ainsi par fiches.py)
+# Chaînes de genre : sept familles plutôt qu'une chaîne par genre, pour que la grille reste lisible.
+# Films seulement : les séries ont leur chaîne. Un film à plusieurs genres passe sur plusieurs chaînes.
+FAMILLES = (
+    ("Action et aventure", ("Action", "Aventure")),
+    ("Comédie", ("Comédie",)),
+    ("Drame", ("Drame", "Romance", "Histoire")),
+    ("Policier et thriller", ("Crime", "Thriller", "Mystère")),
+    ("Science-fiction et fantastique", ("Science-Fiction", "Fantastique", "Horreur")),
+    ("Western et guerre", ("Western", "Guerre")),
+    ("Documentaire", ("Documentaire",)),
+)
+# Jeunesse : films et séries pour enfants, sauf ceux qui portent aussi un genre qui n'est pas pour eux.
+GENRES_JEUNESSE = frozenset({"Familial", "Animation", "Kids"})
+GENRES_PAS_JEUNESSE = frozenset({"Horreur", "Thriller", "Crime", "Guerre", "War & Politics"})
+GENRES_MINUIT = frozenset({"Horreur", "Thriller", "Mystère", "Fantastique"})
+# Cycle : un réalisateur par semaine, parmi ceux qui ont de quoi faire un cycle.
+FILMS_MIN_CYCLE = 3
+JOURS_PAR_SEMAINE = 7
+# Délai avant de recomposer quand les fiches arrivent en rafale : redessiner la grille à chacune ferait
+# perdre le focus posé sur un bloc.
+DELAI_FICHES_MS = 2000
 
 NOMS_JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 NOMS_MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
@@ -164,6 +191,16 @@ def _albums(morceaux: list[dict]) -> list[Emission]:
     return albums
 
 
+def _liste(texte: str | None) -> list[str]:
+    """Les noms d'une liste écrite « A, B » dans la base (genres, réalisateurs)."""
+    return [nom for nom in (texte or "").split(SEPARATEUR_LISTE) if nom]
+
+
+def _est_jeunesse(media: dict) -> bool:
+    genres = set(_liste(media.get("genres")))
+    return bool(genres & GENRES_JEUNESSE) and not genres & GENRES_PAS_JEUNESSE
+
+
 def _saisons(episodes: list[dict]) -> dict[tuple[str, int], list[dict]]:
     """Les épisodes rangés par série et saison, dans l'ordre de diffusion."""
     saisons: dict[tuple[str, int], list[dict]] = {}
@@ -252,7 +289,36 @@ def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: d
     proposer(Chaine(NUMERO_SEMAINE, "Soir de semaine", "Du lundi au jeudi : films de moins de 1 h 30", RAYON_FILMS,
                     [_emission(f) for f in ordre], jours=JOURS_SEMAINE, relache="Reprend lundi"))
 
-    # 11 et suivants. Vos chaînes : une par playlist, dans l'ordre que vous lui avez donné,
+    # 11. Cycle : les films d'un réalisateur, le même du lundi au dimanche, du plus ancien au plus récent.
+    # Les réalisateurs passent à tour de rôle : l'ordre du tour est fixe, la semaine dit où l'on en est.
+    par_realisateur: dict[str, list[dict]] = {}
+    for film in films:
+        for nom in _liste(film.get("realisateur")):
+            par_realisateur.setdefault(nom, []).append(film)
+    candidats = sorted(nom for nom, siens in par_realisateur.items() if len(siens) >= FILMS_MIN_CYCLE)
+    if candidats:
+        random.Random(NUMERO_CYCLE).shuffle(candidats)
+        lundi = jour - timedelta(days=jour.weekday())
+        realisateur = candidats[(lundi.toordinal() // JOURS_PAR_SEMAINE) % len(candidats)]
+        ordre = sorted(par_realisateur[realisateur], key=lambda f: (f["annee"], f["cle"]))
+        chaines.append(Chaine(NUMERO_CYCLE, "Cycle", f"Cette semaine : les films de {realisateur}", RAYON_FILMS, [_emission(f) for f in ordre]))
+
+    # 12. Jeunesse : films un par un, séries saison par saison, dans un ordre tiré au sort.
+    blocs = [[f] for f in films if _est_jeunesse(f)] + [saison for saison in saisons.values() if _est_jeunesse(saison[0])]
+    ordre = [titre for bloc in melange(blocs, tirage(NUMERO_JEUNESSE)) for titre in bloc]
+    proposer(Chaine(NUMERO_JEUNESSE, "Jeunesse", "Films et séries pour les enfants", ENCRE_MELEE, [_emission(t) for t in ordre]))
+
+    # 13. Séance de minuit. Le genre Fantastique couvre aussi les contes pour enfants : ce qui va sur Jeunesse n'y passe pas.
+    ordre = melange([f for f in films if set(_liste(f.get("genres"))) & GENRES_MINUIT and not _est_jeunesse(f)], tirage(NUMERO_MINUIT))
+    proposer(Chaine(NUMERO_MINUIT, "Séance de minuit", "Horreur, thriller, mystère, fantastique", RAYON_FILMS, [_emission(f) for f in ordre]))
+
+    # 14 à 20. Chaînes de genre.
+    for rang, (nom, genres) in enumerate(FAMILLES):
+        numero = PREMIER_NUMERO_FAMILLE + rang
+        ordre = melange([f for f in films if set(_liste(f.get("genres"))) & set(genres)], tirage(numero))
+        proposer(Chaine(numero, nom, "Vos films : " + SEPARATEUR_LISTE.join(genres), RAYON_FILMS, [_emission(f) for f in ordre]))
+
+    # 21 et suivants. Vos chaînes : une par playlist, dans l'ordre que vous lui avez donné,
     # en partant chaque jour d'un autre titre.
     par_chemin = {m["chemin"]: m for m in medias}
     numero = PREMIER_NUMERO_PERSO
@@ -323,6 +389,16 @@ class Chaines(QObject):
         bibliotheque.playlistChanged.connect(self._oublier)
         bibliotheque.restauree.connect(self._oublier)
         bibliotheque.mediaMesure.connect(self._oublier)
+        # Genres et réalisateurs arrivent un par un pendant la recherche en ligne : on attend la fin de la rafale.
+        self._attente_fiches = QTimer(self, singleShot=True, interval=DELAI_FICHES_MS)
+        self._attente_fiches.timeout.connect(self._oublier)
+        bibliotheque.ficheNotee.connect(self._attendre_fiches)
+
+    def _attendre_fiches(self) -> None:
+        # Le délai court depuis la première fiche de la rafale : la grille se complète toutes les deux secondes,
+        # au lieu d'attendre la fin d'une recherche qui peut durer plusieurs minutes.
+        if not self._attente_fiches.isActive():
+            self._attente_fiches.start()
 
     def _oublier(self, *_) -> None:
         self._composees.clear()

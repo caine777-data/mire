@@ -34,7 +34,8 @@ def controler(nom: str, condition: bool) -> None:
 def media(chemin: str, rayon: str, minutes: float, **plus) -> dict:
     fiche = {"chemin": "Z:/" + chemin, "cle": chemin.casefold(), "titre": Path(chemin).stem, "sous_titre": Path(chemin).parent.name,
              "rayon": rayon, "genre": "audio" if rayon == "Musique" else "video", "duree": minutes * MINUTE, "position": 0, "vu": 0,
-             "lu_le": 0, "ajoute": RECENT, "date_fichier": 0, "annee": 0, "serie": "", "saison": 0, "episode": 0}
+             "lu_le": 0, "ajoute": RECENT, "date_fichier": 0, "annee": 0, "serie": "", "saison": 0, "episode": 0,
+             "genres": "", "realisateur": None}
     fiche.update(plus)
     return fiche
 
@@ -58,6 +59,53 @@ def bibliotheque_fictive() -> list[dict]:
     return medias
 
 
+def bibliotheque_a_fiches() -> list[dict]:
+    """Des films et une série qui ont reçu leur fiche en ligne : genres et réalisateur."""
+    medias = []
+    # Deux réalisateurs à trois films et plus, un à deux films seulement.
+    for nom, nombre in (("Ada Morel", 4), ("Bo Lindqvist", 3), ("Carl Petit", 2)):
+        medias += [media(f"films/{nom} {n}.mkv", "Films", 100, annee=1990 - n, realisateur=nom, genres="Drame, Histoire") for n in range(nombre)]
+    medias += [media(f"films/Duo {n}.mkv", "Films", 100, annee=2000 + n, realisateur="Bo Lindqvist, Dana Roux", genres="Western") for n in range(2)]
+    medias += [media(f"films/Peur {n}.mkv", "Films", 95, genres="Horreur, Thriller", realisateur="") for n in range(6)]
+    medias += [media(f"films/Dessin {n}.mkv", "Films", 85, genres="Animation, Familial, Fantastique", realisateur="") for n in range(4)]
+    medias.append(media("films/Dessin noir.mkv", "Films", 90, genres="Animation, Horreur", realisateur=""))
+    medias += [media(f"series/Les Lutins/S01E{e:02d}.mkv", "Séries", 22, serie="Les Lutins", saison=1, episode=e, titre=f"S01E{e:02d}", genres="Kids, Animation")
+               for e in range(1, 5)]
+    medias += [media(f"series/Front/S01E{e:02d}.mkv", "Séries", 50, serie="Front", saison=1, episode=e, titre=f"S01E{e:02d}", genres="Animation, War & Politics")
+               for e in range(1, 5)]
+    medias += [media(f"films/Sans fiche {n}.mkv", "Films", 100) for n in range(6)]
+    return medias
+
+
+def controler_chaines_a_fiches() -> None:
+    medias = bibliotheque_a_fiches()
+    lundi = {c.numero: c for c in chaines.composer(medias, [], LUNDI)}
+    titres = {numero: [e.titre for e in c.emissions] for numero, c in lundi.items()}
+
+    print("Chaînes tirées des fiches")
+    cycle = lundi[11]
+    nom = cycle.origine.removeprefix("Cette semaine : les films de ")
+    controler("Cycle : un réalisateur qui a au moins trois films", nom in ("Ada Morel", "Bo Lindqvist"))
+    attendus = sorted((m for m in medias if nom in (m["realisateur"] or "").split(", ")), key=lambda m: m["annee"])
+    controler("Cycle : tous ses films, co-réalisations comprises, du plus ancien au plus récent", titres[11] == [m["titre"] for m in attendus])
+    dimanche = {c.numero: c for c in chaines.composer(medias, [], date(2026, 12, 20))}
+    controler("Cycle : le même réalisateur du lundi au dimanche", dimanche[11].origine == cycle.origine)
+    suivant = {c.numero: c for c in chaines.composer(medias, [], date(2026, 12, 21))}
+    controler("Cycle : un autre la semaine suivante", suivant[11].origine != cycle.origine)
+
+    jeunesse = titres[12]
+    controler("Jeunesse : les dessins animés et la série pour enfants", sum(t.startswith("Dessin ") for t in jeunesse) == 4 and sum(t.startswith("Les Lutins") for t in jeunesse) == 4)
+    controler("Jeunesse : ni l'animation d'horreur ni la série de guerre", not any(t == "Dessin noir" or t.startswith("Front") for t in jeunesse))
+    lutins = [t for t in jeunesse if t.startswith("Les Lutins")]
+    debut = jeunesse.index(lutins[0])
+    controler("Jeunesse : les épisodes d'une saison se suivent", jeunesse[debut:debut + 4] == [f"Les Lutins, S01E{e:02d}" for e in range(1, 5)])
+    controler("Séance de minuit : l'horreur, sans les contes pour enfants", set(titres[13]) == {f"Peur {n}" for n in range(6)} | {"Dessin noir"})
+    controler("Drame (16) : les films de drame et d'histoire", len(titres[16]) == 9 and all(t[:3] in ("Ada", "Bo ", "Car") for t in titres[16]))
+    controler("Policier et thriller (17) et Science-fiction et fantastique (18) : un film passe sur les deux", "Peur 0" in titres[17] and "Peur 0" in titres[18])
+    controler("une famille trop maigre (Western, deux films) n'a pas de chaîne", 19 not in lundi)
+    controler("un film sans fiche n'entre dans aucune de ces chaînes", not any(t.startswith("Sans fiche") for n in titres if n >= 11 for t in titres[n]))
+
+
 def main() -> int:
     medias = bibliotheque_fictive()
     playlist = ("Vacances", [m["chemin"] for m in medias if "Clip" in m["chemin"]])
@@ -65,7 +113,7 @@ def main() -> int:
     par_numero = {c.numero: c for c in samedi}
 
     print("Composition")
-    controler("les numéros sont fixes et dans l'ordre", [c.numero for c in samedi] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+    controler("les numéros sont fixes et dans l'ordre", [c.numero for c in samedi] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 21])
     controler("le fichier non mesuré n'entre nulle part", all("Pas mesuré" not in p.chemin for c in samedi for e in c.emissions for p in e.pistes))
     cine = par_numero[1]
     controler("Ciné du soir : seulement des films de plus de 1 h 20", all(e.duree > 80 * MINUTE for e in cine.emissions))
@@ -86,7 +134,7 @@ def main() -> int:
     marathon = par_numero[9]
     controler("Marathon : une seule saison, dans l'ordre", len(marathon.emissions) == 5 and marathon.emissions[0].titre.endswith("E01"))
     controler("Marathon émet le samedi, Soir de semaine est en relâche", marathon.emet(SAMEDI) and not par_numero[10].emet(SAMEDI))
-    controler("la playlist assez longue devient la chaîne 11, l'autre non", par_numero[11].nom == "Vacances" and par_numero[11].perso and 12 not in par_numero)
+    controler("la playlist assez longue devient la chaîne 21, l'autre non", par_numero[21].nom == "Vacances" and par_numero[21].perso and 22 not in par_numero)
 
     print("Même grille sur tous les postes, autre grille le lendemain")
     autre_poste = [dict(m, chemin=m["chemin"].replace("Z:/", "/Volumes/video/")) for m in reversed(medias)]
@@ -112,6 +160,8 @@ def main() -> int:
     album = chaines.Passage(musique.emissions[0], 1000, 1000 + musique.emissions[0].duree)
     controler("dans un album : 9 minutes après le début, troisième morceau, à 1 minute", chaines.point_de_lecture(album, 1000 + 9 * MINUTE) == (2, 60))
     controler("au tout début : premier morceau, position 0", chaines.point_de_lecture(album, 1000) == (0, 0))
+
+    controler_chaines_a_fiches()
 
     print()
     print("Chaînes : tout est conforme." if not echecs else f"Chaînes : {len(echecs)} contrôle(s) en échec.")

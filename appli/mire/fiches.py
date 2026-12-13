@@ -14,6 +14,8 @@ Quand la recherche se trompe, la page d'un titre propose les autres résultats (
 retient un (`retenir`) ou renonce à toute fiche (`refuser`).
 
 Une série reçoit une seule fiche, répétée sur ses épisodes ; chaque épisode garde sa propre image.
+
+Un film reçoit aussi le nom de son réalisateur (une demande de plus), dont vit la chaîne Cycle.
 """
 
 import difflib
@@ -69,6 +71,9 @@ PROPOSITIONS_MAX = 8                    # au-delà, la liste ne tient plus sur u
 RESUME_COURT = 160                      # caractères du résumé montrés dans une proposition
 MESSAGE_ARRET = "TMDB ne répond pas. La recherche reprendra au prochain lancement, ou avec « Relancer »."
 MESSAGE_SANS_RESEAU = "TMDB ne répond pas. Réessayez plus tard."
+# Dans la file de recherche, cette cible demande seulement le réalisateur d'un film qui a déjà sa fiche.
+PREFIXE_REALISATEUR = "realisateur:"
+METIER_REALISATEUR = "Director"         # valeur du champ « job » dans l'équipe d'un film (vérifiée le 2026-12-13)
 
 # États d'une fiche dans la base (colonne fiche_etat), définis avec la base.
 A_CHERCHER, TROUVEE, INTROUVABLE, CHOISIE, REFUSEE = FICHE_A_CHERCHER, FICHE_TROUVEE, FICHE_INTROUVABLE, FICHE_CHOISIE, FICHE_REFUSEE
@@ -240,6 +245,12 @@ def details(identifiant: int, est_une_serie: bool, cle: str, appel=demander) -> 
     return appel(f"/{'tv' if est_une_serie else 'movie'}/{identifiant}", {"language": LANGUE}, cle)
 
 
+def realisateur_de(identifiant: int, cle: str, appel=demander) -> str:
+    """Le ou les réalisateurs d'un film, séparés par « , » ("" si TMDB n'en donne pas)."""
+    equipe = appel(f"/movie/{identifiant}/credits", {"language": LANGUE}, cle).get("crew", [])
+    return ", ".join(dict.fromkeys(p["name"] for p in equipe if p.get("job") == METIER_REALISATEUR and p.get("name")))
+
+
 class Fiches(QObject):
     """Cherche en fond les fiches manquantes et les range dans la bibliothèque."""
 
@@ -247,6 +258,7 @@ class Fiches(QObject):
     avance = Signal()                   # le nombre de fiches restant à chercher, ou le message d'état, a changé
     _echec = Signal(str)                # le fil de fond n'a pas pu joindre TMDB (détail technique)
     _trouvee = Signal(str, dict)        # cible (chemin du film, ou « serie:Nom »), fiche
+    _realisateur_trouve = Signal(str, str)      # chemin du film, réalisateur
     propositions = Signal(str, list, str)       # chemin du film, résultats à proposer, message s'il n'y en a pas
 
     def __init__(self, bibliotheque: Bibliotheque, reglages: Reglages, dossier_donnees: Path, parent=None) -> None:
@@ -256,12 +268,13 @@ class Fiches(QObject):
         self._cle = lire_cle()
         self._dossier_affiches = dossier_donnees / "affiches"
         self._dossier_affiches.mkdir(parents=True, exist_ok=True)
-        self._file: queue.Queue[tuple[str, str, int, bool]] = queue.Queue()
+        self._file: queue.Queue[tuple[str, str, int, bool, int]] = queue.Queue()
         self._en_file: set[str] = set()
         self._genres: dict[bool, dict[int, str]] = {}      # noms des genres, films (False) et séries (True)
         self._message = ""
         self._detail_echec = ""
         self._trouvee.connect(self._ranger)
+        self._realisateur_trouve.connect(self._ranger_realisateur)
         self._echec.connect(self._noter_echec)
         bibliotheque.parcoursFini.connect(self.relancer)
         reglages.change.connect(self.relancer)
@@ -305,6 +318,12 @@ class Fiches(QObject):
                 if demande[0] not in self._en_file:
                     self._en_file.add(demande[0])
                     self._file.put(demande)
+            # Après les fiches : les réalisateurs des films rangés avant que Mire ne les garde.
+            for chemin, identifiant in self._bibliotheque.sans_realisateur():
+                cible = PREFIXE_REALISATEUR + chemin
+                if cible not in self._en_file and chemin not in self._en_file:
+                    self._en_file.add(cible)
+                    self._file.put((cible, "", 0, False, identifiant))
         self.avance.emit()
 
     @Slot(str)
@@ -332,6 +351,8 @@ class Fiches(QObject):
             noms = self._noms_des_genres(est_une_serie)
             genres = [noms[g] for g in resultat.get("genre_ids", []) if g in noms]
         fiche = {"etat": etat, "identifiant": resultat["id"], "resume": resultat.get("overview") or "", "genres": ", ".join(genres), "affiche": ""}
+        if not est_une_serie:
+            fiche["realisateur"] = realisateur_de(resultat["id"], self._cle)
         image = resultat.get("poster_path")
         if image:
             # Films et séries ont chacun leur numérotation chez TMDB : le préfixe évite qu'une jaquette en écrase une autre.
@@ -348,6 +369,9 @@ class Fiches(QObject):
                 self._en_file.discard(cible)
                 continue
             try:
+                if cible.startswith(PREFIXE_REALISATEUR):
+                    self._realisateur_trouve.emit(cible[len(PREFIXE_REALISATEUR):], realisateur_de(identifiant, self._cle))
+                    continue
                 if identifiant:
                     # Fiche choisie à la main : on la redemande telle quelle, sans refaire de recherche.
                     fiche = self._fiche_de(details(identifiant, est_une_serie, self._cle), est_une_serie, CHOISIE)
@@ -369,6 +393,12 @@ class Fiches(QObject):
         self._en_file.discard(cible)
         self._bibliotheque.noter_fiche(cible, fiche)
         self.change.emit()
+        self.avance.emit()
+
+    @Slot(str, str)
+    def _ranger_realisateur(self, chemin: str, realisateur: str) -> None:
+        self._en_file.discard(PREFIXE_REALISATEUR + chemin)
+        self._bibliotheque.noter_realisateur(chemin, realisateur)
         self.avance.emit()
 
     # --- « Ce n'est pas le bon film » : demandes faites à la main depuis la page d'un titre ou la page « Sans fiche » ---

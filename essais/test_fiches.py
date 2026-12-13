@@ -130,6 +130,17 @@ def main() -> int:
     controler("plus rien à chercher ensuite", biblio.sans_fiche(time.time() - fiches.RAFRAICHIR_APRES_S) == [])
     controler("six mois plus tard, tout est à redemander", len(biblio.sans_fiche(time.time() + 1)) == 3)
 
+    print("Réalisateur (chaîne Cycle)")
+    equipe = {"crew": [{"job": "Director", "name": "Lana W."}, {"job": "Producer", "name": "Joel S."}, {"job": "Director", "name": "Lilly W."}]}
+    controler("les réalisateurs sont tirés de l'équipe, dans l'ordre", fiches.realisateur_de(603, "cle", lambda chemin, parametres, cle: equipe) == "Lana W., Lilly W.")
+    controler("une équipe sans réalisateur donne un nom vide", fiches.realisateur_de(1, "cle", lambda chemin, parametres, cle: {"crew": []}) == "")
+    controler("une fiche rangée avec la recherche n'a pas à redemander le réalisateur", biblio.sans_realisateur() == [])
+    biblio.base.execute("UPDATE medias SET realisateur = NULL WHERE chemin = 'f/Alien.mkv'")
+    ancienne = biblio.sans_realisateur()
+    controler("une fiche d'avant la 0.13 le demande, par son identifiant", [chemin for chemin, _ in ancienne] == ["f/Alien.mkv"] and ancienne[0][1] > 0)
+    biblio.noter_realisateur("f/Alien.mkv", "Ridley Scott")
+    controler("une fois noté, il n'est plus demandé", ligne("f/Alien.mkv")["realisateur"] == "Ridley Scott" and biblio.sans_realisateur() == [])
+
     print("Fiche corrigée à la main")
     biblio.noter_fiche("f/Alien.mkv", {"etat": fiches.CHOISIE, "identifiant": 999, "resume": "Un autre.", "genres": "", "affiche": "autre.jpg"})
     controler("la fiche choisie remplace la jaquette", (ligne("f/Alien.mkv")["fiche_id"], ligne("f/Alien.mkv")["vignette"]) == (999, "autre.jpg"))

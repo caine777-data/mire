@@ -24,3 +24,4 @@ essais/sortie_out.txt
 
 # Clé TMDB de l'éditeur : jamais dans le dépôt (posée par le build à partir d'un secret).
 appli/mire/cle_tmdb.txt
+essais/_donnees_classiques/
