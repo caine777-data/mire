@@ -48,11 +48,14 @@ ApplicationWindow {
     property string ficheOuverte: ""     // chemin du film dont on regarde la page (voir FicheTitre.qml)
     property int fichesRestantes: fiches.restant()      // fiches en ligne encore à chercher (voir fiches.py)
     property int rangFiche: 0            // sa place dans le rayon, pour que la lecture enchaîne sur les suivants
+    property bool sansFicheOuverte: false               // page des titres non reconnus (voir PageSansFiche.qml)
+    property int nombreSansFiche: bibliotheque.titresSansFiche().length
 
     function aller(cle) {
         vue = cle
         serieOuverte = ""
         ficheOuverte = ""
+        sansFicheOuverte = false
         if (vueRayon) bibliotheque.montrerRayon(cle)
         else if (cle === "recherche") bibliotheque.chercher(saisie.text)
     }
@@ -184,6 +187,7 @@ ApplicationWindow {
     Shortcut { sequence: "Right"; enabled: fenetre.videoOuverte; onActivated: { lecteur.sauter(fenetre.sautAvant); habillage.montrer() } }
     Shortcut { sequence: "Escape"; enabled: fenetre.videoOuverte; onActivated: fenetre.arreterLecture() }
     Shortcut { sequence: "Escape"; enabled: !fenetre.videoOuverte && fenetre.ficheOuverte !== ""; onActivated: fenetre.fermerFiche() }
+    Shortcut { sequence: "Escape"; enabled: !fenetre.videoOuverte && fenetre.sansFicheOuverte; onActivated: fenetre.sansFicheOuverte = false }
     // Volet ouvert, les flèches gardent leur rôle habituel : on doit pouvoir parcourir ses réglages.
     Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.zapper(1) }
     Shortcut { sequence: "Down"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.zapper(-1) }
@@ -425,6 +429,12 @@ ApplicationWindow {
                 onFermer: fenetre.fermerFiche()
                 onMenu: { menuCarte.chemin = fenetre.ficheOuverte; menuCarte.popup() }
             }
+            PageSansFiche {
+                visible: fenetre.sansFicheOuverte
+                anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
+                marge: fenetre.marge
+                onFermer: fenetre.sansFicheOuverte = false
+            }
             PageChaines {
                 visible: fenetre.vue === "chaines"
                 anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
@@ -442,7 +452,7 @@ ApplicationWindow {
 
             // ---------- Rayon et recherche ----------
             Item {
-                visible: (fenetre.vueRayon || fenetre.vue === "recherche") && fenetre.ficheOuverte === ""
+                visible: (fenetre.vueRayon || fenetre.vue === "recherche") && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte
                 anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
 
                 Titre {
@@ -460,9 +470,17 @@ ApplicationWindow {
                 Connections {
                     target: fiches
                     function onAvance() { fenetre.fichesRestantes = fiches.restant() }
-                    function onChange() { if (fenetre.serieOuverte) fenetre.serieDecrite = bibliotheque.ficheSerie(fenetre.serieOuverte) }
+                    function onChange() { fenetre.nombreSansFiche = bibliotheque.titresSansFiche().length; if (fenetre.serieOuverte) fenetre.serieDecrite = bibliotheque.ficheSerie(fenetre.serieOuverte) }
+                }
+                // Les titres que TMDB n'a pas reconnus : une page pour les corriger à la chaîne.
+                Bouton {
+                    visible: fenetre.nombreSansFiche > 0 && !fenetre.serieOuverte && (fenetre.vue === "Films" || fenetre.vue === "Séries")
+                    anchors { right: boutonDossier.left; rightMargin: 0.6 * Jetons.u; verticalCenter: titreRayon.verticalCenter }
+                    texte: fenetre.nombreSansFiche + " sans fiche"
+                    onClique: fenetre.sansFicheOuverte = true
                 }
                 Bouton {
+                    id: boutonDossier
                     visible: fenetre.vueRayon && grille.count > 0
                     anchors { right: parent.right; rightMargin: fenetre.marge; verticalCenter: titreRayon.verticalCenter }
                     texte: fenetre.serieOuverte ? "Toutes les séries" : "Ajouter un dossier"
@@ -1042,7 +1060,9 @@ ApplicationWindow {
     Timer { interval: 4500; running: essai.volet; onTriggered: voletReglages.visible = true }
     Timer { interval: 3500; running: essai.chaine > 0; onTriggered: fenetre.ouvrirChaine(essai.chaine, -1) }
     // Essai : ouvre la page du premier film du rayon ; à 2, ouvre aussi « Ce n'est pas le bon film ».
-    Timer { interval: 3500; running: essai.fiche > 0; onTriggered: { fenetre.ouvrirCarte(bibliotheque.cheminsRayon()[essai.rang], essai.rang); if (essai.fiche > 1) ficheTitre.ouvrirChoix() } }
+    Timer { interval: 3500; running: essai.fiche > 0; onTriggered: {
+        if (essai.fiche === 3) { fenetre.sansFicheOuverte = true; return }      // 3 : la page « Sans fiche »
+        fenetre.ouvrirCarte(bibliotheque.cheminsRayon()[essai.rang], essai.rang); if (essai.fiche > 1) ficheTitre.ouvrirChoix() } }
     Timer { interval: 3500; running: essai.lire; onTriggered: fenetre.lire(bibliotheque.cheminsRayon(), 0) }
     Timer {
         interval: essai.delaiCapture || (essai.lire ? 5500 : 8000)

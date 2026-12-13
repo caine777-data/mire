@@ -58,6 +58,17 @@ def main() -> int:
     rocky3 = {"id": 1, "title": "Rocky 3 : L'Œil du tigre", "original_title": "Rocky III", "release_date": "1982-05-28"}
     controler("mais jamais si les numéros diffèrent", fiches.choisir([dict(rocky3, title="L'arme fatale 3")], "L'arme fatale 2", 0) is None)
     controler("ni sur un titre court", fiches.choisir([dict(vanda, title="Aliens")], "Alien 9", 0) is None)
+    controler("variantes : numéro de suite, étiquette tronquée, numéro en tête", fiches.variantes("Hellboy 1") == ["Hellboy"]
+              and fiches.variantes("Le Chat Potte True") == ["Le Chat Potte"] and fiches.variantes("23 Munich") == ["Munich"])
+    controler("variantes : deux titres, mots collés", fiches.variantes("Miami Vice - Deux Flics à Miami") == ["Miami Vice", "Deux Flics à Miami"]
+              and fiches.variantes("TheExorcist") == ["The Exorcist"] and fiches.variantes("Alien") == [])
+    munich = {"id": 612, "title": "Munich", "original_title": "Munich", "release_date": "2005-12-23"}
+    appels_variantes = []
+    def repondre_variantes(chemin, parametres, cle):
+        appels_variantes.append(parametres["query"])
+        return {"results": [munich] if parametres["query"] == "Munich" else []}
+    controler("une variante n'est essayée qu'après l'échec du titre lu",
+              fiches.chercher("23 Munich", 2006, False, "cle", repondre_variantes) == munich and appels_variantes[0] == "23 Munich")
     controler("aucun résultat : rien", fiches.choisir([], "Inconnu", 2000) is None)
     serie = {"id": 7, "name": "Hautes Terres", "original_name": "Highlands", "first_air_date": "2020-01-01"}
     controler("série : comparée sur « name »", fiches.choisir([serie], "hautes terres", 0, est_une_serie=True) == serie)

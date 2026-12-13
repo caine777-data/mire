@@ -31,7 +31,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal, Slot
 
-from .bibliotheque import FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE, Bibliotheque
+from .bibliotheque import FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE, PREFIXE_SERIE, Bibliotheque
 from .maj import _contexte_tls
 from .reglages import Reglages
 
@@ -60,6 +60,9 @@ MOTS_COLLES = re.compile(r"(?<=[a-z])(?=[A-Z][a-z])")   # « TheExorcist »
 SEPARATEUR_DE_TITRES = " - "                            # « Miami Vice - Deux Flics à Miami » : deux langues, ou collection et film
 PARTIE_MIN = 4                                          # lettres : en dessous, un bout de titre trouve n'importe quoi
 
+# Sans réponse pour un titre trop bavard (« Kiss Kiss Bang Bang Shane Black »), on redemande en retirant les derniers mots.
+MOTS_RETIRES_MAX = 3
+MOTS_GARDES_MIN = 1
 PROPOSITIONS_MAX = 8                    # au-delà, la liste ne tient plus sur une page et le bon film n'y est presque jamais
 RESUME_COURT = 160                      # caractères du résumé montrés dans une proposition
 MESSAGE_ARRET = "TMDB ne répond pas. La recherche reprendra au prochain lancement, ou avec « Relancer »."
@@ -319,34 +322,47 @@ class Fiches(QObject):
         self.change.emit()
         self.avance.emit()
 
-    # --- « Ce n'est pas le bon film » : demandes faites à la main depuis la page d'un titre ---
+    # --- « Ce n'est pas le bon film » : demandes faites à la main depuis la page d'un titre ou la page « Sans fiche » ---
     # Chacune part dans son propre fil : elles doivent répondre même si le fil de fond s'est arrêté.
+    # La cible est le chemin d'un film, ou « serie:Nom » pour une série entière.
 
     @Slot(str, str)
     def proposer(self, chemin: str, titre: str) -> None:
-        """Cherche les films qui portent ce titre et les annonce par le signal « propositions »."""
+        """Cherche les films (ou les séries) qui portent ce titre et les annonce par le signal « propositions »."""
+        est_une_serie = chemin.startswith(PREFIXE_SERIE)
+        cle_titre, cle_date = ("name", "first_air_date") if est_une_serie else ("title", "release_date")
         if not self.disponible or not titre.strip():
             self.propositions.emit(chemin, [], "")
             return
 
         def chercher_tout() -> None:
+            mots = titre.split()
             try:
-                resultats = demander("/search/movie", {"query": titre.strip(), "language": LANGUE, "include_adult": "false"}, self._cle).get("results", [])
+                for retires in range(MOTS_RETIRES_MAX + 1):
+                    if retires and len(mots) - retires < MOTS_GARDES_MIN:
+                        break
+                    demande = " ".join(mots[:len(mots) - retires])
+                    resultats = demander("/search/tv" if est_une_serie else "/search/movie",
+                                         {"query": demande, "language": LANGUE, "include_adult": "false"}, self._cle).get("results", [])
+                    if resultats:
+                        break
             except ErreurReseau:
                 self.propositions.emit(chemin, [], MESSAGE_SANS_RESEAU)
                 return
-            liste = [{"identifiant": r["id"], "titre": r.get("title") or "", "annee": (r.get("release_date") or "")[:4],
+            liste = [{"identifiant": r["id"], "titre": r.get(cle_titre) or "", "annee": (r.get(cle_date) or "")[:4],
                       "resume": (r.get("overview") or "")[:RESUME_COURT]} for r in resultats[:PROPOSITIONS_MAX]]
-            self.propositions.emit(chemin, liste, "" if liste else "Aucun film ne porte ce titre sur TMDB.")
+            self.propositions.emit(chemin, liste, "" if liste else f"Aucun{'e série' if est_une_serie else ' film'} ne porte ce titre sur TMDB.")
 
         threading.Thread(target=chercher_tout, daemon=True).start()
 
     @Slot(str, int)
     def retenir(self, chemin: str, identifiant: int) -> None:
-        """Remplace la fiche du film par celle que l'utilisateur a désignée."""
+        """Remplace la fiche du film (ou de la série) par celle que l'utilisateur a désignée."""
+        est_une_serie = chemin.startswith(PREFIXE_SERIE)
+
         def remplacer() -> None:
             try:
-                self._trouvee.emit(chemin, self._fiche_de(details(identifiant, False, self._cle), False, CHOISIE))
+                self._trouvee.emit(chemin, self._fiche_de(details(identifiant, est_une_serie, self._cle), est_une_serie, CHOISIE))
             except ErreurReseau:
                 self.propositions.emit(chemin, [], MESSAGE_SANS_RESEAU)
 
@@ -354,5 +370,5 @@ class Fiches(QObject):
 
     @Slot(str)
     def refuser(self, chemin: str) -> None:
-        """Retire la fiche du film et n'en cherche plus : il retrouve l'image tirée de la vidéo."""
+        """Retire la fiche du film (ou de la série) et n'en cherche plus : l'image tirée de la vidéo revient."""
         self._ranger(chemin, {"etat": REFUSEE})

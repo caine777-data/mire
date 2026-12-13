@@ -467,8 +467,24 @@ class Bibliotheque(QObject):
         attente = f"(fiche_etat = {FICHE_A_CHERCHER} OR (fiche_etat IN ({FICHE_TROUVEE}, {FICHE_INTROUVABLE}, {FICHE_CHOISIE}) AND fiche_le < ?))"
         films = self._base.execute(f"SELECT chemin, titre, annee, fiche_etat, fiche_id FROM medias WHERE rayon = 'Films' AND {attente}", (avant,))
         cibles = [(f["chemin"], f["titre"], f["annee"], False, f["fiche_id"] if f["fiche_etat"] == FICHE_CHOISIE else 0) for f in films]
-        series = self._base.execute(f"SELECT DISTINCT serie FROM medias WHERE rayon = ? AND serie != '' AND {attente}", (RAYON_SERIES, avant))
-        return cibles + [("serie:" + s["serie"], s["serie"], 0, True, 0) for s in series]
+        # Tous les épisodes d'une série portent la même fiche : un seul suffit à la décrire.
+        series = self._base.execute(f"SELECT serie, MAX(fiche_etat) AS etat, MAX(fiche_id) AS identifiant FROM medias "
+                                    f"WHERE rayon = ? AND serie != '' AND {attente} GROUP BY serie", (RAYON_SERIES, avant))
+        return cibles + [(PREFIXE_SERIE + s["serie"], s["serie"], 0, True, s["identifiant"] if s["etat"] == FICHE_CHOISIE else 0) for s in series]
+
+    @Slot(result="QVariantList")
+    def titresSansFiche(self) -> list[dict]:
+        """Les films et les séries que la recherche n'a pas reconnus, pour la page « Sans fiche ».
+
+        « fichier » rappelle d'où vient le titre lu : c'est souvent le nom du fichier qui explique l'échec.
+        """
+        films = self._base.execute("SELECT chemin, titre, annee FROM medias WHERE rayon = 'Films' AND fiche_etat = ? "
+                                   "ORDER BY titre COLLATE NOCASE", (FICHE_INTROUVABLE,))
+        series = self._base.execute("SELECT serie, COUNT(*) AS episodes FROM medias WHERE rayon = ? AND serie != '' AND fiche_etat = ? "
+                                    "GROUP BY serie ORDER BY serie COLLATE NOCASE", (RAYON_SERIES, FICHE_INTROUVABLE))
+        liste = [{"cible": f["chemin"], "titre": f["titre"], "annee": f["annee"], "serie": False, "fichier": Path(f["chemin"]).name} for f in films]
+        return liste + [{"cible": PREFIXE_SERIE + s["serie"], "titre": s["serie"], "annee": 0, "serie": True,
+                         "fichier": f"{s['episodes']} épisode" + ("s" if s["episodes"] > 1 else "")} for s in series]
 
     def _image_tiree(self, chemin: str) -> str:
         """L'image que la sonde a tirée de la vidéo, si elle existe encore ("" sinon)."""
@@ -481,10 +497,12 @@ class Bibliotheque(QObject):
         valeurs = (etat, fiche.get("identifiant", 0), time.time(), fiche.get("resume", ""), fiche.get("genres", ""))
         if cible.startswith(PREFIXE_SERIE):
             affiche = fiche.get("affiche", "")
-            # Sans nouvelle jaquette (téléchargement manqué), on garde celle qu'on avait.
+            # Sans nouvelle jaquette (téléchargement manqué), on garde celle qu'on avait. Sauf après un choix ou un refus
+            # fait à la main : celle qu'on avait était alors celle de la mauvaise fiche.
+            garder = 0 if etat in (FICHE_CHOISIE, FICHE_REFUSEE) else 1
             self._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, "
-                               "affiche_serie = CASE WHEN ? = '' THEN affiche_serie ELSE ? END WHERE rayon = ? AND serie = ?",
-                               (*valeurs, affiche, affiche, RAYON_SERIES, cible[len(PREFIXE_SERIE):]))
+                               "affiche_serie = CASE WHEN ? = '' AND ? = 1 THEN affiche_serie ELSE ? END WHERE rayon = ? AND serie = ?",
+                               (*valeurs, affiche, garder, affiche, RAYON_SERIES, cible[len(PREFIXE_SERIE):]))
             self._base.commit()
             self._recharger()
             return

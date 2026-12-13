@@ -62,28 +62,6 @@ Item {
         }
     }
 
-    // Une proposition de TMDB : titre, année, début du résumé.
-    component Proposition: Rectangle {
-        id: ligne
-        required property var modelData
-        signal choisie()
-        width: parent.width
-        height: 3.8 * Jetons.u
-        activeFocusOnTab: true
-        color: survol.hovered || activeFocus ? Jetons.surface2 : Jetons.surface
-        border.width: activeFocus ? 0.2 * Jetons.u : 1
-        border.color: activeFocus ? Jetons.crete : Jetons.trait
-        Column {
-            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 0.9 * Jetons.u }
-            Texte { width: parent.width; graisse: 600; text: ligne.modelData.titre + (ligne.modelData.annee ? " (" + ligne.modelData.annee + ")" : "") }
-            Texte { width: parent.width; color: Jetons.texte2; taille: 0.85 * Jetons.u; text: ligne.modelData.resume || "Sans résumé." }
-        }
-        HoverHandler { id: survol; cursorShape: Qt.PointingHandCursor }
-        TapHandler { onTapped: ligne.choisie() }
-        Keys.onReturnPressed: ligne.choisie()
-        Keys.onEnterPressed: ligne.choisie()
-    }
-
     Flickable {
         anchors.fill: parent
         anchors.rightMargin: page.marge

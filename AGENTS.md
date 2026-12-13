@@ -486,3 +486,20 @@ Cédric (2026-12-12) : maquette des chaînes VALIDÉE (grille d'antenne, panneau
 - À FAIRE : ajouter ces cas à `essais/test_noms.py` et `test_fiches.py` (aucun essai n'a été ajouté pour cette passe) ; remesurer
   le NAS avec `taux_reel.py` ; relancer les huit essais (seuls noms, bibliothèque, fiches, actualisation l'ont été).
 - À FAIRE, demandé par Cédric : page « Sans fiche » (films et séries, correction à la chaîne), pas commencée.
+
+## 0.12.0 (2026-12-13) : page « Sans fiche », essais de la deuxième passe, NAS remesuré
+
+- Page « Sans fiche » (`qml/PageSansFiche.qml`) : films et séries en état « introuvable », ouverte par le bouton « n sans fiche »
+  du rayon Films ou Séries (à gauche d'« Ajouter un dossier »). Une ligne dépliée à la fois, propositions déjà cherchées ; un clic
+  sur la bonne fiche règle la ligne et déplie la suivante. Champ pour corriger le titre, « Aucune fiche pour ce film / cette série ».
+  Échap ou « Retour au rayon » ferme. Essai : `MIRE_FICHE=3`.
+- `Bibliotheque.titresSansFiche()` ; `Fiches.proposer / retenir / refuser` acceptent la cible « serie:Nom » (recherche `/search/tv`).
+  `proposer` redemande en retirant jusqu'à trois mots de fin quand le titre ne donne rien. Une série choisie à la main est
+  rafraîchie par son identifiant (`sans_fiche`), et sa jaquette suit le choix ou le refus.
+- `qml/Proposition.qml` sorti de `FicheTitre.qml` (partagé par les deux pages).
+- NAS remesuré (`essais/taux_reel.py`, désormais dans le dépôt) : classiques 481/530 (377 au départ, puis 443), animation 132/143.
+  98 fiches retenues sans titre identique (lignes « ok~ » du rapport) : pas relues une à une.
+- Essais : 61 noms dans `test_noms.py`, variantes dans `test_fiches.py`, les huit essais conformes.
+- Vérifié à l'écran par clics réels : choisir une fiche de film, « Aucune fiche », choisir une fiche de série, enchaînement, mode canapé.
+- NON FAIT : essai automatique de `titresSansFiche` ; correction du titre au clavier dans le champ (seul le bouton est essayé) ;
+  navigation à la télécommande dans la page ; « Ce n'est pas la bonne série » depuis une série déjà reconnue.
