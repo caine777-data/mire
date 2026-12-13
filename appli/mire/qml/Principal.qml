@@ -94,7 +94,7 @@ ApplicationWindow {
     // Vidéos perso : en frise (années, mois, moments) ou en grille. Le choix est gardé d'un lancement à l'autre.
     property string affichagePerso: reglages.valeur("affichage_perso")
     readonly property bool enFrise: vue === "Vidéos perso" && affichagePerso === "frise" && !sansFicheOuverte && ficheOuverte === ""
-    function afficherPerso(mode) { affichagePerso = mode; reglages.regler("affichage_perso", mode); frisePerso.relire() }
+    function afficherPerso(mode) { affichagePerso = mode; reglages.regler("affichage_perso", mode); pageRayon.frisePerso.relire() }
     readonly property bool vueRayon: ["Films", "Séries", "Vidéos perso", "Musique"].includes(vue) || rayonCourant.perso === true
 
     // --- Catégories personnelles et ordre de la colonne de gauche (voir categories.py) ---
@@ -137,9 +137,9 @@ ApplicationWindow {
         aller(nom.trim().split(/\s+/).join(" "))
     }
     function renommerCategorie(nom) {
-        barreFiltres.refus = bibliotheque.renommerCategorie(vue, nom)
-        if (barreFiltres.refus !== "") return
-        barreFiltres.renommage = false
+        pageRayon.barreFiltres.refus = bibliotheque.renommerCategorie(vue, nom)
+        if (pageRayon.barreFiltres.refus !== "") return
+        pageRayon.barreFiltres.renommage = false
         aller(nom.trim().split(/\s+/).join(" "))
     }
     readonly property real marge: Jetons.canape ? width * 0.05 : 2.2 * Jetons.u   // zone sûre de 5 % sur une télé
@@ -439,8 +439,8 @@ ApplicationWindow {
     // --- Fiche des raccourcis (F1 ou « ? ») : voir FicheRaccourcis.qml. ---
     property bool aideOuverte: false
     function focusSousBandeau() {
-        if (listeReprendre.count > 0) listeReprendre.forceActiveFocus()
-        else if (listeRecents.count > 0) listeRecents.forceActiveFocus()
+        if (pageAccueil.listeReprendre.count > 0) pageAccueil.listeReprendre.forceActiveFocus()
+        else if (pageAccueil.listeRecents.count > 0) pageAccueil.listeRecents.forceActiveFocus()
     }
     function ouvrirRecent(chemin) {
         // Une saison arrivée d'un coup tient en une carte : elle mène à la série, dans son rayon.
@@ -490,10 +490,10 @@ ApplicationWindow {
     }
     function entrerContenu() {
         if (vue === "chaines") { pageChaines.entrerGrille(); return }
-        if (enFrise) { frisePerso.entrer(); return }
+        if (enFrise) { pageRayon.frisePerso.entrer(); return }
         if (vue === "reglages") { premierFocus(pageReglages); return }
         if (vue === "playlists") { premierFocus(vuePlaylists); return }
-        const cible = vue !== "accueil" ? (grille.visible ? grille : null) : listeReprendre.count > 0 ? listeReprendre : listeRecents
+        const cible = vue !== "accueil" ? (pageRayon.grille.visible ? pageRayon.grille : null) : pageAccueil.listeReprendre.count > 0 ? pageAccueil.listeReprendre : pageAccueil.listeRecents
         if (!cible || cible.count === 0) return
         // Une vue qui n'a encore rien de sélectionné avalerait le premier appui sans rien montrer.
         // De même une sélection restée au-delà de la fin, après un rechargement.
@@ -609,18 +609,18 @@ ApplicationWindow {
     }
 
     // Le bouton de l'en-tête d'une série. Hors série, l'en-tête existe encore, replié : son bouton prendrait le focus sans se voir.
-    function boutonSerie() { return serieOuverte !== "" && grille.headerItem ? grille.headerItem.boutonAutreSerie : null }
+    function boutonSerie() { return serieOuverte !== "" && pageRayon.grille.headerItem ? pageRayon.grille.headerItem.boutonAutreSerie : null }
     function remonter() {
         // Un cran à la fois : de la page d'une série à la liste des séries, puis du contenu à la colonne.
         // La grille se recharge : la première carte n'est sélectionnable qu'au tour suivant.
         // On retrouve la série que l'on vient de quitter, pas la première de la liste.
-        if (serieOuverte) { aller("Séries"); Qt.callLater(() => { grille.currentIndex = Math.min(rangSerieOuverte, grille.count - 1); entrerContenu() }) }
+        if (serieOuverte) { aller("Séries"); Qt.callLater(() => { pageRayon.grille.currentIndex = Math.min(rangSerieOuverte, pageRayon.grille.count - 1); entrerContenu() }) }
         else focusRail()
     }
 
     function fermerFiche() {
         ficheOuverte = ""
-        grille.forceActiveFocus()
+        pageRayon.grille.forceActiveFocus()
     }
     function choisirDossier(rayon, depart) {
         choixDossier.rayon = rayon
@@ -701,12 +701,12 @@ ApplicationWindow {
     Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && fenetre.sansFicheOuverte)
         onActivated: { fenetre.sansFicheOuverte = false; Qt.callLater(fenetre.entrerContenu) } }
     // Touche Menu (ou M) : le menu de la carte qui a le focus, pour l'ajouter à une playlist sans souris.
-    Shortcut { sequences: ["Menu", "M"]; enabled: Jetons.canape && grille.activeFocus && grille.currentItem !== null
-        onActivated: { menuCarte.chemin = grille.currentItem.model.chemin; menuCarte.popup(grille.currentItem, Jetons.u, Jetons.u) } }
+    Shortcut { sequences: ["Menu", "M"]; enabled: Jetons.canape && pageRayon.grille.activeFocus && pageRayon.grille.currentItem !== null
+        onActivated: { menuCarte.chemin = pageRayon.grille.currentItem.model.chemin; menuCarte.popup(pageRayon.grille.currentItem, Jetons.u, Jetons.u) } }
     // Télécommande : Retour remonte d'un cran dans la bibliothèque (voir retour()). Un champ de saisie garde son Retour arrière.
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible && !menuRegle.visible); onActivated: fenetre.remonter() }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible && !vuePlaylists.menuRegle.visible); onActivated: fenetre.remonter() }
     // Un menu ouvert se referme à Retour, comme à Échap.
-    Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && (Jetons.canape && menuRegle.visible); onActivated: menuRegle.close() }
+    Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && (Jetons.canape && vuePlaylists.menuRegle.visible); onActivated: vuePlaylists.menuRegle.close() }
     // En passant en mode canapé, et au démarrage dans ce mode, le focus se pose sur la colonne : sans lui, aucune flèche ne mène nulle part.
     // Le mode est gardé d'un lancement à l'autre : une télécommande ne peut pas cliquer sur « Canapé ».
     Connections {
@@ -826,122 +826,13 @@ ApplicationWindow {
                 }
                 Item { width: parent.width - saisie.width - modeBureau.width - modeCanape.width - 3 * parent.spacing; height: 1 }
                 Bouton { id: modeBureau; texte: "Bureau"; principal: !Jetons.canape; onClique: Jetons.canape = false
-                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, droite: modeCanape, bas: [boutonSansFiche, boutonDossier, fenetre.entrerContenu] }) }
+                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, droite: modeCanape, bas: [pageRayon.boutonSansFiche, pageRayon.boutonDossier, fenetre.entrerContenu] }) }
                 Bouton { id: modeCanape; texte: "Canapé"; principal: Jetons.canape; onClique: Jetons.canape = true
-                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: modeBureau, bas: [boutonDossier, boutonSansFiche, fenetre.entrerContenu] }) }
+                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: modeBureau, bas: [pageRayon.boutonDossier, pageRayon.boutonSansFiche, fenetre.entrerContenu] }) }
             }
 
             // ---------- Accueil ----------
-            Flickable {
-                visible: fenetre.vue === "accueil"
-                anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
-                contentHeight: accueil.height + 2 * Jetons.u
-                clip: true
-                Column {
-                    id: accueil
-                    width: parent.width
-                    spacing: 1.2 * Jetons.u
-
-                    // La file laissée à la dernière fermeture : on la reprend d'un geste, ou on l'oublie.
-                    Row {
-                        id: bandeauFile
-                        visible: fenetre.fileDHier.length > 0
-                        spacing: Jetons.u
-                        topPadding: 0.4 * Jetons.u
-                        Texte {
-                            anchors.verticalCenter: boutonReprendreFile.verticalCenter
-                            text: "Votre file de la dernière séance : " + fenetre.fileDHier.length + (fenetre.fileDHier.length > 1 ? " titres" : " titre") + (fenetre.soireeDHier ? ", en mode Soirée" : "")
-                        }
-                        Bouton {
-                            id: boutonReprendreFile
-                            principal: true; texte: "Reprendre la file"
-                            onClique: fenetre.reprendreFileDHier()
-                            Keys.onRightPressed: boutonOublierFile.forceActiveFocus()
-                            Keys.onLeftPressed: event => { if (Jetons.canape) fenetre.focusRail(); else event.accepted = false }
-                            Keys.onUpPressed: event => { if (Jetons.canape) modeCanape.forceActiveFocus(); else event.accepted = false }
-                            Keys.onDownPressed: fenetre.focusSousBandeau()
-                        }
-                        Bouton {
-                            id: boutonOublierFile
-                            texte: "L'oublier"
-                            // Le bandeau disparaît avec la file : le focus retombe sur la rangée du dessous.
-                            onClique: { fenetre.oublierFileDHier(); fenetre.focusSousBandeau() }
-                            Keys.onLeftPressed: boutonReprendreFile.forceActiveFocus()
-                            Keys.onUpPressed: event => { if (Jetons.canape) modeCanape.forceActiveFocus(); else event.accepted = false }
-                            Keys.onDownPressed: fenetre.focusSousBandeau()
-                        }
-                    }
-                    Titre { visible: listeReprendre.count > 0; text: "Reprendre"; taille: 2.6 * Jetons.u }
-                    ListView {
-                        id: listeReprendre
-                        visible: count > 0
-                        width: parent.width
-                        height: 19 * Jetons.u * 9 / 16 + 4.2 * Jetons.u
-                        orientation: ListView.Horizontal
-                        spacing: Jetons.u
-                        model: modeleReprendre
-                        delegate: Carte {
-                            paysage: true
-                            // En canapé, trois vignettes entières tiennent dans la zone sûre.
-                            largeur: Jetons.canape ? (listeReprendre.width - fenetre.marge - 2 * Jetons.u) / 3 : 19 * Jetons.u
-                            y: 0.6 * Jetons.u
-                            enFocus: ListView.isCurrentItem && listeReprendre.activeFocus
-                            onOuvrir: fenetre.lire([chemin], 0)
-                            onMenu: { menuCarte.chemin = chemin; menuCarte.popup() }
-                        }
-                        activeFocusOnTab: true
-                        Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
-                        Keys.onLeftPressed: event => { if (Jetons.canape && currentIndex <= 0) fenetre.focusRail(); else event.accepted = false }
-                        Keys.onDownPressed: event => { if (Jetons.canape && listeRecents.count > 0) listeRecents.forceActiveFocus(); else event.accepted = false }
-                        Keys.onUpPressed: event => { if (!Jetons.canape) event.accepted = false; else if (bandeauFile.visible) boutonReprendreFile.forceActiveFocus(); else modeCanape.forceActiveFocus() }
-                    }
-
-                    Titre { visible: listeRecents.count > 0; text: "Ajoutés récemment"; taille: (listeReprendre.count > 0 ? 1.05 : 2.6) * Jetons.u }
-                    ListView {
-                        id: listeRecents
-                        visible: count > 0
-                        width: parent.width
-                        height: 15 * Jetons.u + 4.2 * Jetons.u
-                        orientation: ListView.Horizontal
-                        spacing: Jetons.u
-                        model: modeleRecents
-                        delegate: Carte {
-                            y: 0.6 * Jetons.u
-                            enFocus: ListView.isCurrentItem && listeRecents.activeFocus
-                            onOuvrir: fenetre.ouvrirRecent(chemin)
-                            onMenu: { menuCarte.chemin = chemin; menuCarte.popup() }
-                        }
-                        activeFocusOnTab: true
-                        Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
-                        Keys.onLeftPressed: event => { if (Jetons.canape && currentIndex <= 0) fenetre.focusRail(); else event.accepted = false }
-                        Keys.onUpPressed: event => { if (!Jetons.canape) event.accepted = false; else if (listeReprendre.count > 0) listeReprendre.forceActiveFocus(); else if (bandeauFile.visible) boutonReprendreFile.forceActiveFocus(); else modeCanape.forceActiveFocus() }
-                    }
-
-                    // Bibliothèque vide : la mire d'attente dit quoi faire.
-                    Item {
-                        visible: listeRecents.count === 0
-                        width: parent.width - fenetre.marge
-                        height: contenu.height - 12 * Jetons.u
-                        Barres { anchors.fill: parent }
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: Math.min(32 * Jetons.u, parent.width * 0.8)
-                            height: accueilVide.height + 3 * Jetons.u
-                            color: Jetons.fond
-                            border.width: 1
-                            border.color: Jetons.crete
-                            Column {
-                                id: accueilVide
-                                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 1.8 * Jetons.u }
-                                spacing: 0.9 * Jetons.u
-                                Titre { text: "Mire"; color: Jetons.crete; taille: 1.5 * Jetons.u }
-                                Texte { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Votre bibliothèque est vide. Ouvrez un rayon, puis ajoutez un dossier de votre disque ou de votre NAS." }
-                                Bouton { texte: "Ouvrir le rayon Films"; principal: true; onClique: fenetre.aller("Films") }
-                            }
-                        }
-                    }
-                }
-            }
+            PageAccueil { id: pageAccueil; hote: fenetre; barreOutils: outils; zoneContenu: contenu; boutonCanape: modeCanape; menuDeCarte: menuCarte }
 
             // ---------- Réglages ----------
             FicheTitre {
@@ -986,522 +877,10 @@ ApplicationWindow {
             }
 
             // ---------- Rayon et recherche ----------
-            Item {
-                visible: (fenetre.vueRayon || fenetre.vue === "recherche") && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte
-                anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
-
-                Titre {
-                    id: titreRayon
-                    width: Math.min(implicitWidth, (boutonSansFiche.visible ? boutonSansFiche.x : boutonFrise.visible ? boutonFrise.x : boutonDossier.visible ? boutonDossier.x : parent.width) - 1.2 * Jetons.u)
-                    text: fenetre.vue === "recherche" ? (saisie.text.trim() ? "« " + saisie.text + " »" : "Recherche") : fenetre.serieOuverte || fenetre.rayonCourant.nom
-                    taille: 2.6 * Jetons.u
-                    // En mode canapé les boutons de droite grossissent : le titre rétrécit plutôt que d'être coupé.
-                    fontSizeMode: Text.HorizontalFit
-                    minimumPixelSize: 1.5 * Jetons.u
-                }
-                // Tant que des jaquettes arrivent, on le dit : sinon les cartes semblent changer toutes seules.
-                Texte {
-                    visible: fenetre.fichesRestantes > 0 && (Jetons.aFiches(fenetre.vue) || fenetre.vue === "Séries")
-                    anchors { left: titreRayon.right; leftMargin: 1.2 * Jetons.u; baseline: titreRayon.baseline }
-                    color: Jetons.texte2
-                    text: fenetre.fichesRestantes > 1 ? "Recherche des fiches : " + fenetre.fichesRestantes + " restantes" : "Recherche des fiches : une restante"
-                }
-                Connections {
-                    target: fiches
-                    function onAvance() { fenetre.fichesRestantes = fiches.restant() }
-                    function onChange() { fenetre.nombreSansFiche = bibliotheque.titresSansFiche().length; if (fenetre.serieOuverte) fenetre.serieDecrite = bibliotheque.ficheSerie(fenetre.serieOuverte) }
-                }
-                // Les titres que TMDB n'a pas reconnus : une page pour les corriger à la chaîne.
-                Bouton {
-                    id: boutonSansFiche
-                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, droite: boutonDossier, haut: modeCanape, bas: fenetre.entrerContenu })
-                    visible: fenetre.nombreSansFiche > 0 && !fenetre.serieOuverte && (Jetons.aFiches(fenetre.vue) || fenetre.vue === "Séries")
-                    anchors { right: boutonDossier.left; rightMargin: 0.6 * Jetons.u; verticalCenter: titreRayon.verticalCenter }
-                    texte: fenetre.nombreSansFiche + " sans fiche"
-                    onClique: fenetre.sansFicheOuverte = true
-                }
-                Bouton {
-                    id: boutonRadio
-                    visible: fenetre.vue === "Musique"
-                    anchors { right: boutonDossier.visible ? boutonDossier.left : parent.right; rightMargin: boutonDossier.visible ? 0.6 * Jetons.u : fenetre.marge; verticalCenter: titreRayon.verticalCenter }
-                    texte: "Ajouter une radio"
-                    onClique: panneauRadio.ouvrir()
-                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, droite: boutonDossier, haut: modeCanape, bas: fenetre.entrerContenu })
-                }
-                Bouton {
-                    id: boutonDossier
-                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: [boutonGrille, boutonSansFiche, boutonRadio, fenetre.focusRail], haut: modeCanape,
-                        bas: [fenetre.boutonSerie(), fenetre.entrerContenu] })
-                    visible: fenetre.vueRayon && grille.count > 0
-                    anchors { right: parent.right; rightMargin: fenetre.marge; verticalCenter: titreRayon.verticalCenter }
-                    texte: fenetre.serieOuverte ? "Toutes les séries" : "Ajouter un dossier"
-                    onClique: fenetre.serieOuverte ? fenetre.aller("Séries") : fenetre.choisirDossier(fenetre.vue, "")
-                }
-                // Vidéos perso : les deux affichages du rayon, côte à côte comme un seul sélecteur.
-                Bouton {
-                    id: boutonGrille
-                    visible: boutonFrise.visible
-                    anchors { right: boutonDossier.left; rightMargin: 0.6 * Jetons.u; verticalCenter: titreRayon.verticalCenter }
-                    texte: "Grille"
-                    principal: fenetre.affichagePerso === "grille"; encre: fenetre.rayonCourant.encre
-                    onClique: fenetre.afficherPerso("grille")
-                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: boutonFrise, droite: boutonDossier, haut: modeCanape, bas: fenetre.entrerContenu })
-                }
-                Bouton {
-                    id: boutonFrise
-                    visible: fenetre.vue === "Vidéos perso" && grille.count > 0
-                    anchors { right: boutonGrille.left; verticalCenter: titreRayon.verticalCenter }
-                    texte: "Frise"
-                    principal: fenetre.affichagePerso === "frise"; encre: fenetre.rayonCourant.encre
-                    onClique: fenetre.afficherPerso("frise")
-                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, droite: boutonGrille, haut: modeCanape, bas: fenetre.entrerContenu })
-                }
-                // Filtres du rayon, et pour une catégorie personnelle son nom et son retrait (voir BarreFiltres.qml).
-                // Elle reste là quand un filtre ne laisse rien : c'est d'ici qu'on le retire.
-                BarreFiltres {
-                    id: barreFiltres
-                    visible: fenetre.vueRayon && !fenetre.serieOuverte && !fenetre.enFrise && (grille.count > 0 || nombreActifs > 0 || perso)
-                    anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; topMargin: 0.9 * Jetons.u; rightMargin: fenetre.marge }
-                    rayon: fenetre.vueRayon ? fenetre.vue : ""
-                    perso: fenetre.rayonCourant.perso === true
-                    encre: fenetre.rayonCourant.encre; surEncre: fenetre.rayonCourant.surEncre
-                    onRenommer: nom => fenetre.renommerCategorie(nom)
-                    onRetirer: { const nom = fenetre.vue; fenetre.aller("Films"); bibliotheque.retirerCategorie(nom) }
-                    Keys.onPressed: event => fenetre.toucheSpatiale(event, barreFiltres, fenetre.focusRail, () => boutonDossier.forceActiveFocus())
-                }
-                FrisePerso {
-                    id: frisePerso
-                    visible: fenetre.enFrise && grille.count > 0
-                    anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u }
-                    marge: fenetre.marge
-                    onLire: (chemins, rang) => fenetre.lire(chemins, rang, chemins.length > 1)
-                    Keys.onPressed: event => fenetre.toucheSpatiale(event, frisePerso, fenetre.focusRail, () => boutonFrise.forceActiveFocus())
-                    // Relue à l'arrivée sur le rayon, puis au fil des sondes : une durée ou une date vient d'être lue.
-                    function relire() {
-                        if (!visible) return
-                        filtres = bibliotheque.etiquettesPerso()
-                        // L'étiquette du filtre vient d'être retirée partout : on revient à tout, sinon la frise resterait vide sans raison visible.
-                        if (filtre !== "" && filtre !== sansEtiquette && !filtres.some(e => e.nom === filtre)) { filtre = ""; return }
-                        charger(bibliotheque.frisePerso(filtre))
-                    }
-                    sansEtiquette: bibliotheque.filtreSansEtiquette()
-                    onFiltreChanged: relire()
-                    onEtiqueter: (chemins, titre) => voletEtiquettes.ouvrir(chemins, titre)
-                    onVisibleChanged: relire()
-                    Timer { id: relectureFrise; interval: 1500; onTriggered: frisePerso.relire() }
-                    Connections { target: bibliotheque; function onMediaMesure() { relectureFrise.start() } function onParcoursFini() { relectureFrise.start() }
-                                  function onEtiquettesChanged() { frisePerso.relire() } }
-                }
-                GridView {
-                    id: grille
-                    readonly property bool paysage: fenetre.vue === "Vidéos perso"
-                    readonly property real largeurCarte: (paysage ? 16 : 10) * Jetons.u
-                    anchors { left: parent.left; right: parent.right; top: barreFiltres.visible ? barreFiltres.bottom : titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u; rightMargin: fenetre.marge - Jetons.u }
-                    visible: count > 0 && !fenetre.enFrise
-                    clip: true
-                    cellWidth: largeurCarte + 1.1 * Jetons.u
-                    cellHeight: (paysage ? 9 : fenetre.vue === "Musique" ? 10 : 15) * Jetons.u + 5 * Jetons.u
-                    model: modeleRayon
-                    activeFocusOnTab: true
-                    // L'en-tête change de hauteur avec le mode : sans ce retour en haut, la grille reste décalée dessous.
-                    Connections { target: Jetons; function onCanapeChanged() { Qt.callLater(grille.positionViewAtBeginning) } }
-                    // En tête des épisodes d'une série : sa jaquette, ses genres et son résumé. Défile avec la grille.
-                    header: Item {
-                        readonly property var serie: fenetre.serieDecrite
-                        // États de la fiche en ligne : les mêmes valeurs que FICHE_* dans bibliotheque.py.
-                        readonly property int etatACherche: 0
-                        readonly property int etatTrouvee: 1
-                        readonly property int etatChoisie: 3
-                        property alias boutonAutreSerie: boutonAutreSerie      // atteint depuis la grille et le bouton « Toutes les séries »
-                        readonly property bool aUneFiche: serie.ficheEtat === etatTrouvee || serie.ficheEtat === etatChoisie
-                        // Relu à chaque changement de la série : le réglage « Jaquettes et résumés en ligne » a pu bouger.
-                        readonly property bool enLigne: { fenetre.serieDecrite; return fiches.actives() }
-                        // Avec les fiches en ligne, l'en-tête sert aussi à en chercher une pour une série qui n'en a pas.
-                        readonly property bool utile: fenetre.serieOuverte !== "" && (!!serie.resume || !!serie.genres || !!serie.vignette || enLigne)
-                        id: enTete
-                        Connections { target: fenetre; function onSerieOuverteChanged() { choixSerie.visible = false } }
-                        // L'en-tête grandit après coup (ligne de la fiche, panneau, propositions) : la grille ne suit pas
-                        // d'elle-même et le haut de l'en-tête resterait caché. Tout se passe en haut de page : on y revient.
-                        onHeightChanged: Qt.callLater(grille.positionViewAtBeginning)
-                        width: grille.width
-                        height: utile ? enTeteSerie.height + 1.6 * Jetons.u : 0
-                        visible: utile
-                        Row {
-                            id: enTeteSerie
-                            x: 0.5 * Jetons.u
-                            spacing: 1.6 * Jetons.u
-                            Rectangle {
-                                visible: jaquetteSerie.status === Image.Ready
-                                width: 9 * Jetons.u; height: width * 1.5
-                                color: Jetons.surface2
-                                Image { id: jaquetteSerie; anchors.fill: parent; source: serie.vignette || ""; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 480 }
-                                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 0.3 * Jetons.u; color: fenetre.rayonCourant.encre }
-                            }
-                            Column {
-                                width: Math.min(44 * Jetons.u, grille.width - 13 * Jetons.u)
-                                spacing: 0.7 * Jetons.u
-                                Texte {
-                                    width: parent.width
-                                    color: Jetons.texte2
-                                    wrapMode: Text.WordWrap; elide: Text.ElideNone
-                                    text: [serie.saisons > 1 ? serie.saisons + " saisons" : "1 saison", serie.episodes > 1 ? serie.episodes + " épisodes" : "1 épisode", serie.genres || ""].filter(Boolean).join(" · ")
-                                }
-                                Texte {
-                                    visible: text !== ""
-                                    width: parent.width
-                                    color: Jetons.texte2
-                                    text: serie.resume || ""
-                                    wrapMode: Text.WordWrap
-                                    maximumLineCount: Jetons.canape ? 4 : 7
-                                    lineHeight: 1.45
-                                }
-                                // --- Fiche en ligne : d'où elle vient, et de quoi la corriger (« Ce n'est pas la bonne série ») ---
-                                Flow {
-                                    visible: enTete.enLigne
-                                    width: parent.width
-                                    spacing: 0.9 * Jetons.u
-                                    Texte {
-                                        height: 2.9 * Jetons.u      // celle du bouton, qu'il soit montré ou non : la ligne ne saute pas
-                                        verticalAlignment: Text.AlignVCenter
-                                        width: Math.min(implicitWidth, parent.width)
-                                        color: Jetons.texte2
-                                        text: enTete.aUneFiche ? "Fournie par TMDB."
-                                            : enTete.serie.ficheEtat === enTete.etatACherche ? "Recherche en cours." : "Aucune fiche pour cette série."
-                                    }
-                                    Bouton {
-                                        id: boutonAutreSerie
-                                        Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, haut: boutonDossier, bas: fenetre.entrerContenu })
-                                        visible: !choixSerie.visible && enTete.serie.ficheEtat !== enTete.etatACherche
-                                        texte: enTete.aUneFiche ? "Ce n'est pas la bonne série" : "Chercher une fiche"
-                                        onClique: { choixSerie.visible = true; choixSerie.ouvrir(fenetre.serieOuverte) }
-                                    }
-                                }
-                                ChoixFiche {
-                                    id: choixSerie
-                                    visible: false
-                                    width: parent.width
-                                    cible: "serie:" + fenetre.serieOuverte
-                                    aUneFiche: enTete.aUneFiche
-                                    onFerme: visible = false
-                                }
-                            }
-                        }
-                    }
-                    delegate: Item {
-                        id: case_
-                        required property var model
-                        required property int index
-                        width: grille.cellWidth
-                        height: grille.cellHeight
-                        Carte {
-                            x: 0.5 * Jetons.u; y: 0.7 * Jetons.u
-                            chemin: case_.model.chemin; titre: case_.model.titre
-                            // Dans la page d'une série, son nom est déjà en titre : on ne le répète pas sous chaque épisode.
-                            sousTitre: fenetre.serieOuverte ? "" : case_.model.sousTitre
-                            rayon: case_.model.rayon; genre: case_.model.genre; avance: case_.model.avance
-                            vu: case_.model.vu; vignette: case_.model.vignette; duree: case_.model.duree; index: case_.index
-                            paysage: grille.paysage
-                            largeur: grille.largeurCarte
-                            montrerEncre: fenetre.vue === "recherche"
-                            enFocus: case_.GridView.isCurrentItem && grille.activeFocus
-                            onOuvrir: fenetre.ouvrirCarte(chemin, case_.index)
-                            onMenu: { menuCarte.chemin = chemin; menuCarte.popup() }
-                        }
-                    }
-                    Keys.onReturnPressed: if (currentItem) fenetre.ouvrirCarte(currentItem.model.chemin, currentIndex)
-                    // Télécommande : haut depuis la première ligne mène aux boutons au-dessus de la grille.
-                    Keys.onUpPressed: event => {
-                        if (Jetons.canape && currentIndex < Math.max(1, Math.floor(width / cellWidth)))
-                            fenetre.toucheVoisins(event, { haut: [fenetre.boutonSerie(), boutonDossier, boutonSansFiche, modeCanape] })
-                        else event.accepted = false
-                    }
-                    // Télécommande : gauche depuis la première colonne ramène à la colonne des rayons.
-                    Keys.onLeftPressed: event => {
-                        if (Jetons.canape && currentIndex % Math.max(1, Math.floor(width / cellWidth)) === 0) fenetre.focusRail()
-                        else event.accepted = false
-                    }
-                }
-                // Rayon vide : la mire d'attente occupe le rayon, la barre du rayon domine.
-                Item {
-                    visible: grille.count === 0
-                    anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u; rightMargin: fenetre.marge; bottomMargin: 1.4 * Jetons.u }
-                    Barres { anchors.fill: parent; actif: fenetre.rangRayon }
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: Math.min(30 * Jetons.u, parent.width * 0.8)
-                        height: rayonVide.height + 3 * Jetons.u
-                        color: Jetons.fond
-                        border.width: 1
-                        border.color: Jetons.crete
-                        Column {
-                            id: rayonVide
-                            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 1.8 * Jetons.u }
-                            spacing: 0.9 * Jetons.u
-                            Titre { text: fenetre.vue === "recherche" ? "Recherche" : fenetre.rayonCourant.nom; color: Jetons.crete; taille: 1.5 * Jetons.u }
-                            Texte {
-                                width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
-                                text: fenetre.vue === "recherche" ? (saisie.text.trim() ? "Aucun titre ne correspond." : "Tapez un titre ou un nom de dossier dans le champ du haut.") : barreFiltres.nombreActifs > 0 ? "Aucun titre ne correspond à ces filtres. « Tout montrer », au-dessus, les retire." : "Ce rayon est vide. Ajoutez un dossier de votre disque ou de votre NAS : les titres apparaîtront ici."
-                            }
-                            Bouton {
-                                visible: fenetre.vueRayon
-                                texte: "Ajouter un dossier"; principal: true
-                                encre: fenetre.rayonCourant.encre; surEncre: fenetre.rayonCourant.surEncre
-                                onClique: fenetre.choisirDossier(fenetre.vue, "")
-                            }
-                        }
-                    }
-                }
-            }
+            PageRayon { id: pageRayon; hote: fenetre; barreOutils: outils; champRecherche: saisie; boutonCanape: modeCanape; panneauDeRadio: panneauRadio; voletDesEtiquettes: voletEtiquettes; menuDeCarte: menuCarte }
 
             // ---------- Playlists ----------
-            Item {
-                id: vuePlaylists
-                Keys.onPressed: event => fenetre.toucheSpatiale(event, vuePlaylists, fenetre.focusRail)
-                property int choisie: 0
-                property string nomChoisie: ""
-                // Playlist par règles : sa phrase, morceau par morceau ; vide pour une playlist manuelle.
-                property var phrase: []
-                property string critereEnMain: ""
-                readonly property bool parRegles: phrase.length > 0
-                // Les extraits se rangent ici, sous une ligne à part : ce ne sont pas des titres, on ne les mêle pas aux playlists.
-                readonly property int cleExtraits: -1
-                readonly property bool surExtraits: choisie === cleExtraits
-                property var extraits: bibliotheque.extraits()
-                function relireExtraits() { extraits = bibliotheque.extraits(); if (surExtraits && extraits.length === 0) choisie = 0 }
-                Connections { target: bibliotheque; function onExtraitsChanged() { vuePlaylists.relireExtraits() } function onParcoursFini() { vuePlaylists.relireExtraits() } }
-                function relirePhrase() { phrase = choisie > 0 ? bibliotheque.phrasePlaylist(choisie) : [] }
-                onChoisieChanged: relirePhrase()
-                Connections { target: bibliotheque; function onPlaylistChanged() { vuePlaylists.relirePhrase() } function onEtiquettesChanged() { vuePlaylists.relirePhrase() } }
-                function creer(parRegles) {
-                    const nom = nomPlaylist.text.trim() || "Nouvelle playlist"
-                    choisie = parRegles ? bibliotheque.creerPlaylistParRegles(nom) : bibliotheque.creerPlaylist(nom)
-                    nomChoisie = nom
-                    nomPlaylist.text = ""
-                }
-                visible: fenetre.vue === "playlists"
-                anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; rightMargin: fenetre.marge; topMargin: 1.2 * Jetons.u }
-
-                Column {
-                    id: colonnePlaylists
-                    width: 17 * Jetons.u
-                    spacing: 0.5 * Jetons.u
-                    Titre { text: "Playlists"; taille: 1.05 * Jetons.u; bottomPadding: 0.4 * Jetons.u }
-                    Rectangle {
-                        id: ligneExtraits
-                        visible: vuePlaylists.extraits.length > 0
-                        width: parent.width
-                        height: 3.2 * Jetons.u
-                        color: vuePlaylists.surExtraits ? Jetons.surface2 : "transparent"
-                        activeFocusOnTab: true
-                        border.width: activeFocus ? 0.2 * Jetons.u : 1
-                        border.color: activeFocus ? Jetons.crete : Jetons.trait
-                        function ouvrir() { vuePlaylists.choisie = vuePlaylists.cleExtraits; vuePlaylists.nomChoisie = "Extraits" }
-                        Keys.onReturnPressed: ouvrir()
-                        Keys.onEnterPressed: ouvrir()
-                        Texte { x: 0.8 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.6 * Jetons.u; text: "Extraits"; graisse: 600 }
-                        Texte { x: 0.8 * Jetons.u; y: 1.7 * Jetons.u; text: vuePlaylists.extraits.length + (vuePlaylists.extraits.length > 1 ? " extraits" : " extrait"); color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u }
-                        HoverHandler { cursorShape: Qt.PointingHandCursor }
-                        TapHandler { onTapped: ligneExtraits.ouvrir() }
-                    }
-                    Repeater {
-                        id: listePlaylists
-                        model: modelePlaylists
-                        Rectangle {
-                            id: lignePlaylist
-                            required property int identifiant
-                            required property string nom
-                            required property int nombre
-                            required property bool parRegles
-                            readonly property bool actif: vuePlaylists.choisie === identifiant
-                            width: parent.width
-                            height: 3.2 * Jetons.u
-                            color: actif ? Jetons.surface2 : "transparent"
-                            activeFocusOnTab: true
-                            border.width: activeFocus ? 0.2 * Jetons.u : 1
-                            border.color: activeFocus ? Jetons.crete : Jetons.trait
-                            function ouvrir() { vuePlaylists.choisie = identifiant; vuePlaylists.nomChoisie = nom; bibliotheque.ouvrirPlaylist(identifiant) }
-                            Keys.onReturnPressed: ouvrir()
-                            Keys.onEnterPressed: ouvrir()
-                            Texte { x: 0.8 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.6 * Jetons.u; text: lignePlaylist.nom; graisse: 600 }
-                            Texte { x: 0.8 * Jetons.u; y: 1.7 * Jetons.u; text: (lignePlaylist.parRegles ? "Par règles · " : "") + lignePlaylist.nombre + (lignePlaylist.nombre > 1 ? " éléments" : " élément"); color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u }
-                            HoverHandler { cursorShape: Qt.PointingHandCursor }
-                            TapHandler { onTapped: { vuePlaylists.choisie = lignePlaylist.identifiant; vuePlaylists.nomChoisie = lignePlaylist.nom; bibliotheque.ouvrirPlaylist(lignePlaylist.identifiant) } }
-                        }
-                    }
-                    TextField {
-                        id: nomPlaylist
-                        width: parent.width
-                        height: 2.9 * Jetons.u
-                        placeholderText: "Nom d'une nouvelle playlist"
-                        font.family: Jetons.policeTexte
-                        font.pixelSize: Jetons.u
-                        color: Jetons.texte
-                        leftPadding: 0.8 * Jetons.u
-                        background: Rectangle { color: Jetons.surface; border.width: 1; border.color: nomPlaylist.activeFocus ? Jetons.crete : Jetons.trait }
-                        onAccepted: creer.clique()
-                    }
-                    Bouton {
-                        id: creer
-                        texte: "Créer la playlist"
-                        onClique: vuePlaylists.creer(false)
-                    }
-                    Bouton { texte: "Créer une playlist par règles"; onClique: vuePlaylists.creer(true) }
-                }
-
-                Item {
-                    anchors { left: colonnePlaylists.right; leftMargin: 2.2 * Jetons.u; right: parent.right; top: parent.top; bottom: parent.bottom }
-                    Titre { id: titrePlaylist; text: vuePlaylists.choisie ? vuePlaylists.nomChoisie : listePlaylists.count ? "Choisissez une playlist" : "Aucune playlist pour l'instant"; taille: 2.6 * Jetons.u }
-                    Texte {
-                        visible: !vuePlaylists.choisie && listePlaylists.count === 0
-                        anchors { top: titrePlaylist.bottom; topMargin: 0.8 * Jetons.u }
-                        width: Math.min(parent.width, 38 * Jetons.u); wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Jetons.texte2
-                        text: "Une playlist range des titres de tous les rayons dans l'ordre que vous voulez. Donnez-lui un nom à gauche, puis ajoutez-y des titres par un clic droit sur une carte, ou en la glissant ici. Une playlist par règles se remplit toute seule : les films d'un genre, les titres jamais vus, les derniers ajoutés."
-                    }
-                    // La règle se lit comme une phrase ; chaque partie encadrée ouvre le menu de ses choix.
-                    Menu {
-                        id: menuRegle
-                        property string critere: ""
-                        property var choix: []          // [{ code, mots, choisi }]
-                        // Genres et séries peuvent être nombreux : le menu défile plutôt que de sortir de la fenêtre.
-                        height: Math.min(implicitHeight, fenetre.height * 0.6)
-                        Instantiator {
-                            model: menuRegle.choix
-                            delegate: MenuItem {
-                                required property var modelData
-                                text: modelData.mots
-                                font.bold: modelData.choisi
-                                // À la taille du reste de l'interface : celle par défaut est illisible du canapé.
-                                font.family: Jetons.policeTexte
-                                font.pixelSize: Jetons.u
-                                onTriggered: {
-                                    if (Jetons.canape) vuePlaylists.critereEnMain = menuRegle.critere
-                                    bibliotheque.reglerPlaylist(vuePlaylists.choisie, menuRegle.critere, modelData.code)
-                                }
-                            }
-                            onObjectAdded: (rang, objet) => menuRegle.insertItem(rang, objet)
-                            onObjectRemoved: (rang, objet) => menuRegle.removeItem(objet)
-                        }
-                    }
-                    Flow {
-                        id: phraseRegle
-                        visible: vuePlaylists.parRegles
-                        anchors { top: titrePlaylist.bottom; topMargin: Jetons.u; left: parent.left; right: parent.right }
-                        height: visible ? implicitHeight : 0
-                        spacing: 0.5 * Jetons.u
-                        Repeater {
-                            model: vuePlaylists.phrase
-                            Row {
-                                id: morceau
-                                required property var modelData
-                                required property int index
-                                spacing: 0.5 * Jetons.u
-                                Texte { anchors.verticalCenter: parent.verticalCenter; color: Jetons.texte2; text: morceau.modelData.avant }
-                                Bouton {
-                                    id: partie
-                                    texte: morceau.modelData.mots
-                                    // La liste est refaite à chaque appui : le focus revient sur la partie qu'on vient de changer.
-                                    Component.onCompleted: if (vuePlaylists.critereEnMain === morceau.modelData.critere) { vuePlaylists.critereEnMain = ""; forceActiveFocus() }
-                                    onClique: {
-                                        menuRegle.critere = morceau.modelData.critere
-                                        menuRegle.choix = bibliotheque.choixRegle(vuePlaylists.choisie, morceau.modelData.critere)
-                                        menuRegle.popup(partie, 0, partie.height)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Row {
-                        id: actionsPlaylist
-                        anchors { top: phraseRegle.visible ? phraseRegle.bottom : titrePlaylist.bottom; topMargin: Jetons.u }
-                        spacing: 0.6 * Jetons.u
-                        visible: listeElements.count > 0 && !vuePlaylists.surExtraits
-                        Bouton { texte: "Lire"; principal: true; encre: fenetre.rayonCourant.encre; onClique: fenetre.lire(bibliotheque.cheminsPlaylist(), 0) }
-                    }
-                    Row {
-                        id: actionsExtraits
-                        anchors { top: titrePlaylist.bottom; topMargin: Jetons.u }
-                        visible: vuePlaylists.surExtraits
-                        Bouton { texte: "Tout lire"; principal: true; encre: fenetre.rayonCourant.encre; onClique: fenetre.lireExtraits(vuePlaylists.extraits, 0) }
-                    }
-                    ListView {
-                        id: listeExtraits
-                        visible: vuePlaylists.surExtraits
-                        anchors { left: parent.left; right: parent.right; top: actionsExtraits.bottom; bottom: parent.bottom; topMargin: Jetons.u }
-                        clip: true
-                        model: vuePlaylists.extraits
-                        delegate: Rectangle {
-                            id: extrait
-                            required property var modelData
-                            required property int index
-                            width: ListView.view.width
-                            height: 3.4 * Jetons.u
-                            color: survolExtrait.hovered ? Jetons.surface : "transparent"
-                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
-                            Rectangle { id: origineExtrait; x: 0.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(extrait.modelData.rayon).encre }
-                            Texte { anchors { left: origineExtrait.right; leftMargin: 0.9 * Jetons.u; right: boutonsExtrait.left; rightMargin: Jetons.u }
-                                y: 0.45 * Jetons.u; text: extrait.modelData.titre + (extrait.modelData.rayon === "Séries" ? " · " + extrait.modelData.sousTitre : "") }
-                            Texte {
-                                anchors { left: origineExtrait.right; leftMargin: 0.9 * Jetons.u; right: boutonsExtrait.left; rightMargin: Jetons.u }
-                                y: 1.8 * Jetons.u; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u; font.features: ({ "tnum": 1 })
-                                text: "de " + Jetons.duree(extrait.modelData.debut) + " à " + Jetons.duree(extrait.modelData.fin) + " · dure " + Jetons.duree(extrait.modelData.fin - extrait.modelData.debut)
-                            }
-                            Row {
-                                id: boutonsExtrait
-                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                spacing: 0.3 * Jetons.u
-                                Bouton { texte: "Lire"; implicitHeight: 2.4 * Jetons.u; onClique: fenetre.lireExtraits([extrait.modelData], 0) }
-                                Bouton { texte: "Retirer"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.retirerExtrait(extrait.modelData.identifiant) }
-                            }
-                            HoverHandler { id: survolExtrait }
-                        }
-                    }
-                    Texte {
-                        visible: vuePlaylists.choisie > 0 && listeElements.count === 0
-                        anchors { top: phraseRegle.visible ? phraseRegle.bottom : titrePlaylist.bottom; topMargin: Jetons.u; left: parent.left; right: parent.right }
-                        wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Jetons.texte2
-                        text: vuePlaylists.parRegles ? "Aucun titre ne répond à cette phrase pour l'instant. La playlist se remplira seule dès qu'un titre y répondra." : "Cette playlist est vide. Dans un rayon, faites glisser un titre vers le volet qui apparaît à droite, ou faites un clic droit sur le titre."
-                    }
-                    ListView {
-                        id: listeElements
-                        visible: !vuePlaylists.surExtraits
-                        anchors { left: parent.left; right: parent.right; top: actionsPlaylist.bottom; bottom: parent.bottom; topMargin: Jetons.u }
-                        clip: true
-                        model: modeleElements
-                        delegate: Rectangle {
-                            id: element
-                            required property string chemin
-                            required property string titre
-                            required property string sousTitre
-                            required property string rayon
-                            required property real duree
-                            required property int index
-                            width: ListView.view.width
-                            height: 3.4 * Jetons.u
-                            color: survolElement.hovered ? Jetons.surface : "transparent"
-                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
-                            // Pastille à l'encre du rayon d'origine : une playlist mêle les rayons.
-                            Rectangle { id: origine; x: 0.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(element.rayon).encre }
-                            Texte { anchors { left: origine.right; leftMargin: 0.9 * Jetons.u; right: boutonsElement.left; rightMargin: Jetons.u }
-                y: 0.45 * Jetons.u; text: element.titre }
-                            Texte {
-                                anchors { left: origine.right; leftMargin: 0.9 * Jetons.u; right: boutonsElement.left; rightMargin: Jetons.u }
-                                y: 1.8 * Jetons.u; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u
-                                text: element.rayon + (element.duree > 0 ? " · " + Jetons.duree(element.duree) : "")
-                            }
-                            Row {
-                                id: boutonsElement
-                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                spacing: 0.3 * Jetons.u
-                                Bouton { texte: "Lire"; implicitHeight: 2.4 * Jetons.u; onClique: fenetre.lire(bibliotheque.cheminsPlaylist(), element.index) }
-                                Bouton { visible: !vuePlaylists.parRegles; texte: "Monter"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.deplacerElement(element.index, element.index - 1) }
-                                Bouton { visible: !vuePlaylists.parRegles; texte: "Descendre"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.deplacerElement(element.index, element.index + 1) }
-                                Bouton { visible: !vuePlaylists.parRegles; texte: "Retirer"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.retirerElement(element.index) }
-                            }
-                            HoverHandler { id: survolElement }
-                        }
-                    }
-                }
-            }
+            PagePlaylists { id: vuePlaylists; hote: fenetre; barreOutils: outils }
 
             PanneauRadio { id: panneauRadio; z: 6; anchors.centerIn: parent }
 

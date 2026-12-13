@@ -1027,3 +1027,13 @@ Aucun changement de comportement. Non publiée.
 - Tailles : `bibliotheque.py` 1 901 → 1 812 lignes, `Principal.qml` 2 190 → 1 825. Candidats suivants, non faits : les pages Accueil, Rayon et Playlists de `Principal.qml` ; dans `bibliotheque.py`, l'accueil (`_a_reprendre`, `_recents`) et le suivi des fichiers déplacés.
 - Vérifié : 21 essais conformes ; à l'écran, la colonne au clavier en mode Canapé (Gauche, Bas, Entrée change de rayon), les clics sur ses entrées, la barre de lecture pendant une vidéo avec le focus sur « Pause ». NON VÉRIFIÉ : bandeau de chaîne, « Passer le générique » et glisser-déposer de la colonne après le découpage.
 - Outil d'essai : `MIRE_LIRE=1` sur la série d'essai affiche « Ce fichier n'a pas pu être ouvert » (déjà vrai avant le découpage) ; passer par le mode Canapé et les touches.
+
+## 0.42.2 (2026-12-13) : découpage, suite (trois pages sorties de Principal.qml)
+
+Aucun changement de comportement. Non publiée.
+
+- `qml/PageAccueil.qml` (alias `listeReprendre`, `listeRecents`), `qml/PageRayon.qml` (alias `grille`, `boutonSansFiche`, `boutonDossier`, `barreFiltres`, `frisePerso`), `qml/PagePlaylists.qml` (id d'instance `vuePlaylists`, alias `menuRegle`). Chacune reçoit `hote: fenetre` et les éléments voisins dont elle a besoin sous un autre nom que leur id (`barreOutils: outils`, `champRecherche: saisie`, `boutonCanape: modeCanape`, `menuDeCarte: menuCarte`...).
+- `Principal.qml` : 1 825 → 1 204 lignes. Il garde l'état, les fonctions de lecture et de télécommande, les raccourcis, la barre du bas et les volets.
+- Vérifié : 21 essais conformes ; à l'écran, accueil, grille Films, recherche, série ouverte et lue en mode Canapé, page Playlists avec une playlist choisie au clavier. NON VÉRIFIÉ : menu des règles d'une playlist, glisser-déposer d'une carte vers une playlist, frise des vidéos perso après le découpage.
+- Outil d'essai : `MIRE_VUE` prend `accueil`, `recherche`, `playlists` en minuscules (les rayons gardent leur nom) ; `texte:` demande un clic dans le champ avant.
+- **Défaut trouvé, antérieur au découpage, non corrigé** : en mode Canapé avec quatre catégories ou plus, la colonne de gauche déborde, « Recherche » et « Chaînes » passent sous « Réglages » (vu avec `don_cat`, onze entrées). À corriger après choix de Cédric (colonne qui défile, ou entrées plus serrées).

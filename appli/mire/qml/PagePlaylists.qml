@@ -1,0 +1,259 @@
+// Page des playlists, sortie de Principal.qml : la colonne des playlists (et des extraits), puis à droite la playlist choisie
+// (phrase d'une playlist par règles, actions, liste des titres ou des extraits).
+// Elle attend dans « hote » la fenêtre principale (id « fenetre ») et la barre d'outils, sous laquelle elle se place. Le menu des
+// choix d'une règle est exposé par alias : la fenêtre le ferme au retour de la télécommande et le teste dans ses raccourcis.
+import QtQuick
+import QtQuick.Controls.Basic
+import Mire
+
+Item {
+    required property var hote
+    required property Item barreOutils
+    property alias menuRegle: menuRegle
+    id: vuePlaylists
+    Keys.onPressed: event => hote.toucheSpatiale(event, vuePlaylists, hote.focusRail)
+    property int choisie: 0
+    property string nomChoisie: ""
+    // Playlist par règles : sa phrase, morceau par morceau ; vide pour une playlist manuelle.
+    property var phrase: []
+    property string critereEnMain: ""
+    readonly property bool parRegles: phrase.length > 0
+    // Les extraits se rangent ici, sous une ligne à part : ce ne sont pas des titres, on ne les mêle pas aux playlists.
+    readonly property int cleExtraits: -1
+    readonly property bool surExtraits: choisie === cleExtraits
+    property var extraits: bibliotheque.extraits()
+    function relireExtraits() { extraits = bibliotheque.extraits(); if (surExtraits && extraits.length === 0) choisie = 0 }
+    Connections { target: bibliotheque; function onExtraitsChanged() { vuePlaylists.relireExtraits() } function onParcoursFini() { vuePlaylists.relireExtraits() } }
+    function relirePhrase() { phrase = choisie > 0 ? bibliotheque.phrasePlaylist(choisie) : [] }
+    onChoisieChanged: relirePhrase()
+    Connections { target: bibliotheque; function onPlaylistChanged() { vuePlaylists.relirePhrase() } function onEtiquettesChanged() { vuePlaylists.relirePhrase() } }
+    function creer(parRegles) {
+        const nom = nomPlaylist.text.trim() || "Nouvelle playlist"
+        choisie = parRegles ? bibliotheque.creerPlaylistParRegles(nom) : bibliotheque.creerPlaylist(nom)
+        nomChoisie = nom
+        nomPlaylist.text = ""
+    }
+    visible: hote.vue === "playlists"
+    anchors { left: parent.left; right: parent.right; top: barreOutils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; rightMargin: hote.marge; topMargin: 1.2 * Jetons.u }
+
+    Column {
+        id: colonnePlaylists
+        width: 17 * Jetons.u
+        spacing: 0.5 * Jetons.u
+        Titre { text: "Playlists"; taille: 1.05 * Jetons.u; bottomPadding: 0.4 * Jetons.u }
+        Rectangle {
+            id: ligneExtraits
+            visible: vuePlaylists.extraits.length > 0
+            width: parent.width
+            height: 3.2 * Jetons.u
+            color: vuePlaylists.surExtraits ? Jetons.surface2 : "transparent"
+            activeFocusOnTab: true
+            border.width: activeFocus ? 0.2 * Jetons.u : 1
+            border.color: activeFocus ? Jetons.crete : Jetons.trait
+            function ouvrir() { vuePlaylists.choisie = vuePlaylists.cleExtraits; vuePlaylists.nomChoisie = "Extraits" }
+            Keys.onReturnPressed: ouvrir()
+            Keys.onEnterPressed: ouvrir()
+            Texte { x: 0.8 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.6 * Jetons.u; text: "Extraits"; graisse: 600 }
+            Texte { x: 0.8 * Jetons.u; y: 1.7 * Jetons.u; text: vuePlaylists.extraits.length + (vuePlaylists.extraits.length > 1 ? " extraits" : " extrait"); color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u }
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: ligneExtraits.ouvrir() }
+        }
+        Repeater {
+            id: listePlaylists
+            model: modelePlaylists
+            Rectangle {
+                id: lignePlaylist
+                required property int identifiant
+                required property string nom
+                required property int nombre
+                required property bool parRegles
+                readonly property bool actif: vuePlaylists.choisie === identifiant
+                width: parent.width
+                height: 3.2 * Jetons.u
+                color: actif ? Jetons.surface2 : "transparent"
+                activeFocusOnTab: true
+                border.width: activeFocus ? 0.2 * Jetons.u : 1
+                border.color: activeFocus ? Jetons.crete : Jetons.trait
+                function ouvrir() { vuePlaylists.choisie = identifiant; vuePlaylists.nomChoisie = nom; bibliotheque.ouvrirPlaylist(identifiant) }
+                Keys.onReturnPressed: ouvrir()
+                Keys.onEnterPressed: ouvrir()
+                Texte { x: 0.8 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.6 * Jetons.u; text: lignePlaylist.nom; graisse: 600 }
+                Texte { x: 0.8 * Jetons.u; y: 1.7 * Jetons.u; text: (lignePlaylist.parRegles ? "Par règles · " : "") + lignePlaylist.nombre + (lignePlaylist.nombre > 1 ? " éléments" : " élément"); color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: { vuePlaylists.choisie = lignePlaylist.identifiant; vuePlaylists.nomChoisie = lignePlaylist.nom; bibliotheque.ouvrirPlaylist(lignePlaylist.identifiant) } }
+            }
+        }
+        TextField {
+            id: nomPlaylist
+            width: parent.width
+            height: 2.9 * Jetons.u
+            placeholderText: "Nom d'une nouvelle playlist"
+            font.family: Jetons.policeTexte
+            font.pixelSize: Jetons.u
+            color: Jetons.texte
+            leftPadding: 0.8 * Jetons.u
+            background: Rectangle { color: Jetons.surface; border.width: 1; border.color: nomPlaylist.activeFocus ? Jetons.crete : Jetons.trait }
+            onAccepted: creer.clique()
+        }
+        Bouton {
+            id: creer
+            texte: "Créer la playlist"
+            onClique: vuePlaylists.creer(false)
+        }
+        Bouton { texte: "Créer une playlist par règles"; onClique: vuePlaylists.creer(true) }
+    }
+
+    Item {
+        anchors { left: colonnePlaylists.right; leftMargin: 2.2 * Jetons.u; right: parent.right; top: parent.top; bottom: parent.bottom }
+        Titre { id: titrePlaylist; text: vuePlaylists.choisie ? vuePlaylists.nomChoisie : listePlaylists.count ? "Choisissez une playlist" : "Aucune playlist pour l'instant"; taille: 2.6 * Jetons.u }
+        Texte {
+            visible: !vuePlaylists.choisie && listePlaylists.count === 0
+            anchors { top: titrePlaylist.bottom; topMargin: 0.8 * Jetons.u }
+            width: Math.min(parent.width, 38 * Jetons.u); wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Jetons.texte2
+            text: "Une playlist range des titres de tous les rayons dans l'ordre que vous voulez. Donnez-lui un nom à gauche, puis ajoutez-y des titres par un clic droit sur une carte, ou en la glissant ici. Une playlist par règles se remplit toute seule : les films d'un genre, les titres jamais vus, les derniers ajoutés."
+        }
+        // La règle se lit comme une phrase ; chaque partie encadrée ouvre le menu de ses choix.
+        Menu {
+            id: menuRegle
+            property string critere: ""
+            property var choix: []          // [{ code, mots, choisi }]
+            // Genres et séries peuvent être nombreux : le menu défile plutôt que de sortir de la fenêtre.
+            height: Math.min(implicitHeight, hote.height * 0.6)
+            Instantiator {
+                model: menuRegle.choix
+                delegate: MenuItem {
+                    required property var modelData
+                    text: modelData.mots
+                    font.bold: modelData.choisi
+                    // À la taille du reste de l'interface : celle par défaut est illisible du canapé.
+                    font.family: Jetons.policeTexte
+                    font.pixelSize: Jetons.u
+                    onTriggered: {
+                        if (Jetons.canape) vuePlaylists.critereEnMain = menuRegle.critere
+                        bibliotheque.reglerPlaylist(vuePlaylists.choisie, menuRegle.critere, modelData.code)
+                    }
+                }
+                onObjectAdded: (rang, objet) => menuRegle.insertItem(rang, objet)
+                onObjectRemoved: (rang, objet) => menuRegle.removeItem(objet)
+            }
+        }
+        Flow {
+            id: phraseRegle
+            visible: vuePlaylists.parRegles
+            anchors { top: titrePlaylist.bottom; topMargin: Jetons.u; left: parent.left; right: parent.right }
+            height: visible ? implicitHeight : 0
+            spacing: 0.5 * Jetons.u
+            Repeater {
+                model: vuePlaylists.phrase
+                Row {
+                    id: morceau
+                    required property var modelData
+                    required property int index
+                    spacing: 0.5 * Jetons.u
+                    Texte { anchors.verticalCenter: parent.verticalCenter; color: Jetons.texte2; text: morceau.modelData.avant }
+                    Bouton {
+                        id: partie
+                        texte: morceau.modelData.mots
+                        // La liste est refaite à chaque appui : le focus revient sur la partie qu'on vient de changer.
+                        Component.onCompleted: if (vuePlaylists.critereEnMain === morceau.modelData.critere) { vuePlaylists.critereEnMain = ""; forceActiveFocus() }
+                        onClique: {
+                            menuRegle.critere = morceau.modelData.critere
+                            menuRegle.choix = bibliotheque.choixRegle(vuePlaylists.choisie, morceau.modelData.critere)
+                            menuRegle.popup(partie, 0, partie.height)
+                        }
+                    }
+                }
+            }
+        }
+        Row {
+            id: actionsPlaylist
+            anchors { top: phraseRegle.visible ? phraseRegle.bottom : titrePlaylist.bottom; topMargin: Jetons.u }
+            spacing: 0.6 * Jetons.u
+            visible: listeElements.count > 0 && !vuePlaylists.surExtraits
+            Bouton { texte: "Lire"; principal: true; encre: hote.rayonCourant.encre; onClique: hote.lire(bibliotheque.cheminsPlaylist(), 0) }
+        }
+        Row {
+            id: actionsExtraits
+            anchors { top: titrePlaylist.bottom; topMargin: Jetons.u }
+            visible: vuePlaylists.surExtraits
+            Bouton { texte: "Tout lire"; principal: true; encre: hote.rayonCourant.encre; onClique: hote.lireExtraits(vuePlaylists.extraits, 0) }
+        }
+        ListView {
+            id: listeExtraits
+            visible: vuePlaylists.surExtraits
+            anchors { left: parent.left; right: parent.right; top: actionsExtraits.bottom; bottom: parent.bottom; topMargin: Jetons.u }
+            clip: true
+            model: vuePlaylists.extraits
+            delegate: Rectangle {
+                id: extrait
+                required property var modelData
+                required property int index
+                width: ListView.view.width
+                height: 3.4 * Jetons.u
+                color: survolExtrait.hovered ? Jetons.surface : "transparent"
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
+                Rectangle { id: origineExtrait; x: 0.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(extrait.modelData.rayon).encre }
+                Texte { anchors { left: origineExtrait.right; leftMargin: 0.9 * Jetons.u; right: boutonsExtrait.left; rightMargin: Jetons.u }
+                    y: 0.45 * Jetons.u; text: extrait.modelData.titre + (extrait.modelData.rayon === "Séries" ? " · " + extrait.modelData.sousTitre : "") }
+                Texte {
+                    anchors { left: origineExtrait.right; leftMargin: 0.9 * Jetons.u; right: boutonsExtrait.left; rightMargin: Jetons.u }
+                    y: 1.8 * Jetons.u; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u; font.features: ({ "tnum": 1 })
+                    text: "de " + Jetons.duree(extrait.modelData.debut) + " à " + Jetons.duree(extrait.modelData.fin) + " · dure " + Jetons.duree(extrait.modelData.fin - extrait.modelData.debut)
+                }
+                Row {
+                    id: boutonsExtrait
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    spacing: 0.3 * Jetons.u
+                    Bouton { texte: "Lire"; implicitHeight: 2.4 * Jetons.u; onClique: hote.lireExtraits([extrait.modelData], 0) }
+                    Bouton { texte: "Retirer"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.retirerExtrait(extrait.modelData.identifiant) }
+                }
+                HoverHandler { id: survolExtrait }
+            }
+        }
+        Texte {
+            visible: vuePlaylists.choisie > 0 && listeElements.count === 0
+            anchors { top: phraseRegle.visible ? phraseRegle.bottom : titrePlaylist.bottom; topMargin: Jetons.u; left: parent.left; right: parent.right }
+            wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Jetons.texte2
+            text: vuePlaylists.parRegles ? "Aucun titre ne répond à cette phrase pour l'instant. La playlist se remplira seule dès qu'un titre y répondra." : "Cette playlist est vide. Dans un rayon, faites glisser un titre vers le volet qui apparaît à droite, ou faites un clic droit sur le titre."
+        }
+        ListView {
+            id: listeElements
+            visible: !vuePlaylists.surExtraits
+            anchors { left: parent.left; right: parent.right; top: actionsPlaylist.bottom; bottom: parent.bottom; topMargin: Jetons.u }
+            clip: true
+            model: modeleElements
+            delegate: Rectangle {
+                id: element
+                required property string chemin
+                required property string titre
+                required property string sousTitre
+                required property string rayon
+                required property real duree
+                required property int index
+                width: ListView.view.width
+                height: 3.4 * Jetons.u
+                color: survolElement.hovered ? Jetons.surface : "transparent"
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
+                // Pastille à l'encre du rayon d'origine : une playlist mêle les rayons.
+                Rectangle { id: origine; x: 0.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(element.rayon).encre }
+                Texte { anchors { left: origine.right; leftMargin: 0.9 * Jetons.u; right: boutonsElement.left; rightMargin: Jetons.u }
+    y: 0.45 * Jetons.u; text: element.titre }
+                Texte {
+                    anchors { left: origine.right; leftMargin: 0.9 * Jetons.u; right: boutonsElement.left; rightMargin: Jetons.u }
+                    y: 1.8 * Jetons.u; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u
+                    text: element.rayon + (element.duree > 0 ? " · " + Jetons.duree(element.duree) : "")
+                }
+                Row {
+                    id: boutonsElement
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    spacing: 0.3 * Jetons.u
+                    Bouton { texte: "Lire"; implicitHeight: 2.4 * Jetons.u; onClique: hote.lire(bibliotheque.cheminsPlaylist(), element.index) }
+                    Bouton { visible: !vuePlaylists.parRegles; texte: "Monter"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.deplacerElement(element.index, element.index - 1) }
+                    Bouton { visible: !vuePlaylists.parRegles; texte: "Descendre"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.deplacerElement(element.index, element.index + 1) }
+                    Bouton { visible: !vuePlaylists.parRegles; texte: "Retirer"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.retirerElement(element.index) }
+                }
+                HoverHandler { id: survolElement }
+            }
+        }
+    }
+}
