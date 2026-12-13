@@ -719,3 +719,7 @@ Vérifications demandées par Cédric avant de reprendre le plan (`FEUILLE_DE_RO
 - **Écoute pendant une lecture** : l'épisode joue, l'écoute va au bout (11 sur 13) et le bouton « Passer le générique » apparaît en cours de lecture.
 - **Barres** : mouvement vu sur deux captures à 350 ms d'écart, mode canapé vu, textes « Lecture des dossiers » et « Images et durées » contrôlés par l'essai automatique. Les dix essais passent.
 - **Toujours pas vérifié** : le Mac ; le texte « Fiches en ligne » à l'écran ; le rythme de la vague à l'œil (à juger par Cédric).
+
+## Feuille de route (2026-12-13)
+
+`FEUILLE_DE_ROUTE.md`, à la racine, donne l'ordre de la suite, arrêté avec Cédric : B1 (tout à la télécommande), C1 (vraie date et « moments »), B2 (télécommande sur téléphone), C2, C3, B3, C4, puis le serveur léger en lot 8. Maquettes validées : frise des vidéos perso (`maquette/index.html`) et télécommande (`maquette/telephone.html`). Le point 1 de la feuille (0.17) est fait ; les builds attendent l'accord de Cédric.
