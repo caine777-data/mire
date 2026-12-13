@@ -192,7 +192,10 @@ def telecharger_installeur(adresse: str, empreinte: str, destination: Path, avan
 def lancer_installeur(chemin: Path) -> None:
     """Lance l'installeur détaché de Mire, qui peut alors se fermer sans l'emporter. Lève OSError s'il ne démarre pas."""
     detache = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    subprocess.Popen([str(chemin), *OPTIONS_INSTALLEUR], creationflags=detache, close_fds=True)
+    # Sans effet pour une appli compilée en dossier, comme Mire aujourd'hui ; indispensable si elle passait en un seul
+    # fichier : l'appli relancée par l'installeur hériterait sinon du dossier temporaire de celle qui se ferme.
+    environnement = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+    subprocess.Popen([str(chemin), *OPTIONS_INSTALLEUR], creationflags=detache, close_fds=True, env=environnement)
 
 
 class Veille(QObject):

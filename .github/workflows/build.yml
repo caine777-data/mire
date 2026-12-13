@@ -190,6 +190,60 @@ jobs:
           begin
             Result := WizardSilent;
           end;
+
+          { Vrai si l'executable installe peut etre remplace : tant qu'un
+            processus de Mire tourne, Windows refuse de l'ouvrir en ecriture. }
+          function ExecutableLibre: Boolean;
+          var
+            Chemin: String;
+            Flux: TFileStream;
+          begin
+            Result := True;
+            Chemin := ExpandConstant('{app}\Mire.exe');
+            if FileExists(Chemin) then
+            begin
+              try
+                Flux := TFileStream.Create(Chemin, fmOpenReadWrite or fmShareExclusive);
+                Flux.Free;
+              except
+                Result := False;
+              end;
+            end;
+          end;
+
+          function AttendreExecutableLibre(Secondes: Integer): Boolean;
+          var
+            Passages: Integer;
+          begin
+            Passages := 0;
+            while (not ExecutableLibre) and (Passages < Secondes * 2) do
+            begin
+              Sleep(500);
+              Passages := Passages + 1;
+            end;
+            Result := ExecutableLibre;
+          end;
+
+          { Mise a jour lancee par Mire (installeur silencieux) : sa fenetre
+            vient de se fermer, mais son processus peut mettre quelques secondes
+            a disparaitre (arret de mpv, depot de la synchronisation sur un NAS
+            lent) ou rester en vie sans fenetre. Sans cette attente, le
+            remplacement echoue et l'installeur annule tout (constate sur Pod
+            Televerseur 3.9.1). On attend d'abord, puis on ferme ce qui reste :
+            l'utilisateur a deja accepte la fermeture. Rien de tout cela dans une
+            installation ordinaire, ou Inno Setup pose lui-meme la question. }
+          function PrepareToInstall(var NeedsRestart: Boolean): String;
+          var
+            Code: Integer;
+          begin
+            Result := '';
+            if WizardSilent and (not AttendreExecutableLibre(10)) then
+            begin
+              Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Mire.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+              if not AttendreExecutableLibre(20) then
+                Result := 'Mire est encore ouverte. Fermez-la, puis relancez l''installation.';
+            end;
+          end;
           "@
           Set-Content -Path "Mire.iss" -Value $iss -Encoding UTF8
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "Mire.iss"
