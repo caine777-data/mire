@@ -16,6 +16,18 @@ Item {
     readonly property real petit: (Jetons.canape ? 0.95 : 0.85) * Jetons.u
     readonly property int imagesMosaique: 3
     signal lire(var chemins, int rang)
+    // Étiquettes : les filtres au-dessus de la frise, et la demande d'étiqueter des vidéos (le volet est à la fenêtre).
+    property var filtres: []            // [{ nom, nombre }] : les étiquettes en usage dans le rayon
+    property string filtre: ""          // "" : tout ; sinon un nom d'étiquette, ou la valeur « sans étiquette »
+    property string sansEtiquette: ""   // la valeur de filtre « sans étiquette », donnée par la bibliothèque
+    signal etiqueter(var chemins, string titre)
+    function titreDe(moment) { return (moment.cle ? moment.jour + " " + moment.annee : moment.jour) + " · " + nombreDit(moment.clips.length) }
+    // Touche Menu (ou M) et clic droit : étiqueter ce qui est sous la main, y compris un moment d'une seule vidéo, qui ne s'ouvre pas.
+    function toucheMenu(event, chemins, titre) {
+        if (event.key !== Qt.Key_Menu && event.key !== Qt.Key_M) return
+        etiqueter(chemins, titre)
+        event.accepted = true
+    }
 
     function chemins(moment) { return moment.clips.map(c => c.chemin) }
     function nombreDit(n) { return n + (n > 1 ? " vidéos" : " vidéo") }
@@ -57,10 +69,41 @@ Item {
         border.color: Jetons.crete
     }
 
+    // Filtres par étiquette : absents tant qu'aucune étiquette n'existe, pour ne pas montrer une barre vide.
+    ListView {
+        id: barreFiltres
+        readonly property var choix: [{ nom: "Toutes", valeur: "" }].concat(frise.filtres.map(e => ({ nom: e.nom, valeur: e.nom })),
+                                                                             [{ nom: "Sans étiquette", valeur: frise.sansEtiquette }])
+        visible: frise.filtres.length > 0
+        anchors { left: parent.left; right: parent.right; top: parent.top; rightMargin: frise.marge }
+        height: visible ? 2.9 * Jetons.u : 0
+        orientation: ListView.Horizontal
+        spacing: 0.5 * Jetons.u
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        keyNavigationEnabled: false
+        model: choix
+        delegate: Bouton {
+            required property var modelData
+            required property int index
+            principal: frise.filtre === modelData.valeur
+            encre: frise.encre
+            texte: modelData.nom
+            onClique: frise.filtre = modelData.valeur
+            onActiveFocusChanged: if (activeFocus) barreFiltres.positionViewAtIndex(index, ListView.Contain)
+        }
+    }
+    Texte {
+        visible: frise.filtre !== "" && frise.donnees.lignes.length === 0
+        anchors { top: barreFiltres.bottom; topMargin: 1.5 * Jetons.u }
+        color: Jetons.texte2
+        text: "Aucune vidéo ne correspond à ce filtre."
+    }
+
     ListView {
         id: liste
         property Item premiereCarte: null
-        anchors.fill: parent
+        anchors { fill: parent; topMargin: barreFiltres.visible ? barreFiltres.height + Jetons.u : 0 }
         clip: true
         // Assez de marge hors écran pour que les flèches trouvent la ligne voisine déjà construite.
         cacheBuffer: Math.max(0, height * 2)
@@ -177,6 +220,7 @@ Item {
                                 onActiveFocusChanged: if (activeFocus) frise.dernierFocus = carte
                                 Keys.onReturnPressed: frise.activer(modelData)
                                 Keys.onEnterPressed: frise.activer(modelData)
+                                Keys.onPressed: event => frise.toucheMenu(event, frise.chemins(modelData), frise.titreDe(modelData))
                                 Item {
                                     id: mosaique
                                     width: parent.width
@@ -210,10 +254,11 @@ Item {
                                     anchors { top: mosaique.bottom; topMargin: 0.5 * Jetons.u }
                                     width: parent.width
                                     Texte { width: parent.width; text: carte.modelData.jour; graisse: 600 }
-                                    Texte { width: parent.width; color: Jetons.texte2; taille: frise.petit; text: frise.dureeDite(carte.modelData.duree) }
+                                    Texte { width: parent.width; color: Jetons.texte2; taille: frise.petit; text: frise.dureeDite(carte.modelData.duree) + (carte.modelData.etiquettes.length ? " · " + carte.modelData.etiquettes.join(", ") : "") }
                                 }
                                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                                 TapHandler { onTapped: frise.activer(carte.modelData) }
+                                TapHandler { acceptedButtons: Qt.RightButton; onTapped: frise.etiqueter(frise.chemins(carte.modelData), frise.titreDe(carte.modelData)) }
                             }
                         }
                     }
@@ -236,12 +281,20 @@ Item {
                                 width: parent.width
                                 height: boutonTraite.height
                                 Column {
-                                    anchors { left: parent.left; right: boutonTraite.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
+                                    anchors { left: parent.left; right: boutonEtiquettes.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
                                     Texte { width: parent.width; graisse: 600; text: detail.visible ? mois.momentOuvert.jour + " " + mois.momentOuvert.annee : "" }
                                     Texte {
                                         width: parent.width; color: Jetons.texte2; taille: frise.petit
-                                        text: detail.visible ? "de " + mois.momentOuvert.debut + " à " + mois.momentOuvert.fin + " · " + frise.nombreDit(mois.momentOuvert.clips.length) : ""
+                                        text: detail.visible ? "de " + mois.momentOuvert.debut + " à " + mois.momentOuvert.fin + " · " + frise.nombreDit(mois.momentOuvert.clips.length)
+                                              + (mois.momentOuvert.etiquettes.length ? " · " + mois.momentOuvert.etiquettes.join(", ") : "") : ""
                                     }
+                                }
+                                Bouton {
+                                    id: boutonEtiquettes
+                                    anchors { right: boutonTraite.left; rightMargin: 0.6 * Jetons.u }
+                                    texte: "Étiquettes"
+                                    onClique: frise.etiqueter(frise.chemins(mois.momentOuvert), frise.titreDe(mois.momentOuvert))
+                                    onActiveFocusChanged: if (activeFocus) frise.dernierFocus = boutonEtiquettes
                                 }
                                 Bouton {
                                     id: boutonTraite
@@ -269,6 +322,8 @@ Item {
                                         onActiveFocusChanged: if (activeFocus) frise.dernierFocus = clip
                                         Keys.onReturnPressed: lancer()
                                         Keys.onEnterPressed: lancer()
+                                        readonly property string titreClip: mois.momentOuvert ? mois.momentOuvert.jour + " " + mois.momentOuvert.annee + (modelData.heure ? ", " + modelData.heure : "") : ""
+                                        Keys.onPressed: event => frise.toucheMenu(event, [modelData.chemin], titreClip)
                                         Vignette { id: imageClip; width: parent.width; height: width * 9 / 16; source: clip.modelData.vignette }
                                         // Hors de la vignette, qui rogne ce qui dépasse d'elle.
                                         Item { anchors.fill: imageClip; Cadre { visible: clip.activeFocus } }
@@ -277,10 +332,11 @@ Item {
                                             anchors { top: imageClip.bottom; topMargin: 0.4 * Jetons.u }
                                             width: parent.width
                                             Texte { width: parent.width; text: clip.modelData.heure || clip.modelData.titre; graisse: 600 }
-                                            Texte { width: parent.width; color: Jetons.texte2; taille: frise.petit; text: frise.dureeDite(clip.modelData.duree) }
+                                            Texte { width: parent.width; color: Jetons.texte2; taille: frise.petit; text: frise.dureeDite(clip.modelData.duree) + (clip.modelData.etiquettes.length ? " · " + clip.modelData.etiquettes.join(", ") : "") }
                                         }
                                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                                         TapHandler { onTapped: clip.lancer() }
+                                        TapHandler { acceptedButtons: Qt.RightButton; onTapped: frise.etiqueter([clip.modelData.chemin], clip.titreClip) }
                                     }
                                 }
                             }

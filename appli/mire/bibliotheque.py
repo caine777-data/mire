@@ -25,7 +25,7 @@ from pathlib import Path
 import mpv
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 
-from mire import ecoute, generiques
+from mire import ecoute, etiquettes, generiques
 from mire.dates import ORIGINE_INTERNE, date_dans_metadonnees, date_de_tournage
 from mire.moments import composer_frise
 from mire.noms import analyser
@@ -98,6 +98,8 @@ COLONNES_AJOUTEES = {
     "absent_depuis": "REAL NOT NULL DEFAULT 0",
 }
 # Les titres dont le fichier est là : c'est ce que montrent les rayons, la recherche, les chaînes et les playlists.
+# La recherche trouve aussi par étiquette : « mamie » ramène les vidéos qui portent ce mot.
+PAR_ETIQUETTE = " OR chemin IN (SELECT chemin FROM etiquettes WHERE retiree = 0 AND nom LIKE ?)"
 VUE_PRESENTS = "CREATE VIEW presents AS SELECT * FROM medias WHERE absent_depuis = 0"
 
 SCHEMA = """
@@ -297,6 +299,7 @@ class Bibliotheque(QObject):
     _saison_ecoutee = Signal(list, list)            # empreintes nouvelles (chemin, octets), génériques (chemin, début, fin) de la saison
     _episode_ecoute = Signal(str, bytes)            # chemin, empreinte : noté tout de suite, une écoute interrompue ne perd rien
     _ecoute_finie = Signal()
+    etiquettesChanged = Signal()                    # une étiquette posée ou retirée, ici ou par la synchronisation
     activiteChanged = Signal()                      # un travail de fond commence, avance ou finit : les barres de l'en-tête le montrent
     ecouteChanged = Signal()                        # l'écoute des génériques a avancé : la page Réglages relit ce qu'il reste
     playlistChanged = Signal()
@@ -311,6 +314,7 @@ class Bibliotheque(QObject):
         self._base = sqlite3.connect(dossier_donnees / "mire.sqlite")
         self._base.row_factory = sqlite3.Row
         self._base.executescript(SCHEMA)
+        self._base.executescript(etiquettes.SCHEMA)
         self._ajouter_colonnes_manquantes()
 
         self.modele_rayon = ModeleMedias(self)
@@ -832,14 +836,40 @@ class Bibliotheque(QObject):
         self._rafraichir_media(chemin)
         self._charger_accueil()
 
-    @Slot(result="QVariant")
-    def frisePerso(self) -> dict:
-        """Le rayon Vidéos perso en frise : années, mois, moments d'un même jour, et le moment de « Ce jour-là »."""
+    @Slot(str, result="QVariant")
+    def frisePerso(self, filtre: str) -> dict:
+        """Le rayon Vidéos perso en frise : années, mois, moments d'un même jour, et le moment de « Ce jour-là ».
+
+        filtre : "" pour tout, etiquettes.SANS_ETIQUETTE, ou le nom d'une étiquette.
+        """
         videos = self._base.execute(
             "SELECT chemin, titre, tournage, duree, vignette FROM presents WHERE rayon = ? AND genre = 'video'", (RAYON_PERSO,)).fetchall()
+        posees = etiquettes.par_chemin(self._base)
         # Même forme d'adresse que pour les cartes : l'interface charge l'image telle quelle.
         adresse = lambda vignette: QUrl.fromLocalFile(vignette).toString() if vignette else ""  # noqa: E731
-        return composer_frise([{**dict(v), "vignette": adresse(v["vignette"])} for v in videos], self.aujourdhui())
+        gardees = etiquettes.garder([dict(v) for v in videos], posees, filtre)
+        return composer_frise([{**v, "vignette": adresse(v["vignette"]), "etiquettes": posees.get(v["chemin"], [])} for v in gardees], self.aujourdhui())
+
+    # --- Étiquettes libres (voir etiquettes.py) ---
+
+    @Slot(result="QVariantList")
+    def etiquettesPerso(self) -> list[dict]:
+        """Les étiquettes en usage dans les vidéos perso, pour les filtres de la frise."""
+        return etiquettes.connues(self._base, RAYON_PERSO)
+
+    @Slot(result=str)
+    def filtreSansEtiquette(self) -> str:
+        return etiquettes.SANS_ETIQUETTE
+
+    @Slot("QVariantList", result="QVariantList")
+    def etiquettesDe(self, chemins: list) -> list[dict]:
+        """Pour le volet d'étiquetage : chaque étiquette connue, portée par toutes ces vidéos, une partie ou aucune."""
+        return etiquettes.pour_selection(self._base, [str(c) for c in chemins])
+
+    @Slot("QVariantList", str, bool)
+    def etiqueter(self, chemins: list, nom: str, poser: bool) -> None:
+        (etiquettes.poser if poser else etiquettes.retirer)(self._base, [str(c) for c in chemins], nom, time.time())
+        self.etiquettesChanged.emit()
 
     @Slot(str, result="QVariantMap")
     def infos(self, chemin: str) -> dict:
@@ -1072,8 +1102,8 @@ class Bibliotheque(QObject):
         if not texte.strip():
             return []
         lignes = self._base.execute(
-            "SELECT chemin, titre, sous_titre, rayon, duree FROM presents WHERE titre LIKE ? OR sous_titre LIKE ? "
-            "ORDER BY titre COLLATE NOCASE LIMIT ?", (f"%{texte.strip()}%",) * 2 + (limite,))
+            f"SELECT chemin, titre, sous_titre, rayon, duree FROM presents WHERE titre LIKE ? OR sous_titre LIKE ?{PAR_ETIQUETTE} "
+            "ORDER BY titre COLLATE NOCASE LIMIT ?", (f"%{texte.strip()}%",) * 3 + (limite,))
         return [dict(ligne) for ligne in lignes]
 
     @Slot(str)
@@ -1085,8 +1115,8 @@ class Bibliotheque(QObject):
         colonnes = ", ".join(COLONNES)
         if self._recherche:
             lignes = self._base.execute(
-                f"SELECT {colonnes} FROM presents WHERE titre LIKE ? OR sous_titre LIKE ? ORDER BY titre COLLATE NOCASE",
-                (f"%{self._recherche}%",) * 2,
+                f"SELECT {colonnes} FROM presents WHERE titre LIKE ? OR sous_titre LIKE ?{PAR_ETIQUETTE} ORDER BY titre COLLATE NOCASE",
+                (f"%{self._recherche}%",) * 3,
             ).fetchall()
         elif self._rayon_affiche == RAYON_SERIES and self._serie_ouverte:
             lignes = self._base.execute(

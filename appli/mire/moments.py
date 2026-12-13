@@ -6,6 +6,7 @@ d'une traite. Ce module ne fait que du calcul à partir de lignes déjà lues en
 il se teste seul (essais/test_moments.py). La date de chaque clip vient de dates.py.
 """
 
+from collections import Counter
 from datetime import date, datetime
 
 NOMS_MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
@@ -17,7 +18,8 @@ SANS_DATE = 0       # année donnée aux clips dont on ne sait rien : ils fermen
 def _clip(video: dict) -> dict:
     """Ce que l'interface montre d'un clip dans un moment ouvert."""
     heure = datetime.fromtimestamp(video["tournage"]).strftime("%H:%M") if video["tournage"] else ""
-    return {"chemin": video["chemin"], "titre": video["titre"], "heure": heure, "duree": video["duree"], "vignette": video["vignette"]}
+    return {"chemin": video["chemin"], "titre": video["titre"], "heure": heure, "duree": video["duree"], "vignette": video["vignette"],
+            "etiquettes": video.get("etiquettes", [])}
 
 
 def _moment(jour: date | None, videos: list[dict]) -> dict:
@@ -29,6 +31,8 @@ def _moment(jour: date | None, videos: list[dict]) -> dict:
         "annee": jour.year if jour else SANS_DATE,
         "debut": clips[0]["heure"], "fin": clips[-1]["heure"],
         "duree": sum(c["duree"] for c in clips),
+        # Les étiquettes du moment : celles d'au moins un de ses clips, les plus portées d'abord.
+        "etiquettes": [nom for nom, _ in Counter(n for c in clips for n in c["etiquettes"]).most_common()],
         "clips": clips,
     }
 

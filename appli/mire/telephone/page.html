@@ -192,6 +192,7 @@ const $ = id => document.getElementById(id);
 
 // --- Constantes : durées en millisecondes, clés et messages ---
 const CLE_JETON = 'mire.jeton';
+const PERIODE_ETAT_MAX_MS = 15000;   // sans réponse, les essais s'espacent jusqu'à ce plafond
 const PERIODE_ETAT_MS = 1000;       // relecture de l'état tant que la page est visible
 const DELAI_REPETITION_MS = 400;    // attente avant la première répétition d'une flèche maintenue
 const PERIODE_REPETITION_MS = 150;  // puis une répétition toutes les 150 ms
@@ -349,7 +350,15 @@ async function relireEtat() {
 }
 
 // Pas de relecture en arrière-plan : on économise la batterie du téléphone et le poste.
-setInterval(() => { if (document.visibilityState === 'visible') relireEtat(); }, PERIODE_ETAT_MS);
+// Quand Mire ne répond plus (fermé, veille), on espace les essais au lieu de frapper chaque seconde à une porte close.
+function attenteAvantRelecture() {
+  return Math.min(PERIODE_ETAT_MS * 2 ** echecsDeSuite, PERIODE_ETAT_MAX_MS);
+}
+async function relireEnBoucle() {
+  if (document.visibilityState === 'visible') await relireEtat();
+  setTimeout(relireEnBoucle, attenteAvantRelecture());
+}
+setTimeout(relireEnBoucle, PERIODE_ETAT_MS);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') relireEtat(); });
 
 // --- Commandes ---

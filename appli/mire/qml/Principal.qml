@@ -457,7 +457,7 @@ ApplicationWindow {
     Shortcut { sequences: ["Menu", "M"]; enabled: Jetons.canape && grille.activeFocus && grille.currentItem !== null
         onActivated: { menuCarte.chemin = grille.currentItem.model.chemin; menuCarte.popup(grille.currentItem, Jetons.u, Jetons.u) } }
     // Télécommande : Retour remonte d'un cran dans la bibliothèque (voir retour()). Un champ de saisie garde son Retour arrière.
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus; onActivated: fenetre.remonter() }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible; onActivated: fenetre.remonter() }
     // En passant en mode canapé, et au démarrage dans ce mode, le focus se pose sur la colonne : sans lui, aucune flèche ne mène nulle part.
     // Le mode est gardé d'un lancement à l'autre : une télécommande ne peut pas cliquer sur « Canapé ».
     Connections {
@@ -484,6 +484,11 @@ ApplicationWindow {
     }
 
     // Menu d'une carte : même service que le glisser-déposer, au clavier ou au clic droit.
+    VoletEtiquettes {
+        id: voletEtiquettes
+        // Au retour, le focus revient dans le contenu : sans cela la télécommande n'aurait plus rien sous la main.
+        onClosed: if (Jetons.canape) Qt.callLater(fenetre.entrerContenu)
+    }
     Menu {
         id: menuCarte
         property string chemin: ""
@@ -497,6 +502,10 @@ ApplicationWindow {
             }
             onObjectAdded: (rang, objet) => menuCarte.insertItem(rang, objet)
             onObjectRemoved: (rang, objet) => menuCarte.removeItem(objet)
+        }
+        MenuItem {
+            text: "Étiquettes…"
+            onTriggered: voletEtiquettes.ouvrir([menuCarte.chemin], bibliotheque.infos(menuCarte.chemin).titre || "")
         }
         MenuItem {
             text: "Nouvelle playlist avec ce titre"
@@ -784,6 +793,9 @@ ApplicationWindow {
                     width: Math.min(implicitWidth, (boutonSansFiche.visible ? boutonSansFiche.x : boutonFrise.visible ? boutonFrise.x : boutonDossier.visible ? boutonDossier.x : parent.width) - 1.2 * Jetons.u)
                     text: fenetre.vue === "recherche" ? "« " + saisie.text + " »" : fenetre.serieOuverte || fenetre.rayonCourant.nom
                     taille: 2.6 * Jetons.u
+                    // En mode canapé les boutons de droite grossissent : le titre rétrécit plutôt que d'être coupé.
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 1.5 * Jetons.u
                 }
                 // Tant que des jaquettes arrivent, on le dit : sinon les cartes semblent changer toutes seules.
                 Texte {
@@ -842,10 +854,20 @@ ApplicationWindow {
                     onLire: (chemins, rang) => fenetre.lire(chemins, rang, chemins.length > 1)
                     Keys.onPressed: event => fenetre.toucheSpatiale(event, frisePerso, fenetre.focusRail, () => boutonFrise.forceActiveFocus())
                     // Relue à l'arrivée sur le rayon, puis au fil des sondes : une durée ou une date vient d'être lue.
-                    function relire() { if (visible) charger(bibliotheque.frisePerso()) }
+                    function relire() {
+                        if (!visible) return
+                        filtres = bibliotheque.etiquettesPerso()
+                        // L'étiquette du filtre vient d'être retirée partout : on revient à tout, sinon la frise resterait vide sans raison visible.
+                        if (filtre !== "" && filtre !== sansEtiquette && !filtres.some(e => e.nom === filtre)) { filtre = ""; return }
+                        charger(bibliotheque.frisePerso(filtre))
+                    }
+                    sansEtiquette: bibliotheque.filtreSansEtiquette()
+                    onFiltreChanged: relire()
+                    onEtiqueter: (chemins, titre) => voletEtiquettes.ouvrir(chemins, titre)
                     onVisibleChanged: relire()
                     Timer { id: relectureFrise; interval: 1500; onTriggered: frisePerso.relire() }
-                    Connections { target: bibliotheque; function onMediaMesure() { relectureFrise.start() } function onParcoursFini() { relectureFrise.start() } }
+                    Connections { target: bibliotheque; function onMediaMesure() { relectureFrise.start() } function onParcoursFini() { relectureFrise.start() }
+                                  function onEtiquettesChanged() { frisePerso.relire() } }
                 }
                 GridView {
                     id: grille
@@ -1522,6 +1544,7 @@ ApplicationWindow {
     Timer {
         interval: essai.delaiCapture || (essai.lire ? 5500 : 8000)
         running: essai.capture !== ""
+        // Un volet ou un menu ouvert vit au-dessus de la scène et n'est pas dans cette image : pour eux, le geste d'essai « photo ».
         onTriggered: scene.grabToImage(resultat => {
             resultat.saveToFile(essai.capture)
             if (essai.quitter) fenetre.close()

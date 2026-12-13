@@ -14,10 +14,14 @@ pile relevée par faulthandler).
 Format : « délai_ms:geste:x,y » séparés par des points-virgules, gestes
 « clic », « appui » et « relache ». Une touche s'écrit « délai_ms:touche:Nom », avec le nom
 que lui donne Qt (Up, Down, Space, Return...). La molette s'écrit « délai_ms:molette:x,y,crans »
-(crans négatifs pour descendre). Une action de la télécommande sur téléphone s'écrit « délai_ms:telecommande:action » (ou « action=valeur ») :
+(crans négatifs pour descendre). Une action de la télécommande sur téléphone s'écrit « délai_ms:telecommande:action » (ou « action=valeur »), un clic droit « délai_ms:clicdroit:x,y », un texte tapé « délai_ms:texte:mot »,
+une photo de toute la fenêtre « délai_ms:photo:nom » (rangée à côté de MIRE_CAPTURE) :
 elle entre là où le serveur la remet à l'interface, sans passer par le réseau. Exemple :
     MIRE_GESTES=6000:clic:1148,144;7000:appui:1200,60;9000:relache:1200,60;9500:touche:Up
 """
+
+import os
+from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import QKeyEvent, QMouseEvent, QWheelEvent
@@ -28,9 +32,9 @@ _APPUI, _RELACHE = QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease
 _GESTES = {"clic": (_APPUI, _RELACHE), "appui": (_APPUI,), "relache": (_RELACHE,)}
 
 
-def _souris(fenetre, natures: tuple, position: QPoint) -> None:
-    """Dépose un appui, un relâchement ou les deux du bouton gauche, à cet endroit de la fenêtre."""
-    gauche, aucun = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+def _souris(fenetre, natures: tuple, position: QPoint, gauche=Qt.MouseButton.LeftButton) -> None:
+    """Dépose un appui, un relâchement ou les deux d'un bouton (le gauche, sauf mention), à cet endroit de la fenêtre."""
+    aucun = Qt.MouseButton.NoButton
     for nature in natures:
         # Pendant un appui le bouton est tenu ; au relâchement il ne l'est plus.
         tenus = gauche if nature == _APPUI else aucun
@@ -42,6 +46,13 @@ def _touche(fenetre, touche: Qt.Key) -> None:
     """Dépose l'appui puis le relâchement d'une touche."""
     for nature in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
         QCoreApplication.postEvent(fenetre, QKeyEvent(nature, touche, Qt.KeyboardModifier.NoModifier))
+
+
+def _ecrire(fenetre, texte: str) -> None:
+    """Tape un texte, caractère par caractère, là où est le focus (un champ de saisie)."""
+    for caractere in texte:
+        for nature in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+            QCoreApplication.postEvent(fenetre, QKeyEvent(nature, Qt.Key.Key_unknown, Qt.KeyboardModifier.NoModifier, caractere))
 
 
 def _tourner_molette(fenetre, position: QPoint, crans: int) -> None:
@@ -64,6 +75,19 @@ def programmer_gestes(fenetre, description: str, telecommande=None) -> None:
         if geste == "telecommande":
             # « action=valeur » pour celles qui en portent une (chaine=3).
             QTimer.singleShot(int(delai), lambda a=position: telecommande.recevoir(*a.split("=", 1)))
+            continue
+        if geste == "photo":
+            # Toute la fenêtre, volets et menus compris (la capture ordinaire ne prend que la scène). Pas pendant une lecture :
+            # le fil d'interface attendrait le fil de rendu, qui attend lui-même Python (voir AGENTS.md, blocage élucidé).
+            cible = Path(os.environ["MIRE_CAPTURE"]).with_name(position + ".png")
+            QTimer.singleShot(int(delai), lambda c=cible: fenetre.grabWindow().save(str(c)))
+            continue
+        if geste == "texte":
+            QTimer.singleShot(int(delai), lambda t=position: _ecrire(fenetre, t))
+            continue
+        if geste == "clicdroit":
+            x, y = (int(v) for v in position.split(","))
+            QTimer.singleShot(int(delai), lambda p=QPoint(x, y): _souris(fenetre, (_APPUI, _RELACHE), p, Qt.MouseButton.RightButton))
             continue
         if geste == "molette":
             x, y, crans = (int(v) for v in position.split(","))

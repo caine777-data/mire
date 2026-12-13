@@ -26,6 +26,8 @@ from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 
+from mire import etiquettes
+
 FORMAT = 1                       # change si le contenu du fichier change de sens : un autre format est ignoré
 PREFIXE_FICHIER = "mire-"
 CLE_REGLAGE = "synchro_dossier"
@@ -73,7 +75,7 @@ def _index(base: sqlite3.Connection) -> dict[str, sqlite3.Row]:
 # --- Ce que ce poste partage, et ce qu'il retient des autres ---
 
 def exporter(base: sqlite3.Connection) -> dict:
-    """État de ce poste : positions des titres déjà lus, et playlists."""
+    """État de ce poste : positions des titres déjà lus, playlists et étiquettes."""
     sources = sources_suivies(base)
     positions = {}
     for ligne in base.execute("SELECT chemin, position, duree, vu, lu_le FROM medias WHERE lu_le > 0"):
@@ -85,7 +87,8 @@ def exporter(base: sqlite3.Connection) -> dict:
         chemins = base.execute("SELECT chemin FROM elements WHERE playlist = ? ORDER BY rang", (playlist["id"],))
         titres = [cle for cle in (cle_portable(e["chemin"], sources) for e in chemins) if cle]
         playlists.append({"cle": playlist["cle"], "nom": playlist["nom"], "modifie": playlist["modifie"], "titres": titres})
-    return {"format": FORMAT, "positions": positions, "playlists": playlists}
+    return {"format": FORMAT, "positions": positions, "playlists": playlists,
+            "etiquettes": etiquettes.exporter(base, lambda chemin: cle_portable(chemin, sources))}
 
 
 def integrer(base: sqlite3.Connection, etat: dict) -> int:
@@ -104,6 +107,8 @@ def integrer(base: sqlite3.Connection, etat: dict) -> int:
         changements += 1
     for playlist in etat.get("playlists", []):
         changements += _integrer_playlist(base, playlist, index)
+    # Un poste d'une version sans étiquettes n'en envoie pas : la clé manque, rien ne change.
+    changements += etiquettes.integrer(base, etat.get("etiquettes", []), lambda cle: index[cle]["chemin"] if cle in index else "")
     base.commit()
     return changements
 
@@ -243,6 +248,7 @@ class Synchro(QObject):
         changements = sum(integrer(self._bibliotheque.base, etat) for etat in self._etats)
         if changements:
             self._bibliotheque.relire_tout()
+            self._bibliotheque.etiquettesChanged.emit()
         if silencieux:
             return
         noms = ", ".join(sorted(etat.get("nom", "?") for etat in self._etats))
