@@ -34,6 +34,10 @@ ApplicationWindow {
             else if (action === "sous_titres") lecteur.sousTitresSuivants()
             else if (action === "generique" && fenetre.dansGenerique) fenetre.passerGenerique()
             else if (action === "chaine") fenetre.ouvrirChaine(parseInt(valeur) || 0, -1)
+            else if (action === "soiree") fenetre.soiree = !fenetre.soiree
+            else if (action === "suite") fenetre.mettreALaSuite(valeur)
+            else if (action === "suite_monter") fenetre.monterDansLaSuite(parseInt(valeur))
+            else if (action === "suite_retirer") fenetre.retirerDeLaSuite(parseInt(valeur))
             // Le téléphone renvoie l'identifiant reçu de la recherche : on ne lit que ce que la bibliothèque connaît.
             else if (action === "lire" && bibliotheque.infos(valeur).chemin !== undefined) fenetre.lire([valeur], 0)
             fenetre.publierEtat()
@@ -43,7 +47,7 @@ ApplicationWindow {
         const son = lecteur.pistesSon.find(p => p.choisie), texte = lecteur.sousTitres.find(p => p.choisie)
         telecommande.publier({
             titre: enCours.titre || "", sousTitre: enCours.sousTitre || "", enLecture: lecteur.chemin !== "", enPause: lecteur.enPause,
-            position: lecteur.position, duree: lecteur.duree, dansGenerique: dansGenerique, muet: lecteur.muet, volume: lecteur.volume, chaine: chaineSuivie.numero || 0,
+            position: lecteur.position, duree: lecteur.duree, dansGenerique: dansGenerique, muet: lecteur.muet, volume: lecteur.volume, chaine: chaineSuivie.numero || 0, soiree: soiree, aSuivre: aSuivre.length,
             pisteSon: son ? son.libelle : "", sousTitres: texte ? texte.libelle : lecteur.sousTitres.length > 0 ? "Sous-titres : aucun" : ""
         })
     }
@@ -206,10 +210,42 @@ ApplicationWindow {
     property bool compare: false         // vrai tant que le bouton de comparaison est tenu
     readonly property int sautArriere: { reglages.version; return reglages.valeur("saut_arriere") }
     readonly property int sautAvant: { reglages.version; return reglages.valeur("saut_avant") }
+    // Soirée : voix relevées et écarts de volume resserrés, pour ne réveiller personne. Vaut pour la séance, pas pour un titre :
+    // rien n'est enregistré, et le réglage « Dialogues » de chaque titre revient dès qu'on l'éteint.
+    property bool soiree: false
+    onSoireeChanged: appliquerReglages()
     function appliquerReglages() {
-        if (enCours.chemin) lecteur.appliquer(reglages.effectifs(enCours.chemin, lecteur.sortieSon))
+        if (!enCours.chemin) return
+        const effectifs = reglages.effectifs(enCours.chemin, lecteur.sortieSon)
+        if (soiree) effectifs.dialogues = "soiree"
+        lecteur.appliquer(effectifs)
+    }
+    // --- File « À suivre » : des titres mis de côté pour passer après celui qui joue. Elle ne vit que le temps de la séance. ---
+    property var aSuivre: []
+    onASuivreChanged: telecommande.publierSuite(aSuivre)
+    function mettreALaSuite(chemin) {
+        if (bibliotheque.infos(chemin).chemin === undefined) return
+        // Rien ne joue : « à la suite » de rien, c'est maintenant.
+        if (lecteur.chemin === "") lire([chemin], 0)
+        else aSuivre = aSuivre.concat([chemin])
+    }
+    function monterDansLaSuite(rang) {
+        if (!(rang > 0 && rang < aSuivre.length)) return
+        const file = aSuivre.slice()
+        file.splice(rang - 1, 0, file.splice(rang, 1)[0])
+        aSuivre = file
+    }
+    function retirerDeLaSuite(rang) {
+        if (rang >= 0 && rang < aSuivre.length) aSuivre = aSuivre.filter((_, i) => i !== rang)
     }
     function finDeTitre() {
+        // La file « À suivre » passe avant tout : on a demandé ces titres exprès, même pendant une chaîne.
+        if (aSuivre.length > 0) {
+            const prochain = aSuivre[0]
+            aSuivre = aSuivre.slice(1)
+            lire([prochain], 0)
+            return
+        }
         if (enChaine) {
             // Un album passe morceau après morceau ; après le dernier, ou après un film, on revient à l'antenne.
             if (rangFile + 1 < file.length) { rangFile++; lancer(0) }
@@ -508,6 +544,10 @@ ApplicationWindow {
             }
             onObjectAdded: (rang, objet) => menuCarte.insertItem(rang, objet)
             onObjectRemoved: (rang, objet) => menuCarte.removeItem(objet)
+        }
+        MenuItem {
+            text: "Mettre à la suite"
+            onTriggered: fenetre.mettreALaSuite(menuCarte.chemin)
         }
         MenuItem {
             text: "Étiquettes…"

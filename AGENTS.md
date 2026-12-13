@@ -842,3 +842,14 @@ En mode canapé seulement ; le mode bureau est inchangé (vérifié : aucun focu
 - Interface : chaque partie de la phrase ouvre un menu (`menuRegle`, défilant au-delà de 60 % de la hauteur) au lieu de faire défiler les choix ; choix courant en gras ; Retour ferme le menu en mode canapé.
 - Essais : `test_regles.py` à 31 contrôles. Vu à l'écran : phrase à neuf parties, menu du rayon, choix au clavier, liste recomposée.
 - NON vérifié : menu des genres et des séries sur une vraie bibliothèque (les données d'essai perso n'en ont pas), menu à la télécommande.
+
+## 0.27.0 (2026-12-13) : B3, file « À suivre » et mode Soirée
+
+- **File « À suivre »** (`Principal.qml` : `aSuivre`, `mettreALaSuite`, `monterDansLaSuite`, `retirerDeLaSuite`) : des titres mis de côté pour passer après celui qui joue. Elle ne vit que le temps de la séance (rien en base). `finDeTitre` la sert avant tout le reste, même pendant une chaîne (lire un titre de la file fait quitter la chaîne). Si rien ne joue, « mettre à la suite » lance le titre. Sur le poste : entrée « Mettre à la suite » du menu de la carte (clic droit).
+- **Soirée** (`fenetre.soiree`, filtre `soiree` de `reglages_mpv.FILTRES_DIALOGUES` : voix relevées + écarts de volume resserrés ; `MODES_QUI_EGALISENT`) : vaut pour la séance, rien n'est enregistré, le réglage « Dialogues » de chaque titre revient quand on l'éteint.
+- **Télécommande** : actions `soiree`, `suite` (valeur = chemin), `suite_monter` et `suite_retirer` (valeur = rang) ; état `soiree` et `aSuivre` ; liste `suite` (`suite_pour_telephone`, `Bibliotheque.decrire_chemins`) ; `Telecommande.publierSuite` / `suite()`.
+- **Page du téléphone** (exécutant Sonnet, relue) : touche « Soirée », bouton « + » dans la recherche (coche 1,5 s), quatrième onglet « À suivre (n) » avec ↑ et ×.
+- **Essais** : `test_telecommande.py` à 32 contrôles ; `essais_gestes.py` accepte un chemin Windows comme valeur d'un geste.
+- **Vérifié** : dans la vraie appli, un titre lu puis deux mis à la suite, le second monté, passent dans le bon ordre, Soirée posée sans refus de mpv ; page en format téléphone contre le vrai serveur (Soirée, « + », file de 3, monter, retirer, compteur de l'onglet).
+- **NON vérifié** : l'effet du filtre Soirée à l'oreille, un vrai téléphone, « Mettre à la suite » du menu à l'écran.
+- **Pas fait** : aucun bouton ni témoin « Soirée » sur le poste lui-même (seul le téléphone le montre), file invisible sur le poste, file perdue à la fermeture. À proposer à Cédric.

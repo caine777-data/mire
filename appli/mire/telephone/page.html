@@ -100,7 +100,7 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
 .champ input::placeholder { color: var(--texte-2); }
 
 /* Onglets du bas : sous le pouce, la zone sûre ajoute sa marge en dessous. */
-#onglets { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--trait); background: var(--surface); padding-bottom: env(safe-area-inset-bottom); }
+#onglets { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--trait); background: var(--surface); padding-bottom: env(safe-area-inset-bottom); }
 #onglets button { min-height: 3.8rem; display: grid; place-items: center; align-content: center; gap: .2rem; font-size: .75rem; color: var(--texte-2); border-top: .2rem solid transparent; }
 #onglets button[aria-current="page"] { color: var(--crete); border-top-color: var(--crete); font-weight: 700; }
 
@@ -159,6 +159,7 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
         <button class="touche" data-action="son_plus" data-repete aria-label="Monter le son">Son +</button>
       </div>
       <div class="rang">
+        <button class="touche" id="soiree" data-action="soiree" aria-pressed="false">Soirée</button>
         <button class="touche" id="piste-son" data-action="piste_son"><span class="coupe">Son</span></button>
         <button class="touche" id="sous-titres" data-action="sous_titres"><span class="coupe">Sous-titres</span></button>
       </div>
@@ -175,13 +176,19 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
       <div class="lignes" id="liste-resultats"></div>
       <p class="note" id="vide-resultats" hidden>Rien ne porte ce nom.</p>
     </section>
-    <!-- L'onglet À suivre reviendra ici, avec une quatrième colonne dans la barre d'onglets. -->
+
+    <section class="page" id="page-suite">
+      <h1>À suivre</h1>
+      <div class="lignes" id="liste-suite"></div>
+      <p class="note" id="vide-suite" hidden>Rien à suivre. Dans Recherche, le bouton + met un titre à la suite.</p>
+    </section>
   </main>
 
   <nav id="onglets" aria-label="Onglets" hidden>
     <button data-onglet="telecommande" aria-current="page"><svg><rect x="7" y="2" width="10" height="20"/><path d="M12 6v2M12 13v3"/></svg>Télécommande</button>
     <button data-onglet="chaines"><svg><rect x="2" y="5" width="20" height="13"/><path d="M8 22h8"/></svg>Chaînes</button>
     <button data-onglet="recherche"><svg><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Recherche</button>
+    <button data-onglet="suite"><svg><path d="M3 6h12M3 12h12M3 18h8"/><path d="m17 14 5 3-5 3z"/></svg><span id="libelle-suite">À suivre</span></button>
   </nav>
 
   <div id="bandeau" role="status" hidden>Mire ne répond plus</div>
@@ -202,7 +209,8 @@ const PERIODE_CHAINES_MS = 15000;   // relecture de la grille des chaînes tant 
 const DELAI_RECHERCHE_MS = 350;     // pause de frappe avant de lancer la recherche
 const MIN_CARACTERES_RECHERCHE = 2; // en dessous, la liste serait trop large pour être utile
 const CLE_ONGLET = 'mire.onglet';
-const ONGLETS = ['telecommande', 'chaines', 'recherche'];
+const ONGLETS = ['telecommande', 'chaines', 'recherche', 'suite'];
+const DUREE_COCHE_MS = 1500;        // le « ✓ » du bouton + reste affiché ce temps avant de redevenir « + »
 const LONGUEUR_CODE = 6;
 const SECONDES_PAR_MINUTE = 60;
 const SECONDES_PAR_HEURE = 3600;
@@ -229,6 +237,7 @@ let derniereListeChaines = null;
 let onglet = 'telecommande';
 let numeroRecherche = 0;        // numérote les recherches pour ignorer une réponse devenue obsolète
 let minuterieRecherche = null;
+let aSuivre = 0;                // nombre de titres en attente (champ aSuivre de /api/etat)
 let relectureEnCours = false;   // évite d'empiler les requêtes d'état si le réseau est lent
 
 // --- Affichage général ---
@@ -329,6 +338,12 @@ function afficherEtat(etat) {
   $('muet').classList.toggle('actif', !!etat.muet);
   $('piste-son').firstElementChild.textContent = etat.pisteSon || 'Son';
   $('sous-titres').firstElementChild.textContent = etat.sousTitres || 'Sous-titres';
+  $('soiree').classList.toggle('actif', !!etat.soiree);
+  $('soiree').setAttribute('aria-pressed', etat.soiree ? 'true' : 'false');
+  const attente = Number(etat.aSuivre) || 0;
+  $('libelle-suite').textContent = attente > 0 ? `À suivre (${attente})` : 'À suivre';
+  // La file a changé (ajout depuis un autre téléphone, fin d'un titre) : si elle est affichée, on la relit.
+  if (attente !== aSuivre) { aSuivre = attente; if (onglet === 'suite') relireSuite(); }
   const suivie = Number(etat.chaine) || 0;
   if (suivie !== chaineSuivie) { chaineSuivie = suivie; afficherChaines(); }
 }
@@ -362,9 +377,11 @@ setTimeout(relireEnBoucle, PERIODE_ETAT_MS);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') relireEtat(); });
 
 // --- Commandes ---
-// La valeur n'est jointe qu'aux commandes qui en portent une (chaine, lire) : les autres gardent le corps simple.
+// La valeur n'est jointe qu'aux commandes qui en portent une (chaine, lire, suite, suite_monter, suite_retirer) : les autres gardent le corps simple.
+// Rend true si le poste a accepté la commande, pour le « ✓ » et la relecture de la file.
 async function envoyerCommande(action, valeur) {
-  if (!jeton) return;
+  if (!jeton) return false;
+  let reussi = false;
   const corps = valeur === undefined ? { action } : { action, valeur };
   try {
     const reponse = await fetch('/api/commande', {
@@ -372,12 +389,14 @@ async function envoyerCommande(action, valeur) {
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jeton },
       body: JSON.stringify(corps),
     });
-    if (reponse.status === 401) { oublierJeton(); return; }
-    if (reponse.ok) noterReponse(); else noterEchec();
+    if (reponse.status === 401) { oublierJeton(); return false; }
+    reussi = reponse.ok;
+    if (reussi) noterReponse(); else noterEchec();
   } catch (e) {
     noterEchec();
   }
   relireEtat();
+  return reussi;
 }
 
 // --- Touches : réaction à l'appui (pointerdown) plutôt qu'au relâchement, pour la vivacité ---
@@ -457,6 +476,14 @@ function montrerOnglet(nom) {
     if (b.dataset.onglet === nom) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
   if (nom === 'chaines') relireChaines();
+  if (nom === 'suite') relireSuite();
+}
+
+// L'encre vient du serveur : seule une valeur de la liste fermée est reprise, sinon le gris neutre.
+function carreEncre(valeur) {
+  const carre = creer('i', 'encre');
+  carre.style.background = 'var(--' + (ENCRES.includes(valeur) ? valeur : 'gris') + ')';
+  return carre;
 }
 
 // --- Chaînes ---
@@ -496,20 +523,54 @@ async function relireChaines() {
 setInterval(() => { if (onglet === 'chaines' && document.visibilityState === 'visible') relireChaines(); }, PERIODE_CHAINES_MS);
 document.addEventListener('visibilitychange', () => { if (onglet === 'chaines' && document.visibilityState === 'visible') relireChaines(); });
 
+// --- À suivre ---
+function afficherSuite(titres) {
+  $('vide-suite').hidden = titres.length > 0;
+  $('liste-suite').replaceChildren(...titres.map((t, rang) => {
+    const ligne = creer('div');
+    const corps = creer('span', 'corps');
+    corps.append(creer('span', '', String(t.titre || '')), creer('small', '', String(t.precision || '')));
+    ligne.append(carreEncre(t.encre), corps);
+    // Le premier titre n'a nulle part où monter : pas de bouton, plutôt qu'un bouton qui ne fait rien.
+    if (rang > 0) {
+      const monter = creer('button', 'touche petite', '↑');
+      monter.setAttribute('aria-label', 'Monter');
+      monter.dataset.monter = String(rang);
+      ligne.append(monter);
+    }
+    const retirer = creer('button', 'touche petite', '×');
+    retirer.setAttribute('aria-label', 'Retirer');
+    retirer.dataset.retirer = String(rang);
+    ligne.append(retirer);
+    return ligne;
+  }));
+}
+
+async function relireSuite() {
+  const donnees = await demanderListe({ quoi: 'suite' });
+  if (!donnees || !Array.isArray(donnees.suite)) return;
+  afficherSuite(donnees.suite);
+}
+
+// Le rang est la place dans la liste affichée : on relit ensuite, car les rangs ont tous bougé.
+async function commanderSuite(action, rang) {
+  if (await envoyerCommande(action, rang)) relireSuite();
+}
+
 // --- Recherche ---
 function afficherResultats(resultats) {
   $('vide-resultats').hidden = resultats.length > 0;
   $('liste-resultats').replaceChildren(...resultats.map(r => {
     const ligne = creer('div');
-    // L'encre vient du serveur : seule une valeur de la liste fermée est reprise, sinon le gris neutre.
-    const encre = ENCRES.includes(r.encre) ? r.encre : 'gris';
-    const carre = creer('i', 'encre');
-    carre.style.background = 'var(--' + encre + ')';
+    const carre = carreEncre(r.encre);
     const corps = creer('span', 'corps');
     corps.append(creer('span', '', String(r.titre || '')), creer('small', '', String(r.precision || '')));
     const lire = creer('button', 'touche petite pleine', 'Lire');
     lire.dataset.lire = String(r.id);
-    ligne.append(carre, corps, lire);
+    const plus = creer('button', 'touche petite', '+');
+    plus.setAttribute('aria-label', 'Mettre à la suite');
+    plus.dataset.suite = String(r.id);
+    ligne.append(carre, corps, lire, plus);
     return ligne;
   }));
 }
@@ -534,6 +595,16 @@ $('saisie').addEventListener('keydown', e => {
   if (e.key === 'Enter') { lancerRecherche(); $('saisie').blur(); }
 });
 
+// « ✓ » brièvement après un envoi réussi : le seul retour visible, puisqu'on reste sur la recherche.
+async function mettreALaSuite(bouton) {
+  if (bouton.disabled) return;
+  bouton.disabled = true;   // évite un double ajout pendant l'envoi et pendant l'affichage du « ✓ »
+  const reussi = await envoyerCommande('suite', bouton.dataset.suite);
+  if (!reussi) { bouton.disabled = false; return; }
+  bouton.textContent = '✓';
+  setTimeout(() => { bouton.textContent = '+'; bouton.disabled = false; }, DUREE_COCHE_MS);
+}
+
 // Les lignes défilent : on réagit au clic (relâchement) pour ne pas déclencher une commande en faisant glisser la liste.
 document.addEventListener('click', e => {
   const nomOnglet = e.target.closest('[data-onglet]');
@@ -541,7 +612,13 @@ document.addEventListener('click', e => {
   const chaine = e.target.closest('[data-chaine]');
   if (chaine && !chaine.disabled) { envoyerCommande('chaine', chaine.dataset.chaine); return; }
   const lire = e.target.closest('[data-lire]');
-  if (lire) { envoyerCommande('lire', lire.dataset.lire); montrerOnglet('telecommande'); }
+  if (lire) { envoyerCommande('lire', lire.dataset.lire); montrerOnglet('telecommande'); return; }
+  const plus = e.target.closest('[data-suite]');
+  if (plus) { mettreALaSuite(plus); return; }
+  const monter = e.target.closest('[data-monter]');
+  if (monter) { commanderSuite('suite_monter', monter.dataset.monter); return; }
+  const retirer = e.target.closest('[data-retirer]');
+  if (retirer) commanderSuite('suite_retirer', retirer.dataset.retirer);
 });
 
 // --- Démarrage ---

@@ -103,15 +103,23 @@ def main() -> int:
         controler("commande avec valeur acceptée", demander(adresse, "/api/commande", {"action": "chaine", "valeur": "3"}, jeton)[0], 204)
         controler("valeur démesurée refusée", demander(adresse, "/api/commande", {"action": "lire", "valeur": "x" * 700}, jeton)[0], 400)
         controler("liste refusée sans jeton", demander(adresse, "/api/liste", {"quoi": "recherche", "texte": "a"})[0], 401)
+        controler("actions de la file et de la soirée acceptées",
+                  [demander(adresse, "/api/commande", c, jeton)[0] for c in ({"action": "soiree"}, {"action": "suite", "valeur": "x"}, {"action": "suite_retirer", "valeur": "0"})],
+                  [204, 204, 204])
         controler("liste inconnue refusée", demander(adresse, "/api/liste", {"quoi": "fichiers"}, jeton)[0], 400)
         controler("action inconnue refusée", demander(adresse, "/api/commande", {"action": "formater"}, jeton)[0], 400)
         controler("corps illisible refusé", demander(adresse, "/api/commande", b"pas du json", jeton)[0], 400)
         controler("corps trop gros refusé", demander(adresse, "/api/commande", b"{" + b" " * TAILLE_MAX_REQUETE + b"}", jeton)[0], 400)
         # Les commandes traversent du fil du serveur au fil d'interface : on laisse la boucle les livrer.
         limite = time.monotonic() + 2
-        while len(recues) < 4 and time.monotonic() < limite:
+        while len(recues) < 7 and time.monotonic() < limite:
             appli.processEvents()
-        controler("les commandes arrivent à l'interface, dans l'ordre", recues, ["haut", "lecture", "son_plus", "chaine:3"])
+        controler("les commandes arrivent à l'interface, dans l'ordre", recues, ["haut", "lecture", "son_plus", "chaine:3", "soiree", "suite:x", "suite_retirer:0"])
+        telecommande.publier({"soiree": True, "aSuivre": 2})
+        etat = json.loads(demander(adresse, "/api/etat", jeton=jeton)[1])
+        controler("la soirée et la file sont dans l'état", (etat["soiree"], etat["aSuivre"]), (True, 2))
+        telecommande.publierSuite(["a", "b"])
+        controler("la file publiée est gardée", telecommande.suite(), ["a", "b"])
         # Une liste est dressée par le fil d'interface pendant que le fil du serveur attend : la requête part d'un autre fil.
         reponses: list = []
         fil = threading.Thread(target=lambda: reponses.append(demander(adresse, "/api/liste", {"quoi": "recherche", "texte": "brume"}, jeton)))

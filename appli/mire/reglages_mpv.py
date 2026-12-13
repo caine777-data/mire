@@ -32,7 +32,10 @@ FILTRES_DIALOGUES = {
     "voix": ["equalizer=f=2200:width_type=o:width=2:g=5"],
     # Mode nuit : rapproche les passages faibles et forts.
     "nuit": ["dynaudnorm=f=250:g=15:p=0.7"],
+    # Soirée : les deux à la fois, voix relevées puis écarts resserrés. Posé par le bouton « Soirée », pas par le volet.
+    "soiree": ["equalizer=f=2200:width_type=o:width=2:g=5", "dynaudnorm=f=250:g=15:p=0.7"],
 }
+MODES_QUI_EGALISENT = ("nuit", "soiree")    # ils resserrent déjà le volume : inutile d'empiler « volume égal » par-dessus
 FILTRES_EGALISEUR = {
     "neutre": [],
     "graves": ["bass=g=6"],
@@ -119,7 +122,7 @@ def options_mpv(reglages: dict, ombrage: str = "") -> dict:
 
     filtres = FILTRES_DIALOGUES.get(reglages.get("dialogues"), []) + FILTRES_EGALISEUR.get(reglages.get("egaliseur"), [])
     # Le mode nuit égalise déjà le volume : inutile d'empiler deux traitements.
-    if reglages.get("volume_egal") and reglages.get("dialogues") != "nuit":
+    if reglages.get("volume_egal") and reglages.get("dialogues") not in MODES_QUI_EGALISENT:
         filtres = filtres + [FILTRE_VOLUME_EGAL]
     options["af"] = "lavfi=[" + ",".join(filtres) + "]" if filtres else ""
     return options

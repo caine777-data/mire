@@ -65,7 +65,7 @@ def _tourner_molette(fenetre, position: QPoint, crans: int) -> None:
 
 def programmer_gestes(fenetre, description: str, telecommande=None) -> None:
     for morceau in filter(None, (m.strip() for m in description.split(";"))):
-        delai, geste, position = morceau.split(":")
+        delai, geste, position = morceau.split(":", 2)     # la valeur peut contenir des deux-points (un chemin Windows)
         if geste == "touche":
             # Un raccourci ne répond que dans la fenêtre active : on la demande d'abord, car une appli
             # lancée par un script ne l'est pas toujours.

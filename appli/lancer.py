@@ -43,7 +43,7 @@ from mire.maj import Veille  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
 from mire.reseau import Reseau  # noqa: E402
 from mire.synchro import Synchro  # noqa: E402
-from mire.telecommande import Telecommande, chaines_pour_telephone, resultats_pour_telephone  # noqa: E402
+from mire.telecommande import Telecommande, chaines_pour_telephone, resultats_pour_telephone, suite_pour_telephone  # noqa: E402
 from mire.version import VERSION  # noqa: E402
 
 
@@ -127,7 +127,8 @@ def main() -> int:
     fiches = Fiches(bibliotheque, reglages, DOSSIER_DONNEES)
     telecommande = Telecommande(DOSSIER_DONNEES, DOSSIER / "mire", reglages)
     telecommande.fournisseurs = {"chaines": lambda _texte: {"chaines": chaines_pour_telephone(chaines)},
-                                 "recherche": lambda texte: {"resultats": resultats_pour_telephone(bibliotheque, texte)}}
+                                 "recherche": lambda texte: {"resultats": resultats_pour_telephone(bibliotheque, texte)},
+                                 "suite": lambda _texte: {"suite": suite_pour_telephone(bibliotheque, telecommande.suite())}}
 
     def suivre_seuil_vu() -> None:
         bibliotheque.part_vu = float(reglages.valeur("part_vu"))

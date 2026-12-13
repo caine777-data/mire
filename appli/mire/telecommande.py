@@ -38,12 +38,15 @@ TOUCHES = {
 }
 # Les autres sont rendues à l'interface, qui sait ce qui se joue (voir Principal.qml).
 AUTRES_ACTIONS = frozenset({"accueil", "lecture", "reculer", "avancer", "son_moins", "son_plus", "muet", "piste_son", "sous_titres", "generique",
-                            "chaine", "lire"})      # ces deux-là portent une valeur : un numéro de chaîne, un titre à lire
+                            "soiree",
+                            # Celles-ci portent une valeur : un numéro de chaîne, un titre, un rang dans la file « À suivre ».
+                            "chaine", "lire", "suite", "suite_monter", "suite_retirer"})
 DELAI_REPONSE_S = 3                 # temps laissé au fil d'interface pour fournir une liste ; au-delà le téléphone reçoit une liste vide
 TAILLE_MAX_VALEUR = 600             # caractères ; un chemin de fichier tient largement
 
 ETAT_VIDE = {"titre": "", "sousTitre": "", "enLecture": False, "enPause": False, "position": 0, "duree": 0,
-             "dansGenerique": False, "muet": False, "volume": 100, "pisteSon": "", "sousTitres": "", "chaine": 0}
+             "dansGenerique": False, "muet": False, "volume": 100, "pisteSon": "", "sousTitres": "", "chaine": 0,
+             "soiree": False, "aSuivre": 0}
 
 
 def adresse_locale() -> str:
@@ -107,12 +110,19 @@ def resultats_pour_telephone(bibliotheque, texte: str) -> list[dict]:
     """Les titres trouvés. L'identifiant rendu au téléphone est le chemin du fichier : il le renvoie tel quel pour lire."""
     if len(texte.strip()) < LONGUEUR_MIN_RECHERCHE:
         return []
-    resultats = []
-    for titre in bibliotheque.trouver(texte, RESULTATS_MAX):
-        precisions = [UN_TITRE_DU_RAYON.get(titre["rayon"], titre["rayon"]), titre["sous_titre"]] + ([_duree_dite(titre["duree"])] if titre["duree"] else [])
-        resultats.append({"id": titre["chemin"], "titre": titre["titre"], "precision": " · ".join(p for p in precisions if p),
-                          "encre": ENCRES_RAYONS.get(titre["rayon"], "gris")})
-    return resultats
+    return [_ligne(titre) for titre in bibliotheque.trouver(texte, RESULTATS_MAX)]
+
+
+def suite_pour_telephone(bibliotheque, chemins: list[str]) -> list[dict]:
+    """La file « À suivre », dans l'ordre de passage."""
+    return [_ligne(titre) for titre in bibliotheque.decrire_chemins(chemins)]
+
+
+def _ligne(titre: dict) -> dict:
+    """Un titre tel que la page le montre dans une liste."""
+    precisions = [UN_TITRE_DU_RAYON.get(titre["rayon"], titre["rayon"]), titre["sous_titre"]] + ([_duree_dite(titre["duree"])] if titre["duree"] else [])
+    return {"id": titre["chemin"], "titre": titre["titre"], "precision": " · ".join(p for p in precisions if p),
+            "encre": ENCRES_RAYONS.get(titre["rayon"], "gris")}
 
 
 class _Requete(BaseHTTPRequestHandler):
@@ -228,6 +238,7 @@ class Telecommande(QObject):
         self._essais = 0
         self._appareils: list[str] = self._lire_appareils()
         self._etat = dict(ETAT_VIDE)
+        self._suite: list[str] = []     # la file « À suivre », telle que l'interface l'a publiée en dernier
         self._adresse = ""
         self._erreur = ""
         self._recue.connect(self._executer)
@@ -324,6 +335,14 @@ class Telecommande(QObject):
     def publier(self, etat: dict) -> None:
         # Un dictionnaire neuf à chaque fois : le fil du serveur lit l'ancien ou le nouveau, jamais un mélange.
         self._etat = {**ETAT_VIDE, **{cle: valeur for cle, valeur in etat.items() if cle in ETAT_VIDE}}
+
+    @Slot("QVariantList")
+    def publierSuite(self, chemins: list) -> None:
+        self._suite = [str(c) for c in chemins]
+
+    def suite(self) -> list[str]:
+        """Fil d'interface : les chemins de la file « À suivre »."""
+        return self._suite
 
     # --- Marche et arrêt ---
 

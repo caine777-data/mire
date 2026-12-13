@@ -1099,6 +1099,15 @@ class Bibliotheque(QObject):
                            "vu": s["vus"] == s["episodes"], "vignette": self._image_de_serie(s["serie"])})
         return cartes
 
+    def decrire_chemins(self, chemins: list[str]) -> list[dict]:
+        """Ces titres, dans l'ordre donné, tels que le téléphone les montre ; un fichier disparu est passé."""
+        connus = {}
+        for chemin in chemins:
+            ligne = self._base.execute("SELECT chemin, titre, sous_titre, rayon, duree FROM presents WHERE chemin = ?", (chemin,)).fetchone()
+            if ligne:
+                connus[chemin] = dict(ligne)
+        return [connus[chemin] for chemin in chemins if chemin in connus]
+
     def trouver(self, texte: str, limite: int) -> list[dict]:
         """Les titres qui portent ce texte, pour la recherche tapée au téléphone : chemin, titre, sous-titre, rayon, durée."""
         if not texte.strip():
