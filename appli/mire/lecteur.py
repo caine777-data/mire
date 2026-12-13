@@ -5,11 +5,10 @@ Contient le rendu OpenGL (repris du banc d'essai, avec ses pièges), l'état de
 lecture exposé à l'interface (position, durée, pistes) et les garde-fous contre
 les pannes classiques des lecteurs : fichier refusé, image sans le son.
 
-Dépendances : PySide6, python-mpv, libmpv-2.dll. Windows seulement en l'état :
-la recherche des fonctions OpenGL passe par WGL (le Mac reste à écrire).
+Dépendances : PySide6, python-mpv, libmpv. Rien ici n'est propre à un système : les
+fonctions OpenGL sont demandées à Qt, qui sait les trouver sous Windows, macOS et Linux.
 """
 
-import ctypes
 import hashlib
 import sys
 import tempfile
@@ -17,6 +16,7 @@ from pathlib import Path
 
 import mpv
 from PySide6.QtCore import Property, QTimer, Signal, Slot
+from PySide6.QtGui import QOpenGLContext
 from PySide6.QtOpenGL import QOpenGLFramebufferObject
 from PySide6.QtQuick import QQuickFramebufferObject
 
@@ -32,26 +32,16 @@ DELAI_VERIFICATION_MS = 2500      # temps laissé à mpv pour sortir une premiè
 INTERVALLE_SAUVEGARDE_MS = 5000   # la position de reprise est notée toutes les cinq secondes
 PAS_POSITION_S = 0.25             # l'interface n'a pas besoin d'une position plus fine
 
-# --- Accès aux fonctions OpenGL (Windows) ---
-
-_opengl32 = ctypes.WinDLL("opengl32")
-_opengl32.wglGetProcAddress.restype = ctypes.c_void_p
-_opengl32.wglGetProcAddress.argtypes = [ctypes.c_char_p]
-_kernel32 = ctypes.WinDLL("kernel32")
-_kernel32.GetProcAddress.restype = ctypes.c_void_p
-_kernel32.GetProcAddress.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
-
-# wglGetProcAddress renvoie ces valeurs au lieu d'une adresse en cas d'échec.
-_ADRESSES_INVALIDES = (None, 0, 1, 2, 3, 0xFFFFFFFFFFFFFFFF)
-
+# --- Accès aux fonctions OpenGL ---
 
 def _adresse_fonction_gl(_contexte, nom: bytes) -> int:
-    """Donne à mpv l'adresse d'une fonction OpenGL du contexte courant."""
-    adresse = _opengl32.wglGetProcAddress(nom)
-    if adresse in _ADRESSES_INVALIDES:
-        # Les fonctions d'OpenGL 1.1 ne sont exportées que par opengl32.dll.
-        adresse = _kernel32.GetProcAddress(_opengl32._handle, nom)
-    return adresse or 0
+    """Donne à mpv l'adresse d'une fonction OpenGL du contexte courant.
+
+    C'est Qt qui cherche : il connaît la façon de chaque système (WGL, CGL, GLX, EGL), ce qui
+    évite d'en écrire une par plateforme. mpv appelle depuis le fil de rendu, contexte actif.
+    """
+    contexte = QOpenGLContext.currentContext()
+    return contexte.getProcAddress(nom) if contexte is not None else 0
 
 
 VOLUME_MAX = 100    # au-delà, mpv amplifie et sature

@@ -1,8 +1,7 @@
 name: Build installers
 
 # Compile Mire et publie l'installeur Windows (Mire-Windows-Setup.exe), sur le
-# modèle de PodAdmin. Le Mac n'est pas encore compilé : le lecteur trouve les
-# fonctions OpenGL par WGL, propre à Windows (voir appli/mire/lecteur.py).
+# modèle de PodAdmin.
 #
 # Trois usages du bouton « Run workflow » :
 #   • tout laisser par défaut      → compilation d'essai (installeur en artefact, 14 jours) ;
@@ -105,6 +104,7 @@ jobs:
             --add-data "$r\appli\mire\qml;mire\qml" `
             --add-data "$r\appli\mire\polices;mire\polices" `
             --add-data "$r\appli\mire\icone;mire\icone" `
+            --add-data "$r\appli\mire\telephone;mire\telephone" `
             --add-data "$r\appli\mire\cle_tmdb.txt;mire" `
             --add-binary "$r\libmpv\libmpv-2.dll;." `
             --collect-all certifi `
@@ -168,6 +168,191 @@ jobs:
           name: Mire-Windows-Setup
           path: installer/Mire-Windows-Setup.exe
           # Le stockage des builds est commun à tous les dépôts du compte.
+          retention-days: 14
+
+  # ──────────────────────────────── LINUX ────────────────────────────────
+  # Archive à décompresser. libmpv n'est PAS dans l'archive : c'est celle du système (paquet libmpv2),
+  # à installer par l'utilisateur. Mire ne redistribue donc aucune partie GPL sous Linux.
+  build-linux:
+    if: inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      # libmpv2 : pour l'essai de lancement ci-dessous. Le reste : ce que Qt demande pour ouvrir une fenêtre, et un écran factice.
+      - name: Installer les dépendances du système
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libmpv2 xvfb libegl1 libgl1 libopengl0 \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xkb1 libxcb-render-util0 libxcb-image0
+
+      - name: Installer les dépendances Python
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install pyinstaller
+
+      - name: Poser la clé TMDB
+        env:
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+        run: printf '%s' "$TMDB_TOKEN" > appli/mire/cle_tmdb.txt
+
+      - name: Compiler Mire (--onedir)
+        run: |
+          python -m PyInstaller --noconfirm --onedir --windowed --name "Mire" \
+            --add-data "appli/mire/qml:mire/qml" \
+            --add-data "appli/mire/polices:mire/polices" \
+            --add-data "appli/mire/icone:mire/icone" \
+            --add-data "appli/mire/telephone:mire/telephone" \
+            --add-data "appli/mire/cle_tmdb.txt:mire" \
+            --collect-all certifi \
+            --paths appli \
+            appli/lancer.py
+          test -x dist/Mire/Mire
+
+      # L'appli compilée s'ouvre-t-elle ? Elle se lance sur un écran factice, enregistre une capture et quitte.
+      # Sans carte graphique, OpenGL est rendu par le processeur : c'est lent, mais cela suffit à voir l'interface se charger.
+      - name: Essai de lancement
+        run: |
+          MIRE_QUITTER=1 MIRE_OUVERTURE=aucune MIRE_CAPTURE="$RUNNER_TEMP/capture.png" MIRE_DONNEES="$RUNNER_TEMP/donnees" \
+            timeout 120 xvfb-run -a -s "-screen 0 1440x900x24" dist/Mire/Mire
+          test -s "$RUNNER_TEMP/capture.png"
+
+      - name: Fabriquer l'archive
+        run: |
+          cat > dist/Mire/LISEZMOI.txt <<'FIN'
+          Mire pour Linux
+
+          1. Installez la bibliothèque de mpv de votre distribution :
+               Debian, Ubuntu, Mint : sudo apt install libmpv2
+               Fedora : sudo dnf install mpv-libs
+               Arch : sudo pacman -S mpv
+          2. Lancez le programme « Mire » de ce dossier.
+          FIN
+          tar -C dist -czf Mire-Linux-x86_64.tar.gz Mire
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mire-Linux
+          path: |
+            Mire-Linux-x86_64.tar.gz
+            ${{ runner.temp }}/capture.png
+          retention-days: 14
+
+  # ──────────────────────────────── macOS ────────────────────────────────
+  # Mac à puce Apple. libmpv est compilée ici sous LGPL (FFmpeg sans --enable-gpl, mpv -Dgpl=false), comme pour
+  # Windows (voir libmpv.yml), puis rangée dans l'appli. NON ESSAYÉ sur un vrai Mac à ce jour : seul l'essai de
+  # lancement ci-dessous dit si l'appli s'ouvre. L'appli n'est pas signée : au premier lancement, clic droit, Ouvrir.
+  build-macos:
+    if: inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer'
+    runs-on: macos-14
+    env:
+      MPV_VERSION: v0.42.0
+      FFMPEG_VERSION: n9.0.3
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Installer les outils et les dépendances de libmpv
+        run: brew install meson ninja nasm pkg-config libass libplacebo dav1d little-cms2 zimg uchardet jpeg-turbo
+
+      # La compilation de FFmpeg et de mpv prend un quart d'heure : on la garde d'une fois sur l'autre.
+      - uses: actions/cache@v4
+        id: cache-libmpv
+        with:
+          path: prefixe
+          key: libmpv-lgpl-macos14-${{ env.MPV_VERSION }}-${{ env.FFMPEG_VERSION }}-1
+
+      - name: Compiler FFmpeg et libmpv (LGPL)
+        if: steps.cache-libmpv.outputs.cache-hit != 'true'
+        run: |
+          PREFIXE="$PWD/prefixe"
+          git clone --depth 1 --branch "$FFMPEG_VERSION" https://github.com/FFmpeg/FFmpeg.git ffmpeg
+          cd ffmpeg
+          ./configure --prefix="$PREFIXE" --enable-shared --disable-static --disable-programs --disable-doc --disable-debug --enable-libdav1d
+          grep -q "^#define CONFIG_GPL 0" config.h
+          grep -q "^#define CONFIG_NONFREE 0" config.h
+          make -j"$(sysctl -n hw.ncpu)"
+          make install
+          cd ..
+          git clone --depth 1 --branch "$MPV_VERSION" https://github.com/mpv-player/mpv.git mpv
+          cd mpv
+          export PKG_CONFIG_PATH="$PREFIXE/lib/pkgconfig:$PKG_CONFIG_PATH"
+          # Ni lecteur en ligne de commande, ni scripts, ni les parties écrites en Swift (fenêtre de mpv, barre tactile) :
+          # Mire dessine dans sa propre fenêtre.
+          meson setup build --prefix="$PREFIXE" --buildtype=release -Dgpl=false -Dlibmpv=true -Dcplayer=false \
+            -Dlua=disabled -Djavascript=disabled -Drubberband=disabled -Dcdda=disabled -Ddvdnav=disabled \
+            -Dlibbluray=disabled -Dlibarchive=disabled \
+            -Dswift-build=disabled -Dmacos-cocoa-cb=disabled -Dmacos-touchbar=disabled -Dmacos-media-player=disabled
+          meson compile -C build
+          meson install -C build
+
+      - name: Installer les dépendances Python
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install pyinstaller
+
+      - name: Poser la clé TMDB
+        env:
+          TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+        run: printf '%s' "$TMDB_TOKEN" > appli/mire/cle_tmdb.txt
+
+      # python-mpv cherche un fichier nommé « libmpv.dylib » : on lui donne ce nom. PyInstaller range avec lui
+      # les bibliothèques dont il dépend (FFmpeg compilé ci-dessus, libass, libplacebo...).
+      - name: Compiler Mire (.app)
+        run: |
+          mkdir -p construit
+          cp prefixe/lib/libmpv.2.dylib construit/libmpv.dylib
+          mkdir Mire.iconset
+          for taille in 16 32 128 256 512; do
+            sips -z $taille $taille appli/mire/icone/mire.png --out Mire.iconset/icon_${taille}x${taille}.png > /dev/null
+          done
+          iconutil -c icns Mire.iconset -o construit/Mire.icns
+          python -m PyInstaller --noconfirm --windowed --name "Mire" \
+            --icon construit/Mire.icns \
+            --osx-bundle-identifier fr.icareetdedale.mire \
+            --add-data "appli/mire/qml:mire/qml" \
+            --add-data "appli/mire/polices:mire/polices" \
+            --add-data "appli/mire/icone:mire/icone" \
+            --add-data "appli/mire/telephone:mire/telephone" \
+            --add-data "appli/mire/cle_tmdb.txt:mire" \
+            --add-binary "construit/libmpv.dylib:." \
+            --collect-all certifi \
+            --paths appli \
+            appli/lancer.py
+          test -x dist/Mire.app/Contents/MacOS/Mire
+
+      # Ne bloque pas la sortie de l'artefact : un échec ici se lit dans le journal, l'appli reste à essayer sur un Mac.
+      - name: Essai de lancement
+        continue-on-error: true
+        run: |
+          MIRE_QUITTER=1 MIRE_OUVERTURE=aucune MIRE_CAPTURE="$RUNNER_TEMP/capture.png" MIRE_DONNEES="$RUNNER_TEMP/donnees" \
+            dist/Mire.app/Contents/MacOS/Mire &
+          appli=$!
+          for _ in $(seq 60); do
+            kill -0 $appli 2>/dev/null || break
+            sleep 2
+          done
+          kill $appli 2>/dev/null && echo "::warning::Mire ne s'est pas fermée seule en deux minutes."
+          test -s "$RUNNER_TEMP/capture.png" || { echo "::warning::Pas de capture : l'appli ne s'est pas ouverte."; exit 1; }
+
+      - name: Fabriquer l'image disque
+        run: hdiutil create -volname "Mire" -srcfolder dist/Mire.app -ov -format UDZO Mire-macOS.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mire-macOS
+          path: |
+            Mire-macOS.dmg
+            ${{ runner.temp }}/capture.png
           retention-days: 14
 
   # ───────────────────────── Blocage à distance ──────────────────────────

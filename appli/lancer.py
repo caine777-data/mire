@@ -26,11 +26,15 @@ DOSSIER = Path(__file__).parent
 # Depuis les sources, elle reste dans le dossier du banc d'essai (elle n'est pas dans le dépôt : 118 Mo).
 EST_COMPILEE = getattr(sys, "frozen", False)
 DOSSIER_LIBMPV = Path(sys._MEIPASS) if EST_COMPILEE else DOSSIER.parent / "banc_qml" / "libmpv"
-# python-mpv cherche libmpv-2.dll dans le PATH au moment de l'import.
+# python-mpv cherche libmpv au moment de l'import : dans le PATH sous Windows (libmpv-2.dll), par les
+# chemins de bibliothèques du système ailleurs. Mac compilé : libmpv.dylib est dans l'appli, on l'y envoie.
+# Linux : libmpv est celle du système (paquet libmpv2), Mire ne l'embarque pas.
 os.environ["PATH"] = str(DOSSIER_LIBMPV) + os.pathsep + os.environ["PATH"]
+if EST_COMPILEE and sys.platform == "darwin":
+    os.environ["DYLD_FALLBACK_LIBRARY_PATH"] = str(DOSSIER_LIBMPV) + os.pathsep + os.environ.get("DYLD_FALLBACK_LIBRARY_PATH", "")
 
 from PySide6.QtCore import QCoreApplication, Qt, QTimer, QUrl  # noqa: E402  (après la modification du PATH)
-from PySide6.QtGui import QGuiApplication, QIcon  # noqa: E402
+from PySide6.QtGui import QGuiApplication, QIcon, QSurfaceFormat  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType  # noqa: E402
 from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
 
@@ -71,6 +75,9 @@ DOSSIER_DONNEES = dossier_donnees()
 
 # Temps laissé à Qt et à mpv pour se défaire proprement à la fermeture ; au-delà, on quitte quand même.
 DELAI_FERMETURE_MS = 2000
+
+# La dernière version d'OpenGL que macOS sait fournir.
+OPENGL_MAC = (4, 1)
 
 # Windows : numéro du réglage « Afficher les animations » (SPI_GETCLIENTAREAANIMATION).
 REGLAGE_ANIMATIONS_WINDOWS = 0x1042
@@ -119,6 +126,13 @@ def main() -> int:
     # à Qt Quick, qui prendrait Direct3D par défaut sous Windows.
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_UseDesktopOpenGL)
     QQuickWindow.setGraphicsApi(QSGRendererInterface.GraphicsApi.OpenGL)
+    if sys.platform == "darwin":
+        # macOS ne donne un OpenGL moderne (celui que mpv attend) que si on demande le profil « core » ;
+        # sans cela il sert la version 2.1. NON ESSAYÉ sur un vrai Mac à ce jour.
+        forme = QSurfaceFormat()
+        forme.setVersion(*OPENGL_MAC)
+        forme.setProfile(QSurfaceFormat.OpenGLContextProfile.CoreProfile)
+        QSurfaceFormat.setDefaultFormat(forme)
     application = QGuiApplication(sys.argv)
     application.setApplicationName("Mire")
     application.setWindowIcon(QIcon(str(DOSSIER / "mire" / "icone" / "mire.png")))
