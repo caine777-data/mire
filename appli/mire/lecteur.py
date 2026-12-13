@@ -214,6 +214,10 @@ class LecteurMpv(QQuickFramebufferObject):
 
     def _sur_fin(self, _nom, valeur) -> None:
         if valeur:
+            # Arrivé au bout, le titre est vu : on le note ici. La note périodique s'arrête dès que mpv se met en
+            # pause sur la dernière image, et un titre court finirait sans jamais avoir été noté.
+            if self._garde_trace and self._chemin and self._duree > 0:
+                self.a_enregistrer.emit(self._chemin, self._duree, self._duree)
             self.fini.emit()
 
     def _sur_fin_de_fichier(self, evenement) -> None:
@@ -414,6 +418,12 @@ class LecteurMpv(QQuickFramebufferObject):
         self.mpv.volume = max(0, min(VOLUME_MAX, round(self.mpv.volume or 0) + pas))
         if pas > 0:
             self.mpv.mute = False
+        self.sonChanged.emit()
+
+    @Slot(int)
+    def reglerVolume(self, volume: int) -> None:
+        """Pose le volume gardé pour cette sortie audio (voir reglages.volumeSon), au lancement."""
+        self.mpv.volume = max(0, min(VOLUME_MAX, volume))
         self.sonChanged.emit()
 
     @Slot()

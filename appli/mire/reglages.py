@@ -19,7 +19,9 @@ DEFAUTS = {
     # Lecture
     "reprise": "reprendre",        # reprendre | debut
     "part_vu": 0.95,
-    "enchainer": "non",            # non | series | toujours
+    # non | proposer | series | toujours. « proposer » : en fin d'épisode, une carte annonce le suivant et le lance
+    # au bout de quelques secondes si on ne dit rien ; un film ne s'enchaîne pas.
+    "enchainer": "proposer",
     "saut_arriere": 10,
     "saut_avant": 30,
     "generiques_auto": "oui",     # oui | non : chercher les génériques par le son, en tâche de fond
@@ -49,6 +51,7 @@ DEFAUTS = {
     "fiches_en_ligne": True,        # chercher jaquettes, résumés et genres des films et séries sur TMDB
     "synchro_dossier": "",          # dossier partagé où les postes échangent positions et playlists ("" : pas de synchronisation)
 }
+VOLUME_D_USINE = 100             # celui de mpv : plein volume, le système règle le reste
 PAR_TITRE = ("image", "affiner", "format", "dialogues", "egaliseur")
 NIVEAU_GENERAL, NIVEAU_DOSSIER, NIVEAU_TITRE = "general", "dossier", "titre"
 
@@ -72,7 +75,7 @@ class Reglages(QObject):
         self._lire()
 
     def _lire(self) -> None:
-        self._donnees = {"general": {}, "dossiers": {}, "titres": {}, "decalages_son": {}}
+        self._donnees = {"general": {}, "dossiers": {}, "titres": {}, "decalages_son": {}, "volumes_son": {}, "seance": {}}
         if self._fichier.is_file():
             # Un fichier abîmé ne doit pas empêcher l'appli de s'ouvrir : on repart des valeurs d'usine
             # en gardant l'ancien fichier de côté pour qu'il reste récupérable.
@@ -173,6 +176,37 @@ class Reglages(QObject):
     def reglerDecalageSon(self, sortie: str, millisecondes: int) -> None:
         self._donnees["decalages_son"][sortie] = millisecondes
         self._enregistrer()
+
+    # --- Volume, par sortie audio : la barre de son du salon et le casque du bureau ne se règlent pas pareil ---
+
+    @Slot(str, result=int)
+    def volumeSon(self, sortie: str) -> int:
+        return int(self._donnees["volumes_son"].get(sortie, VOLUME_D_USINE))
+
+    @Slot(str, int)
+    def reglerVolumeSon(self, sortie: str, volume: int) -> None:
+        # Le lecteur signale aussi la coupure du son : sans changement de volume, rien à écrire.
+        if self.volumeSon(sortie) != volume:
+            self._donnees["volumes_son"][sortie] = volume
+            self._enregistrer()
+
+    # --- Dernière séance : la file « À suivre » laissée à la fermeture, proposée au lancement suivant ---
+
+    @Slot(result="QVariantMap")
+    def seance(self) -> dict:
+        """{"a_suivre": [chemins], "soiree": bool}, ou vide s'il ne reste rien de la dernière séance."""
+        return dict(self._donnees["seance"])
+
+    @Slot("QVariant", bool)
+    def noterSeance(self, a_suivre, soiree: bool) -> None:
+        self._donnees["seance"] = {"a_suivre": list(_en_python(a_suivre)), "soiree": soiree}
+        self._enregistrer()
+
+    @Slot()
+    def oublierSeance(self) -> None:
+        if self._donnees["seance"]:
+            self._donnees["seance"] = {}
+            self._enregistrer()
 
     @Slot(str, result=int)
     def decalageSousTitres(self, chemin: str) -> int:

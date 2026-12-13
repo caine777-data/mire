@@ -266,8 +266,8 @@ Item {
                 Titre { text: "Lecture"; bottomPadding: 0.6 * Jetons.u }
                 LigneReglage { titre: "Un titre déjà commencé"; cle: "reprise"; options: [{ v: "reprendre", t: "Reprend où j'en étais" }, { v: "debut", t: "Repart du début" }] }
                 LigneReglage { titre: "Un titre compte comme vu"; cle: "part_vu"; options: [{ v: 0.9, t: "À 90 %" }, { v: 0.95, t: "À 95 %" }, { v: 0.99, t: "À la fin" }] }
-                LigneReglage { titre: "Enchaîner le titre suivant"; aide: "La musique s'enchaîne toujours."; cle: "enchainer"
-                    options: [{ v: "non", t: "Non" }, { v: "series", t: "Séries seulement" }, { v: "toujours", t: "Toujours" }] }
+                LigneReglage { titre: "Enchaîner le titre suivant"; aide: "La musique s'enchaîne toujours. « Proposer » : en fin d'épisode, le suivant est annoncé et part au bout de dix secondes, sauf si vous l'arrêtez."; cle: "enchainer"
+                    options: [{ v: "non", t: "Non" }, { v: "proposer", t: "Proposer" }, { v: "series", t: "Séries" }, { v: "toujours", t: "Toujours" }] }
                 LigneReglage { titre: "Chercher les génériques"; aide: "Mire écoute le début des épisodes d'une saison et repère le son qu'ils partagent. Quelques secondes par épisode, en tâche de fond." + page.etatEcoute; cle: "generiques_auto"
                     options: [{ v: "oui", t: "Oui" }, { v: "non", t: "Non" }] }
                 LigneReglage { titre: "Saut en arrière"; cle: "saut_arriere"; options: [{ v: 5, t: "5 s" }, { v: 10, t: "10 s" }, { v: 30, t: "30 s" }] }

@@ -23,6 +23,7 @@ sys.path.insert(0, str(RACINE / "appli"))
 from PySide6.QtCore import QCoreApplication  # noqa: E402
 
 from mire import sauvegarde  # noqa: E402
+from mire.reglages import VOLUME_D_USINE, Reglages  # noqa: E402
 from mire.bibliotheque import PREFIXE_SERIE, Bibliotheque  # noqa: E402
 
 JOUR_S = 24 * 3600
@@ -131,6 +132,17 @@ def main() -> int:
         biblio = Bibliotheque(donnees)
         assert len(sauvegarde.liste(rangement)) == sauvegarde.A_GARDER
         biblio.fermer()
+        # --- Volume par sortie audio et file de la dernière séance, gardés d'un lancement à l'autre ---
+        reglages = Reglages(donnees / "reglages.json", lambda chemin: "Films")
+        assert reglages.volumeSon("casque") == VOLUME_D_USINE
+        assert reglages.valeur("enchainer") == "proposer", "en fin d'épisode, le suivant est proposé d'origine"
+        reglages.reglerVolumeSon("casque", 40)
+        reglages.noterSeance(["F:\\a.mkv", "F:\\b.mkv"], True)
+        relus = Reglages(donnees / "reglages.json", lambda chemin: "Films")
+        assert relus.volumeSon("casque") == 40 and relus.volumeSon("barre de son") == VOLUME_D_USINE
+        assert relus.seance() == {"a_suivre": ["F:\\a.mkv", "F:\\b.mkv"], "soiree": True}, relus.seance()
+        relus.oublierSeance()
+        assert Reglages(donnees / "reglages.json", lambda chemin: "Films").seance() == {}
     appli.processEvents()
     print("tout est conforme")
     return 0

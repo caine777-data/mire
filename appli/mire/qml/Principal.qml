@@ -186,6 +186,7 @@ ApplicationWindow {
     }
     // position : où prendre le titre, en secondes ; sans elle, le réglage « Reprise » décide.
     function lancer(position) {
+        retirerAnnonceEpisode()
         enCours = bibliotheque.infos(file[rangFile])
         videoOuverte = enCours.genre === "video"
         propositionTraitee = false
@@ -367,9 +368,79 @@ ApplicationWindow {
         }
         // La musique s'enchaîne toujours ; pour la vidéo, c'est le réglage « Enchaîner » qui décide.
         const regle = reglages.valeur("enchainer")
+        // L'épisode d'après, même quand la file ne le contient pas : un épisode lancé depuis « Reprendre » est seul dans la sienne.
+        const episodeApres = enCours.rayon === "Séries" ? bibliotheque.episodeSuivant(enCours.chemin) : ""
         if (dUneTraite && rangFile + 1 >= file.length) arreterLecture()
-        else if (dUneTraite || enCours.genre !== "video" || regle === "toujours" || (regle === "series" && enCours.rayon === "Séries")) suivant()
+        else if (dUneTraite || enCours.genre !== "video" || regle === "toujours" || (regle === "series" && enCours.rayon === "Séries")) {
+            if (rangFile + 1 >= file.length && episodeApres !== "") lire([episodeApres], 0)
+            else suivant()
+        }
+        else if (regle === "proposer" && episodeApres !== "") annoncerEpisode(episodeApres)
         else arreterLecture()
+    }
+    // --- Épisode suivant : annoncé en fin d'épisode, il part seul au bout du décompte. Entrée le lance tout de suite,
+    // Échap (ou Retour) arrête tout. La dernière image de l'épisode fini reste à l'écran pendant ce temps. ---
+    readonly property int delaiEpisodeSuivant: 10       // secondes : le temps de poser la télécommande ou de dire non
+    readonly property int margeRetourArriere: 5         // secondes : revenir plus loin que cela dans l'épisode, c'est vouloir le revoir
+    property string episodePropose: ""
+    property string titreEpisodePropose: ""
+    property int decompte: 0
+    function annoncerEpisode(chemin) {
+        titreEpisodePropose = bibliotheque.infos(chemin).titre || ""
+        decompte = delaiEpisodeSuivant
+        episodePropose = chemin
+        minuterieEpisode.restart()
+    }
+    function retirerAnnonceEpisode() {
+        minuterieEpisode.stop()
+        episodePropose = ""
+    }
+    function lancerEpisodePropose() {
+        const chemin = episodePropose
+        if (chemin !== "") lire([chemin], 0)
+    }
+    Timer {
+        id: minuterieEpisode
+        interval: 1000
+        repeat: true
+        onTriggered: { fenetre.decompte--; if (fenetre.decompte <= 0) fenetre.lancerEpisodePropose() }
+    }
+    Connections {
+        target: lecteur
+        // Revenir en arrière dans l'épisode fini retire l'annonce : on veut revoir la fin, pas passer à la suite.
+        function onPositionChanged() {
+            if (fenetre.episodePropose !== "" && lecteur.position < lecteur.duree - fenetre.margeRetourArriere) fenetre.retirerAnnonceEpisode()
+        }
+        // Le volume se garde par sortie audio (voir reglages.volumeSon).
+        function onSonChanged() { reglages.reglerVolumeSon(lecteur.sortieSon, lecteur.volume) }
+    }
+    // --- File de la dernière séance : ce qui restait « à suivre » à la fermeture, proposé sur l'accueil. ---
+    property var fileDHier: []
+    property bool soireeDHier: false
+    function relireSeance() {
+        const seance = reglages.seance()
+        // Un fichier parti depuis n'a plus sa place dans la file.
+        fileDHier = (seance.a_suivre || []).filter(chemin => bibliotheque.infos(chemin).chemin !== undefined)
+        soireeDHier = seance.soiree === true
+    }
+    function reprendreFileDHier() {
+        const reprise = fileDHier
+        oublierFileDHier()
+        if (!reprise.length) return
+        // « Soirée » revient avec la file : c'était le réglage de cette séance-là.
+        soiree = soireeDHier
+        if (lecteur.chemin === "") { aSuivre = reprise.slice(1); lire([reprise[0]], 0) }
+        else aSuivre = aSuivre.concat(reprise)
+    }
+    function oublierFileDHier() {
+        fileDHier = []
+        reglages.oublierSeance()
+    }
+    // --- Fiche des raccourcis (F1 ou « ? ») : voir FicheRaccourcis.qml. ---
+    property bool aideOuverte: false
+    function focusSousBandeau() {
+        if (listeReprendre.count > 0) listeReprendre.forceActiveFocus()
+        else if (listeRecents.count > 0) listeRecents.forceActiveFocus()
     }
     function ouvrirRecent(chemin) {
         // Une saison arrivée d'un coup tient en une carte : elle mène à la série, dans son rayon.
@@ -466,6 +537,7 @@ ApplicationWindow {
         boutons[rang < 0 ? Math.min(1, boutons.length - 1) : Math.max(0, Math.min(boutons.length - 1, rang + pas))].forceActiveFocus()
     }
     function retourLecteur() {
+        if (episodePropose !== "") { arreterLecture(); return }
         if (voletReglages.visible) { voletReglages.visible = false; prendreBarre(boutonImageSon); return }
         if (voletSuite.visible) { voletSuite.ouvert = false; prendreBarre(boutonSoiree); return }
         // Premier appui : la barre vient, focus sur « Retour ». Un second appui, focus resté là, arrête la lecture.
@@ -564,6 +636,7 @@ ApplicationWindow {
         if (rangFile > 0) { rangFile--; lancer() }
     }
     function arreterLecture() {
+        retirerAnnonceEpisode()
         lecteur.arreter()
         chaineSuivie = ({})
         extraitsLus = []
@@ -578,9 +651,13 @@ ApplicationWindow {
     // Note la position de reprise, puis laisse Qt défaire sa scène en se cachant : c'est le signal
     // qu'attend le lecteur pour rendre son contexte de dessin et arrêter mpv proprement (voir lecteur.py).
     onClosing: {
+        // Une file vide ne remplace pas celle d'hier : tant qu'elle n'est ni reprise ni oubliée, elle reste proposée.
+        if (aSuivre.length > 0) reglages.noterSeance(aSuivre, soiree)
         lecteur.arreter()
         lecteur.preparerFermeture()
     }
+
+    FicheRaccourcis { parent: scene; z: 50; anchors.fill: parent; ouverte: fenetre.aideOuverte; onFermer: fenetre.aideOuverte = false }
 
     // --- Vidéo : dessinée sous toute l'interface ---
     // Racine de la scène : sert aussi aux captures d'essai (la fenêtre elle-même ne se capture pas depuis QML).
@@ -597,33 +674,39 @@ ApplicationWindow {
     }
     Timer { id: effacerAlerte; interval: 9000; onTriggered: fenetre.messageAlerte = "" }
 
-    // --- Raccourcis ---
+    // --- Raccourcis --- (toute touche ajoutée ici s'ajoute aussi à la liste de FicheRaccourcis.qml)
+    Shortcut { sequence: "F1"; onActivated: fenetre.aideOuverte = !fenetre.aideOuverte }
+    // « ? » reste une lettre dans un champ de saisie.
+    Shortcut { sequence: "?"; enabled: !(fenetre.activeFocusItem && fenetre.activeFocusItem.cursorPosition !== undefined); onActivated: fenetre.aideOuverte = !fenetre.aideOuverte }
+    // Fiche ouverte, Échap et Retour ne font que la fermer : les autres raccourcis de ces touches se taisent (voir leur « enabled »).
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.aideOuverte; onActivated: fenetre.aideOuverte = false }
+    Shortcut { sequences: ["Return", "Enter"]; enabled: fenetre.episodePropose !== "" && !fenetre.aideOuverte; onActivated: fenetre.lancerEpisodePropose() }
     Shortcut { sequence: "Space"; enabled: lecteur.chemin !== "" && !saisie.activeFocus; onActivated: lecteur.basculerPause() }
     Shortcut { sequence: "Left"; enabled: fenetre.videoOuverte && !fenetre.telecommandeSurBarre && !(Jetons.canape && voletReglages.visible); onActivated: { lecteur.sauter(-fenetre.sautArriere); habillage.montrer() } }
     Shortcut { sequence: "Right"; enabled: fenetre.videoOuverte && !fenetre.telecommandeSurBarre && !(Jetons.canape && voletReglages.visible); onActivated: { lecteur.sauter(fenetre.sautAvant); habillage.montrer() } }
-    Shortcut { sequence: "Escape"; enabled: fenetre.videoOuverte && !Jetons.canape; onActivated: fenetre.arreterLecture() }
+    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && (fenetre.videoOuverte && !Jetons.canape); onActivated: fenetre.arreterLecture() }
     // Télécommande, dans le lecteur (mode canapé). La règle est dans AGENTS.md ; les fonctions sont plus haut.
     readonly property bool telecommandeSurBarre: Jetons.canape && habillage.barreEnMain && habillage.montre
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.videoOuverte && Jetons.canape; onActivated: fenetre.retourLecteur() }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && (fenetre.videoOuverte && Jetons.canape); onActivated: fenetre.retourLecteur() }
     Shortcut { sequence: "Left"; enabled: fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.focusBarre(-1) }
     Shortcut { sequence: "Right"; enabled: fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.focusBarre(1) }
     Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.prendreBarre(retour) }
     Shortcut { sequence: "Down"; enabled: fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.prendreBarre(null) }
     // Barre rangée, hors chaîne (où haut et bas zappent) : haut ou bas l'appellent, Entrée met en pause ou relance.
     Shortcut { sequences: ["Up", "Down"]; enabled: fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.prendreBarre(null) }
-    Shortcut { sequences: ["Return", "Enter"]; enabled: fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.dansGenerique && !voletReglages.visible
+    Shortcut { sequences: ["Return", "Enter"]; enabled: fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.dansGenerique && !voletReglages.visible && fenetre.episodePropose === ""
         onActivated: { lecteur.basculerPause(); habillage.montrer() } }
-    Shortcut { sequence: "Escape"; enabled: !fenetre.videoOuverte && fenetre.ficheOuverte !== ""; onActivated: fenetre.fermerFiche() }
-    Shortcut { sequence: "Backspace"; enabled: Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte !== ""; onActivated: fenetre.fermerFiche() }
-    Shortcut { sequence: "Backspace"; enabled: Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && fenetre.sansFicheOuverte
+    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && (!fenetre.videoOuverte && fenetre.ficheOuverte !== ""); onActivated: fenetre.fermerFiche() }
+    Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte !== ""); onActivated: fenetre.fermerFiche() }
+    Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && fenetre.sansFicheOuverte)
         onActivated: { fenetre.sansFicheOuverte = false; Qt.callLater(fenetre.entrerContenu) } }
     // Touche Menu (ou M) : le menu de la carte qui a le focus, pour l'ajouter à une playlist sans souris.
     Shortcut { sequences: ["Menu", "M"]; enabled: Jetons.canape && grille.activeFocus && grille.currentItem !== null
         onActivated: { menuCarte.chemin = grille.currentItem.model.chemin; menuCarte.popup(grille.currentItem, Jetons.u, Jetons.u) } }
     // Télécommande : Retour remonte d'un cran dans la bibliothèque (voir retour()). Un champ de saisie garde son Retour arrière.
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible && !menuRegle.visible; onActivated: fenetre.remonter() }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible && !menuRegle.visible); onActivated: fenetre.remonter() }
     // Un menu ouvert se referme à Retour, comme à Échap.
-    Shortcut { sequence: "Backspace"; enabled: Jetons.canape && menuRegle.visible; onActivated: menuRegle.close() }
+    Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && (Jetons.canape && menuRegle.visible); onActivated: menuRegle.close() }
     // En passant en mode canapé, et au démarrage dans ce mode, le focus se pose sur la colonne : sans lui, aucune flèche ne mène nulle part.
     // Le mode est gardé d'un lancement à l'autre : une télécommande ne peut pas cliquer sur « Canapé ».
     Connections {
@@ -634,7 +717,7 @@ ApplicationWindow {
         }
     }
     Timer { interval: 0; running: true; onTriggered: if (reglages.valeur("canape") === "oui") Jetons.canape = true }
-    Shortcut { sequence: "Escape"; enabled: !fenetre.videoOuverte && fenetre.sansFicheOuverte; onActivated: fenetre.sansFicheOuverte = false }
+    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && (!fenetre.videoOuverte && fenetre.sansFicheOuverte); onActivated: fenetre.sansFicheOuverte = false }
     // Volet ouvert, les flèches gardent leur rôle habituel : on doit pouvoir parcourir ses réglages.
     Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible && !fenetre.telecommandeSurBarre; onActivated: fenetre.zapper(1) }
     // Page précédente et page suivante : les touches « chaîne + / − » des télécommandes. Elles valent aussi pour la
@@ -927,6 +1010,35 @@ ApplicationWindow {
                     width: parent.width
                     spacing: 1.2 * Jetons.u
 
+                    // La file laissée à la dernière fermeture : on la reprend d'un geste, ou on l'oublie.
+                    Row {
+                        id: bandeauFile
+                        visible: fenetre.fileDHier.length > 0
+                        spacing: Jetons.u
+                        topPadding: 0.4 * Jetons.u
+                        Texte {
+                            anchors.verticalCenter: boutonReprendreFile.verticalCenter
+                            text: "Votre file de la dernière séance : " + fenetre.fileDHier.length + (fenetre.fileDHier.length > 1 ? " titres" : " titre") + (fenetre.soireeDHier ? ", en mode Soirée" : "")
+                        }
+                        Bouton {
+                            id: boutonReprendreFile
+                            principal: true; texte: "Reprendre la file"
+                            onClique: fenetre.reprendreFileDHier()
+                            Keys.onRightPressed: boutonOublierFile.forceActiveFocus()
+                            Keys.onLeftPressed: event => { if (Jetons.canape) fenetre.focusRail(); else event.accepted = false }
+                            Keys.onUpPressed: event => { if (Jetons.canape) modeCanape.forceActiveFocus(); else event.accepted = false }
+                            Keys.onDownPressed: fenetre.focusSousBandeau()
+                        }
+                        Bouton {
+                            id: boutonOublierFile
+                            texte: "L'oublier"
+                            // Le bandeau disparaît avec la file : le focus retombe sur la rangée du dessous.
+                            onClique: { fenetre.oublierFileDHier(); fenetre.focusSousBandeau() }
+                            Keys.onLeftPressed: boutonReprendreFile.forceActiveFocus()
+                            Keys.onUpPressed: event => { if (Jetons.canape) modeCanape.forceActiveFocus(); else event.accepted = false }
+                            Keys.onDownPressed: fenetre.focusSousBandeau()
+                        }
+                    }
                     Titre { visible: listeReprendre.count > 0; text: "Reprendre"; taille: 2.6 * Jetons.u }
                     ListView {
                         id: listeReprendre
@@ -949,7 +1061,7 @@ ApplicationWindow {
                         Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
                         Keys.onLeftPressed: event => { if (Jetons.canape && currentIndex <= 0) fenetre.focusRail(); else event.accepted = false }
                         Keys.onDownPressed: event => { if (Jetons.canape && listeRecents.count > 0) listeRecents.forceActiveFocus(); else event.accepted = false }
-                        Keys.onUpPressed: event => { if (Jetons.canape) modeCanape.forceActiveFocus(); else event.accepted = false }
+                        Keys.onUpPressed: event => { if (!Jetons.canape) event.accepted = false; else if (bandeauFile.visible) boutonReprendreFile.forceActiveFocus(); else modeCanape.forceActiveFocus() }
                     }
 
                     Titre { visible: listeRecents.count > 0; text: "Ajoutés récemment"; taille: (listeReprendre.count > 0 ? 1.05 : 2.6) * Jetons.u }
@@ -970,7 +1082,7 @@ ApplicationWindow {
                         activeFocusOnTab: true
                         Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
                         Keys.onLeftPressed: event => { if (Jetons.canape && currentIndex <= 0) fenetre.focusRail(); else event.accepted = false }
-                        Keys.onUpPressed: event => { if (!Jetons.canape) event.accepted = false; else if (listeReprendre.count > 0) listeReprendre.forceActiveFocus(); else modeCanape.forceActiveFocus() }
+                        Keys.onUpPressed: event => { if (!Jetons.canape) event.accepted = false; else if (listeReprendre.count > 0) listeReprendre.forceActiveFocus(); else if (bandeauFile.visible) boutonReprendreFile.forceActiveFocus(); else modeCanape.forceActiveFocus() }
                     }
 
                     // Bibliothèque vide : la mire d'attente dit quoi faire.
@@ -1755,6 +1867,30 @@ ApplicationWindow {
             Bouton { id: boutonGenerique; principal: true; texte: "Passer le générique"; onClique: fenetre.passerGenerique() }
         }
 
+        // Épisode suivant : annoncé en fin d'épisode (voir annoncerEpisode), au même endroit que « Passer le générique ».
+        Rectangle {
+            visible: fenetre.episodePropose !== ""
+            anchors { right: parent.right; bottom: parent.bottom; rightMargin: fenetre.marge; bottomMargin: barreLecture.height + Jetons.u }
+            width: annonceEpisode.width + 2 * Jetons.u; height: annonceEpisode.height + 2 * Jetons.u
+            color: Jetons.fond
+            border.width: 1; border.color: Jetons.trait
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: "Épisode suivant dans " + fenetre.decompte + " secondes : " + fenetre.titreEpisodePropose
+            Column {
+                id: annonceEpisode
+                x: Jetons.u; y: Jetons.u
+                spacing: 0.6 * Jetons.u
+                Texte { color: Jetons.texte2; text: "Épisode suivant dans " + fenetre.decompte + " s" }
+                Titre { width: Math.min(implicitWidth, 28 * Jetons.u); taille: 1.4 * Jetons.u; text: fenetre.titreEpisodePropose }
+                Row {
+                    spacing: 0.6 * Jetons.u
+                    Bouton { principal: true; texte: "Lire maintenant"; onClique: fenetre.lancerEpisodePropose() }
+                    Bouton { texte: "Arrêter"; onClique: fenetre.arreterLecture() }
+                }
+                Texte { color: Jetons.texte2; taille: 0.8 * Jetons.u; text: Jetons.canape ? "OK : lire maintenant · Retour : arrêter" : "Entrée : lire maintenant · Échap : arrêter" }
+            }
+        }
+
         // Bas : fil de lecture, temps, commandes.
         Rectangle {
             id: barreLecture
@@ -2026,6 +2162,8 @@ ApplicationWindow {
     // --- Essais automatiques (variables MIRE_*, voir lancer.py) ---
     Component.onCompleted: {
         relireRail()
+        relireSeance()
+        lecteur.reglerVolume(reglages.volumeSon(lecteur.sortieSon))
         if (essai.vue) aller(essai.vue)
         if (essai.section) pageReglages.section = essai.section
     }
