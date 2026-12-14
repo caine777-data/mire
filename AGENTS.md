@@ -1327,3 +1327,9 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - Télécommande du téléphone : le QR code porte le code à six chiffres, scanner suffit à relier. Cédric a demandé de **garder ce comportement**.
 - Compilation d'essai de la 0.49.1 réussie (Windows, Linux, macOS), installeur Windows installé et lancé par Cédric : fonctionne.
 - **Quota des paquets de compilation** (2026-12-14) : la compilation d'essai de la 0.49.2 a construit et testé les trois paquets, mais GitHub a refusé de les stocker (quota plein : 37 paquets, 4 Go en trois jours). 34 anciens paquets supprimés avec l'accord de Cédric, conservation ramenée de 14 à 3 jours dans `build.yml`. La 0.49.2 reste à recompiler une fois le quota recalculé (6 à 12 h).
+
+## 0.49.3 (2026-12-14) : la page Chaînes ne remonte plus en haut toute seule (signalé par Cédric)
+
+- `PageChaines.relire()` remplaçait la grille d'un bloc : la liste revenait en haut et le bloc tenu par la télécommande perdait le focus. Cela arrive à chaque `chaines.change`, donc toutes les 2 s pendant la recherche des fiches ou l'indexation (cas d'une installation neuve), et à chaque demi-heure. La relecture garde maintenant le défilement et rend le focus au programme choisi (`grilleALeFocus()`, `entrerGrille()`).
+- Vu à l'écran : focus descendu sur la chaîne 12, relecture forcée par une minuterie d'essai (retirée), défilement et focus conservés. Pas vu sur une vraie recherche de fiches.
+- Cédric a dit « dans l'onglet » sans le nommer : j'ai supposé Chaînes. Les pages de rayon n'ont pas été regardées pour ce défaut.

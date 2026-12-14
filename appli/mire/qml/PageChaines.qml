@@ -44,14 +44,26 @@ Item {
     }
     function minuscule(t) { return t.charAt(0).toLowerCase() + t.slice(1) }
 
+    function grilleALeFocus() {
+        for (let element = page.Window.activeFocusItem; element; element = element.parent) if (element === liste) return true
+        return false
+    }
+    // La grille est remplacée d'un bloc. Elle se relit toute seule (la demi-heure change, des fiches arrivent pendant
+    // la recherche en ligne) : sans précaution la liste remonterait en haut et le bloc tenu par la télécommande
+    // disparaîtrait avec son focus, au milieu d'une lecture de la grille.
     function relire() {
+        const defilement = liste.contentY, tenaitFocus = grilleALeFocus()
         maintenant = chaines.minute()
         lignes = chaines.antenne(debut, fenetreMin)
         // Un choix dont le programme est sorti de la fenêtre revient à ce qui passe sur la première chaîne à l'antenne.
-        if (programmeChoisi) return
-        const premiere = lignes.find(l => l.relache === "")
-        const enCours = premiere ? premiere.programmes.find(p => p.debut <= maintenant && maintenant < p.fin) : null
-        choix = enCours ? { numero: premiere.numero, debut: enCours.debut } : null
+        if (!programmeChoisi) {
+            const premiere = lignes.find(l => l.relache === "")
+            const enCours = premiere ? premiere.programmes.find(p => p.debut <= maintenant && maintenant < p.fin) : null
+            choix = enCours ? { numero: premiere.numero, debut: enCours.debut } : null
+        }
+        liste.forceLayout()
+        liste.contentY = Math.max(0, Math.min(defilement, liste.contentHeight - liste.height))
+        if (tenaitFocus) entrerGrille()
     }
     onVisibleChanged: if (visible) relire()
     onFenetreMinChanged: if (visible) relire()
