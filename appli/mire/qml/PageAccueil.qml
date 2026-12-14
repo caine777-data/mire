@@ -80,6 +80,11 @@ Flickable {
     component Rangee: ListView {
         id: rangee
         property bool paysage: false
+        // Rangée qui mêle les rayons : chaque carte garde le format de son rayon au lieu d'être rognée en affiche.
+        property bool melee: false
+        readonly property real hauteurAffiche: 15 * Jetons.u
+        readonly property real largeurAffiche: 10 * Jetons.u
+        readonly property real largeurPaysageMelee: 16 * Jetons.u     // comme dans la grille du rayon Vidéos perso
         signal ouverte(string chemin)
         visible: count > 0
         width: parent.width
@@ -88,9 +93,12 @@ Flickable {
         orientation: ListView.Horizontal
         spacing: Jetons.u
         delegate: Carte {
-            paysage: rangee.paysage
+            readonly property bool paysageMelee: rangee.melee && rayon === "Vidéos perso"
+            paysage: rangee.paysage || paysageMelee
+            hauteurCase: rangee.melee ? rangee.hauteurAffiche : 0
             // En canapé, trois vignettes entières tiennent dans la zone sûre.
-            largeur: !rangee.paysage ? 10 * Jetons.u : Jetons.canape ? (rangee.width - hote.marge - 2 * Jetons.u) / 3 : 19 * Jetons.u
+            largeur: paysageMelee ? rangee.largeurPaysageMelee : !rangee.paysage ? rangee.largeurAffiche
+                   : Jetons.canape ? (rangee.width - hote.marge - 2 * Jetons.u) / 3 : 19 * Jetons.u
             y: 0.6 * Jetons.u
             enFocus: ListView.isCurrentItem && rangee.activeFocus
             onOuvrir: rangee.ouverte(chemin)
@@ -194,7 +202,7 @@ Flickable {
         Rangee { id: listeReprendre; paysage: true; model: modeleReprendre; onOuverte: chemin => hote.lire([chemin], 0) }
 
         EnTete { visible: listeRecents.count > 0; text: "Ajoutés récemment" }
-        Rangee { id: listeRecents; model: modeleRecents; onOuverte: chemin => hote.ouvrirRecent(chemin) }
+        Rangee { id: listeRecents; melee: true; model: modeleRecents; onOuverte: chemin => hote.ouvrirRecent(chemin) }
 
         EnTete { visible: listeFilms.count > 0; text: "Films" }
         Rangee { id: listeFilms; model: modeleFilms; onOuverte: chemin => hote.ouvrirRecent(chemin) }

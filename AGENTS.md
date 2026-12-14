@@ -1231,3 +1231,11 @@ Demandé par Cédric. Non publiée.
 - **M6 (champ de recherche réduit) : écarté par Cédric**, à ne pas reproposer.
 - Vu à l'écran en Bureau : la mire de réglage à l'étape 2, trois morceaux sans pochette, la fiche d'un film. Pas vu : Canapé, focus du lien retour, morceau sans pochette sur l'accueil.
 - Reste de l'audit designer : I2 (formats d'image dans une rangée mêlée), M8 (thème clair : décision de Cédric), M1, M7, G4. Aucune compilation CI depuis la 0.44.6.
+
+## 0.47.2 (2026-12-14) : formats d'image dans la rangée mêlée (audit designer, I2, piste B choisie par Cédric)
+
+- **`PageAccueil.qml`** : `Rangee` reçoit `melee` (vrai pour « Ajoutés récemment », seule rangée qui mêle les rayons). Chaque carte y garde le format de son rayon : affiche 10 u pour films et séries, 16/9 de 16 u pour « Vidéos perso », carré 10 u pour la musique.
+- **`Carte.qml`** : `hauteurCase` (15 u dans la rangée mêlée) cale l'image en bas de la case, les légendes tombent sur une même ligne ; le contour de focus serre l'image et la légende.
+- La piste A de l'audit (même hauteur, largeur variable) est écartée : une vidéo perso y prenait la place de trois films.
+- Vu à l'écran en Bureau avec deux vidéos perso, un film et trois morceaux. Pas vu : Canapé, focus télécommande dans cette rangée.
+- Reste de l'audit designer : M8 (thème clair : décision de Cédric), M1, M7, G4. Aucune compilation CI depuis la 0.44.6.

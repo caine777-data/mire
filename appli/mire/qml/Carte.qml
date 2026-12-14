@@ -23,19 +23,23 @@ Item {
     readonly property real partMiniMire: 0.4       // part de la case occupée par la mini-mire d'un morceau sans pochette
     readonly property real opaciteMiniMire: 0.35   // atténuée : elle habille la case, elle ne nomme aucun rayon
     property real largeur: 10 * Jetons.u
+    // Dans une rangée qui mêle les formats (affiche, 16/9, carré), hauteur de la case commune : l'image s'y cale
+    // en bas, et les légendes de toute la rangée tombent sur la même ligne. 0 : la carte prend la hauteur de son image.
+    property real hauteurCase: 0
     property bool montrerEncre: true     // inutile dans la grille d'un seul rayon
     property bool enFocus: activeFocus
     signal ouvrir()
     signal menu()
 
     width: largeur
-    height: jaquette.height + legende.height + 0.5 * Jetons.u
+    height: jaquette.y + jaquette.height + legende.height + 0.5 * Jetons.u
     scale: enFocus || survol.hovered ? 1.05 : 1
     z: scale > 1 ? 2 : 0
     Behavior on scale { enabled: !application.mouvementReduit; NumberAnimation { duration: 120 } }
 
     Rectangle {
         id: jaquette
+        y: Math.max(0, carte.hauteurCase - height)
         width: parent.width
         height: carte.paysage ? width * 9 / 16 : carte.genre !== "video" ? width : width * 1.5
         color: Jetons.surface2
@@ -128,8 +132,8 @@ Item {
         }
     }
     Rectangle {
-        anchors.fill: parent
-        anchors.margins: -0.35 * Jetons.u
+        // Le contour de focus serre l'image et sa légende, pas le vide laissé au-dessus dans une rangée mêlée.
+        anchors { fill: parent; margins: -0.35 * Jetons.u; topMargin: jaquette.y - 0.35 * Jetons.u }
         color: "transparent"
         border.width: 0.2 * Jetons.u
         border.color: Jetons.crete
