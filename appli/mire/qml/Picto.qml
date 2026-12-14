@@ -82,6 +82,11 @@ Canvas {
             ctx.arc(16, 8, 6.66, 216 * rad, 54 * rad, true)
             ctx.closePath(); ctx.stroke()
             break
+        // Le signe de la mise en veille (un cercle ouvert en haut, un trait) : fin des programmes après ce titre.
+        case "fin_programmes":
+            ctx.beginPath(); ctx.arc(12, 13, 7.5, 300 * rad, 240 * rad, false); ctx.stroke()
+            ligne(ctx, [[12, 3.5], [12, 12]], false)
+            break
         // Trois curseurs : image et son.
         case "image_son":
             for (const c of [[6, 15], [12, 8], [18, 13]]) { ligne(ctx, [[3, c[0]], [21, c[0]]], false); carre(ctx, c[1], c[0], 4.6) }

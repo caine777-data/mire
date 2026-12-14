@@ -373,7 +373,32 @@ ApplicationWindow {
     function retirerDeLaSuite(rang) {
         if (rang >= 0 && rang < aSuivre.length) aSuivre = aSuivre.filter((_, i) => i !== rang)
     }
+    // --- Fin des programmes : une minuterie de sommeil. Armée pendant un titre, elle vaut pour celui qui finit ensuite ;
+    // à sa fin rien ne s'enchaîne, la mire de fin s'affiche, puis l'écran s'éteint. Mire ne met pas le poste en veille :
+    // la commande diffère d'un système à l'autre, et le système éteint l'écran de lui-même quand plus rien ne joue. ---
+    property bool finDesProgrammes: false
+    property bool finAffichee: false        // la mire de fin, pendant le compte à rebours
+    property bool eteint: false             // l'écran noir qui la suit
+    readonly property int delaiExtinctionS: 30
+    readonly property string motDeFin: finDesProgrammes ? "fin des programmes à" : "fin à"
+    function resterEncore() {
+        finAffichee = false
+        if (Jetons.canape) Qt.callLater(entrerContenu)
+    }
+    function eteindre() { finAffichee = false; eteint = true }
+    function rallumer() {
+        eteint = false
+        aller("accueil")
+        if (Jetons.canape) Qt.callLater(entrerContenu)
+    }
     function finDeTitre() {
+        // La fin des programmes passe avant la file et l'enchaînement : on a demandé que tout s'arrête.
+        // Un album sur une chaîne va d'abord jusqu'à son dernier morceau.
+        if (finDesProgrammes && !(enChaine && rangFile + 1 < file.length)) {
+            arreterLecture()
+            finAffichee = true
+            return
+        }
         // La file « À suivre » passe avant tout : on a demandé ces titres exprès, même pendant une chaîne.
         if (aSuivre.length > 0) {
             const prochain = aSuivre[0]
@@ -471,7 +496,7 @@ ApplicationWindow {
     readonly property bool profilEnfant: profil.enfant === true
     property bool quiRegardeOuvert: false
     // Un écran plein cadre est ouvert (tour de départ, choix du profil) : l'interface dessous ne prend ni focus ni Retour.
-    readonly property bool voileOuvert: departOuvert || quiRegardeOuvert || enAttente
+    readonly property bool voileOuvert: departOuvert || quiRegardeOuvert || enAttente || finAffichee || eteint
     function relireProfils() {
         profils = bibliotheque.profils()
         profil = bibliotheque.profilActif()
@@ -726,6 +751,8 @@ ApplicationWindow {
         extraitsLus = []
         videoOuverte = false
         enCours = ({})
+        // Arrêter soi-même la lecture retire la fin des programmes : elle ne doit pas surprendre au titre suivant.
+        finDesProgrammes = false
     }
     function heureDeFin() {
         const fin = new Date(Date.now() + (lecteur.duree - lecteur.position) * 1000)
@@ -1257,6 +1284,65 @@ ApplicationWindow {
             Bouton { visible: veille.bloquee; texte: "Quitter"; onClique: fenetre.close() }
         }
     }
+
+    // Fin des programmes : la mire de service couvre tout, le temps de se raviser ; puis l'écran s'éteint.
+    MireService {
+        id: mireDeFin
+        parent: scene
+        z: 9
+        anchors.fill: parent
+        visible: fenetre.finAffichee
+        titre: "Fin des programmes"
+        eclat: 0.35         // l'heure du coucher : des barres pleines éclaireraient la pièce
+        property int reste: fenetre.delaiExtinctionS
+        phrase: "L'écran s'éteint dans " + reste + (reste > 1 ? " secondes" : " seconde") + ". Bonne nuit."
+        onVisibleChanged: if (visible) { reste = fenetre.delaiExtinctionS; boutonRester.forceActiveFocus() }
+        Timer {
+            interval: 1000; repeat: true; running: mireDeFin.visible
+            onTriggered: { mireDeFin.reste--; if (mireDeFin.reste <= 0) fenetre.eteindre() }
+        }
+        function toucheRetour(event) { return event.key === Qt.Key_Escape || event.key === Qt.Key_Back || event.key === Qt.Key_Backspace }
+        // La mire couvre la page : un clic à côté du cartouche ne doit pas atteindre ce qui est dessous.
+        MouseArea { parent: mireDeFin; anchors.fill: parent; z: -1; acceptedButtons: Qt.AllButtons }
+        // Un fond plein sous les barres atténuées : sans lui la page se verrait au travers.
+        Rectangle { parent: mireDeFin; anchors.fill: parent; z: -2; color: Jetons.fond }
+        Bouton {
+            id: boutonRester
+            texte: "Rester encore"; principal: true
+            onClique: fenetre.resterEncore()
+            Keys.onPressed: event => { if (mireDeFin.toucheRetour(event)) { fenetre.resterEncore(); event.accepted = true }
+                                       else fenetre.toucheVoisins(event, { droite: boutonEteindre }) }
+        }
+        Bouton {
+            id: boutonEteindre
+            texte: "Éteindre maintenant"
+            onClique: fenetre.eteindre()
+            Keys.onPressed: event => { if (mireDeFin.toucheRetour(event)) { fenetre.resterEncore(); event.accepted = true }
+                                       else fenetre.toucheVoisins(event, { gauche: boutonRester }) }
+        }
+    }
+    // Éteint : du noir, sans pointeur. Une touche ou un clic rallume sur l'accueil.
+    Rectangle {
+        id: ecranEteint
+        parent: scene
+        z: 20
+        anchors.fill: parent
+        visible: fenetre.eteint
+        color: "black"
+        onVisibleChanged: if (visible) forceActiveFocus()
+        Accessible.role: Accessible.Pane
+        Accessible.name: "Fin des programmes. L'écran est éteint. Une touche pour rallumer."
+        Keys.onPressed: event => { fenetre.rallumer(); event.accepted = true }
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; cursorShape: Qt.BlankCursor; onPressed: fenetre.rallumer() }
+        Texte {
+            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 2 * Jetons.u }
+            // À peine lisible, exprès : il ne doit pas éclairer la pièce.
+            color: Jetons.trait
+            text: "Une touche pour rallumer"
+        }
+    }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.finAffichee && !fenetre.aideOuverte; onActivated: fenetre.resterEncore() }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.eteint; onActivated: fenetre.rallumer() }
 
     // Attente du rendez-vous du soir : entre la fin du programme et l'heure du film, la chaîne n'a rien à lire.
     // Les barres de la mire, l'horloge et le titre tiennent l'antenne ; à l'heure dite, le film du soir part tout seul.

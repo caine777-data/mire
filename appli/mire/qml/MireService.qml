@@ -15,6 +15,8 @@ Item {
     property string titre
     property string phrase
     default property alias actions: rangeeActions.data
+    // Part de leur éclat que gardent les barres et l'échelle de gris : la mire de fin des programmes les baisse.
+    property real eclat: 1
 
     readonly property string motDePanne: "Pas de signal"
     readonly property int paliersDeGris: 11
@@ -32,7 +34,7 @@ Item {
     Row {
         id: barres
         anchors { left: parent.left; right: parent.right; top: parent.top; bottom: echelle.top }
-        opacity: Jetons.canape ? mire.opaciteCanape : 1
+        opacity: (Jetons.canape ? mire.opaciteCanape : 1) * mire.eclat
         Repeater {
             model: Jetons.rayons
             Item {
@@ -67,6 +69,7 @@ Item {
     Row {
         id: echelle
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        opacity: mire.eclat
         height: 0.9 * Jetons.u
         Repeater {
             model: mire.paliersDeGris

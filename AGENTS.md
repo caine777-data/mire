@@ -1300,3 +1300,14 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - `ecranAttente` (`Principal.qml`) : avec une fiche (affiche ou résumé), affiche à gauche et textes alignés à gauche (détail, résumé sur cinq lignes au plus) ; sans fiche, l'écran centré de la 0.48.0. Bandeau « Demain à 20 h 50 » sous le cartouche. Le cartouche reste sous le nom de la chaîne dans une petite fenêtre. Aucun appel en ligne : tout vient de `bibliotheque.fiche`.
 - Pas d'image de fond en grand : Mire n'enregistre que l'affiche (dit à Cédric).
 - Vu à l'écran (Canapé, horloge figée) : les deux cas, avec le bandeau « Demain ». Pas vu : mode Bureau, jour sans film de demain, résumé très long. `_detail_du_film` et `_film_de_demain` n'ont pas d'essai automatique (ils demandent une vraie bibliothèque) ; `a_voir` en a un.
+
+## 0.49.0 (2026-12-14) : « Fin des programmes après ce titre » (idée 8, maquette validée par Cédric)
+
+- Minuterie de sommeil. Bouton `fin_programmes` dans la barre du lecteur (`HabillageLecteur.qml`, pictogramme de mise en veille dans `Picto.qml`), à gauche de « Soirée », absent pour une radio. En service : filet blanc, « fin des programmes à 23:08 » à droite du fil (`fenetre.motDeFin`), et la synthé le confirme.
+- `Principal.qml` : `finDesProgrammes`, `finAffichee`, `eteint`, `delaiExtinctionS` (30). `finDeTitre` commence par là : rien ne s'enchaîne (ni file « À suivre », ni épisode suivant, ni retour à l'antenne ; un album sur une chaîne va jusqu'à son dernier morceau). `arreterLecture` retire la minuterie : arrêter soi-même ne doit pas surprendre au titre suivant.
+- `mireDeFin` (`MireService`, nouvelle propriété `eclat` qui baisse les barres, 0.35 ici) : compte à rebours, « Rester encore » (aussi Échap et Retour) ou « Éteindre maintenant ». Puis `ecranEteint` : noir, pointeur caché, une touche ou un clic rallume sur l'accueil. Les deux comptent dans `voileOuvert`.
+- **Mire ne met pas le poste en veille** (choix validé) : commande différente selon le système.
+- Écarts avec la maquette : pas de filet de progression sur la mire de fin (la phrase décompte) ; la mention sous le titre est la synthé de confirmation, passagère.
+- Vu à l'écran (Bureau, film de 16 s) : bouton en service, mire de fin, écran éteint, rallumage par une touche. Pas vu : Canapé, « Rester encore », la fin sur une chaîne ou un épisode de série, la musique (le bouton n'est que dans le lecteur vidéo). Aucun essai automatique (tout est en QML).
+- Le téléphone ne commande pas la fin des programmes et ne la voit pas.
+- Maquette : `etudes/maquette_fin_des_programmes.png` (non suivie par git).

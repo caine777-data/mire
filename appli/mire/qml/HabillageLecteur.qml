@@ -43,6 +43,17 @@ Item {
     }
     readonly property bool pauseLongue: visible && lecteur.enPause && !montre
     property real minute: 0             // l'heure de l'horloge de pause, en minutes depuis minuit
+    // Fin des programmes mise en service ou retirée : la synthé le confirme, avec l'heure où l'écran s'éteindra.
+    Connections {
+        target: hote
+        function onFinDesProgrammesChanged() {
+            if (!hote.videoOuverte || lecteur.duree <= 0) return
+            synthe.titre = hote.finDesProgrammes ? "Fin des programmes" : "Fin des programmes annulée"
+            synthe.ligne = hote.finDesProgrammes ? "Après ce titre, à " + hote.heureDeFin() : "La lecture continuera comme d'habitude"
+            synthe.encre = Jetons.rayon(hote.enCours.rayon || "accueil").encre
+            synthe.annoncer()
+        }
+    }
     Timer { interval: 1000; repeat: true; triggeredOnStart: true; running: habillage.pauseLongue; onTriggered: habillage.minute = chaines.minute() }
     Connections {
         target: lecteur
@@ -221,8 +232,8 @@ Item {
             anchors { right: filVideo.right; top: filVideo.bottom; topMargin: 0.2 * Jetons.u }
             font.features: ({ "tnum": 1 })
             Accessible.role: Accessible.StaticText
-            Accessible.name: "Il reste " + Jetons.duree(lecteur.duree - lecteur.position) + ", fin à " + hote.heureDeFin()
-            text: "reste " + Jetons.duree(lecteur.duree - lecteur.position) + " · fin à " + hote.heureDeFin()
+            Accessible.name: "Il reste " + Jetons.duree(lecteur.duree - lecteur.position) + ", " + hote.motDeFin + " " + hote.heureDeFin()
+            text: "reste " + Jetons.duree(lecteur.duree - lecteur.position) + " · " + hote.motDeFin + " " + hote.heureDeFin()
         }
         Row {
             id: commandesGauche
@@ -285,6 +296,14 @@ Item {
                 picto: "suite"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; actif: voletSuite.visible
                 texte: "À suivre (" + hote.aSuivre.length + ")"
                 onClique: { voletReglages.visible = false; voletSuite.ouvert = !voletSuite.ouvert }
+            }
+            BoutonPicto {
+                picto: "fin_programmes"; calage: "droite"; ecartBulle: barreLecture.leveeBulle
+                // Une radio ne finit pas : rien à attendre d'elle.
+                visible: hote.enCours.genre !== "radio"
+                texte: hote.finDesProgrammes ? "Fin des programmes : en service" : "Fin des programmes après ce titre"
+                actif: hote.finDesProgrammes
+                onClique: hote.finDesProgrammes = !hote.finDesProgrammes
             }
             BoutonPicto { id: boutonSoiree; picto: "soiree"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; texte: hote.soiree ? "Soirée : en service" : "Soirée"; actif: hote.soiree; onClique: hote.soiree = !hote.soiree }
             BoutonPicto { id: boutonImageSon; picto: "image_son"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; texte: "Image et son"; actif: voletReglages.visible; onClique: { voletSuite.ouvert = false; voletReglages.visible = !voletReglages.visible } }
