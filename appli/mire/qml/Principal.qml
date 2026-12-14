@@ -815,6 +815,8 @@ ApplicationWindow {
     Menu {
         id: menuCarte
         property string chemin: ""
+        // Profil enfant : seul « Mettre à la suite » reste. Les autres lignes modifient la bibliothèque de toute
+        // la maison (playlists, étiquettes), et une radio retirée ne se retrouve pas depuis ce profil.
         // La carte d'une station n'est pas un titre : rien de ce menu ne s'y applique.
         onAboutToShow: if (chemin.startsWith("station:")) Qt.callLater(close)
         Instantiator {
@@ -824,7 +826,7 @@ ApplicationWindow {
                 required property string nom
                 required property bool parRegles
                 // Une playlist par règles choisit seule ses titres : on ne peut rien y ajouter à la main.
-                visible: !parRegles
+                visible: !parRegles && !fenetre.profilEnfant
                 height: visible ? implicitHeight : 0
                 text: "Ajouter à « " + nom + " »"
                 onTriggered: bibliotheque.ajouterAPlaylist(identifiant, menuCarte.chemin)
@@ -837,17 +839,21 @@ ApplicationWindow {
             onTriggered: fenetre.mettreALaSuite(menuCarte.chemin)
         }
         MenuItem {
+            visible: !fenetre.profilEnfant
+            height: visible ? implicitHeight : 0
             text: "Étiquettes…"
             onTriggered: voletEtiquettes.ouvrir([menuCarte.chemin], bibliotheque.infos(menuCarte.chemin).titre || "")
         }
         MenuItem {
             // Seule une radio se retire d'ici : un fichier se retire en retirant son dossier, dans les réglages.
-            visible: radios.estUneAdresse(menuCarte.chemin)
+            visible: radios.estUneAdresse(menuCarte.chemin) && !fenetre.profilEnfant
             height: visible ? implicitHeight : 0
             text: "Retirer cette radio"
             onTriggered: radios.retirer(menuCarte.chemin)
         }
         MenuItem {
+            visible: !fenetre.profilEnfant
+            height: visible ? implicitHeight : 0
             text: "Nouvelle playlist avec ce titre"
             onTriggered: bibliotheque.ajouterAPlaylist(bibliotheque.creerPlaylist("Nouvelle playlist"), menuCarte.chemin)
         }

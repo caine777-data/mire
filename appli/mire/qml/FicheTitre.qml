@@ -138,7 +138,7 @@ Item {
                             texte: page.f.reprise > 0 ? "Reprendre à " + Jetons.duree(page.f.reprise) : page.f.vu ? "Revoir" : "Lire"
                             onClique: page.lire()
                         }
-                        Bouton { texte: "Ajouter à une playlist"; onClique: page.menu() }
+                        Bouton { visible: !Jetons.lectureSeule; texte: "Ajouter à une playlist"; onClique: page.menu() }
                     }
 
                     Grid {

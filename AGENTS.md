@@ -1269,3 +1269,10 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - Vu à l'écran : rayon Séries et accueil en Canapé, rayon vide pris à la télécommande, « Pas de signal » avec Droite qui passe à « Fermer », lecteur en Bureau.
 - **Laissés, à décider ou à surveiller** : le menu d'une carte offre « Étiquettes… », « Retirer cette radio » et « Nouvelle playlist » à un profil enfant (antérieur, décision de Cédric) ; un échec tardif de l'ancien fichier pourrait afficher « Pas de signal » sur le titre suivant (non reproduit) ; tuiles d'antenne périmées une minute au plus après un changement de profil.
 - **Sans essai automatique** : signal `echec`, champ `codec`, `Chaines.enCeMoment`, `modele_perso`, les modèles exposés dans `lancer.py`.
+
+## 0.47.6 (2026-12-14) : menu d'une carte en lecture seule pour un profil enfant (piste A choisie par Cédric)
+
+- `Jetons.lectureSeule` (vrai quand `rayonsPermis` est posé, donc en profil enfant). `menuCarte` (`Principal.qml`) ne garde que « Mettre à la suite » : les ajouts aux playlists, « Étiquettes… », « Retirer cette radio » et « Nouvelle playlist avec ce titre » sont cachés. Le bouton « Ajouter à une playlist » de la fiche et le glisser d'une carte (`Carte.qml`) sont coupés de même.
+- Vu à l'écran : le profil enfant actif (rail sans Chaînes ni Réglages, accueil sans « En ce moment »). **Pas vu : le menu lui-même** (la touche Menu simulée ne l'a pas ouvert dans l'essai).
+- **À décider par Cédric** : la page Playlists reste ouverte à un profil enfant, qui peut donc toujours y créer, vider ou supprimer une playlist.
+- À surveiller : en Canapé, la première carte d'une rangée de l'accueil, grossie au focus, est rognée à gauche.

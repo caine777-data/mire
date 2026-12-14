@@ -33,6 +33,9 @@ QtObject {
     property var ordre: []             // clés de la colonne de gauche, dans l'ordre choisi par l'utilisateur
     // Profil enfant (voir profils.py) : les seuls rayons de fichiers qu'il voit. null : pas de restriction.
     property var rayonsPermis: null
+    // Profil enfant : il regarde et choisit la suite, il ne change rien de durable (playlists, étiquettes, radios).
+    // Principal.qml ne pose rayonsPermis que pour un profil enfant.
+    readonly property bool lectureSeule: rayonsPermis !== null
     readonly property var rayonsDeFichiers: ["Films", "Séries", "Vidéos perso", "Musique"]
     // La colonne de gauche : les sept entrées fixes et les catégories, dans cet ordre. « rayons » reste la mire
     // à sept barres, qui ne change jamais.

@@ -155,7 +155,8 @@ Item {
     DragHandler {
         id: glisser
         // Une série entière ne va pas dans une playlist : la déposer créait une playlist vide.
-        enabled: !carte.chemin.startsWith("serie:")
+        // Ni en profil enfant : glisser vers une playlist contournerait le menu, qui ne l'offre plus.
+        enabled: !carte.chemin.startsWith("serie:") && !Jetons.lectureSeule
         target: null
         onActiveChanged: {
             if (active) carte.grabToImage(resultat => carte.Drag.imageSource = resultat.url, Qt.size(carte.width / 2, carte.height / 2))
