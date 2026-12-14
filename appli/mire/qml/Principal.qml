@@ -886,11 +886,10 @@ ApplicationWindow {
                     background: Rectangle { color: Jetons.surface; border.width: saisie.activeFocus ? 0.2 * Jetons.u : 1; border.color: saisie.activeFocus ? Jetons.crete : Jetons.trait }
                     onTextEdited: fenetre.aller("recherche")
                 }
-                Item { width: parent.width - saisie.width - modeBureau.width - modeCanape.width - 3 * parent.spacing; height: 1 }
-                Bouton { id: modeBureau; texte: "Bureau"; principal: !Jetons.canape; onClique: Jetons.canape = false
-                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, droite: modeCanape, bas: [pageRayon.boutonSansFiche, pageRayon.boutonDossier, fenetre.entrerContenu] }) }
-                Bouton { id: modeCanape; texte: "Canapé"; principal: Jetons.canape; onClique: Jetons.canape = true
-                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: modeBureau, bas: [pageRayon.boutonDossier, pageRayon.boutonSansFiche, fenetre.entrerContenu] }) }
+                Item { width: parent.width - saisie.width - modeCanape.width - 2 * parent.spacing; height: 1 }
+                // Un seul bouton pour les deux modes (voir BoutonBascule.qml). Il garde le nom « modeCanape » : les pages y renvoient le focus.
+                BoutonBascule { id: modeCanape; onClique: Jetons.canape = !Jetons.canape
+                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, bas: [pageRayon.boutonDossier, pageRayon.boutonSansFiche, fenetre.entrerContenu] }) }
             }
 
             // ---------- Accueil ----------

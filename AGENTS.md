@@ -1183,3 +1183,12 @@ Demandé par Cédric. Non publiée.
 - **I8** : la grille d'un rayon recule de 0,5 u (`retraitCarte`), ses cartes tombent sous le titre du rayon. Vu en Canapé, pas en Bureau. Pas fait : répartir les cellules sur toute la largeur.
 - **M7** : les cartes ont le rôle `Button` et s'ouvrent par l'action du lecteur d'écran. Pas fait : régions, séance avec le Narrateur.
 - **Restent à soumettre à Cédric** (choix de dessin) : I3 (option retenue d'un `Choix`), I4 (bascule Bureau / Canapé en un bouton), proposition C et I5 (mire de service), proposition B et I9 (lecteur en pictogrammes), I2 (formats dans une rangée mêlée), M2 à M6, M8 (thème clair : le coder ou le retirer de `DESIGN.md`). M1 (chemins) reste à faire, sans choix.
+
+## 0.45.2 (2026-12-14) : option retenue au filet blanc, bascule en un bouton (audit designer, I3 et I4)
+
+- **Validé par Cédric sur maquette.**
+- `Choix.qml` : l'option retenue a un fond `surface2`, un filet blanc de crête de 1 px et un texte blanc gras, partout (plus de gris de l'accueil) ; le blanc plein est réservé au focus. La propriété `surVideo` reste déclarée mais ne change plus rien.
+- `BoutonBascule.qml` (nouveau) remplace les deux boutons « Bureau » / « Canapé » de la barre d'outils. Il garde l'id `modeCanape` dans `Principal.qml`. Pictogramme du mode où l'on va ; en Bureau, libellé dans une bulle au survol et au focus ; en Canapé, libellé écrit à côté.
+- `PictoEcran.qml` (nouveau) : premier pictogramme de Mire, au trait à bouts carrés, dessiné en rectangles (écran ou télévision). Modèle pour ceux du lecteur (proposition B).
+- Vu à l'écran : Réglages, Lecture en Bureau et en Canapé, bascule par clic. Pas vu : la bulle au survol, le focus plein blanc d'une option, le volet du lecteur.
+- **Outil d'essai** : le bouton de bascule se clique en 1385,51 (Bureau) ; en Canapé il est plus large, vers 1270,93.

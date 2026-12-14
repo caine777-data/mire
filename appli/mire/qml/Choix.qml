@@ -1,6 +1,6 @@
 // Choix entre quelques valeurs, toutes visibles : un geste suffit, sans liste à dérouler.
-// Dans la bibliothèque, la valeur choisie est remplie de l'encre neutre ; sur la vidéo,
-// elle est cernée de blanc, parce qu'elle agit sur ce qui joue.
+// La valeur choisie est cernée d'un filet blanc de crête, partout : la remplir du gris de l'accueil détournait une
+// encre de rayon et la faisait passer pour un bouton plein. Le blanc plein est réservé au focus.
 import QtQuick
 
 Flow {
@@ -27,15 +27,15 @@ Flow {
             height: 2.6 * Jetons.u
             z: actif || activeFocus ? 1 : 0
             activeFocusOnTab: true
-            color: actif ? (choix.surVideo ? Jetons.surface2 : Jetons.rayons[0].encre) : survol.hovered ? Jetons.surface2 : "transparent"
-            border.width: activeFocus ? 0.2 * Jetons.u : 1
-            border.color: activeFocus || (actif && choix.surVideo) ? Jetons.crete : Jetons.trait
+            color: activeFocus ? Jetons.crete : actif || survol.hovered ? Jetons.surface2 : "transparent"
+            border.width: 1
+            border.color: activeFocus || actif ? Jetons.crete : Jetons.trait
             Texte {
                 id: libelle
                 anchors.centerIn: parent
                 text: option.modelData.t
                 graisse: option.actif ? 700 : 500
-                color: !option.actif ? Jetons.texte : choix.surVideo ? Jetons.crete : Jetons.fond
+                color: option.activeFocus ? Jetons.fond : option.actif ? Jetons.crete : Jetons.texte
             }
             HoverHandler { id: survol; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: choix.choisi(option.modelData.v) }
