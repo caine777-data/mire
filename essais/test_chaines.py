@@ -202,11 +202,12 @@ def main() -> int:
               and chaines.passage_a(cine, RDV - 2 * MINUTE).emission.rayon == chaines.RAYON_ATTENTE and chaines.passage_a(cine, RDV).emission is cine.film_du_soir)
     controler("une attente n'a pas de point de lecture", chaines.point_de_lecture(attente, attente.debut + 60) == (0, 0.0))
     controler("la grille demandée jusqu'à midi s'arrête à midi", all(p.debut < 12 * 3600 for p in chaines.grille(cine, 12 * 3600)))
+    controler("Ciné du soir compte ses films à voir : tous sauf le film déjà vu", cine.a_voir == len(cine.emissions) - 1)
     cine.rendez_vous_s = None
     controler("sans heure réglée, la grille est celle d'avant", chaines.grille(cine) == sans_heure)
     tout_vu = chaines.composer([dict(m, vu=1) for m in medias], [], SAMEDI)[0]
     tout_vu.rendez_vous_s = RDV
-    controler("tout est vu : pas de film du soir, pas d'attente", tout_vu.film_du_soir is None and all(p.emission.rayon != chaines.RAYON_ATTENTE for p in chaines.grille(tout_vu)))
+    controler("tout est vu : pas de film du soir, rien à voir, pas d'attente", tout_vu.film_du_soir is None and tout_vu.a_voir == 0 and all(p.emission.rayon != chaines.RAYON_ATTENTE for p in chaines.grille(tout_vu)))
 
     controler_chaines_a_fiches()
 

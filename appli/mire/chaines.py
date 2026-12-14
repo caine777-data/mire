@@ -85,6 +85,7 @@ FAMILLES = (
 # Jeunesse : films et séries pour enfants, sauf ceux qui portent aussi un genre qui n'est pas pour eux.
 GENRES_JEUNESSE = frozenset({"Familial", "Animation", "Kids"})
 GENRES_PAS_JEUNESSE = frozenset({"Horreur", "Thriller", "Crime", "Guerre", "War & Politics"})
+GENRES_DITS_MAX = 2             # écran d'attente du film du soir : au-delà, la ligne de détail déborde
 GENRES_MINUIT = frozenset({"Horreur", "Thriller", "Mystère", "Fantastique"})
 # Cycle : un réalisateur par semaine, parmi ceux qui ont de quoi faire un cycle.
 FILMS_MIN_CYCLE = 3
@@ -133,6 +134,8 @@ class Chaine:
     # secondes depuis minuit. Sans l'un ou l'autre, la grille est une simple boucle depuis minuit.
     film_du_soir: Emission | None = None
     rendez_vous_s: float | None = None
+    # Combien d'émissions, en tête de l'ordre du jour, n'ont pas encore été vues (Ciné du soir seulement).
+    a_voir: int = 0
 
     def emet(self, jour: date) -> bool:
         return self.jours is None or jour.weekday() in self.jours
@@ -260,7 +263,8 @@ def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: d
     ordre = melange([f for f in longs if not f["vu"]], hasard) + melange([f for f in longs if f["vu"]], hasard)
     cine = Chaine(NUMERO_CINE, "Ciné du soir", "Films de plus de 1 h 20, jamais vus d'abord", RAYON_FILMS, [_emission(f) for f in ordre])
     # Le film du soir : le premier de l'ordre du jour, s'il n'a pas été vu. Tout est vu : pas de rendez-vous.
-    if ordre and not ordre[0]["vu"]:
+    cine.a_voir = sum(1 for film in longs if not film["vu"])
+    if cine.a_voir:
         cine.film_du_soir = cine.emissions[0]
     proposer(cine)
 
@@ -665,6 +669,33 @@ class Chaines(QObject):
         trouve = self._passage(numero, minute)
         return self._decrire(*trouve) if trouve else {}
 
+    def _detail_du_film(self, film: Emission) -> str:
+        """« Film, 2010 · 1 h 25 · Drame, Histoire · de Untel » : ce que la fiche en ligne sait s'ajoute à la durée."""
+        parties = [film.precision, duree_dite(film.duree)]
+        ligne = self._bibliotheque.base.execute("SELECT genres, realisateur FROM presents WHERE chemin = ?", (film.pistes[0].chemin,)).fetchone()
+        if ligne is not None:
+            genres, realisateurs = _liste(ligne["genres"])[:GENRES_DITS_MAX], _liste(ligne["realisateur"])
+            if genres:
+                parties.append(SEPARATEUR_LISTE.join(genres))
+            if realisateurs:
+                parties.append("de " + SEPARATEUR_LISTE.join(realisateurs))
+        return " · ".join(parties)
+
+    def _film_de_demain(self, ce_soir: Emission) -> dict:
+        """Le film du soir de demain, tel qu'on peut le prévoir : le premier film à voir de l'ordre de demain,
+        celui de ce soir mis à part (il sera vu d'ici là). Vide s'il n'en reste pas, ou sans rendez-vous demain.
+
+        Une prévision et non une promesse : regarder ce film avant demain soir en fait passer un autre.
+        """
+        demain = self._horloge().date() + timedelta(days=1)
+        chaine = self._chaine(NUMERO_CINE, demain)
+        if chaine is None or chaine.rendez_vous_s is None or not chaine.emet(demain):
+            return {}
+        film = next((e for e in chaine.emissions[:chaine.a_voir] if e.pistes != ce_soir.pistes), None)
+        if film is None:
+            return {}
+        return {"titre": film.titre, "detail": f"{film.precision} · {duree_dite(film.duree)}", "heure": heure_dite(chaine.rendez_vous_s)}
+
     def _ensuite(self, numero: int, fin_min: float) -> dict:
         """Le programme qui suit celui qui finit à cette minute. L'attente du rendez-vous ne s'annonce pas :
         ce qu'on attend, c'est le film du soir, à son heure."""
@@ -697,8 +728,11 @@ class Chaines(QObject):
             if not en_direct:
                 return self.lecture(numero, (passage.fin + decalage) / MINUTE_S)
             # À l'antenne : rien à lire, mais de quoi dresser l'écran d'attente jusqu'à « fin ».
+            # « chemin » mène l'interface à la fiche du film (affiche, résumé) ; « demain » peut être vide.
+            film = chaine.film_du_soir
             return {**self._decrire(passage, decalage), "attente": True, "nom": chaine.nom, "encre": chaine.encre,
-                    "chaine": numero, "heure": heure_dite(passage.fin)}
+                    "chaine": numero, "heure": heure_dite(passage.fin), "chemin": film.pistes[0].chemin,
+                    "detail": self._detail_du_film(film), "demain": self._film_de_demain(film)}
         rang, position = point_de_lecture(passage, maintenant * MINUTE_S - decalage) if en_direct else (0, 0.0)
         if en_direct and rang == 0 and position < SEUIL_DEBUT_S:
             position = 0.0

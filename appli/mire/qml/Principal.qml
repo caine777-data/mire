@@ -1269,6 +1269,12 @@ ApplicationWindow {
         color: Jetons.fond
         readonly property real opaciteBarres: 0.22      // un fond, pas une mire : le cartouche doit rester seul lisible
         readonly property real tailleHorloge: 5 * Jetons.u
+        readonly property real partAfficheMax: 0.34     // largeur de l'affiche, en part de la hauteur de l'écran
+        readonly property int lignesResumeMax: 5         // au-delà, le résumé pousserait l'horloge hors du cartouche
+        // La fiche du film du soir (affiche, résumé), lue dans la bibliothèque : aucun appel en ligne pendant l'attente.
+        readonly property var fiche: fenetre.enAttente && fenetre.attente.chemin ? bibliotheque.fiche(fenetre.attente.chemin) : ({})
+        readonly property bool aFiche: (fiche.vignette || "") !== "" || (fiche.resume || "") !== ""
+        readonly property var demain: fenetre.attente.demain || ({})
         property real minute: chaines.minute()
         readonly property real reste: Math.max(0, (fenetre.attente.fin || 0) - minute)
         readonly property real part: Math.max(0, Math.min(1, (minute - (fenetre.attente.debut || 0)) / Math.max(0.01, (fenetre.attente.fin || 0) - (fenetre.attente.debut || 0))))
@@ -1284,6 +1290,8 @@ ApplicationWindow {
         }
         Accessible.role: Accessible.Pane
         Accessible.name: "Chaîne " + (fenetre.attente.chaine || "") + ", " + (fenetre.attente.nom || "") + ". " + (fenetre.attente.titre || "") + ", le film du soir, commence à " + (fenetre.attente.heure || "")
+            + (aFiche ? ". " + (fenetre.attente.detail || "") + ". " + (fiche.resume || "") : "")
+            + (demain.titre !== undefined ? " Demain à " + demain.heure + " : " + demain.titre + "." : "")
         Timer {
             interval: 1000; repeat: true; running: ecranAttente.visible
             onTriggered: {
@@ -1303,47 +1311,100 @@ ApplicationWindow {
             }
         }
         Titre {
+            id: nomChaineAttente
             x: fenetre.marge; y: fenetre.marge
             text: (fenetre.attente.chaine || "") + " · " + (fenetre.attente.nom || "")
             color: Jetons.crete
         }
         Rectangle {
-            anchors.centerIn: parent
-            width: Math.min(46 * Jetons.u, parent.width * 0.8)
-            height: cartoucheAttente.height + 4 * Jetons.u
+            id: cartoucheAttente
+            anchors.horizontalCenter: parent.horizontalCenter
+            // Centré avec le bandeau « Demain » rangé dessous ; dans une petite fenêtre, il reste sous le nom de la chaîne.
+            readonly property real hauteurEnsemble: height + (bandeauDemain.visible ? bandeauDemain.height + bandeauDemain.ecart : 0)
+            y: Math.max(nomChaineAttente.y + nomChaineAttente.height + Jetons.u, (parent.height - hauteurEnsemble) / 2)
+            width: Math.min((ecranAttente.aFiche ? 62 : 46) * Jetons.u, parent.width * 0.86)
+            height: Math.max(affiche.visible ? affiche.height : 0, textesAttente.height) + 4 * Jetons.u
             color: Jetons.fond
             border.width: 1
             border.color: Jetons.trait
+            // L'affiche du film, au format des cartes du rayon Films (2/3) et sous le même filet.
+            Image {
+                id: affiche
+                visible: source.toString() !== ""
+                x: 2 * Jetons.u
+                anchors.verticalCenter: parent.verticalCenter
+                // Bornée par la hauteur de l'écran : dans une petite fenêtre, le cartouche ne doit pas couvrir le nom de la chaîne.
+                width: Math.min(13 * Jetons.u, ecranAttente.height * ecranAttente.partAfficheMax); height: 1.5 * width
+                source: ecranAttente.fiche.vignette || ""
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                sourceSize.width: 480
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 0.25 * Jetons.u; color: Jetons.rayon("Films").encre }
+            }
             Column {
-                id: cartoucheAttente
-                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 2 * Jetons.u }
+                id: textesAttente
+                // Avec une fiche, les textes se lisent à gauche, comme une page ; sans elle, l'horloge reste au centre.
+                readonly property int cote: ecranAttente.aFiche ? Text.AlignLeft : Text.AlignHCenter
+                anchors { left: affiche.visible ? affiche.right : parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 2 * Jetons.u }
                 spacing: 0.7 * Jetons.u
                 Titre {
-                    width: parent.width; horizontalAlignment: Text.AlignHCenter
+                    width: parent.width; horizontalAlignment: textesAttente.cote
                     taille: 0.78 * Jetons.u; graisse: 600; color: Jetons.texte2
                     text: ecranAttente.reste < 1 ? "DANS MOINS D'UNE MINUTE" : "DANS " + Math.ceil(ecranAttente.reste) + (Math.ceil(ecranAttente.reste) > 1 ? " MINUTES" : " MINUTE")
                 }
                 Titre {
-                    width: parent.width; horizontalAlignment: Text.AlignHCenter
-                    taille: ecranAttente.tailleHorloge; graisse: 800; color: Jetons.crete; font.features: ({ "tnum": 1 })
+                    width: parent.width; horizontalAlignment: textesAttente.cote
+                    taille: (ecranAttente.aFiche ? 0.8 : 1) * ecranAttente.tailleHorloge; graisse: 800; color: Jetons.crete; font.features: ({ "tnum": 1 })
                     text: ecranAttente.deuxChiffres(ecranAttente.minute / 60 % 24) + ":" + ecranAttente.deuxChiffres(ecranAttente.minute % 60)
                     Accessible.ignored: true
                 }
-                Titre { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; taille: 1.6 * Jetons.u; color: Jetons.crete; text: fenetre.attente.titre || "" }
-                Texte { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "Le film du soir commence à " + (fenetre.attente.heure || "") }
+                Titre { width: parent.width; horizontalAlignment: textesAttente.cote; elide: Text.ElideRight; taille: 1.6 * Jetons.u; color: Jetons.crete; text: fenetre.attente.titre || "" }
+                Texte {
+                    width: parent.width; horizontalAlignment: textesAttente.cote
+                    text: ecranAttente.aFiche ? fenetre.attente.detail || "" : "Le film du soir commence à " + (fenetre.attente.heure || "")
+                }
+                Texte {
+                    visible: text !== ""
+                    width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideRight; maximumLineCount: ecranAttente.lignesResumeMax
+                    color: Jetons.texte2
+                    text: ecranAttente.fiche.resume || ""
+                }
                 Item { width: 1; height: 0.6 * Jetons.u }
                 // Le filet avance jusqu'à l'heure du film, à l'encre des Films.
                 Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: parent.width * 0.8; height: 0.2 * Jetons.u; color: Jetons.surface2
+                    width: parent.width * (ecranAttente.aFiche ? 1 : 0.8); height: 0.2 * Jetons.u; color: Jetons.surface2
+                    x: (parent.width - width) / 2
                     Rectangle { width: parent.width * ecranAttente.part; height: parent.height; color: Jetons.rayon("Films").encre }
                 }
                 Item { width: 1; height: 0.3 * Jetons.u }
                 Texte {
-                    width: parent.width; horizontalAlignment: Text.AlignHCenter; color: Jetons.texte2
+                    width: parent.width; horizontalAlignment: textesAttente.cote; color: Jetons.texte2
+                    wrapMode: Text.WordWrap; elide: Text.ElideNone
                     taille: (Jetons.canape ? 1 : 0.85) * Jetons.u
                     text: "Flèches haut et bas : changer de chaîne · " + (Jetons.canape ? "Retour" : "Échap") + " : quitter"
                 }
+            }
+        }
+        // Le film de demain : une prévision (voir chaines._film_de_demain), absente quand il ne reste rien à voir.
+        Rectangle {
+            id: bandeauDemain
+            readonly property real ecart: 1.5 * Jetons.u
+            visible: ecranAttente.demain.titre !== undefined
+            anchors { top: cartoucheAttente.bottom; topMargin: ecart; horizontalCenter: cartoucheAttente.horizontalCenter }
+            width: cartoucheAttente.width
+            height: 2.8 * Jetons.u
+            color: Jetons.fond
+            Rectangle { width: 0.3 * Jetons.u; height: parent.height; color: Jetons.rayon("Films").encre }
+            Titre {
+                id: surtitreDemain
+                x: 1.3 * Jetons.u
+                anchors.verticalCenter: parent.verticalCenter
+                taille: 0.72 * Jetons.u; graisse: 600; color: Jetons.texte2
+                text: "DEMAIN À " + (ecranAttente.demain.heure || "").toUpperCase()
+            }
+            Texte {
+                anchors { left: surtitreDemain.right; leftMargin: 1.5 * Jetons.u; right: parent.right; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
+                text: (ecranAttente.demain.titre || "") + " · " + (ecranAttente.demain.detail || "")
             }
         }
     }

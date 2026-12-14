@@ -1292,3 +1292,11 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - **Pas vu** : le départ du film à 20 h 50 (l'horloge d'essai est figée), le zapping depuis l'attente (le jeu d'essai n'a pas de fichiers), le réglage dans la page Réglages, le mode Bureau, la fin d'un film qui enchaîne sur l'attente. `rendezVous()` et `lecture()` n'ont pas d'essai automatique (ils demandent une vraie bibliothèque).
 - **Limite** : l'heure du rendez-vous est un réglage du poste ; deux postes réglés différemment n'ont plus la même grille sur la chaîne 1.
 - Maquette : `etudes/maquette_rendez_vous.png` (non suivie par git).
+
+## 0.48.1 (2026-12-14) : l'attente du film du soir montre sa fiche et le film de demain (maquette validée par Cédric)
+
+- Remplace les interludes tirés des souvenirs, écartés. Maquette : `etudes/maquette_attente_fiche.png` (non suivie par git).
+- `chaines.py` : `Chaine.a_voir` (films non vus en tête de l'ordre du jour), `Chaines._detail_du_film` (« Film, 2010 · 1 h 25 · Drame, Histoire · de Untel », genres et réalisateur lus dans la base, deux genres au plus), `Chaines._film_de_demain` (premier film à voir de l'ordre de demain, celui de ce soir mis à part ; vide s'il n'en reste pas). `lecture()` pendant l'attente rend en plus `chemin`, `detail`, `demain`.
+- `ecranAttente` (`Principal.qml`) : avec une fiche (affiche ou résumé), affiche à gauche et textes alignés à gauche (détail, résumé sur cinq lignes au plus) ; sans fiche, l'écran centré de la 0.48.0. Bandeau « Demain à 20 h 50 » sous le cartouche. Le cartouche reste sous le nom de la chaîne dans une petite fenêtre. Aucun appel en ligne : tout vient de `bibliotheque.fiche`.
+- Pas d'image de fond en grand : Mire n'enregistre que l'affiche (dit à Cédric).
+- Vu à l'écran (Canapé, horloge figée) : les deux cas, avec le bandeau « Demain ». Pas vu : mode Bureau, jour sans film de demain, résumé très long. `_detail_du_film` et `_film_de_demain` n'ont pas d'essai automatique (ils demandent une vraie bibliothèque) ; `a_voir` en a un.
