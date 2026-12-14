@@ -85,12 +85,18 @@ def main() -> int:
     biblio.actualiser()
     controler("deux passages rapprochés : le second ne relance rien", not biblio._parcours_en_cours)
 
+    # Le fil des vignettes sonde encore les fichiers copiés : on le laisse finir avant de fermer la base
+    # et d'effacer le dossier sous ses pieds.
+    attendre(lambda: biblio._file_sondes.empty() and not biblio._sonde_occupee)
     biblio.fermer()
     del appli
     shutil.rmtree(racine, ignore_errors=True)
     print()
     print("Actualisation : tout est conforme." if not echecs else f"Actualisation : {len(echecs)} contrôle(s) en échec.")
-    return 1 if echecs else 0
+    sys.stdout.flush()
+    # Sortie directe, comme l'appli elle-même (voir lancer.py) : le fil des vignettes tient un lecteur mpv ouvert,
+    # et l'arrêt ordinaire de Python peut alors faire échouer l'essai alors que tous ses contrôles sont passés.
+    os._exit(1 if echecs else 0)
 
 
 if __name__ == "__main__":
