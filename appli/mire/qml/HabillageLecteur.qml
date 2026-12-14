@@ -1,5 +1,6 @@
-// Habillage du lecteur vidéo, sorti de Principal.qml : retour et titre, bandeau de chaîne, « Passer le générique »,
-// annonce de l'épisode suivant et barre de lecture (fil, temps, commandes). Il se pose par-dessus l'image.
+// Habillage du lecteur vidéo, en incrustation d'antenne : retour, logo, synthé du titre qui commence, bandeau de chaîne,
+// « Passer le générique », annonce de l'épisode suivant, barre de lecture en pictogrammes (fil, temps, commandes) et
+// cartouche de pause. Il se pose par-dessus l'image.
 // Il attend dans « hote » la fenêtre principale (id « fenetre ») et les volets qu'elle porte ; les boutons de la barre
 // sont exposés par alias, car la télécommande de la fenêtre y déplace le focus (boutonsBarre, prendreBarre).
 import QtQuick
@@ -13,6 +14,7 @@ Item {
     required property var ficheTitre      // à la fin de la lecture, la télécommande y reprend le focus
     property alias retour: retour
     property alias commandesGauche: commandesGauche
+    property alias boutonLecture: boutonLecture
     property alias commandesDroite: commandesDroite
     property alias barreLecture: barreLecture
     property alias boutonSoiree: boutonSoiree
@@ -29,9 +31,36 @@ Item {
         // Lecture finie ou arrêtée : le focus retourne à la bibliothèque, sinon plus aucune flèche ne répond.
         if (!visible && Jetons.canape) Qt.callLater(hote.ficheOuverte === "" ? hote.entrerContenu : ficheTitre.reprendreFocus)
     }
-    function montrer() { montre = true; cacher.restart() }
+    function montrer() { montre = true; cacher.restart(); veillePause.restart() }
     // L'habillage s'efface après trois secondes sans geste, pour laisser l'image seule.
     Timer { id: cacher; interval: habillage.barreEnMain ? 8000 : 3000; onTriggered: if (!lecteur.enPause && !voletReglages.visible) habillage.montre = false }
+    // En pause, il reste plus longtemps, puis laisse l'image au cartouche de pause et à l'horloge.
+    readonly property int delaiVeillePauseMs: 5000
+    Timer {
+        id: veillePause
+        interval: habillage.barreEnMain ? 8000 : habillage.delaiVeillePauseMs
+        onTriggered: if (lecteur.enPause && !voletReglages.visible && !voletSuite.visible && hote.episodePropose === "") habillage.montre = false
+    }
+    readonly property bool pauseLongue: visible && lecteur.enPause && !montre
+    property real minute: 0             // l'heure de l'horloge de pause, en minutes depuis minuit
+    Timer { interval: 1000; repeat: true; triggeredOnStart: true; running: habillage.pauseLongue; onTriggered: habillage.minute = chaines.minute() }
+    Connections {
+        target: lecteur
+        function onEnPauseChanged() { if (lecteur.enPause) veillePause.restart() }
+        // Un titre commence : le synthé l'annonce dès que sa durée est connue (elle donne l'heure de fin).
+        function onCheminChanged() { habillage.titreAAnnoncer = lecteur.chemin !== ""; if (lecteur.chemin === "") synthe.retirer() }
+        function onDureeChanged() {
+            if (!habillage.titreAAnnoncer || lecteur.duree <= 0 || !hote.videoOuverte) return
+            habillage.titreAAnnoncer = false
+            // Sur une chaîne, le bandeau de la chaîne dit déjà ce qui passe, au même endroit.
+            if (hote.enChaine) return
+            synthe.titre = (hote.extraitsLus.length > 0 ? "Extrait · " : "") + (hote.enCours.titre || "")
+            synthe.ligne = [hote.enCours.sousTitre, Jetons.duree(lecteur.duree), "fin à " + hote.heureDeFin()].filter(Boolean).join(" · ")
+            synthe.encre = Jetons.rayon(hote.enCours.rayon || "accueil").encre
+            synthe.annoncer()
+        }
+    }
+    property bool titreAAnnoncer: false
 
     MouseArea {
         anchors.fill: parent
@@ -42,22 +71,52 @@ Item {
         onDoubleClicked: hote.visibility = hote.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
     }
 
-    // Haut : retour et titre, dans un cartouche opaque.
-    Row {
+    // Haut : le retour à gauche, le logo d'antenne à droite. Le titre est dit par le synthé, à l'ouverture.
+    BoutonPicto {
+        id: retour
         visible: habillage.montre
         x: hote.marge; y: hote.margeV
-        spacing: 0
-        Rectangle {
-            width: retour.width; height: retour.height; color: Jetons.fond
-            Bouton { id: retour; texte: "Retour"; onClique: hote.arreterLecture() }
+        picto: "retour"; texte: "Retour"; calage: "gauche"; bulleDessous: true
+        onClique: hote.arreterLecture()
+    }
+    LogoAntenne {
+        visible: habillage.montre || habillage.pauseLongue
+        anchors { right: parent.right; top: parent.top; rightMargin: hote.marge; topMargin: hote.margeV }
+        opacity: 0.6
+    }
+    SyntheTitre {
+        id: synthe
+        x: hote.marge
+        anchors { bottom: parent.bottom; bottomMargin: barreLecture.visible ? barreLecture.height + 1.4 * Jetons.u : Math.max(hote.margeV, 0.05 * parent.height) }
+    }
+
+    // Pause prolongée : l'image reste, avec l'heure qu'il est et le moyen de reprendre.
+    Column {
+        visible: habillage.pauseLongue
+        x: hote.marge; y: hote.margeV
+        spacing: 0.3 * Jetons.u
+        Titre {
+            taille: 3 * Jetons.u; color: Jetons.crete; font.features: ({ "tnum": 1 }); style: Text.Raised; styleColor: "#cc000000"
+            text: Math.floor(habillage.minute / 60) + ":" + String(Math.floor(habillage.minute % 60)).padStart(2, "0")
         }
-        Rectangle {
-            height: retour.height
-            width: titreVideo.implicitWidth + 2.2 * Jetons.u
-            color: Jetons.fond
-            Rectangle { id: encreVideo; x: 0.8 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(hote.enCours.rayon || "accueil").encre }
-            Titre { id: titreVideo; anchors { left: encreVideo.right; leftMargin: 0.7 * Jetons.u; verticalCenter: parent.verticalCenter }
-            text: hote.enChaine ? hote.chaineSuivie.titre + "  ·  Chaîne " + hote.chaineSuivie.numero + " · " + hote.chaineSuivie.nom : (hote.extraitsLus.length > 0 ? "Extrait · " : "") + (hote.enCours.titre || "") }
+        Texte { color: Jetons.crete; style: Text.Raised; styleColor: "#cc000000"; text: habillage.pauseLongue ? chaines.jourDit() : "" }
+    }
+    Rectangle {
+        visible: habillage.pauseLongue
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Math.max(hote.margeV, 0.05 * parent.height) + 2 * Jetons.u }
+        width: textePause.implicitWidth + 3 * Jetons.u
+        height: textePause.implicitHeight + 1.6 * Jetons.u
+        color: Jetons.fond
+        border.width: 1
+        border.color: Jetons.crete
+        Accessible.role: Accessible.StaticText
+        Accessible.name: textePause.text
+        Texte {
+            id: textePause
+            anchors.centerIn: parent
+            Accessible.ignored: true
+            graisse: 600; color: Jetons.crete; font.features: ({ "tnum": 1 })
+            text: "En pause · " + Jetons.duree(lecteur.position) + " sur " + Jetons.duree(lecteur.duree) + " · reprise par " + (Jetons.canape ? "OK" : "Espace")
         }
     }
 
@@ -127,15 +186,18 @@ Item {
         }
     }
 
-    // Bas : fil de lecture, temps, commandes.
+    // Bas : fil de lecture, temps, commandes en pictogrammes sur une seule ligne. Trois groupes : se déplacer dans la
+    // file et dans le titre à gauche, lecture et pause au centre, réglages à droite.
     Rectangle {
         id: barreLecture
         visible: habillage.montre
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        // Fenêtre étroite ou mode canapé : les commandes de droite passent sur une seconde ligne plutôt que de recouvrir celles de gauche.
-        readonly property bool serree: filVideo.width - commandesGauche.width - commandesDroite.fixes - 2 * Jetons.u < 14 * Jetons.u
-        height: (serree ? 10.9 : 7.4) * Jetons.u + hote.margeV
+        height: 7.4 * Jetons.u + hote.margeV
         color: "#e60c0c0c"
+        readonly property real ecart: 0.4 * Jetons.u
+        // La bulle d'un bouton se pose au-dessus de la barre : elle ne cache ni le fil ni les temps.
+        readonly property real leveeBulle: 3.9 * Jetons.u
+        MouseArea { anchors.fill: parent }      // un clic entre deux boutons ne met pas en pause
         Fil {
             id: filVideo
             anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: hote.marge; rightMargin: hote.marge; topMargin: 0.9 * Jetons.u }
@@ -152,60 +214,64 @@ Item {
         Row {
             id: commandesGauche
             anchors { left: filVideo.left; top: filVideo.bottom; topMargin: 2 * Jetons.u }
-            spacing: 0.4 * Jetons.u
-            Bouton { principal: true; texte: lecteur.enPause ? "Lecture" : "Pause"; onClique: lecteur.basculerPause() }
-            Bouton { texte: "− " + hote.sautArriere + " s"; onClique: lecteur.sauter(-hote.sautArriere) }
-            Bouton { texte: "+ " + hote.sautAvant + " s"; onClique: lecteur.sauter(hote.sautAvant) }
-            Bouton { texte: "Précédent"; visible: hote.file.length > 1; onClique: hote.precedent() }
-            Bouton { texte: "Suivant"; visible: hote.file.length > 1; onClique: hote.suivant() }
+            spacing: barreLecture.ecart
+            BoutonPicto { picto: "precedent"; texte: "Précédent"; calage: "gauche"; ecartBulle: barreLecture.leveeBulle; visible: hote.file.length > 1; onClique: hote.precedent() }
+            BoutonPicto { picto: "arriere"; nombre: hote.sautArriere; texte: "Reculer de " + hote.sautArriere + " s"; calage: "gauche"; ecartBulle: barreLecture.leveeBulle; onClique: lecteur.sauter(-hote.sautArriere) }
+            BoutonPicto { picto: "avant"; nombre: hote.sautAvant; texte: "Avancer de " + hote.sautAvant + " s"; calage: "gauche"; ecartBulle: barreLecture.leveeBulle; onClique: lecteur.sauter(hote.sautAvant) }
+            BoutonPicto { picto: "suivant"; texte: "Suivant"; calage: "gauche"; ecartBulle: barreLecture.leveeBulle; visible: hote.file.length > 1; onClique: hote.suivant() }
+        }
+        // Le seul aplat blanc de la barre, plus grand que les autres : le geste le plus fréquent.
+        BoutonPicto {
+            id: boutonLecture
+            anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: commandesGauche.verticalCenter }
+            cote: 4 * Jetons.u
+            ecartBulle: barreLecture.leveeBulle - (cote - 2.9 * Jetons.u) / 2
+            principal: true
+            picto: lecteur.enPause ? "lecture" : "pause"
+            texte: lecteur.enPause ? "Lecture" : "Pause"
+            onClique: lecteur.basculerPause()
         }
         Row {
             id: commandesDroite
-            anchors { right: filVideo.right; top: filVideo.bottom; topMargin: (barreLecture.serree ? 5.5 : 2) * Jetons.u }
-            spacing: 0.4 * Jetons.u
-            // Les libellés de pistes viennent des fichiers et peuvent être très longs : « Son » et « Sous-titres » se partagent
-            // ce qui reste de la barre une fois comptés les autres boutons, pour ne jamais recouvrir les commandes de gauche.
-            readonly property real fixes: (boutonGenerique2.visible ? boutonGenerique2.width + spacing : 0) + boutonImageSon.width + boutonPleinEcran.width + boutonSoiree.width + (boutonSuite.visible ? boutonSuite.width + spacing : 0) + (boutonExtrait.visible ? boutonExtrait.width + spacing : 0) + 4 * spacing
-            readonly property real placePistes: filVideo.width - fixes - (barreLecture.serree ? 0 : commandesGauche.width + 2 * Jetons.u)
-            Bouton {
+            anchors { right: filVideo.right; top: filVideo.bottom; topMargin: 2 * Jetons.u }
+            spacing: barreLecture.ecart
+            BoutonPicto {
                 readonly property var choisie: lecteur.pistesSon.find(p => p.choisie)
                 visible: lecteur.pistesSon.length > 0
-                largeurMax: commandesDroite.placePistes / 2
+                picto: "son"; calage: "droite"; ecartBulle: barreLecture.leveeBulle
                 texte: "Son : " + (choisie ? choisie.libelle : "coupé") + (lecteur.pistesSon.length > 1 ? "  (" + lecteur.pistesSon.length + " pistes)" : "")
                 onClique: lecteur.pisteSonSuivante()
             }
-            Bouton {
+            BoutonPicto {
                 readonly property var choisis: lecteur.sousTitres.find(p => p.choisie)
                 visible: lecteur.sousTitres.length > 0
-                largeurMax: commandesDroite.placePistes / 2
+                picto: "sous_titres"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; actif: choisis !== undefined
                 texte: "Sous-titres : " + (choisis ? choisis.libelle : "aucun")
                 onClique: lecteur.sousTitresSuivants()
             }
-            Bouton {
-                id: boutonGenerique2
+            BoutonPicto {
                 visible: hote.estEpisode
+                picto: "generique"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; actif: !hote.aUnRepere && hote.debutMarque >= 0
                 texte: hote.aUnRepere ? "Oublier le générique" : hote.debutMarque < 0 ? "Générique : début" : "Générique : fin"
                 onClique: hote.marquerGenerique()
             }
             // Hors chaîne (on n'y choisit pas ce qui passe) et hors lecture d'extraits (un extrait d'extrait n'aurait pas de sens).
-            Bouton {
-                id: boutonExtrait
+            BoutonPicto {
                 visible: !hote.enChaine && hote.extraitsLus.length === 0
+                picto: "extrait"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; actif: hote.debutExtrait >= 0
                 texte: hote.debutExtrait < 0 ? "Extrait : début" : "Extrait : fin"
-                principal: hote.debutExtrait >= 0
                 onClique: hote.marquerExtrait()
             }
             // La file n'a de bouton que lorsqu'elle contient quelque chose : la barre est déjà chargée.
-            Bouton {
-                id: boutonSuite
+            BoutonPicto {
                 visible: hote.aSuivre.length > 0
+                picto: "suite"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; actif: voletSuite.visible
                 texte: "À suivre (" + hote.aSuivre.length + ")"
-                principal: voletSuite.visible
                 onClique: { voletReglages.visible = false; voletSuite.ouvert = !voletSuite.ouvert }
             }
-            Bouton { id: boutonSoiree; texte: "Soirée"; principal: hote.soiree; onClique: hote.soiree = !hote.soiree }
-            Bouton { id: boutonImageSon; texte: "Image et son"; principal: voletReglages.visible; onClique: { voletSuite.ouvert = false; voletReglages.visible = !voletReglages.visible } }
-            Bouton { id: boutonPleinEcran; texte: "Plein écran"; onClique: hote.visibility = hote.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }
+            BoutonPicto { id: boutonSoiree; picto: "soiree"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; texte: hote.soiree ? "Soirée : en service" : "Soirée"; actif: hote.soiree; onClique: hote.soiree = !hote.soiree }
+            BoutonPicto { id: boutonImageSon; picto: "image_son"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; texte: "Image et son"; actif: voletReglages.visible; onClique: { voletSuite.ouvert = false; voletReglages.visible = !voletReglages.visible } }
+            BoutonPicto { picto: "plein_ecran"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; texte: "Plein écran"; onClique: hote.visibility = hote.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }
         }
     }
 }

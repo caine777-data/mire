@@ -1,0 +1,72 @@
+// Bouton carré du lecteur : un pictogramme, et son libellé dans une bulle au survol et au focus.
+// « texte » reste le nom du libellé, comme dans Bouton.qml : la télécommande reconnaît ainsi les boutons de la barre
+// (voir boutonsDe, dans Principal.qml), et le lecteur d'écran le lit.
+import QtQuick
+
+Rectangle {
+    id: bouton
+    property string picto
+    property string texte
+    property string nombre: ""           // écrit au centre du pictogramme : les secondes d'un saut
+    property bool principal: false       // lecture et pause : le seul aplat blanc de la barre
+    property bool actif: false           // réglage en service (soirée, volet ouvert) : filet blanc, sans aplat
+    property real cote: 2.9 * Jetons.u
+    property string calage: "centre"     // où la bulle se cale sur le bouton : « gauche », « centre » ou « droite »
+    property bool bulleDessous: false    // pour un bouton du haut de l'écran
+    property real ecartBulle: 0.7 * Jetons.u   // entre le bouton et sa bulle ; la barre l'agrandit pour dégager le fil et les temps
+    signal clique()
+    Accessible.role: Accessible.Button
+    Accessible.name: texte
+    Accessible.onPressAction: clique()
+
+    width: cote; height: cote
+    activeFocusOnTab: true
+    color: principal ? Jetons.crete : actif || survol.hovered ? Jetons.surface2 : "#b30c0c0c"
+    border.width: principal ? 0 : 1
+    border.color: actif ? Jetons.crete : Jetons.trait
+
+    Picto {
+        id: dessin
+        anchors.centerIn: parent
+        nom: bouton.picto
+        plein: bouton.principal
+        width: (bouton.principal ? 0.45 : 0.52) * bouton.cote
+        couleur: bouton.principal ? Jetons.fond : bouton.actif ? Jetons.crete : Jetons.texte
+    }
+    Texte {
+        visible: bouton.nombre !== ""
+        anchors.centerIn: parent
+        anchors.verticalCenterOffset: 0.03 * bouton.cote
+        Accessible.ignored: true
+        text: bouton.nombre
+        taille: 0.2 * bouton.cote
+        graisse: 700
+        color: dessin.couleur
+    }
+    // Contour de focus, comme les autres boutons.
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: -0.3 * Jetons.u
+        color: "transparent"
+        border.width: 0.2 * Jetons.u
+        border.color: Jetons.crete
+        visible: bouton.activeFocus
+    }
+    Rectangle {
+        visible: bouton.texte !== "" && (survol.hovered || bouton.activeFocus)
+        z: 10
+        x: bouton.calage === "gauche" ? 0 : bouton.calage === "droite" ? bouton.width - width : (bouton.width - width) / 2
+        y: bouton.bulleDessous ? bouton.height + bouton.ecartBulle : -height - bouton.ecartBulle
+        width: bulle.implicitWidth + 1.2 * Jetons.u
+        height: bulle.implicitHeight + 0.7 * Jetons.u
+        color: Jetons.surface
+        border.width: 1
+        border.color: Jetons.trait
+        Texte { id: bulle; anchors.centerIn: parent; Accessible.ignored: true; text: bouton.texte; taille: (Jetons.canape ? 1 : 0.87) * Jetons.u }
+    }
+    HoverHandler { id: survol; cursorShape: Qt.PointingHandCursor }
+    TapHandler { onTapped: bouton.clique() }
+    Keys.onReturnPressed: bouton.clique()
+    Keys.onEnterPressed: bouton.clique()
+    Keys.onSpacePressed: bouton.clique()
+}

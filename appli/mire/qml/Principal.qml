@@ -570,19 +570,20 @@ ApplicationWindow {
         }
         return trouves
     }
-    function boutonsBarre() { return boutonsDe(habillage.commandesDroite, boutonsDe(habillage.commandesGauche, [habillage.retour])) }
+    // Dans l'ordre de l'écran : retour, déplacements, lecture ou pause, réglages.
+    function boutonsBarre() { return boutonsDe(habillage.commandesDroite, boutonsDe(habillage.commandesGauche, [habillage.retour]).concat([habillage.boutonLecture])) }
     function prendreBarre(cible) {
         habillage.barreEnMain = true
         habillage.montrer()
-        // Sans cible, le premier bouton de la barre : lecture ou pause.
-        const boutons = boutonsBarre()
-        ;(cible || boutons[1] || habillage.retour).forceActiveFocus()
+        // Sans cible : lecture ou pause.
+        ;(cible || habillage.boutonLecture).forceActiveFocus()
     }
     function focusBarre(pas) {
         habillage.montrer()
         const boutons = boutonsBarre()
         const rang = boutons.indexOf(fenetre.activeFocusItem)
-        boutons[rang < 0 ? Math.min(1, boutons.length - 1) : Math.max(0, Math.min(boutons.length - 1, rang + pas))].forceActiveFocus()
+        if (rang < 0) habillage.boutonLecture.forceActiveFocus()
+        else boutons[Math.max(0, Math.min(boutons.length - 1, rang + pas))].forceActiveFocus()
     }
     function retourLecteur() {
         if (episodePropose !== "") { arreterLecture(); return }

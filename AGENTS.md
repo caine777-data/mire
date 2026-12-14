@@ -1209,3 +1209,16 @@ Demandé par Cédric. Non publiée.
 - **M1** : `Jetons.cheminNatif` écrit tous les chemins comme le système (Réglages, mire de réglage, fiche d'un titre). Vu dans Réglages, Bibliothèque. Pas fait : dossier parent seul dans la fiche, chemin complet au survol.
 - **I7** : rien à faire dans l'habillage du lecteur, il n'a aucune animation.
 - **Reste de l'audit designer, tout à faire valider par Cédric** : proposition B et I9 (lecteur en pictogrammes, maquette d'abord), I2 (formats d'image dans une rangée mêlée : une vidéo perso y ferait 26 u de large), M2 (libellés des cases de la mire de réglage), M4 (mini-mire d'un morceau sans pochette), M5 (« ‹ Films » en lien), M6 (champ de recherche réduit), M8 (thème clair). Sans choix mais pas faits : codec dans le volet « Image et son » (G4), régions pour le lecteur d'écran (M7).
+
+## 0.47.0 (2026-12-14) : lecteur en incrustation d'antenne (audit designer, proposition B et I9)
+
+- **Validé par Cédric sur maquette** (`etudes/maquette_lecteur_antenne.png`, non suivie par git).
+- `Picto.qml` (nouveau) : quinze pictogrammes au trait dessinés sur un `Canvas`, grille de 24 (lecture, pause, precedent, suivant, arriere, avant, son, sous_titres, generique, extrait, suite, soiree, image_son, plein_ecran, retour). Pas de fichiers SVG ni de module QtQuick.Shapes : rien à ajouter à l'empaquetage.
+- `BoutonPicto.qml` (nouveau) : bouton carré de 2,9 u, libellé (`texte`) en bulle au survol et au focus, `principal` (aplat blanc, lecture et pause seulement), `actif` (filet blanc : soirée, volet ouvert, sous-titres en service, extrait ou générique en cours de marquage), `nombre` (secondes d'un saut).
+- `HabillageLecteur.qml` : barre sur une seule ligne en trois groupes (`commandesGauche`, `boutonLecture` au centre, `commandesDroite`) ; plus de seconde ligne en Canapé. « Retour » est un chevron ; le titre en haut à gauche a disparu (choix annoncé à Cédric), le synthé le dit.
+- `SyntheTitre.qml` (nouveau) : titre, « année · durée · fin à », filet à l'encre du rayon, 4 s à chaque titre lancé dès que sa durée est connue ; pas sur une chaîne (le bandeau de chaîne est au même endroit).
+- `LogoAntenne.qml` (nouveau) : le M en sept barres sans fond, en haut à droite à 60 %.
+- Pause : après 5 s sans geste (8 s si la barre est tenue à la télécommande), l'habillage s'efface et laisse l'horloge, le logo et le cartouche « En pause · position sur durée · reprise par Espace » (« OK » en Canapé).
+- `Principal.qml` : `boutonsBarre` suit l'ordre de l'écran ; sans cible, la télécommande prend `habillage.boutonLecture`.
+- Vu à l'écran : barre et synthé en Bureau et en Canapé, pictogrammes agrandis, pause prolongée, bulle au survol. Pas vu : le focus de la télécommande dans la barre, les boutons précédent, suivant, sous-titres, générique et « À suivre », une chaîne, le mouvement réduit. Un arrêt brutal de Mire à la fermeture (erreur de segmentation) est apparu une fois pendant un essai en pause, pas aux deux essais suivants : à surveiller.
+- Jeu d'essai avec un vrai film de dix minutes : scratchpad `don_b` et `films_b` (fabriqué par ffmpeg, peut disparaître).
