@@ -14,6 +14,8 @@ ICI = Path(__file__).parent
 sys.path.insert(0, str(ICI.parent / "appli"))
 os.environ["PATH"] = str(ICI.parent / "banc_qml" / "libmpv") + os.pathsep + os.environ["PATH"]
 
+from PySide6.QtCore import QCoreApplication, QObject, Signal  # noqa: E402
+
 from mire import chaines  # noqa: E402
 
 SAMEDI = date(2026, 12, 12)
@@ -106,7 +108,56 @@ def controler_chaines_a_fiches() -> None:
     controler("un film sans fiche n'entre dans aucune de ces chaînes", not any(t.startswith("Sans fiche") for n in titres if n >= 11 for t in titres[n]))
 
 
+class FausseBibliotheque(QObject):
+    """Les seuls signaux que le service des chaînes écoute : aucune base, aucun fichier."""
+    parcoursFini = Signal(str, int)
+    playlistChanged = Signal()
+    restauree = Signal()
+    profilsChanged = Signal()
+    ficheNotee = Signal()
+    mediaMesure = Signal()
+
+
+class ChainesFictives(chaines.Chaines):
+    """Le service, nourri par une liste de titres au lieu de la base."""
+
+    def __init__(self, medias: list[dict], horloge) -> None:
+        super().__init__(FausseBibliotheque(), horloge)
+        self.medias = medias
+
+    def _lire_base(self):
+        return self.medias, []
+
+
+def controler_film_du_soir_tenu() -> None:
+    """Une fois annoncé (18 h), le film du soir reste celui de la soirée, même vu et la grille recomposée."""
+    print("Film du soir tenu pour la soirée")
+    heure = [datetime(2026, 12, 12, 10, 0)]
+    medias = bibliotheque_fictive()
+    service = ChainesFictives(medias, lambda: heure[0])
+    service.regler_rendez_vous("20:50")
+
+    def film_du_soir() -> str:
+        return service.du_jour(heure[0].date())[0].film_du_soir.pistes[0].chemin
+
+    def voir(chemin: str) -> None:
+        next(m for m in medias if m["chemin"] == chemin)["vu"] = 1
+        service._oublier()
+
+    matin = film_du_soir()
+    voir(matin)
+    controler("vu le matin, avant l'annonce : la grille recomposée en tire un autre", film_du_soir() != matin)
+    heure[0] = datetime(2026, 12, 12, 21, 30)
+    soir = film_du_soir()
+    voir(soir)
+    controler("vu le soir, grille recomposée : le film annoncé reste le film du soir", film_du_soir() == soir)
+    controler("l'accueil annonce toujours ce film", service.rendezVous().get("chemin") == soir)
+    heure[0] = datetime(2026, 12, 13, 19, 0)
+    controler("le lendemain, un film à voir prend la place", film_du_soir() != soir)
+
+
 def main() -> int:
+    appli = QCoreApplication.instance() or QCoreApplication(sys.argv)  # noqa: F841 (les minuteries du service en ont besoin)
     medias = bibliotheque_fictive()
     playlist = ("Vacances", [m["chemin"] for m in medias if "Clip" in m["chemin"]])
     samedi = chaines.composer(medias, [playlist, ("Trop courte", [medias[0]["chemin"]])], SAMEDI)
@@ -210,6 +261,7 @@ def main() -> int:
     controler("tout est vu : pas de film du soir, rien à voir, pas d'attente", tout_vu.film_du_soir is None and tout_vu.a_voir == 0 and all(p.emission.rayon != chaines.RAYON_ATTENTE for p in chaines.grille(tout_vu)))
 
     controler_chaines_a_fiches()
+    controler_film_du_soir_tenu()
 
     print()
     print("Chaînes : tout est conforme." if not echecs else f"Chaînes : {len(echecs)} contrôle(s) en échec.")

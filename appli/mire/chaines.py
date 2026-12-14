@@ -494,16 +494,21 @@ class Chaines(QObject):
         self._heures_jeunesse: tuple[float, float] | None = None
         # Heure du rendez-vous du soir sur Ciné du soir (réglage « rendez_vous »), None : pas de rendez-vous.
         self._rendez_vous_s: float | None = None
+        # Le film du soir une fois annoncé (jour, chemin) : il reste celui de la soirée, même si la grille est recomposée.
+        self._film_annonce: tuple[date, str] | None = None
         bibliotheque.parcoursFini.connect(self._oublier)
         bibliotheque.playlistChanged.connect(self._oublier)
         bibliotheque.restauree.connect(self._oublier)
-        bibliotheque.mediaMesure.connect(self._oublier)
-        # Genres et réalisateurs arrivent un par un pendant la recherche en ligne : on attend la fin de la rafale.
+        # Changer de profil change les titres visibles : la grille est refaite tout de suite.
+        bibliotheque.profilsChanged.connect(self._oublier)
+        # Genres, réalisateurs et durées arrivent un par un pendant la recherche en ligne ou l'indexation :
+        # on attend la fin de la rafale, plutôt que de relire toute la base à chaque fichier.
         self._attente_fiches = QTimer(self, singleShot=True, interval=DELAI_FICHES_MS)
         self._attente_fiches.timeout.connect(self._oublier)
         bibliotheque.ficheNotee.connect(self._attendre_fiches)
+        bibliotheque.mediaMesure.connect(self._attendre_fiches)
 
-    def _attendre_fiches(self) -> None:
+    def _attendre_fiches(self, *_) -> None:
         # Le délai court depuis la première fiche de la rafale : la grille se complète toutes les deux secondes,
         # au lieu d'attendre la fin d'une recherche qui peut durer plusieurs minutes.
         if not self._attente_fiches.isActive():
@@ -524,8 +529,26 @@ class Chaines(QObject):
             self._oublier()
 
     def _oublier(self, *_) -> None:
+        self._retenir_film_du_soir()
         self._composees.clear()
         self.change.emit()
+
+    def _retenir_film_du_soir(self) -> None:
+        """À partir de l'heure où il s'annonce, le film du soir ne change plus de la journée.
+
+        Sans cela, une grille recomposée en pleine soirée (un fichier arrive, une playlist change) en tirerait
+        un autre dès que celui-ci est noté comme vu : l'accueil annoncerait un film « commencé à 20 h 50 »
+        que personne n'a vu commencer. La mémoire ne tient que le temps de la séance.
+        """
+        maintenant = self._horloge()
+        jour = maintenant.date()
+        if self._film_annonce is not None and self._film_annonce[0] != jour:
+            self._film_annonce = None
+        if self._film_annonce is not None or self.minute() * MINUTE_S < DEBUT_ANNONCE_S:
+            return
+        cine = next((c for c in self._composees.get(jour, []) if c.numero == NUMERO_CINE), None)
+        if cine is not None and cine.film_du_soir is not None and cine.rendez_vous_s is not None:
+            self._film_annonce = (jour, cine.film_du_soir.pistes[0].chemin)
 
     def _lire_base(self) -> tuple[list[dict], list[tuple[str, list[str]]]]:
         base: sqlite3.Connection = self._bibliotheque.base
@@ -552,6 +575,12 @@ class Chaines(QObject):
                     chaine.ouverture_s, chaine.fermeture_s = self._heures_jeunesse
                 if chaine.numero == NUMERO_CINE:
                     chaine.rendez_vous_s = self._rendez_vous_s
+                    if self._film_annonce is not None and self._film_annonce[0] == jour:
+                        # Le film déjà annoncé garde sa place, même vu entre-temps. Retiré de la bibliothèque
+                        # ou interdit au profil en cours, il laisse la place à celui de la nouvelle grille.
+                        tenu = next((e for e in chaine.emissions if e.pistes[0].chemin == self._film_annonce[1]), None)
+                        if tenu is not None:
+                            chaine.film_du_soir = tenu
         return self._composees[jour]
 
     @staticmethod

@@ -1311,3 +1311,11 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - Vu à l'écran (Bureau, film de 16 s) : bouton en service, mire de fin, écran éteint, rallumage par une touche. Pas vu : Canapé, « Rester encore », la fin sur une chaîne ou un épisode de série, la musique (le bouton n'est que dans le lecteur vidéo). Aucun essai automatique (tout est en QML).
 - Le téléphone ne commande pas la fin des programmes et ne la voit pas.
 - Maquette : `etudes/maquette_fin_des_programmes.png` (non suivie par git).
+
+## 0.49.1 (2026-12-14) : tour de contrôle (bugs et lenteurs), trois corrections
+
+- **Lecture sous l'écran éteint** : un titre ou une chaîne lancés du téléphone pendant la mire de fin ou l'écran noir jouaient dessous. `lancer()` et `ouvrirChaine()` (attente) remettent `finAffichee` et `eteint` à faux. Lu dans le code, pas rejoué avec un téléphone.
+- **Film du soir qui changeait en pleine soirée** : toute recomposition de la grille (fichier arrivé, playlist, fiche) après que le film a été noté vu en tirait un autre, annoncé « commencé à 20 h 50 ». `Chaines._retenir_film_du_soir()` le retient à partir de 18 h pour la journée (`_film_annonce`, en mémoire : un redémarrage de Mire l'oublie). Les autres passages de la chaîne 1 peuvent toujours changer d'ordre. Quatre contrôles dans `test_chaines.py` (service nourri par une fausse bibliothèque).
+- **Recomposition à chaque fichier mesuré** : `mediaMesure` passe par la même attente de 2 s que les fiches ; le changement de profil recompose tout de suite par `profilsChanged`. Mesure : une recomposition coûte 50 ms pour 3 220 titres (sur le fil de l'interface), le reste (accueil, grille, lecture) moins de 1 ms une fois en cache.
+- Pages accueil, Chaînes, Films et Réglages ouvertes sur 3 220 titres : aucun avertissement QML.
+- **À surveiller** : `test_actualisation` a échoué une fois sur cinq passages, dans la suite complète seulement (il ne touche pas aux chaînes) ; cause non cherchée, sans doute une attente trop courte quand la machine est chargée.

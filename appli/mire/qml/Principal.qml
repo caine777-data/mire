@@ -194,6 +194,9 @@ ApplicationWindow {
     function lancer(position) {
         retirerAnnonceEpisode()
         attente = ({})      // tout titre lancé, d'où qu'il vienne, met fin à l'attente du rendez-vous
+        // Et rallume l'écran : un titre lancé du téléphone ne doit pas jouer sous la mire de fin ou dans le noir.
+        finAffichee = false
+        eteint = false
         enCours = bibliotheque.infos(file[rangFile])
         videoOuverte = enCours.genre === "video"
         propositionTraitee = false
@@ -302,6 +305,9 @@ ApplicationWindow {
         const description = chaines.lecture(numero, debut)
         attente = ({})
         if (description.attente) {
+            // Demandée du téléphone pendant la fin des programmes : l'écran d'attente ne reste pas dans le noir.
+            finAffichee = false
+            eteint = false
             // Rien à lire avant l'heure du film du soir : l'écran d'attente tient l'antenne (voir ecranAttente).
             arreterLecture()
             attente = description
