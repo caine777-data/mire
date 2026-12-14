@@ -97,6 +97,9 @@ CAS = [
     ("S01E02", ("Saison 1", "Engrenages"), "Engrenages", None, 1, 2, ""),
     ("Episode 7", ("Saison 3", "Dix pour cent (2015)"), "Dix pour cent", 2015, 3, 7, ""),
     ("Kaamelott Saison 1 Episode 12", (), "Kaamelott", None, 1, 12, ""),
+    # Le dossier de saison répète le nom de la série : il ne fait pas une série par saison.
+    ("S02E03 Retour vers le Futur", ("Code Quantum Saison 02", "Quantum Leap (1989) {tmdb-4018}"), "Code Quantum", None, 2, 3, "Retour vers le Futur"),
+    ("Episode 4", ("Dallas - Season 3", "Series"), "Dallas", None, 3, 4, ""),
     ("The.Mandalorian.S02E08.MULTi.2160p.WEB.DV.HDR.DDP5.1.Atmos.H265", (), "The Mandalorian", None, 2, 8, ""),
     ("s03e01 - Le retour", ("S03", "Mafiosa"), "Mafiosa", None, 3, 1, "Le retour"),
 ]
@@ -126,6 +129,14 @@ def series_reunies() -> int:
     # Des mots différents dans le même dossier : deux séries.
     episodes += [(racine + "Saison9/ep1.avi", "La caverne du dragon")]
     attendu = {racine + "Saison5/ep1.avi": "La caverne de la rose d or"}
+    # Des saisons rangées chacune comme une série : réunies sous le nom sans saison, même s'il a moins d'épisodes.
+    quantum = "X:/Serie/Quantum Leap (1989)/"
+    episodes += [(quantum + "Code Quantum Saison 1/e1.avi", "Code Quantum")]
+    episodes += [(quantum + f"Code Quantum Saison 0{s}/e{e}.avi", f"Code Quantum Saison 0{s}") for s in (2, 3) for e in (1, 2)]
+    attendu.update({quantum + f"Code Quantum Saison 0{s}/e{e}.avi": "Code Quantum" for s in (2, 3) for e in (1, 2)})
+    # Aucun épisode ne porte le nom sans saison : il est retenu quand même.
+    episodes += [(f"X:/Serie/Maigret/Maigret Saison {s}/e1.avi", f"Maigret Saison {s}") for s in (1, 2)]
+    attendu.update({f"X:/Serie/Maigret/Maigret Saison {s}/e1.avi": "Maigret" for s in (1, 2)})
     obtenu = series_a_reunir(episodes)
     if obtenu != attendu:
         print(f"ÉCHEC  séries à réunir\n   attendu {attendu}\n   obtenu  {obtenu}")

@@ -566,9 +566,11 @@ class Bibliotheque(QObject):
             modele = self._base.execute(
                 "SELECT fiche_etat, fiche_id, fiche_le, resume, genres, affiche_serie FROM medias WHERE rayon = ? AND serie = ? LIMIT 1",
                 (RAYON_SERIES, retenu)).fetchone()
+            # Personne ne porte encore ce nom (des saisons réunies sous un nom neuf) : la fiche est à chercher.
+            fiche = tuple(modele) if modele is not None else (FICHE_A_CHERCHER, 0, 0.0, "", "", "")
             self._base.execute(
                 "UPDATE medias SET serie = ?, sous_titre = ?, fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, "
-                "affiche_serie = ? WHERE chemin = ?", (retenu, retenu, *modele, chemin))
+                "affiche_serie = ? WHERE chemin = ?", (retenu, retenu, *fiche, chemin))
             # Le générique repéré pour l'ancien nom suit, sauf si le nouveau nom a déjà le sien pour cette saison.
             self._base.execute("UPDATE OR IGNORE generiques SET serie = ? WHERE serie = ?", (retenu, anciens[chemin]))
 

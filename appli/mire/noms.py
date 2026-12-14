@@ -60,6 +60,14 @@ _SERIE = [
 ]
 _EPISODE_SEUL = re.compile(r"\b(?:[ée]pisode|episode|ep|e)[ ._-]*(\d{1,3})\b", re.I)
 _DOSSIER_SAISON = re.compile(r"^(?:saison|season|s)[ ._-]*(\d{1,2})$", re.I)
+# « Code Quantum Saison 02 » : un dossier de saison qui répète le nom de la série. Le « s » seul n'est pas
+# accepté ici : derrière un nom, il finirait de vrais titres (« Apollo S13 »).
+_SAISON_EN_FIN = re.compile(r"[ ._-]+(?:saison|season)[ ._-]*(\d{1,2})$", re.I)
+
+
+def sans_saison(nom: str) -> str:
+    """Le nom d'une série sans la saison qui le termine : « Code Quantum Saison 02 » donne « Code Quantum »."""
+    return _SAISON_EN_FIN.sub("", nom.strip()) or nom
 _ENTRE_CROCHETS = re.compile(r"\[[^\]]*\]|\{[^}]*\}")
 _ANNEE = re.compile(rf"(?<!\d)({_AN})(?!\d)")
 # Ce qui entoure le titre sans en faire partie, retiré avant tout découpage.
@@ -216,9 +224,11 @@ def analyser(nom_fichier: str, dossiers: tuple[str, ...] = ()) -> Identite:
     film mal nommé dans un dossier qui porte son titre).
     """
     texte = _nettoyer(nom_fichier)
-    saison_dossier = next((int(m.group(1)) for d in dossiers[:1] if (m := _DOSSIER_SAISON.match(d.strip()))), None)
-    # Le dossier qui nomme la série : le premier qui n'est pas un dossier « Saison N ».
-    dossier_titre = next((d for d in dossiers if not _DOSSIER_SAISON.match(d.strip())), "")
+    saison_dossier = next((int(m.group(1)) for d in dossiers[:1]
+                           if (m := _DOSSIER_SAISON.match(d.strip()) or _SAISON_EN_FIN.search(d.strip()))), None)
+    # Le dossier qui nomme la série : le premier qui n'est pas un dossier « Saison N ». S'il finit lui-même par
+    # la saison (« Code Quantum Saison 02 »), on ne garde que le nom : chaque saison ferait sinon une série à part.
+    dossier_titre = sans_saison(next((d for d in dossiers if not _DOSSIER_SAISON.match(d.strip())), ""))
 
     saison = episode = None
     avant, apres = texte, ""
@@ -273,18 +283,20 @@ def series_a_reunir(episodes: list[tuple[str, str]]) -> dict[str, str]:
     Deux noms sont réunis s'ils ont les mêmes mots qui comptent ET si leurs fichiers ont le même dossier
     deux crans au-dessus (le dossier de la série, par-dessus ceux des saisons) : la ressemblance des noms
     seule ne suffit pas. Le nom retenu est celui que portent le plus d'épisodes.
+
+    Un nom qui finit par sa saison (« Code Quantum Saison 02 », rangé ainsi par une version qui prenait le
+    dossier de saison pour le nom de la série) la perd : les saisons se retrouvent sous un seul nom.
     """
     groupes: dict[tuple[frozenset[str], str], dict[str, list[str]]] = {}
     for chemin, serie in episodes:
-        cle = cle_de_serie(serie)
+        cle = cle_de_serie(sans_saison(serie))
         if cle:
             groupes.setdefault((cle, str(Path(chemin).parent.parent).lower()), {}).setdefault(serie, []).append(chemin)
     changements = {}
     for noms in groupes.values():
-        if len(noms) < 2:
-            continue
-        # À égalité, le premier par ordre alphabétique : le choix ne dépend pas de l'ordre de lecture des dossiers.
-        retenu = min(noms, key=lambda nom: (-len(noms[nom]), nom))
+        # Un nom sans saison passe devant, même porté par moins d'épisodes. À égalité, le premier par ordre
+        # alphabétique : le choix ne dépend pas de l'ordre de lecture des dossiers.
+        retenu = sans_saison(min(noms, key=lambda nom: (sans_saison(nom) != nom, -len(noms[nom]), nom)))
         for nom, chemins in noms.items():
             if nom != retenu:
                 changements.update(dict.fromkeys(chemins, retenu))

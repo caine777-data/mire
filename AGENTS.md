@@ -1333,3 +1333,11 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - `PageChaines.relire()` remplaçait la grille d'un bloc : la liste revenait en haut et le bloc tenu par la télécommande perdait le focus. Cela arrive à chaque `chaines.change`, donc toutes les 2 s pendant la recherche des fiches ou l'indexation (cas d'une installation neuve), et à chaque demi-heure. La relecture garde maintenant le défilement et rend le focus au programme choisi (`grilleALeFocus()`, `entrerGrille()`).
 - Vu à l'écran : focus descendu sur la chaîne 12, relecture forcée par une minuterie d'essai (retirée), défilement et focus conservés. Pas vu sur une vraie recherche de fiches.
 - Cédric a dit « dans l'onglet » sans le nommer : j'ai supposé Chaînes. Les pages de rayon n'ont pas été regardées pour ce défaut.
+
+## 0.49.4 (2026-12-14) : une série dont chaque saison passait pour une série à part (Code Quantum, signalé par Cédric)
+
+- Cause : dossiers de saison nommés « Code Quantum Saison 02 » et fichiers « S02E03 Titre.avi ». Le dossier n'était pas reconnu comme dossier de saison (`_DOSSIER_SAISON` n'accepte que « Saison 2 » seul) : il donnait son nom entier à la série. La recherche en ligne de « Code Quantum Saison 03 » ne trouvait rien. La saison 1 marchait parce que ses fichiers portent le nom de la série.
+- `noms.py` : `_SAISON_EN_FIN` et `sans_saison()` ; `analyser()` retire la saison du dossier qui nomme la série et y lit le numéro de saison ; `series_a_reunir()` réunit les noms qui ne diffèrent que par cette saison, le nom sans saison passant devant même s'il a moins d'épisodes (et retenu même si aucun épisode ne le porte). « S02 » collé à un nom n'est pas pris, pour ne pas toucher de vrais titres.
+- `Bibliotheque._reunir_series()` : sans épisode modèle sous le nom retenu, la fiche repart « à chercher ». Les bases existantes se corrigent seules au lancement (appel déjà en place).
+- Mesuré sur la base réelle de Cédric, en lecture seule : 7 219 épisodes, 87 à renommer, tous de Code Quantum, aucun autre titre touché. Pas rejoué dans l'appli sur sa base : à voir après installation (les saisons 2 à 5 reprennent la fiche de la saison 1 ; la fiche choisie à la main pour la saison 2 est remplacée par celle-ci).
+- Essais : trois cas dans `test_noms.py`.
