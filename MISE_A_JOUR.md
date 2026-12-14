@@ -44,7 +44,7 @@ Dépôt `mire` → Actions → **Build installers** → Run workflow.
 
 | But | Champs |
 |---|---|
-| Compilation d'essai | tout laisser par défaut ; l'installeur est dans les artefacts du run (14 jours) |
+| Compilation d'essai | tout laisser par défaut ; l'installeur est dans les artefacts du run (3 jours) |
 | Publier une version | `version` = OUI, `notes` = la phrase de l'annonce |
 | Publier une version obligatoire | en plus : cocher `obligatoire`, et au besoin `version_minimale` |
 | Bloquer ou débloquer | `blocage` = bloquer ou débloquer (ne compile rien, moins d'une minute) |
