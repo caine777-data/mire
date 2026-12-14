@@ -696,6 +696,10 @@ Item {
                 Note { width: parent.width; topPadding: 0.2 * Jetons.u; text: "Un lecteur de bureau et de salon pour vos films, vos séries, vos vidéos et votre musique. Édité par Icare & Dédale." }
                 Item { width: 1; height: 0.8 * Jetons.u }
                 Bouton { texte: "Refaire les réglages de départ"; onClique: page.demanderDepart() }
+                Rubrique { text: "En cas de problème" }
+                Note { width: parent.width; topPadding: 0; text: "Mire note ses erreurs dans un journal, sur ce poste. Il n'est jamais envoyé nulle part. Il peut contenir des noms de vos fichiers : relisez-le avant de le transmettre à quelqu'un." }
+                Item { width: 1; height: 0.8 * Jetons.u }
+                Bouton { texte: "Ouvrir le dossier du journal"; onClique: Qt.openUrlExternally(application.dossierJournal) }
                 Rubrique { text: "Ce que Mire utilise" }
                 Repeater {
                     model: page.composants

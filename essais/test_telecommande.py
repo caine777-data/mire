@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "appli"))
 from PySide6.QtCore import QCoreApplication  # noqa: E402
 
-from mire.telecommande import ESSAIS_MAX, TAILLE_MAX_REQUETE, Telecommande  # noqa: E402
+from mire.telecommande import ESSAIS_MAX, TAILLE_MAX_REQUETE, VERROU_PREMIER_DELAI_S, Telecommande  # noqa: E402
 
 DOSSIER_APPLI = Path(__file__).parent.parent / "appli" / "mire"
 RESULTATS: list[bool] = []
@@ -92,7 +92,25 @@ def main() -> int:
         statuts = [demander(adresse, "/api/relier", {"code": faux})[0] for _ in range(ESSAIS_MAX - 1)]
         controler("au dernier essai permis, trop d'essais", statuts, [403] * (ESSAIS_MAX - 2) + [429])
         controler("le code a changé après trop d'essais", telecommande.code != code, True)
+        # Après la salve, l'appairage est fermé à tous : même le bon code est refusé, le temps du délai.
+        controler("appairage fermé après la salve, bon code compris", demander(adresse, "/api/relier", {"code": telecommande.code})[0], 429)
+        instant = [telecommande.horloge()]
+        telecommande.horloge = lambda: instant[0]
+        instant[0] += VERROU_PREMIER_DELAI_S + 1
         controler("l'ancien code ne vaut plus rien", demander(adresse, "/api/relier", {"code": code})[0], 403)
+        # Deuxième salve : le délai a doublé.
+        statuts = [demander(adresse, "/api/relier", {"code": faux})[0] for _ in range(ESSAIS_MAX - 1)]
+        controler("deuxième salve", statuts[-1], 429)
+        instant[0] += VERROU_PREMIER_DELAI_S + 1
+        controler("le délai a doublé : toujours fermé", demander(adresse, "/api/relier", {"code": telecommande.code})[0], 429)
+        instant[0] += VERROU_PREMIER_DELAI_S
+        # Une requête qui vise un autre nom que le nôtre (page web piégée) est refusée avant tout.
+        intruse = urllib.request.Request(adresse + "/", headers={"Host": "attaquant.example:8765"})
+        try:
+            statut_intrus = urllib.request.urlopen(intruse, timeout=5).status
+        except urllib.error.HTTPError as erreur:
+            statut_intrus = erreur.code
+        controler("un autre nom d'hôte est refusé", statut_intrus, 421)
 
         code = telecommande.code
         statut, corps = demander(adresse, "/api/relier", {"code": code})

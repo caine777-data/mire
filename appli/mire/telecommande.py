@@ -15,6 +15,7 @@ une balise vidéo : la page échange donc son jeton contre un témoin (cookie), 
 
 import hashlib
 import hmac
+import ipaddress
 import json
 import mimetypes
 import re
@@ -22,6 +23,7 @@ import secrets
 import socket
 import sys
 import threading
+import time
 from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -36,6 +38,12 @@ from mire import categories
 PORTS = range(8765, 8775)           # le premier libre : un autre logiciel peut tenir le port habituel
 LONGUEUR_CODE = 6
 ESSAIS_MAX = 5                      # codes faux tolérés avant d'en changer : un million de codes ne se devine pas en cinq essais
+# Changer de code ne suffit pas : sans frein, un poste du réseau essaie plus de mille codes par seconde et tombe
+# juste en quelques minutes. Après chaque salve de codes faux, l'appairage se ferme donc pour tout le monde, et le
+# délai double à chaque salve suivante. À ce régime, un attaquant n'a plus que quelques dizaines d'essais par jour.
+VERROU_PREMIER_DELAI_S = 30
+VERROU_DELAI_MAX_S = 3600
+HOTES_LOCAUX = ("localhost",)       # en plus des adresses IP, pour le mode serveur (voir hote_permis)
 TAILLE_MAX_REQUETE = 1024           # octets ; une commande tient en quelques dizaines
 ADRESSE_DE_SONDAGE = ("192.0.2.1", 9)   # adresse réservée à la documentation : sert à savoir par quelle carte on sort, rien n'est envoyé
 POLICES = ("Unbounded.ttf", "SchibstedGrotesk.ttf")
@@ -270,7 +278,16 @@ class _Requete(BaseHTTPRequestHandler):
 
     # --- Routes ---
 
+    def _hote_refuse(self) -> bool:
+        """Répond 421 et rend vrai si la requête vise un autre nom que le nôtre (voir Telecommande.hote_permis)."""
+        if self.server.telecommande.hote_permis(self.headers.get("Host", "")):
+            return False
+        self._repondre(HTTPStatus.MISDIRECTED_REQUEST)
+        return True
+
     def do_GET(self) -> None:  # noqa: N802  (nom imposé par http.server)
+        if self._hote_refuse():
+            return
         chemin = self.path.split("?", 1)[0]
         dossier: Path = self.server.dossier
         if chemin == "/":
@@ -291,6 +308,8 @@ class _Requete(BaseHTTPRequestHandler):
             self._repondre(HTTPStatus.NOT_FOUND)
 
     def do_POST(self) -> None:  # noqa: N802
+        if self._hote_refuse():
+            return
         telecommande: Telecommande = self.server.telecommande
         donnees = self._corps()
         if donnees is None:
@@ -362,6 +381,10 @@ class Telecommande(QObject):
         self._verrou = threading.Lock()     # code, essais et appareils sont lus par le fil du serveur
         self._code = ""
         self._essais = 0
+        # Verrou d'appairage : jusqu'à quand il est fermé, et le délai de la prochaine fermeture.
+        self._verrou_jusqu_a = 0.0
+        self._verrou_delai_s = VERROU_PREMIER_DELAI_S
+        self.horloge = time.monotonic     # remplaçable par les essais, pour ne pas attendre pour de vrai
         self._appareils: list[str] = self._lire_appareils()
         self._etat = dict(ETAT_VIDE)
         self._suite: list[str] = []     # la file « À suivre », telle que l'interface l'a publiée en dernier
@@ -397,20 +420,47 @@ class Telecommande(QObject):
         """Fil du serveur : rend (jeton, faux) si le code est le bon, sinon ("", trop d'essais).
 
         Le code change après chaque appairage réussi et après ESSAIS_MAX erreurs : il ne sert qu'une fois.
+        Après une salve d'erreurs, l'appairage est fermé à tous pour un délai qui double à chaque salve
+        (voir VERROU_PREMIER_DELAI_S) : pendant ce temps, même le bon code est refusé, sans être examiné.
         """
         with self._verrou:
+            if self.horloge() < self._verrou_jusqu_a:
+                return "", True
             juste = bool(self._code) and hmac.compare_digest(code, self._code)
             if juste:
                 jeton = secrets.token_urlsafe(32)
                 self._appareils.append(empreinte(jeton))
                 self._ecrire_appareils()
+                self._verrou_delai_s = VERROU_PREMIER_DELAI_S
             else:
                 self._essais += 1
             trop = not juste and self._essais >= ESSAIS_MAX
+            if trop:
+                self._verrou_jusqu_a = self.horloge() + self._verrou_delai_s
+                self._verrou_delai_s = min(2 * self._verrou_delai_s, VERROU_DELAI_MAX_S)
             if juste or trop:
                 self._nouveau_code()
         self.change.emit()
         return (jeton, False) if juste else ("", trop)
+
+    def hote_permis(self, entete: str) -> bool:
+        """Fil du serveur : vrai si l'en-tête Host de la requête désigne bien ce serveur.
+
+        Sans ce contrôle, une page web ouverte sur un poste du réseau pourrait faire passer nos adresses
+        pour les siennes (« DNS rebinding ») et parler à Mire depuis le navigateur d'un tiers : la requête
+        porte alors le nom de domaine de l'attaquant. En mode serveur l'adresse d'écoute est « partout »,
+        on ne connaît pas la nôtre : on accepte toute adresse IP écrite en chiffres, jamais un nom.
+        """
+        if not self._hote_impose:
+            return entete == self._adresse.removeprefix("http://")
+        nom = entete.rsplit(":", 1)[0].strip("[]") if entete.count(":") != 0 else entete
+        if nom in HOTES_LOCAUX:
+            return True
+        try:
+            ipaddress.ip_address(nom)
+        except ValueError:
+            return False
+        return True
 
     def _nouveau_code(self) -> None:
         self._code = "".join(secrets.choice("0123456789") for _ in range(LONGUEUR_CODE))

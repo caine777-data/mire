@@ -45,6 +45,7 @@ from PySide6.QtGui import QGuiApplication, QIcon, QSurfaceFormat  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType  # noqa: E402
 from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
 
+from mire import journal  # noqa: E402
 from mire.bibliotheque import Bibliotheque  # noqa: E402
 from mire.chaines import Chaines  # noqa: E402
 from mire.essais_gestes import programmer_gestes  # noqa: E402
@@ -139,6 +140,8 @@ def chrono(etape: str) -> None:
 
 
 def main() -> int:
+    # Avant tout le reste : ce qui échoue au démarrage est ce qu'on a le plus besoin de lire (voir mire/journal.py).
+    dossier_journal = journal.installer(DOSSIER_DONNEES / "journal", VERSION)
     chrono("modules chargés")
     # mpv ne sait dessiner dans la scène que par OpenGL : on impose ce moteur
     # à Qt Quick, qui prendrait Direct3D par défaut sous Windows.
@@ -201,7 +204,7 @@ def main() -> int:
     contexte.setContextProperty("fiches", fiches)
     contexte.setContextProperty("radios", radios)
     contexte.setContextProperty("telecommande", telecommande)
-    contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES), "mouvementReduit": mouvement_reduit(), "ouverture": mode_ouverture(str(reglages.valeur("ouverture")))})
+    contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES), "dossierJournal": QUrl.fromLocalFile(str(dossier_journal)).toString(), "mouvementReduit": mouvement_reduit(), "ouverture": mode_ouverture(str(reglages.valeur("ouverture")))})
     for nom in ("rayon", "reprendre", "recents", "elements", "playlists"):
         contexte.setContextProperty("modele" + nom.capitalize(), getattr(bibliotheque, "modele_" + nom))
     contexte.setContextProperty("essai", {
@@ -304,6 +307,7 @@ def main() -> int:
     for sortie in (sys.stdout, sys.stderr):
         if sortie is not None:
             sortie.flush()
+    journal.fermer()      # os._exit ne viderait pas les écritures en attente
     os._exit(code)
 
 if __name__ == "__main__":
