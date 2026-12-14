@@ -48,7 +48,14 @@ Item {
         target: lecteur
         function onEnPauseChanged() { if (lecteur.enPause) veillePause.restart() }
         // Un titre commence : le synthé l'annonce dès que sa durée est connue (elle donne l'heure de fin).
-        function onCheminChanged() { habillage.titreAAnnoncer = lecteur.chemin !== ""; if (lecteur.chemin === "") synthe.retirer() }
+        // cheminChanged est aussi émis sans changement de titre (image étroite détectée après le chargement) :
+        // on ne réarme l'annonce que pour un chemin vraiment nouveau, sinon le synthé revenait en plein film.
+        function onCheminChanged() {
+            if (lecteur.chemin === habillage.cheminVu) return
+            habillage.cheminVu = lecteur.chemin
+            habillage.titreAAnnoncer = lecteur.chemin !== ""
+            synthe.retirer()
+        }
         function onDureeChanged() {
             if (!habillage.titreAAnnoncer || lecteur.duree <= 0 || !hote.videoOuverte) return
             habillage.titreAAnnoncer = false
@@ -61,6 +68,7 @@ Item {
         }
     }
     property bool titreAAnnoncer: false
+    property string cheminVu: ""        // dernier chemin pour lequel l'annonce a été armée (voir onCheminChanged)
 
     MouseArea {
         anchors.fill: parent
@@ -228,7 +236,11 @@ Item {
         // Le seul aplat blanc de la barre, plus grand que les autres : le geste le plus fréquent.
         BoutonPicto {
             id: boutonLecture
-            anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: commandesGauche.verticalCenter }
+            anchors.verticalCenter: commandesGauche.verticalCenter
+            // Au centre, sauf si le groupe de droite déborde sur lui (Canapé sur un écran de 1280 points,
+            // épisode avec générique, extrait et file) : il se décale alors au lieu d'être recouvert.
+            x: Math.max(commandesGauche.x + commandesGauche.width + barreLecture.ecart,
+                        Math.min((parent.width - width) / 2, commandesDroite.x - barreLecture.ecart - width))
             cote: 4 * Jetons.u
             ecartBulle: barreLecture.leveeBulle - (cote - 2.9 * Jetons.u) / 2
             principal: true

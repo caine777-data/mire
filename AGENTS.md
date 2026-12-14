@@ -1254,3 +1254,18 @@ Demandé par Cédric. Non publiée.
 - **Correctif** : dans `MireReglage.qml`, `Note` passe de `Text.WordWrap` à `Text.Wrap`. Un chemin Windows (sans espace) sortait du cartouche en Canapé. Reste un détail : Qt coupe après « C: », qui se retrouve seul sur sa ligne quand le chemin est long.
 - **Vu à l'écran, conforme** : en Canapé, l'accueil avec la rangée mêlée et son contour de focus, la fiche avec le lien retour pris au clavier (souligné), la mire de réglage et ses cases nommées, le rayon Musique (mini-mires, titres sur deux lignes), le lecteur avec le focus de la télécommande dans la barre (Bas prend lecture/pause, Droite passe au son, bulle au-dessus) ; en Bureau, le rayon Films, la recherche vide et la bibliothèque vide en mire de service.
 - **Toujours pas vu** : lecteur sur une chaîne, boutons précédent / suivant / sous-titres / générique / « À suivre », panne d'un morceau ou d'une radio, « Réessayer », mouvement réduit, état d'attente de la mire, bulles au survol (bascule, chemin de la fiche), séance Narrateur.
+
+## 0.47.5 (2026-12-14) : relecture par trois sous-agents avant compilation (0.45.0 à 0.47.4), huit correctifs
+
+Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : rien à signaler (dossier `qml` embarqué en entier, aucun module QML nouveau, `qmllint` sans erreur). Corrigé :
+- **Mire « Pas de signal »** (`Principal.qml`) : les raccourcis du lecteur et le Retour de la bibliothèque portent `!fenetre.panneLecture`. Ils passaient avant les boutons de la mire : OK mettait en pause, les flèches sautaient dans le film, Retour demandait deux appuis. Retour arrière (`Key_Backspace`) ferme la mire ; à sa fermeture hors vidéo en Canapé, le focus revient à la page.
+- **Synthé du titre** (`HabillageLecteur.qml`) : `cheminVu` ; l'annonce n'est réarmée que pour un chemin vraiment nouveau (`cheminChanged` est aussi émis quand une image étroite est détectée), et le synthé de l'ancien titre est retiré à chaque changement.
+- **Barre du lecteur** : le bouton lecture se décale au lieu d'être recouvert par le groupe de droite (Canapé sur 1280 points, sept ou huit boutons).
+- **Profil enfant** (`PageAccueil.qml`) : la rangée « En ce moment » lui est cachée ; elle rouvrait les chaînes, fermées partout ailleurs.
+- **Canapé, pages vides** : `entrerContenu` entre dans la mire de service (`mireVide` de `PageAccueil` et `PageRayon`, navigation par `toucheSpatiale`). « Ajouter un dossier » d'un rayon vide était inatteignable à la télécommande.
+- **« En ce moment »** : `relireAntenne` garde la tuile choisie et le défilement quand le modèle est remplacé à la minute.
+- **Fondu de droite des rangées** : `FonduDroit` rattaché à la liste (`parent: liste`) ; enfant d'une `ListView`, il défilait avec le contenu.
+- **Cartes** (`Carte.qml`) : `enAffiche` ; une série entière est en 2/3 comme un film (elle était carrée, avec 5 u de vide dessous) ; une carte « serie: » ne se glisse plus vers une playlist (elle en créait une vide). Rangée paysage : hauteur calculée sur la largeur réelle des cartes.
+- Vu à l'écran : rayon Séries et accueil en Canapé, rayon vide pris à la télécommande, « Pas de signal » avec Droite qui passe à « Fermer », lecteur en Bureau.
+- **Laissés, à décider ou à surveiller** : le menu d'une carte offre « Étiquettes… », « Retirer cette radio » et « Nouvelle playlist » à un profil enfant (antérieur, décision de Cédric) ; un échec tardif de l'ancien fichier pourrait afficher « Pas de signal » sur le titre suivant (non reproduit) ; tuiles d'antenne périmées une minute au plus après un changement de profil.
+- **Sans essai automatique** : signal `echec`, champ `codec`, `Chaines.enCeMoment`, `modele_perso`, les modèles exposés dans `lancer.py`.

@@ -16,6 +16,7 @@ Item {
     required property var voletDesEtiquettes
     required property var menuDeCarte
     property alias grille: grille
+    property alias mireVide: mireRayon     // rayon vide : la télécommande entre dans la mire de service
     property alias boutonSansFiche: boutonSansFiche
     property alias boutonDossier: boutonDossier
     property alias barreFiltres: barreFiltres
@@ -266,6 +267,8 @@ Item {
     }
     // Rayon vide : la mire de service occupe le rayon, la barre du rayon domine.
     MireService {
+        id: mireRayon
+        Keys.onPressed: event => hote.toucheSpatiale(event, mireRayon, hote.focusRail)
         visible: grille.count === 0
         anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u; rightMargin: hote.marge; bottomMargin: 1.4 * Jetons.u }
         // Un rayon sans titre pendant que Mire parcourt les dossiers n'est pas vide : il se remplit.

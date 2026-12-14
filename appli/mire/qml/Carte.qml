@@ -20,6 +20,8 @@ Item {
     Accessible.name: [titre, sousTitre, vu ? "vu" : ""].filter(Boolean).join(", ")
 
     property bool paysage: false
+    // Films, épisodes et séries entières se montrent en affiche (2/3) ; musique et radios en carré.
+    readonly property bool enAffiche: genre === "video" || genre === "serie"
     readonly property real partMiniMire: 0.4       // part de la case occupée par la mini-mire d'un morceau sans pochette
     readonly property real opaciteMiniMire: 0.35   // atténuée : elle habille la case, elle ne nomme aucun rayon
     property real largeur: 10 * Jetons.u
@@ -41,7 +43,7 @@ Item {
         id: jaquette
         y: Math.max(0, carte.hauteurCase - height)
         width: parent.width
-        height: carte.paysage ? width * 9 / 16 : carte.genre !== "video" ? width : width * 1.5
+        height: carte.paysage ? width * 9 / 16 : carte.enAffiche ? width * 1.5 : width
         color: Jetons.surface2
         clip: true
 
@@ -58,7 +60,7 @@ Item {
         // le répéter dans une case carrée ne laissait que deux mots coupés.
         Row {
             id: miniMire
-            visible: !image.visible && carte.genre !== "video"
+            visible: !image.visible && !carte.enAffiche
             width: parent.width
             height: parent.height * carte.partMiniMire
             opacity: carte.opaciteMiniMire
@@ -152,6 +154,8 @@ Item {
     Drag.onDragFinished: Jetons.glisse = false
     DragHandler {
         id: glisser
+        // Une série entière ne va pas dans une playlist : la déposer créait une playlist vide.
+        enabled: !carte.chemin.startsWith("serie:")
         target: null
         onActiveChanged: {
             if (active) carte.grabToImage(resultat => carte.Drag.imageSource = resultat.url, Qt.size(carte.width / 2, carte.height / 2))

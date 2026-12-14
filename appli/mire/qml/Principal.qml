@@ -542,7 +542,9 @@ ApplicationWindow {
         if (vue === "reglages") { premierFocus(pageReglages); return }
         if (vue === "playlists") { premierFocus(vuePlaylists); return }
         const cible = vue !== "accueil" ? (pageRayon.grille.visible ? pageRayon.grille : null) : pageAccueil.premiereRangee()
-        if (!cible || cible.count === 0) return
+        // Page vide : ses seuls gestes sont les boutons de la mire de service (« Ajouter un dossier »…).
+        // Sans cela la télécommande n'y entrait pas, et un rayon vide ne pouvait pas être rempli depuis le canapé.
+        if (!cible || cible.count === 0) { premierFocus(vue !== "accueil" ? pageRayon.mireVide : pageAccueil.mireVide); return }
         // Une vue qui n'a encore rien de sélectionné avalerait le premier appui sans rien montrer.
         // De même une sélection restée au-delà de la fin, après un rechargement.
         if (cible.currentIndex < 0 || cible.currentIndex >= cible.count) cible.currentIndex = 0
@@ -740,26 +742,28 @@ ApplicationWindow {
     Timer { id: effacerAlerte; interval: 9000; onTriggered: fenetre.messageAlerte = "" }
 
     // --- Raccourcis --- (toute touche ajoutée ici s'ajoute aussi à la liste de FicheRaccourcis.qml)
+    // Ceux du lecteur et le Retour de la bibliothèque se taisent pendant « Pas de signal » (panneLecture) :
+    // un raccourci passe avant la touche d'un bouton, et la mire n'aurait jamais reçu OK, Retour ni les flèches.
     Shortcut { sequence: "F1"; onActivated: fenetre.aideOuverte = !fenetre.aideOuverte }
     // « ? » reste une lettre dans un champ de saisie.
     Shortcut { sequence: "?"; enabled: !(fenetre.activeFocusItem && fenetre.activeFocusItem.cursorPosition !== undefined); onActivated: fenetre.aideOuverte = !fenetre.aideOuverte }
     // Fiche ouverte, Échap et Retour ne font que la fermer : les autres raccourcis de ces touches se taisent (voir leur « enabled »).
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.aideOuverte; onActivated: fenetre.aideOuverte = false }
     Shortcut { sequences: ["Return", "Enter"]; enabled: fenetre.episodePropose !== "" && !fenetre.aideOuverte; onActivated: fenetre.lancerEpisodePropose() }
-    Shortcut { sequence: "Space"; enabled: lecteur.chemin !== "" && !saisie.activeFocus; onActivated: lecteur.basculerPause() }
-    Shortcut { sequence: "Left"; enabled: fenetre.videoOuverte && !fenetre.telecommandeSurBarre && !(Jetons.canape && voletReglages.visible); onActivated: { lecteur.sauter(-fenetre.sautArriere); habillage.montrer() } }
-    Shortcut { sequence: "Right"; enabled: fenetre.videoOuverte && !fenetre.telecommandeSurBarre && !(Jetons.canape && voletReglages.visible); onActivated: { lecteur.sauter(fenetre.sautAvant); habillage.montrer() } }
-    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && (fenetre.videoOuverte && !Jetons.canape); onActivated: fenetre.arreterLecture() }
+    Shortcut { sequence: "Space"; enabled: lecteur.chemin !== "" && !saisie.activeFocus && !fenetre.panneLecture; onActivated: lecteur.basculerPause() }
+    Shortcut { sequence: "Left"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && !fenetre.telecommandeSurBarre && !(Jetons.canape && voletReglages.visible); onActivated: { lecteur.sauter(-fenetre.sautArriere); habillage.montrer() } }
+    Shortcut { sequence: "Right"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && !fenetre.telecommandeSurBarre && !(Jetons.canape && voletReglages.visible); onActivated: { lecteur.sauter(fenetre.sautAvant); habillage.montrer() } }
+    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && !fenetre.panneLecture && (fenetre.videoOuverte && !Jetons.canape); onActivated: fenetre.arreterLecture() }
     // Télécommande, dans le lecteur (mode canapé). La règle est dans AGENTS.md ; les fonctions sont plus haut.
     readonly property bool telecommandeSurBarre: Jetons.canape && habillage.barreEnMain && habillage.montre
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && (fenetre.videoOuverte && Jetons.canape); onActivated: fenetre.retourLecteur() }
-    Shortcut { sequence: "Left"; enabled: fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.focusBarre(-1) }
-    Shortcut { sequence: "Right"; enabled: fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.focusBarre(1) }
-    Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.prendreBarre(habillage.retour) }
-    Shortcut { sequence: "Down"; enabled: fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.prendreBarre(null) }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && !fenetre.panneLecture && (fenetre.videoOuverte && Jetons.canape); onActivated: fenetre.retourLecteur() }
+    Shortcut { sequence: "Left"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.focusBarre(-1) }
+    Shortcut { sequence: "Right"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.focusBarre(1) }
+    Shortcut { sequence: "Up"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.prendreBarre(habillage.retour) }
+    Shortcut { sequence: "Down"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.prendreBarre(null) }
     // Barre rangée, hors chaîne (où haut et bas zappent) : haut ou bas l'appellent, Entrée met en pause ou relance.
-    Shortcut { sequences: ["Up", "Down"]; enabled: fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.prendreBarre(null) }
-    Shortcut { sequences: ["Return", "Enter"]; enabled: fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.dansGenerique && !voletReglages.visible && fenetre.episodePropose === ""
+    Shortcut { sequences: ["Up", "Down"]; enabled: !fenetre.panneLecture && fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.prendreBarre(null) }
+    Shortcut { sequences: ["Return", "Enter"]; enabled: !fenetre.panneLecture && fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.dansGenerique && !voletReglages.visible && fenetre.episodePropose === ""
         onActivated: { lecteur.basculerPause(); habillage.montrer() } }
     Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && (!fenetre.videoOuverte && fenetre.ficheOuverte !== ""); onActivated: fenetre.fermerFiche() }
     Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte !== ""); onActivated: fenetre.fermerFiche() }
@@ -769,7 +773,7 @@ ApplicationWindow {
     Shortcut { sequences: ["Menu", "M"]; enabled: Jetons.canape && pageRayon.grille.activeFocus && pageRayon.grille.currentItem !== null
         onActivated: { menuCarte.chemin = pageRayon.grille.currentItem.model.chemin; menuCarte.popup(pageRayon.grille.currentItem, Jetons.u, Jetons.u) } }
     // Télécommande : Retour remonte d'un cran dans la bibliothèque (voir retour()). Un champ de saisie garde son Retour arrière.
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && !fenetre.voileOuvert && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible && !vuePlaylists.menuRegle.visible); onActivated: fenetre.remonter() }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && !fenetre.voileOuvert && !fenetre.panneLecture && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible && !vuePlaylists.menuRegle.visible); onActivated: fenetre.remonter() }
     // Un menu ouvert se referme à Retour, comme à Échap.
     Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && (Jetons.canape && vuePlaylists.menuRegle.visible); onActivated: vuePlaylists.menuRegle.close() }
     // En passant en mode canapé, et au démarrage dans ce mode, le focus se pose sur la colonne : sans lui, aucune flèche ne mène nulle part.
@@ -1233,21 +1237,27 @@ ApplicationWindow {
         phrase: fenetre.radioEnCours ? "Cette radio ne répond pas. Elle est peut-être fermée, ou la connexion est coupée."
             : "Ce fichier n'a pas pu être ouvert. Il est peut-être incomplet, ou le disque est injoignable."
         function fermer() { fenetre.panneLecture = false; fenetre.arreterLecture() }
-        onVisibleChanged: if (visible) boutonReessayer.forceActiveFocus()
+        // À la fermeture, hors vidéo et en Canapé, le focus retourne à la page : le bouton qui l'avait vient de disparaître,
+        // et sans lui plus aucune flèche ne répondrait. (Pendant une vidéo, les raccourcis du lecteur suffisent.)
+        onVisibleChanged: {
+            if (visible) boutonReessayer.forceActiveFocus()
+            else if (Jetons.canape && !fenetre.videoOuverte) Qt.callLater(fenetre.entrerContenu)
+        }
+        function toucheRetour(event) { return event.key === Qt.Key_Escape || event.key === Qt.Key_Back || event.key === Qt.Key_Backspace }
         // La mire couvre la page : un clic à côté du cartouche ne doit pas atteindre ce qui est dessous.
         MouseArea { parent: panne; anchors.fill: parent; z: -1; acceptedButtons: Qt.AllButtons }
         Bouton {
             id: boutonReessayer
             texte: "Réessayer"; principal: true
             onClique: { fenetre.panneLecture = false; lecteur.ouvrir(lecteur.chemin, 0) }
-            Keys.onPressed: event => { if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) { panne.fermer(); event.accepted = true }
+            Keys.onPressed: event => { if (panne.toucheRetour(event)) { panne.fermer(); event.accepted = true }
                                        else fenetre.toucheVoisins(event, { droite: boutonFermerPanne }) }
         }
         Bouton {
             id: boutonFermerPanne
             texte: "Fermer"
             onClique: panne.fermer()
-            Keys.onPressed: event => { if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) { panne.fermer(); event.accepted = true }
+            Keys.onPressed: event => { if (panne.toucheRetour(event)) { panne.fermer(); event.accepted = true }
                                        else fenetre.toucheVoisins(event, { gauche: boutonReessayer }) }
         }
     }

@@ -24,7 +24,14 @@ Flickable {
     property var enCeMoment: []
     property bool deuxPointsAllumes: true
     readonly property int periodeHorlogeMs: 500      // un battement des deux-points par seconde
-    function relireAntenne() { enCeMoment = chaines.enCeMoment() }
+    // Le modèle est remplacé d'un bloc : sans précaution, la tuile choisie et le défilement reviendraient
+    // au début à chaque minute, et un OK pressé à cet instant ouvrirait une autre chaîne que celle visée.
+    function relireAntenne() {
+        const rang = listeAntenne.currentIndex, defilement = listeAntenne.contentX
+        enCeMoment = chaines.enCeMoment()
+        if (rang >= 0 && rang < listeAntenne.count) listeAntenne.currentIndex = rang
+        listeAntenne.contentX = Math.max(0, Math.min(defilement, listeAntenne.contentWidth - listeAntenne.width))
+    }
     Timer {
         interval: pageAccueil.periodeHorlogeMs
         repeat: true
@@ -42,7 +49,9 @@ Flickable {
     Connections { target: chaines; function onChange() { if (pageAccueil.visible) pageAccueil.relireAntenne() } }
 
     // --- Focus au clavier et à la télécommande : les rangées visibles, de haut en bas ---
-    function rangees() { return [listeAntenne, listeReprendre, listeRecents, listeFilms, listeSeries, listePerso].filter(r => r.count > 0) }
+    function rangees() { return [listeAntenne, listeReprendre, listeRecents, listeFilms, listeSeries, listePerso].filter(r => r.visible && r.count > 0) }
+    // Bibliothèque vide : la télécommande entre dans la mire de service, seul contenu de la page.
+    readonly property Item mireVide: mireAccueil
     function premiereRangee() { return rangees()[0] || null }
     function entrer(rangee) {
         if (rangee.currentIndex < 0 || rangee.currentIndex >= rangee.count) rangee.currentIndex = 0
@@ -67,6 +76,10 @@ Flickable {
     // Une rangée qui déborde le dit : ses dernières cartes s'effacent dans le fond, comme les bords du rail.
     component FonduDroit: Rectangle {
         required property ListView liste
+        // Enfant déclaré d'une ListView, il serait rangé dans son contenu et défilerait avec les cartes :
+        // on le rattache à la liste elle-même pour qu'il reste collé au bord visible.
+        parent: liste
+        z: 3
         visible: liste.contentWidth > liste.width && !liste.atXEnd
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
         width: 3 * Jetons.u
@@ -93,16 +106,16 @@ Flickable {
         visible: count > 0
         width: parent.width
         // En Canapé le titre d'une carte tient sur deux lignes : la rangée en gagne une.
-        height: (paysage ? 19 * Jetons.u * 9 / 16 : 15 * Jetons.u) + (Jetons.canape ? 5.5 : 4.2) * Jetons.u
+        // En canapé, trois vignettes entières tiennent dans la zone sûre : leur largeur suit donc celle de la rangée.
+        readonly property real largeurPaysage: Jetons.canape ? (width - hote.marge - 2 * Jetons.u) / 3 : 19 * Jetons.u
+        height: (paysage ? largeurPaysage * 9 / 16 : hauteurAffiche) + (Jetons.canape ? 5.5 : 4.2) * Jetons.u
         orientation: ListView.Horizontal
         spacing: Jetons.u
         delegate: Carte {
             readonly property bool paysageMelee: rangee.melee && rayon === "Vidéos perso"
             paysage: rangee.paysage || paysageMelee
             hauteurCase: rangee.melee ? rangee.hauteurAffiche : 0
-            // En canapé, trois vignettes entières tiennent dans la zone sûre.
-            largeur: paysageMelee ? rangee.largeurPaysageMelee : !rangee.paysage ? rangee.largeurAffiche
-                   : Jetons.canape ? (rangee.width - hote.marge - 2 * Jetons.u) / 3 : 19 * Jetons.u
+            largeur: paysageMelee ? rangee.largeurPaysageMelee : !rangee.paysage ? rangee.largeurAffiche : rangee.largeurPaysage
             y: 0.6 * Jetons.u
             enFocus: ListView.isCurrentItem && rangee.activeFocus
             onOuvrir: rangee.ouverte(chemin)
@@ -168,10 +181,11 @@ Flickable {
         }
 
         // Ce que chaque chaîne diffuse à cet instant. Entrée ou clic : on prend le programme en cours de route.
-        EnTete { visible: listeAntenne.count > 0; text: "En ce moment" }
+        EnTete { visible: listeAntenne.visible; text: "En ce moment" }
         ListView {
             id: listeAntenne
-            visible: count > 0
+            // Les chaînes sont fermées à un profil enfant (rail, télécommande du téléphone) : l'accueil ne les rouvre pas.
+            visible: count > 0 && !hote.profilEnfant
             width: parent.width
             height: 9 * Jetons.u + 1.4 * Jetons.u
             orientation: ListView.Horizontal
@@ -219,6 +233,8 @@ Flickable {
 
         // Bibliothèque vide : la mire de service dit quoi faire.
         MireService {
+            id: mireAccueil
+            Keys.onPressed: event => hote.toucheSpatiale(event, mireAccueil, hote.focusRail)
             visible: listeRecents.count === 0
             width: parent.width - hote.marge
             height: zoneContenu.height - 18 * Jetons.u
