@@ -291,6 +291,8 @@ Item {
                 LigneReglage { titre: "Décodage"; aide: "La carte graphique soulage le processeur. Si une image s'affiche mal, passez au processeur."; cle: "decodage"
                     options: [{ v: "auto", t: "Automatique" }, { v: "processeur", t: "Processeur" }] }
                 Rubrique { text: "Chaînes" }
+                LigneReglage { titre: "Rendez-vous du soir"; aide: "Sur la chaîne Ciné du soir, un film que vous n'avez pas vu commence à cette heure. L'accueil l'annonce à partir de 18 h."; cle: "rendez_vous"
+                    options: [{ v: "20:50", t: "20 h 50" }, { v: "21:10", t: "21 h 10" }, { v: "", t: "Aucun" }] }
                 LigneReglage { titre: "Heures d'antenne de la chaîne Jeunesse"; aide: "En dehors, la chaîne annonce la fin des programmes. Ce n'est pas un verrou : les films restent dans la bibliothèque."; cle: "antenne_jeunesse"
                     options: [{ v: "", t: "Toute la journée" }, { v: "07:00-19:00", t: "7 h à 19 h" }, { v: "08:00-19:30", t: "8 h à 19 h 30" }, { v: "08:00-20:30", t: "8 h à 20 h 30" }] }
                 Rubrique { text: "Au lancement" }

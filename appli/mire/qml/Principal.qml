@@ -162,6 +162,7 @@ ApplicationWindow {
         // Un profil enfant ne va ni aux Réglages ni aux Chaînes, quel que soit le chemin qui y mène.
         if (profilEnfant && (cle === "reglages" || cle === "chaines")) return
         vue = cle
+        attente = ({})
         serieOuverte = ""
         ficheOuverte = ""
         sansFicheOuverte = false
@@ -192,6 +193,7 @@ ApplicationWindow {
     // position : où prendre le titre, en secondes ; sans elle, le réglage « Reprise » décide.
     function lancer(position) {
         retirerAnnonceEpisode()
+        attente = ({})      // tout titre lancé, d'où qu'il vienne, met fin à l'attente du rendez-vous
         enCours = bibliotheque.infos(file[rangFile])
         videoOuverte = enCours.genre === "video"
         propositionTraitee = false
@@ -298,6 +300,13 @@ ApplicationWindow {
     // debut négatif : on prend l'antenne en cours de route ; sinon le programme qui commence à cette minute, depuis le début.
     function ouvrirChaine(numero, debut) {
         const description = chaines.lecture(numero, debut)
+        attente = ({})
+        if (description.attente) {
+            // Rien à lire avant l'heure du film du soir : l'écran d'attente tient l'antenne (voir ecranAttente).
+            arreterLecture()
+            attente = description
+            return
+        }
         if (description.numero === undefined) {
             // Chaîne fermée à cette heure (heures d'antenne) : on quitte le lecteur en le disant.
             if (description.ferme) {
@@ -311,6 +320,19 @@ ApplicationWindow {
         file = description.chemins
         rangFile = description.rang
         lancer(description.position)
+    }
+    // Attente du rendez-vous du soir : la description rendue par chaines.lecture (chaîne, titre du film, début et fin
+    // de l'attente en minutes, heure dite). Vide hors attente.
+    property var attente: ({})
+    readonly property bool enAttente: attente.chaine !== undefined
+    function fermerAttente() {
+        attente = ({})
+        // Le focus était à l'écran d'attente, qui vient de disparaître : en Canapé il retourne à la page.
+        if (Jetons.canape) Qt.callLater(entrerContenu)
+    }
+    function zapperDepuisAttente(pas) {
+        const numero = chaines.voisine(attente.chaine, pas)
+        if (numero > 0 && numero !== attente.chaine) ouvrirChaine(numero, -1)
     }
     // Haut et bas changent de chaîne, comme sur une télécommande.
     function zapper(pas) {
@@ -449,7 +471,7 @@ ApplicationWindow {
     readonly property bool profilEnfant: profil.enfant === true
     property bool quiRegardeOuvert: false
     // Un écran plein cadre est ouvert (tour de départ, choix du profil) : l'interface dessous ne prend ni focus ni Retour.
-    readonly property bool voileOuvert: departOuvert || quiRegardeOuvert
+    readonly property bool voileOuvert: departOuvert || quiRegardeOuvert || enAttente
     function relireProfils() {
         profils = bibliotheque.profils()
         profil = bibliotheque.profilActif()
@@ -488,6 +510,11 @@ ApplicationWindow {
     function focusSousBandeau() {
         const rangee = pageAccueil.premiereRangee()
         if (rangee) pageAccueil.entrer(rangee)
+    }
+    // La fiche d'un film ouverte d'ailleurs que de son rayon (l'annonce du soir de l'accueil) : on passe par le rayon.
+    function ouvrirFicheDe(chemin, rayon) {
+        aller(rayon)
+        ficheOuverte = chemin
     }
     function ouvrirRecent(chemin) {
         // Une saison arrivée d'un coup tient en une carte : elle mène à la série, dans son rayon.
@@ -1230,6 +1257,99 @@ ApplicationWindow {
             Bouton { visible: veille.bloquee; texte: "Quitter"; onClique: fenetre.close() }
         }
     }
+
+    // Attente du rendez-vous du soir : entre la fin du programme et l'heure du film, la chaîne n'a rien à lire.
+    // Les barres de la mire, l'horloge et le titre tiennent l'antenne ; à l'heure dite, le film du soir part tout seul.
+    Rectangle {
+        id: ecranAttente
+        parent: scene
+        z: 8
+        anchors.fill: parent
+        visible: fenetre.enAttente
+        color: Jetons.fond
+        readonly property real opaciteBarres: 0.22      // un fond, pas une mire : le cartouche doit rester seul lisible
+        readonly property real tailleHorloge: 5 * Jetons.u
+        property real minute: chaines.minute()
+        readonly property real reste: Math.max(0, (fenetre.attente.fin || 0) - minute)
+        readonly property real part: Math.max(0, Math.min(1, (minute - (fenetre.attente.debut || 0)) / Math.max(0.01, (fenetre.attente.fin || 0) - (fenetre.attente.debut || 0))))
+        function deuxChiffres(nombre) { return String(Math.floor(nombre)).padStart(2, "0") }
+        onVisibleChanged: if (visible) { minute = chaines.minute(); forceActiveFocus() }
+        // Les mêmes gestes que les raccourcis posés plus bas, pour les touches qui n'y passent pas : celles de la
+        // télécommande sur téléphone arrivent comme des événements ordinaires, que les raccourcis ne voient pas.
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back || event.key === Qt.Key_Backspace) fenetre.fermerAttente()
+            else if (event.key === Qt.Key_Up || event.key === Qt.Key_PageUp) fenetre.zapperDepuisAttente(1)
+            else if (event.key === Qt.Key_Down || event.key === Qt.Key_PageDown) fenetre.zapperDepuisAttente(-1)
+            event.accepted = true
+        }
+        Accessible.role: Accessible.Pane
+        Accessible.name: "Chaîne " + (fenetre.attente.chaine || "") + ", " + (fenetre.attente.nom || "") + ". " + (fenetre.attente.titre || "") + ", le film du soir, commence à " + (fenetre.attente.heure || "")
+        Timer {
+            interval: 1000; repeat: true; running: ecranAttente.visible
+            onTriggered: {
+                ecranAttente.minute = chaines.minute()
+                // L'heure est venue (ou le jour a changé) : on reprend l'antenne, qui lance le film du soir.
+                if (ecranAttente.minute >= fenetre.attente.fin || ecranAttente.minute < fenetre.attente.debut) fenetre.ouvrirChaine(fenetre.attente.chaine, -1)
+            }
+        }
+        // L'écran couvre la page : un clic ne doit pas atteindre ce qui est dessous.
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
+        Row {
+            anchors.fill: parent
+            opacity: ecranAttente.opaciteBarres
+            Repeater {
+                model: Jetons.rayons
+                Rectangle { required property var modelData; width: ecranAttente.width / Jetons.rayons.length; height: ecranAttente.height; color: modelData.encre }
+            }
+        }
+        Titre {
+            x: fenetre.marge; y: fenetre.marge
+            text: (fenetre.attente.chaine || "") + " · " + (fenetre.attente.nom || "")
+            color: Jetons.crete
+        }
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(46 * Jetons.u, parent.width * 0.8)
+            height: cartoucheAttente.height + 4 * Jetons.u
+            color: Jetons.fond
+            border.width: 1
+            border.color: Jetons.trait
+            Column {
+                id: cartoucheAttente
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 2 * Jetons.u }
+                spacing: 0.7 * Jetons.u
+                Titre {
+                    width: parent.width; horizontalAlignment: Text.AlignHCenter
+                    taille: 0.78 * Jetons.u; graisse: 600; color: Jetons.texte2
+                    text: ecranAttente.reste < 1 ? "DANS MOINS D'UNE MINUTE" : "DANS " + Math.ceil(ecranAttente.reste) + (Math.ceil(ecranAttente.reste) > 1 ? " MINUTES" : " MINUTE")
+                }
+                Titre {
+                    width: parent.width; horizontalAlignment: Text.AlignHCenter
+                    taille: ecranAttente.tailleHorloge; graisse: 800; color: Jetons.crete; font.features: ({ "tnum": 1 })
+                    text: ecranAttente.deuxChiffres(ecranAttente.minute / 60 % 24) + ":" + ecranAttente.deuxChiffres(ecranAttente.minute % 60)
+                    Accessible.ignored: true
+                }
+                Titre { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; taille: 1.6 * Jetons.u; color: Jetons.crete; text: fenetre.attente.titre || "" }
+                Texte { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "Le film du soir commence à " + (fenetre.attente.heure || "") }
+                Item { width: 1; height: 0.6 * Jetons.u }
+                // Le filet avance jusqu'à l'heure du film, à l'encre des Films.
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: parent.width * 0.8; height: 0.2 * Jetons.u; color: Jetons.surface2
+                    Rectangle { width: parent.width * ecranAttente.part; height: parent.height; color: Jetons.rayon("Films").encre }
+                }
+                Item { width: 1; height: 0.3 * Jetons.u }
+                Texte {
+                    width: parent.width; horizontalAlignment: Text.AlignHCenter; color: Jetons.texte2
+                    taille: (Jetons.canape ? 1 : 0.85) * Jetons.u
+                    text: "Flèches haut et bas : changer de chaîne · " + (Jetons.canape ? "Retour" : "Échap") + " : quitter"
+                }
+            }
+        }
+    }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.enAttente && !fenetre.aideOuverte; onActivated: fenetre.fermerAttente() }
+    Shortcut { sequences: ["Up", "PgUp"]; enabled: fenetre.enAttente && !fenetre.aideOuverte; onActivated: fenetre.zapperDepuisAttente(1) }
+    Shortcut { sequences: ["Down", "PgDown"]; enabled: fenetre.enAttente && !fenetre.aideOuverte; onActivated: fenetre.zapperDepuisAttente(-1) }
 
     // Lecture impossible : « Pas de signal », sur l'image pendant une vidéo, sur la page pour un morceau ou une radio.
     MireService {

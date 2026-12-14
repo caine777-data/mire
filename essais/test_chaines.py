@@ -175,6 +175,39 @@ def main() -> int:
     controler("dans un album : 9 minutes après le début, troisième morceau, à 1 minute", chaines.point_de_lecture(album, 1000 + 9 * MINUTE) == (2, 60))
     controler("au tout début : premier morceau, position 0", chaines.point_de_lecture(album, 1000) == (0, 0))
 
+    print("Rendez-vous du soir")
+    RDV = 20 * 3600 + 50 * MINUTE
+    controler("« 20:50 » se lit, un réglage vide ou illisible non",
+              chaines.heure_reglee("20:50") == RDV and chaines.heure_reglee("") is None and chaines.heure_reglee("soir") is None and chaines.heure_reglee("25:00") is None)
+    controler("les durées se disent « 1 h 52 », « 38 min », jamais « 0 min »",
+              chaines.duree_dite(112 * MINUTE) == "1 h 52" and chaines.duree_dite(38 * MINUTE) == "38 min" and chaines.duree_dite(5) == "1 min")
+    controler("le film du soir est le premier de l'ordre du jour, jamais vu", cine.film_du_soir is cine.emissions[0] and cine.film_du_soir.titre != "Long 0")
+    sans_heure = chaines.grille(cine)
+    cine.rendez_vous_s = RDV
+    passages = chaines.grille(cine)
+    du_soir = next(p for p in passages if p.emission is cine.film_du_soir)
+    controler("le film du soir commence pile à 20 h 50, en entier", du_soir.debut == RDV and du_soir.avance == 0)
+    controler("il ne passe qu'une fois dans la journée", sum(p.emission is cine.film_du_soir for p in passages) == 1)
+    attente = passages[passages.index(du_soir) - 1]
+    controler("quatre minutes d'attente le précèdent, sans fichier à lire",
+              attente.emission.rayon == chaines.RAYON_ATTENTE and not attente.emission.pistes and attente.fin - attente.debut == chaines.ATTENTE_S)
+    controler("l'attente porte le titre du film et son heure", attente.emission.titre == cine.film_du_soir.titre and "20 h 50" in attente.emission.precision)
+    controler("la journée va de minuit à minuit, sans trou", passages[0].debut == 0 and passages[-1].fin == chaines.JOUR_S and all(a.fin == b.debut for a, b in zip(passages, passages[1:])))
+    controler("aucun film n'est coupé avant sa fin, sauf le dernier à minuit",
+              all(abs(p.fin - p.debut + p.avance - p.emission.duree) < 1e-6 for p in passages[:-1] if p is not attente))
+    controler("le premier du jour est pris en cours de route : il absorbe l'écart", 0 <= passages[0].avance < passages[0].emission.duree)
+    controler("à minuit et demi, la lecture tient compte de cette avance",
+              chaines.point_de_lecture(passages[0], 30 * MINUTE) == (0, passages[0].avance + 30 * MINUTE) if passages[0].fin > 30 * MINUTE else True)
+    controler("à 20 h 48, c'est l'attente ; à 20 h 50, le film", chaines.passage_a(cine, RDV - 2 * MINUTE) is not None
+              and chaines.passage_a(cine, RDV - 2 * MINUTE).emission.rayon == chaines.RAYON_ATTENTE and chaines.passage_a(cine, RDV).emission is cine.film_du_soir)
+    controler("une attente n'a pas de point de lecture", chaines.point_de_lecture(attente, attente.debut + 60) == (0, 0.0))
+    controler("la grille demandée jusqu'à midi s'arrête à midi", all(p.debut < 12 * 3600 for p in chaines.grille(cine, 12 * 3600)))
+    cine.rendez_vous_s = None
+    controler("sans heure réglée, la grille est celle d'avant", chaines.grille(cine) == sans_heure)
+    tout_vu = chaines.composer([dict(m, vu=1) for m in medias], [], SAMEDI)[0]
+    tout_vu.rendez_vous_s = RDV
+    controler("tout est vu : pas de film du soir, pas d'attente", tout_vu.film_du_soir is None and all(p.emission.rayon != chaines.RAYON_ATTENTE for p in chaines.grille(tout_vu)))
+
     controler_chaines_a_fiches()
 
     print()

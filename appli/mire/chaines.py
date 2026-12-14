@@ -51,6 +51,11 @@ TITRES_MIN_CE_JOUR_LA = 2
 # Pris en route à moins d'une minute du début : autant commencer au début.
 SEUIL_DEBUT_S = 60
 TUILES_EN_CE_MOMENT_MAX = 5      # rangée « En ce moment » de l'accueil : au-delà, la page Chaînes fait mieux
+# Rendez-vous du soir : sur Ciné du soir, le film du soir commence pile à l'heure réglée.
+# Les minutes qui le précèdent sont une attente (mire et horloge) : on a le temps de s'installer.
+ATTENTE_S = 4 * MINUTE_S
+RAYON_ATTENTE = "attente"       # « rayon » de l'émission d'attente : elle n'a aucun fichier à lire
+DEBUT_ANNONCE_S = 18 * 3600     # l'accueil annonce le film du soir à partir de 18 h
 
 # Jours d'émission, comptés comme datetime.weekday() : lundi = 0.
 JOURS_MARATHON = (5, 6)
@@ -124,6 +129,10 @@ class Chaine:
     # Heures d'antenne, en secondes depuis minuit. Par défaut la chaîne émet toute la journée.
     ouverture_s: float = 0.0
     fermeture_s: float = JOUR_S
+    # Rendez-vous du soir (Ciné du soir seulement) : le film qui passe à l'heure dite, et cette heure en
+    # secondes depuis minuit. Sans l'un ou l'autre, la grille est une simple boucle depuis minuit.
+    film_du_soir: Emission | None = None
+    rendez_vous_s: float | None = None
 
     def emet(self, jour: date) -> bool:
         return self.jours is None or jour.weekday() in self.jours
@@ -135,6 +144,9 @@ class Passage:
     emission: Emission
     debut: float
     fin: float
+    # Secondes de l'émission déjà passées à « debut » : le premier passage d'un jour à rendez-vous
+    # est pris en cours de route à minuit, pour que la soirée tombe juste.
+    avance: float = 0.0
 
 
 # --- Composition des chaînes ---
@@ -246,7 +258,11 @@ def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: d
     hasard = tirage(NUMERO_CINE)
     longs = [f for f in films if f["duree"] > FILM_LONG_S]
     ordre = melange([f for f in longs if not f["vu"]], hasard) + melange([f for f in longs if f["vu"]], hasard)
-    proposer(Chaine(NUMERO_CINE, "Ciné du soir", "Films de plus de 1 h 20, jamais vus d'abord", RAYON_FILMS, [_emission(f) for f in ordre]))
+    cine = Chaine(NUMERO_CINE, "Ciné du soir", "Films de plus de 1 h 20, jamais vus d'abord", RAYON_FILMS, [_emission(f) for f in ordre])
+    # Le film du soir : le premier de l'ordre du jour, s'il n'a pas été vu. Tout est vu : pas de rendez-vous.
+    if ordre and not ordre[0]["vu"]:
+        cine.film_du_soir = cine.emissions[0]
+    proposer(cine)
 
     # 2. Jamais vus.
     ordre = melange([v for v in videos if _jamais_ouvert(v)], tirage(NUMERO_JAMAIS_VUS))
@@ -349,6 +365,8 @@ def grille(chaine: Chaine, jusqua_s: float = JOUR_S) -> list[Passage]:
     passages: list[Passage] = []
     if not chaine.emissions:
         return passages
+    if chaine.film_du_soir is not None and chaine.rendez_vous_s is not None and ATTENTE_S < chaine.rendez_vous_s < JOUR_S:
+        return [passage for passage in _grille_a_rendez_vous(chaine, chaine.film_du_soir, chaine.rendez_vous_s) if passage.debut < jusqua_s]
     ferme_avant_minuit = chaine.fermeture_s < JOUR_S
     debut, rang, limite = chaine.ouverture_s, 0, min(jusqua_s, chaine.fermeture_s)
     while debut < limite:
@@ -358,6 +376,42 @@ def grille(chaine: Chaine, jusqua_s: float = JOUR_S) -> list[Passage]:
             break
         passages.append(Passage(emission, debut, min(debut + emission.duree, JOUR_S)))
         debut += emission.duree
+        rang += 1
+    return passages
+
+
+def _grille_a_rendez_vous(chaine: Chaine, soir: Emission, rendez_vous_s: float) -> list[Passage]:
+    """La journée d'une chaîne dont le film du soir commence pile à l'heure du rendez-vous.
+
+    Les autres émissions passent en boucle. On ne coupe aucun film avant sa fin et on ne laisse pas
+    d'antenne vide dans la soirée : c'est la première émission du jour qui absorbe l'écart, prise en
+    cours de route à minuit (l'émission de la veille y est coupée de toute façon). La dernière avant
+    le rendez-vous finit ainsi exactement au début de l'attente.
+    """
+    autres = [emission for emission in chaine.emissions if emission is not soir] or [soir]
+    debut_attente = rendez_vous_s - ATTENTE_S
+    # Combien d'émissions pour atteindre l'attente, et de combien la première dépasse.
+    nombre, cumul = 0, 0.0
+    while cumul < debut_attente:
+        cumul += autres[nombre % len(autres)].duree
+        nombre += 1
+    surplus = cumul - debut_attente
+    passages: list[Passage] = []
+    debut = 0.0
+    for rang in range(nombre):
+        emission = autres[rang % len(autres)]
+        avance = surplus if rang == 0 else 0.0
+        # Le dernier finit sur l'attente elle-même : une somme de flottants pourrait laisser un trou d'une fraction de seconde.
+        fin = debut_attente if rang == nombre - 1 else debut + emission.duree - avance
+        passages.append(Passage(emission, debut, fin, avance))
+        debut = fin
+    attente = Emission(soir.titre, f"Le film du soir commence à {heure_dite(rendez_vous_s)}", RAYON_ATTENTE, ())
+    passages.append(Passage(attente, debut_attente, rendez_vous_s))
+    debut, emission, rang = rendez_vous_s, soir, nombre
+    while debut < JOUR_S:
+        passages.append(Passage(emission, debut, min(debut + emission.duree, JOUR_S)))
+        debut += emission.duree
+        emission = autres[rang % len(autres)]
         rang += 1
     return passages
 
@@ -383,6 +437,22 @@ def heures_d_antenne(texte: str) -> tuple[float, float] | None:
     return (ouverture, fermeture) if 0 <= ouverture < fermeture <= JOUR_S else None
 
 
+def heure_reglee(texte: str) -> float | None:
+    """Lit un réglage « 20:50 » : secondes depuis minuit. Vide ou illisible : None."""
+    try:
+        heures, minutes = (int(partie) for partie in texte.split(":"))
+    except ValueError:
+        return None
+    instant = heures * 3600 + minutes * MINUTE_S
+    return instant if 0 <= instant < JOUR_S else None
+
+
+def duree_dite(duree_s: float) -> str:
+    """« 1 h 52 » ou « 38 min », arrondi à la minute du dessus : une attente n'est jamais de « 0 min »."""
+    minutes = max(1, -int(-duree_s // MINUTE_S))
+    return f"{minutes // 60} h {minutes % 60:02d}" if minutes >= 60 else f"{minutes} min"
+
+
 def heure_dite(instant_s: float) -> str:
     """« 8 h » ou « 19 h 30 »."""
     heures, minutes = int(instant_s // 3600), int(instant_s % 3600 // MINUTE_S)
@@ -391,7 +461,9 @@ def heure_dite(instant_s: float) -> str:
 
 def point_de_lecture(passage: Passage, instant_s: float) -> tuple[int, float]:
     """Où se trouve l'antenne dans ce passage : (rang de la piste, position dans la piste en secondes)."""
-    ecoule = max(0.0, instant_s - passage.debut)
+    if not passage.emission.pistes:
+        return 0, 0.0       # une attente n'a rien à lire
+    ecoule = max(0.0, instant_s - passage.debut) + passage.avance
     for rang, piste in enumerate(passage.emission.pistes):
         if ecoule < piste.duree:
             return rang, ecoule
@@ -416,6 +488,8 @@ class Chaines(QObject):
         self._composees: dict[date, list[Chaine]] = {}
         # Heures d'antenne de la chaîne Jeunesse (réglage « antenne_jeunesse »), None : toute la journée.
         self._heures_jeunesse: tuple[float, float] | None = None
+        # Heure du rendez-vous du soir sur Ciné du soir (réglage « rendez_vous »), None : pas de rendez-vous.
+        self._rendez_vous_s: float | None = None
         bibliotheque.parcoursFini.connect(self._oublier)
         bibliotheque.playlistChanged.connect(self._oublier)
         bibliotheque.restauree.connect(self._oublier)
@@ -436,6 +510,13 @@ class Chaines(QObject):
         heures = heures_d_antenne(texte)
         if heures != self._heures_jeunesse:
             self._heures_jeunesse = heures
+            self._oublier()
+
+    def regler_rendez_vous(self, texte: str) -> None:
+        """Pose l'heure du rendez-vous du soir, écrite « 20:50 » (vide : aucun)."""
+        heure = heure_reglee(texte)
+        if heure != self._rendez_vous_s:
+            self._rendez_vous_s = heure
             self._oublier()
 
     def _oublier(self, *_) -> None:
@@ -462,10 +543,11 @@ class Chaines(QObject):
             # On ne garde que le jour demandé et ses voisins : la veille ne sert plus.
             self._composees = {j: c for j, c in self._composees.items() if abs((j - jour).days) <= 1}
             self._composees[jour] = composer(*self._lire_base(), jour)
-            if self._heures_jeunesse:
-                for chaine in self._composees[jour]:
-                    if chaine.numero == NUMERO_JEUNESSE:
-                        chaine.ouverture_s, chaine.fermeture_s = self._heures_jeunesse
+            for chaine in self._composees[jour]:
+                if chaine.numero == NUMERO_JEUNESSE and self._heures_jeunesse:
+                    chaine.ouverture_s, chaine.fermeture_s = self._heures_jeunesse
+                if chaine.numero == NUMERO_CINE:
+                    chaine.rendez_vous_s = self._rendez_vous_s
         return self._composees[jour]
 
     @staticmethod
@@ -544,17 +626,52 @@ class Chaines(QObject):
             if passage is None:
                 continue
             rang, _position = point_de_lecture(passage, instant)
+            # Pendant l'attente du rendez-vous, la tuile montre déjà l'image du film du soir.
+            pistes = passage.emission.pistes or chaine.film_du_soir.pistes
             en_cours.append({**self._decrire(passage, 0), "numero": chaine.numero, "nom": chaine.nom, "encre": chaine.encre,
-                             "chemin": passage.emission.pistes[rang].chemin})
+                             "chemin": pistes[rang].chemin})
             if len(en_cours) == TUILES_EN_CE_MOMENT_MAX:
                 break
         return en_cours
+
+    @Slot(result="QVariantMap")
+    def rendezVous(self) -> dict:
+        """Le film du soir, pour la ligne de l'accueil : de 18 h jusqu'à la fin du film. Vide hors de ces heures,
+        et les jours sans rendez-vous (réglage sur « Aucun », ou plus aucun film long à voir).
+
+        « commence » dit si le film est déjà à l'antenne : avant, la ligne mène à sa fiche ; après, à la chaîne.
+        """
+        jour = self._horloge().date()
+        instant = self.minute() * MINUTE_S
+        chaine = self._chaine(NUMERO_CINE, jour)
+        if chaine is None or chaine.film_du_soir is None or chaine.rendez_vous_s is None or not chaine.emet(jour):
+            return {}
+        film, debut = chaine.film_du_soir, chaine.rendez_vous_s
+        fin = min(debut + film.duree, JOUR_S)
+        if instant < DEBUT_ANNONCE_S or instant >= fin:
+            return {}
+        commence = instant >= debut
+        if commence:
+            surtitre, detail = f"En ce moment sur la {chaine.numero}", f"Commencé à {heure_dite(debut)} · fin à {heure_dite(fin)}"
+        else:
+            surtitre = f"Ce soir sur la {chaine.numero} · {heure_dite(debut)}"
+            detail = f"{film.precision} · {duree_dite(film.duree)} · dans {duree_dite(debut - instant)}"
+        return {"numero": chaine.numero, "titre": film.titre, "chemin": film.pistes[0].chemin, "rayon": film.rayon, "commence": commence,
+                "surtitre": surtitre, "detail": detail}
 
     @Slot(int, float, result="QVariantMap")
     def programme(self, numero: int, minute: float) -> dict:
         """Le programme de la chaîne à cette minute ; vide si la chaîne n'émet pas."""
         trouve = self._passage(numero, minute)
         return self._decrire(*trouve) if trouve else {}
+
+    def _ensuite(self, numero: int, fin_min: float) -> dict:
+        """Le programme qui suit celui qui finit à cette minute. L'attente du rendez-vous ne s'annonce pas :
+        ce qu'on attend, c'est le film du soir, à son heure."""
+        suivant = self.programme(numero, fin_min + 1 / MINUTE_S)
+        if suivant.get("rayon") == RAYON_ATTENTE:
+            return self.programme(numero, suivant["fin"] + 1 / MINUTE_S)
+        return suivant
 
     @Slot(int, float, result="QVariantMap")
     def lecture(self, numero: int, debut_min: float) -> dict:
@@ -575,6 +692,13 @@ class Chaines(QObject):
             # Chaîne fermée à cette heure : rien à lire, mais de quoi le dire à l'écran.
             return {"ferme": self._hors_antenne(chaine), "nom": chaine.nom} if chaine.emet(self._horloge().date()) else {}
         passage, decalage = trouve
+        if passage.emission.rayon == RAYON_ATTENTE:
+            # Demandée depuis la grille, l'attente mène au film du soir, depuis son début.
+            if not en_direct:
+                return self.lecture(numero, (passage.fin + decalage) / MINUTE_S)
+            # À l'antenne : rien à lire, mais de quoi dresser l'écran d'attente jusqu'à « fin ».
+            return {**self._decrire(passage, decalage), "attente": True, "nom": chaine.nom, "encre": chaine.encre,
+                    "chaine": numero, "heure": heure_dite(passage.fin)}
         rang, position = point_de_lecture(passage, maintenant * MINUTE_S - decalage) if en_direct else (0, 0.0)
         if en_direct and rang == 0 and position < SEUIL_DEBUT_S:
             position = 0.0
@@ -583,7 +707,7 @@ class Chaines(QObject):
             "numero": numero, "nom": chaine.nom, "encre": chaine.encre, "enDirect": en_direct,
             "chemins": [piste.chemin for piste in passage.emission.pistes], "rang": rang, "position": position,
             # Ce qui suit à l'antenne ; hors direct on a quitté l'horaire, la suite est le retour sur la chaîne.
-            "ensuite": self.programme(numero, description["fin"] + 1 / MINUTE_S) if en_direct else {},
+            "ensuite": self._ensuite(numero, description["fin"]) if en_direct else {},
         })
         return description
 

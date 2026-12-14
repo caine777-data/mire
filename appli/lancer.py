@@ -246,11 +246,12 @@ def main() -> int:
 
     def suivre_seuil_vu(cle: str = "") -> None:
         # Clé vide : tout a pu changer (lancement, restauration). Les autres réglages ne concernent pas ces trois services.
-        if cle not in ("", "part_vu", "generiques_auto", "antenne_jeunesse"):
+        if cle not in ("", "part_vu", "generiques_auto", "antenne_jeunesse", "rendez_vous"):
             return
         bibliotheque.part_vu = float(reglages.valeur("part_vu"))
         bibliotheque.ecoute_active = reglages.valeur("generiques_auto") == "oui"
         chaines.regler_jeunesse(str(reglages.valeur("antenne_jeunesse")))
+        chaines.regler_rendez_vous(str(reglages.valeur("rendez_vous")))
 
     reglages.regle.connect(suivre_seuil_vu)
     bibliotheque.restauree.connect(reglages.relire)

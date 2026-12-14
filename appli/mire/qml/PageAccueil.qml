@@ -21,6 +21,8 @@ Flickable {
 
     // --- Heure d'antenne : celle des chaînes, pour que l'horloge et les tuiles ne se contredisent jamais ---
     property real minute: chaines.minute()
+    // Le film du soir (voir chaines.rendezVous) ; vide hors de ses heures et les jours sans rendez-vous.
+    property var rendezVous: ({})
     property var enCeMoment: []
     property bool deuxPointsAllumes: true
     readonly property int periodeHorlogeMs: 500      // un battement des deux-points par seconde
@@ -29,6 +31,11 @@ Flickable {
     function relireAntenne() {
         const rang = listeAntenne.currentIndex, defilement = listeAntenne.contentX
         enCeMoment = chaines.enCeMoment()
+        // Le rendez-vous du soir suit la même horloge. S'il s'efface (film fini) alors qu'il tenait le focus,
+        // la télécommande retombe sur la première rangée : sans cela plus aucune flèche ne répondrait.
+        const tenaitFocus = annonceSoir.activeFocus
+        rendezVous = hote.profilEnfant ? ({}) : chaines.rendezVous()
+        if (tenaitFocus && !annonceSoir.visible) hote.focusSousBandeau()
         if (rang >= 0 && rang < listeAntenne.count) listeAntenne.currentIndex = rang
         listeAntenne.contentX = Math.max(0, Math.min(defilement, listeAntenne.contentWidth - listeAntenne.width))
     }
@@ -61,8 +68,16 @@ Flickable {
         const toutes = rangees()
         const cible = toutes[toutes.indexOf(rangee) + pas]
         if (cible) entrer(cible)
-        else if (pas < 0 && bandeauFile.visible) boutonReprendreFile.forceActiveFocus()
-        else if (pas < 0) boutonCanape.forceActiveFocus()
+        else if (pas < 0) monterDepuisLesRangees()
+    }
+    // Au-dessus des rangées, de bas en haut : le bandeau de la file, l'annonce du soir, puis la barre d'outils.
+    function monterDepuisLesRangees() {
+        if (bandeauFile.visible) boutonReprendreFile.forceActiveFocus()
+        else monterDepuisLeBandeau()
+    }
+    function monterDepuisLeBandeau() {
+        if (annonceSoir.visible) annonceSoir.forceActiveFocus()
+        else boutonCanape.forceActiveFocus()
     }
 
     // Titre d'une rangée : toujours le même, un filet au-dessus. Aucune rangée ne prend la taille d'un titre d'écran.
@@ -134,8 +149,15 @@ Flickable {
         width: parent.width
         spacing: 1.2 * Jetons.u
 
-        // L'horloge d'antenne : le seul titre de l'écran.
+        // L'horloge d'antenne : le seul titre de l'écran. À sa droite, le soir, l'annonce du film du soir.
+        Item {
+            width: parent.width - hote.marge
+            // La marge laisse au contour de focus de l'annonce la place de se dessiner : la page rogne ce qui dépasse.
+            readonly property real margeContour: 0.5 * Jetons.u
+            height: Math.max(blocHorloge.height, annonceSoir.visible ? annonceSoir.height + 2 * margeContour : 0)
         Column {
+            id: blocHorloge
+            anchors.verticalCenter: parent.verticalCenter
             spacing: 0.3 * Jetons.u
             Accessible.role: Accessible.Heading
             Accessible.name: "Il est " + Math.floor(pageAccueil.minute / 60) + " heures " + Math.floor(pageAccueil.minute % 60) + ", " + chaines.jourDit()
@@ -148,6 +170,55 @@ Flickable {
                 Titre { text: String(Math.floor(pageAccueil.minute % 60)).padStart(2, "0"); taille: horloge.taille; graisse: 800; color: Jetons.crete; font.features: ({ "tnum": 1 }); Accessible.ignored: true }
             }
             Texte { text: chaines.jourDit(); color: Jetons.texte2; taille: 0.92 * Jetons.u; Accessible.ignored: true }
+        }
+        // Avant l'heure, Entrée ouvre la fiche du film ; une fois le film commencé, elle prend la chaîne en route.
+        Rectangle {
+            id: annonceSoir
+            readonly property var rdv: pageAccueil.rendezVous
+            readonly property real largeurMax: 36 * Jetons.u
+            readonly property real ecartHorloge: 3 * Jetons.u
+            visible: rdv.titre !== undefined
+            anchors { left: blocHorloge.right; leftMargin: ecartHorloge; verticalCenter: parent.verticalCenter }
+            width: Math.min(largeurMax, parent.width - blocHorloge.width - ecartHorloge)
+            height: textesSoir.height + 1.4 * Jetons.u
+            color: Jetons.surface
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Button
+            Accessible.name: (rdv.surtitre || "") + " : " + (rdv.titre || "") + ". " + (rdv.detail || "")
+            Accessible.onPressAction: ouvrir()
+            function ouvrir() {
+                if (rdv.commence) hote.ouvrirChaine(rdv.numero, -1)
+                else hote.ouvrirFicheDe(rdv.chemin, rdv.rayon)
+            }
+            // Filet à l'encre des Films : le rendez-vous est toujours un film.
+            Rectangle { width: 0.3 * Jetons.u; height: parent.height; color: Jetons.rayon("Films").encre }
+            Rectangle {
+                visible: annonceSoir.activeFocus
+                anchors { fill: parent; margins: -0.35 * Jetons.u }
+                color: "transparent"
+                border.width: 0.2 * Jetons.u
+                border.color: Jetons.crete
+            }
+            Column {
+                id: textesSoir
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 1.3 * Jetons.u; rightMargin: Jetons.u }
+                spacing: 0.25 * Jetons.u
+                Titre { width: parent.width; elide: Text.ElideRight; text: (annonceSoir.rdv.surtitre || "").toUpperCase(); taille: 0.72 * Jetons.u; graisse: 600; color: Jetons.texte2 }
+                Titre { width: parent.width; elide: Text.ElideRight; text: annonceSoir.rdv.titre || ""; taille: 1.4 * Jetons.u; color: Jetons.crete }
+                Texte { width: parent.width; text: annonceSoir.rdv.detail || "" }
+            }
+            TapHandler { onTapped: annonceSoir.ouvrir() }
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            Keys.onReturnPressed: ouvrir()
+            Keys.onEnterPressed: ouvrir()
+            Keys.onLeftPressed: event => { if (Jetons.canape) hote.focusRail(); else event.accepted = false }
+            Keys.onUpPressed: event => { if (Jetons.canape) boutonCanape.forceActiveFocus(); else event.accepted = false }
+            Keys.onDownPressed: event => {
+                if (!Jetons.canape) { event.accepted = false; return }
+                if (bandeauFile.visible) boutonReprendreFile.forceActiveFocus()
+                else hote.focusSousBandeau()
+            }
+        }
         }
 
         // La file laissée à la dernière fermeture : on la reprend d'un geste, ou on l'oublie.
@@ -166,7 +237,7 @@ Flickable {
                 onClique: hote.reprendreFileDHier()
                 Keys.onRightPressed: boutonOublierFile.forceActiveFocus()
                 Keys.onLeftPressed: event => { if (Jetons.canape) hote.focusRail(); else event.accepted = false }
-                Keys.onUpPressed: event => { if (Jetons.canape) boutonCanape.forceActiveFocus(); else event.accepted = false }
+                Keys.onUpPressed: event => { if (Jetons.canape) pageAccueil.monterDepuisLeBandeau(); else event.accepted = false }
                 Keys.onDownPressed: hote.focusSousBandeau()
             }
             Bouton {
@@ -175,7 +246,7 @@ Flickable {
                 // Le bandeau disparaît avec la file : le focus retombe sur la rangée du dessous.
                 onClique: { hote.oublierFileDHier(); hote.focusSousBandeau() }
                 Keys.onLeftPressed: boutonReprendreFile.forceActiveFocus()
-                Keys.onUpPressed: event => { if (Jetons.canape) boutonCanape.forceActiveFocus(); else event.accepted = false }
+                Keys.onUpPressed: event => { if (Jetons.canape) pageAccueil.monterDepuisLeBandeau(); else event.accepted = false }
                 Keys.onDownPressed: hote.focusSousBandeau()
             }
         }
@@ -190,13 +261,15 @@ Flickable {
             height: 9 * Jetons.u + 1.4 * Jetons.u
             orientation: ListView.Horizontal
             spacing: Jetons.u
+            // La place du contour de focus au-dessus des tuiles. Par une marge de la liste et non par le « y » de chaque
+            // tuile : relues à la minute, les tuiles recréées perdaient ce décalage et ne s'alignaient plus sur la première.
+            topMargin: 0.6 * Jetons.u
             model: pageAccueil.enCeMoment
             delegate: TuileAntenne {
                 required property var modelData
                 required property int index
                 programme: modelData
                 minute: pageAccueil.minute
-                y: 0.6 * Jetons.u
                 enFocus: ListView.isCurrentItem && listeAntenne.activeFocus
                 onOuvrir: hote.ouvrirChaine(programme.numero, -1)
                 onMenu: { menuAntenne.programme = programme; menuAntenne.popup() }
