@@ -236,12 +236,8 @@ Rectangle {
                     width: parent.width
                     options: mire.sorties
                     valeur: lecteur.sortieSon
-                    onChoisi: v => {
-                        lecteur.choisirSortieSon(v)
-                        reglages.regler("sortie_son", v)
-                        // Chaque sortie a son volume : celui du casque ne doit pas partir dans les enceintes.
-                        lecteur.reglerVolume(reglages.volumeSon(v))
-                    }
+                    // Le réglage suffit : Principal.qml l'applique au lecteur et pose le volume de cette sortie.
+                    onChoisi: v => reglages.regler("sortie_son", v)
                 }
                 Curseur { titre: "Volume"; mini: 0; maxi: 100; pas: 5; valeur: lecteur.volume; onRegle: nouvelle => lecteur.reglerVolume(nouvelle) }
                 Bouton { texte: "Essayer"; onClique: lecteur.essayerSon() }

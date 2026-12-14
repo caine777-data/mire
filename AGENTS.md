@@ -1074,3 +1074,14 @@ Demandé par Cédric (« vas-y » aux affiches en plus du nombre). Non publiée.
 - Vu à l'écran, Bureau et Canapé, avec cinq faux fichiers aux titres de films muets du domaine public (seuls noms envoyés à TMDB) : cinq affiches. 21 essais conformes sur 21.
 - Le scratchpad d'essai a été vidé entre deux séances : `essai.sh` a été recréé, les jeux `don_serie` et `don_cat` n'existent plus (à refaire si besoin).
 - Reste des écarts de la 0.43.0 : le choix de la sortie du son n'existe que dans le tour. NON VÉRIFIÉ : inchangé (sélecteur de dossier depuis le tour, note à l'oreille, souris et télécommande réelles).
+
+## 0.43.2 (2026-12-14) : sortie du son dans Réglages
+
+Demandé par Cédric. Non publiée.
+
+- Réglages, « Image et son », rubrique « Son » : choix de la sortie (liste relue à chaque ouverture de la section, `page.sortiesSon`) et bouton « Essayer ».
+- Un seul endroit applique le réglage `sortie_son` : `Principal.qml` (`Connections` sur `reglages.change` → `lecteur.choisirSortieSon`, puis `onSortieSonChanged` → volume gardé pour cette sortie). La page Réglages et la mire de réglage ne font qu'écrire le réglage.
+- Vu à l'écran : la section avec cinq sorties ; dans le tour, une sortie choisie au clavier (Haut, Entrée) est bien écrite dans `reglages.json`. 21 essais conformes sur 21. Compilation CI de la 0.43.1 : Linux et macOS réussis, Windows en cours au dernier relevé (run 49230141898).
+- À savoir : dans le tour, Gauche et Droite sur le curseur de volume règlent le volume ; on en sort par Haut ou Bas.
+- NON VÉRIFIÉ : le son à l'oreille après changement de sortie, pendant une lecture en cours notamment.
+- Suite demandée par Cédric : une gestion simple de la famille (proposition faite, en attente de son choix) et les sous-titres en ligne (proposition 11, compte OpenSubtitles à créer par lui).

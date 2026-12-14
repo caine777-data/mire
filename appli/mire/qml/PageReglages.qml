@@ -18,6 +18,7 @@ Item {
     property real marge: 0            // zone sûre à droite (affichage canapé)
     signal demanderDossier(string rayon, string depart)
     signal demanderDepart()           // rejouer la mire de réglage du premier lancement
+    property var sortiesSon: []       // [{ v, t }] : les sorties audio du poste, relues à l'ouverture de « Image et son »
 
     readonly property var sections: [
         { cle: "sources", nom: "Sources" }, { cle: "lecture", nom: "Lecture" }, { cle: "soustitres", nom: "Sous-titres" },
@@ -397,6 +398,8 @@ Item {
             // ---------- Image et son ----------
             Column {
                 visible: page.section === "image-son"
+                // Relue à chaque ouverture : un casque branché depuis le lancement doit s'y trouver.
+                onVisibleChanged: if (visible) page.sortiesSon = lecteur.sortiesSon()
                 width: parent.width
                 Titre { text: "Image et son"; bottomPadding: 0.2 * Jetons.u }
                 Note { width: parent.width; text: "Un réglage vaut pour tout, pour un dossier, ou pour un seul titre. Le plus précis l'emporte, et le lecteur dit toujours d'où vient la valeur." }
@@ -409,6 +412,21 @@ Item {
                     options: [{ v: "seule", t: "Corriger seule" }, { v: "non", t: "Ne rien faire" }] }
                 LigneReglage { titre: "Image plus étroite que l'écran (4/3)"; cle: "proposer_format"; options: [{ v: "proposer", t: "Proposer de remplir" }, { v: "non", t: "Ne rien faire" }] }
                 Rubrique { text: "Son" }
+                // Hors de LigneReglage : les noms d'appareils sont longs, le choix prend toute la largeur.
+                Texte { text: "Sortie du son" }
+                Note { width: parent.width; topPadding: 0.15 * Jetons.u; bottomPadding: 0.7 * Jetons.u; text: "Le volume est gardé pour chaque sortie." }
+                Row {
+                    width: parent.width
+                    spacing: Jetons.u
+                    Choix {
+                        width: parent.width - essayerSon.width - parent.spacing
+                        options: page.sortiesSon
+                        valeur: { reglages.version; return reglages.valeur("sortie_son") }
+                        onChoisi: v => reglages.regler("sortie_son", v)
+                    }
+                    Bouton { id: essayerSon; texte: "Essayer"; onClique: lecteur.essayerSon() }
+                }
+                Item { width: 1; height: 0.6 * Jetons.u }
                 LigneReglage { titre: "Même volume d'un fichier à l'autre"; cle: "volume_egal"; options: [{ v: true, t: "Oui" }, { v: false, t: "Non" }] }
                 Rubrique { text: "Réglages particuliers" }
                 Item {

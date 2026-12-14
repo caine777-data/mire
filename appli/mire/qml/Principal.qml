@@ -413,6 +413,8 @@ ApplicationWindow {
         }
         // Le volume se garde par sortie audio (voir reglages.volumeSon).
         function onSonChanged() { reglages.reglerVolumeSon(lecteur.sortieSon, lecteur.volume) }
+        // Chaque sortie a son volume : celui du casque ne doit pas partir dans les enceintes.
+        function onSortieSonChanged() { lecteur.reglerVolume(reglages.volumeSon(lecteur.sortieSon)) }
     }
     // --- File de la dernière séance : ce qui restait « à suivre » à la fermeture, proposé sur l'accueil. ---
     property var fileDHier: []
@@ -637,6 +639,9 @@ ApplicationWindow {
         choixDossier.open()
     }
     Connections { target: reglages; function onChange() { fenetre.appliquerReglages() } }
+    // La sortie du son se choisit dans Réglages et dans la mire de réglage : les deux écrivent le réglage,
+    // et c'est ici seulement qu'il est appliqué (sans effet si la sortie est déjà la bonne).
+    Connections { target: reglages; function onChange() { lecteur.choisirSortieSon(reglages.valeur("sortie_son")) } }
     function suivant() {
         if (rangFile + 1 < file.length) { rangFile++; lancer() }
         else arreterLecture()
