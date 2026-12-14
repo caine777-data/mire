@@ -14,7 +14,7 @@ Column {
     signal abandon()
 
     function vider() { saisi = ""; refus = "" }
-    function refuser(message) { saisi = ""; refus = message }
+    function refuser(message) { saisi = ""; refus = message; if (!application.mouvementReduit) secousse.restart() }
     function ajouter(chiffre) {
         if (saisi.length >= longueur) return
         refus = ""
@@ -35,7 +35,17 @@ Column {
     Texte { text: pave.invite }
     // Quatre cases : pleines à mesure qu'on tape. Le code lui-même n'est jamais montré.
     Row {
+        id: cases
         spacing: 0.6 * Jetons.u
+        // Un code refusé : les cases tremblent une fois, comme une tête qui dit non. Rien en mouvement réduit.
+        transform: Translate { id: decalage }
+        SequentialAnimation {
+            id: secousse
+            readonly property real ampleur: 0.3 * Jetons.u
+            NumberAnimation { target: decalage; property: "x"; to: -secousse.ampleur; duration: 50 }
+            NumberAnimation { target: decalage; property: "x"; to: secousse.ampleur; duration: 90 }
+            NumberAnimation { target: decalage; property: "x"; to: 0; duration: 50 }
+        }
         Repeater {
             model: pave.longueur
             Rectangle {
@@ -47,7 +57,7 @@ Column {
             }
         }
     }
-    Texte { visible: pave.refus !== ""; color: "#e6432e"; text: pave.refus; Accessible.name: text }
+    Refus { text: pave.refus; taille: Jetons.u }
     Grid {
         id: grille
         columns: 3

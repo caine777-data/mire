@@ -159,7 +159,7 @@ Item {
                         Column {
                             anchors { left: encre.right; leftMargin: 0.7 * Jetons.u; right: etat.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
                             Texte { width: parent.width; text: page.cheminLisible(source.modelData.chemin); elide: Text.ElideMiddle }
-                            Texte { width: parent.width; color: source.introuvables > 0 ? "#e6432e" : Jetons.texte2; taille: 0.87 * Jetons.u
+                            Texte { width: parent.width; color: source.introuvables > 0 ? Jetons.texte : Jetons.texte2; graisse: source.introuvables > 0 ? 700 : 400; taille: 0.87 * Jetons.u
                                 text: "Rayon " + source.modelData.rayon + " · " + source.modelData.nombre + (source.modelData.nombre > 1 ? " titres" : " titre")
                                     + (source.introuvables > 0 ? " · " + source.introuvables + " introuvables : vérifiez le dossier" : "") }
                         }
@@ -168,11 +168,21 @@ Item {
                             id: etat
                             anchors { right: actions.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
                             spacing: 0.45 * Jetons.u
-                            // Plein : en ligne. Vide au filet : endormi ou en cours de vérification. Rouge : injoignable.
-                            Rectangle { width: 0.6 * Jetons.u; height: width; anchors.verticalCenter: parent.verticalCenter
-                                color: source.enLigne ? "#33c04d" : source.libelle === "Injoignable" ? "#e6432e" : "transparent"
-                                border.width: source.enLigne || source.libelle === "Injoignable" ? 0 : 1; border.color: Jetons.texte2 }
-                            Texte { text: source.libelle; taille: 0.9 * Jetons.u; color: source.libelle === "Injoignable" ? "#e6432e" : Jetons.texte }
+                            // Plein : en ligne. Vide au filet : endormi ou en cours de vérification. Barré d'une croix : injoignable.
+                            // Aucune encre ici : elles nomment les rayons, pas les états.
+                            Rectangle {
+                                id: carreEtat
+                                readonly property bool injoignable: source.libelle === "Injoignable"
+                                width: 0.6 * Jetons.u; height: width; anchors.verticalCenter: parent.verticalCenter
+                                color: source.enLigne ? Jetons.crete : "transparent"
+                                border.width: source.enLigne ? 0 : 1; border.color: injoignable ? Jetons.texte : Jetons.texte2
+                                clip: true
+                                Repeater {
+                                    model: carreEtat.injoignable ? [45, -45] : []
+                                    Rectangle { required property int modelData; anchors.centerIn: parent; width: 1.5 * parent.width; height: 1; color: Jetons.texte; rotation: modelData }
+                                }
+                            }
+                            Texte { text: source.libelle; taille: 0.9 * Jetons.u; graisse: carreEtat.injoignable ? 700 : 400 }
                         }
                         Row {
                             id: actions
@@ -553,7 +563,8 @@ Item {
                     Bouton { id: ajouterProfil; texte: "Ajouter ce profil"
                         onClique: { famille.refus = bibliotheque.creerProfil(prenom.text); if (famille.refus === "") prenom.text = "" } }
                 }
-                Note { visible: famille.refus !== ""; width: parent.width; color: "#e6432e"; text: famille.refus }
+                Item { width: 1; height: famille.refus !== "" ? 0.8 * Jetons.u : 0 }
+                Refus { width: parent.width; text: famille.refus }
                 Rubrique { text: "Code parental" }
                 Note { width: parent.width; topPadding: 0; text: page.aUnCode ? "Un code de quatre chiffres est demandé pour quitter un profil enfant."
                     : "Sans code, un enfant peut passer sur le profil d'un adulte. Avec un code, quitter un profil enfant le demande." }

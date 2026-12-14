@@ -55,8 +55,6 @@ Rectangle {
                     id: tuile
                     required property var modelData
                     required property int index
-                    // Une encre de la mire par profil, dans l'ordre de création (le gris de l'accueil est laissé de côté).
-                    readonly property var encre: Jetons.rayons[1 + index % (Jetons.rayons.length - 1)]
                     width: 9 * Jetons.u
                     height: 11.5 * Jetons.u
                     color: survol.hovered || activeFocus ? Jetons.surface2 : Jetons.surface
@@ -70,14 +68,21 @@ Rectangle {
                         id: pastille
                         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 1.3 * Jetons.u }
                         width: 5.4 * Jetons.u; height: width
-                        color: tuile.encre.encre
-                        Titre { anchors.centerIn: parent; text: tuile.modelData.nom.charAt(0).toUpperCase(); color: tuile.encre.surEncre; taille: 2.6 * Jetons.u; Accessible.ignored: true }
+                        // Pas d'encre : chacune nomme un rayon, un profil « cyan » se lirait « Séries ».
+                        color: Jetons.surface2
+                        Titre { anchors.centerIn: parent; text: tuile.modelData.nom.charAt(0).toUpperCase(); color: Jetons.crete; taille: 2.6 * Jetons.u; Accessible.ignored: true }
                     }
                     Texte {
                         anchors { top: pastille.bottom; topMargin: 0.9 * Jetons.u; left: parent.left; right: parent.right; margins: 0.5 * Jetons.u }
                         horizontalAlignment: Text.AlignHCenter
                         text: tuile.modelData.nom; graisse: tuile.modelData.actif ? 700 : 500
                         Accessible.ignored: true
+                    }
+                    // Profil enfant : un filet de mire sous la pastille. Il dit « profil restreint » sans prendre une encre à un rayon.
+                    Barres {
+                        visible: tuile.modelData.enfant
+                        anchors { top: pastille.bottom; horizontalCenter: parent.horizontalCenter }
+                        width: pastille.width; height: 0.25 * Jetons.u
                     }
                     Texte {
                         anchors { bottom: parent.bottom; bottomMargin: 0.7 * Jetons.u; horizontalCenter: parent.horizontalCenter }

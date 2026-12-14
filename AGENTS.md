@@ -1130,3 +1130,13 @@ Cédric a collé le verdict de `etudes\AUDIT_DESIGNER.md` : pris comme le choix 
 - Limites connues : un dossier de vidéos perso reclassé dans un autre rayon garde ses titres datés ; la recherche ne trouve plus ces vidéos par leur nom de fichier (elle cherche dans le titre affiché).
 - **G2 (encres employées comme états) : pas fait**, proposé à Cédric, touche à l'apparence des profils.
 - 22 essais conformes sur 22.
+
+## 0.44.4 (2026-12-14) : les états sans couleur (audit designer, G2)
+
+Validé par Cédric (« Oui, applique »). Non publiée. Règle posée : **les encres de la mire nomment les rayons, jamais un état.**
+
+- `qml/Refus.qml` (nouveau) : un refus se dit par un filet blanc de crête et le message en gras. Employé par le pavé du code parental et la section Famille.
+- Réglages, Sources : carré plein blanc = en ligne, vide au filet = endormi ou en vérification, barré d'une croix + libellé gras = injoignable. « N introuvables » en gras, plus en rouge.
+- `PaveCode.qml` : un code refusé fait trembler les cases une fois (rien si `application.mouvementReduit`).
+- `QuiRegarde.qml` : tuiles neutres, initiale blanche sur `surface2` ; le profil enfant porte un filet de mire (`Barres`) sous sa pastille.
+- Vu à l'écran : « Qui regarde ? », source en ligne, refus dans Famille. NON VU : source injoignable ou endormie (carré barré), refus et tremblement du pavé, mode Canapé. 22 essais conformes sur 22.
