@@ -119,6 +119,7 @@ Flickable {
                     Titre { text: "Mire"; color: Jetons.crete; taille: 1.5 * Jetons.u }
                     Texte { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Votre bibliothèque est vide. Ouvrez un rayon, puis ajoutez un dossier de votre disque ou de votre NAS." }
                     Row {
+                        visible: !hote.profilEnfant     // ajouter des dossiers n'est pas l'affaire d'un profil enfant
                         spacing: 0.6 * Jetons.u
                         Bouton { texte: "Ouvrir le rayon Films"; principal: true; onClique: hote.aller("Films") }
                         Bouton { texte: "Réglages de départ"; onClique: hote.departOuvert = true }

@@ -13,6 +13,7 @@ Rectangle {
     property alias entreeChaines: entreeChaines
     property alias entreeCategorie: entreeCategorie
     property alias entreeReglages: entreeReglages
+    property alias entreeProfil: entreeProfil
     property alias saisieCategorie: saisieCategorie
     z: 3
     width: 12.5 * Jetons.u + (Jetons.canape ? hote.marge : 0)
@@ -128,6 +129,7 @@ Rectangle {
             Rectangle {
                 id: entreeChaines
                 readonly property bool actif: hote.vue === "chaines"
+                visible: !hote.profilEnfant       // les chaînes mêlent les rayons : pas pour un profil enfant
                 Accessible.role: Accessible.PageTab
                 Accessible.name: "Chaînes"
                 Accessible.selected: actif
@@ -149,6 +151,7 @@ Rectangle {
             // Créer une catégorie : le nom se tape ici même, dans la colonne où elle va apparaître.
             Rectangle {
                 id: entreeCategorie
+                visible: !hote.profilEnfant
                 property bool saisieOuverte: false
                 readonly property bool actif: false
                 function ouvrirSaisie() { saisieOuverte = true; hote.refusCategorie = ""; saisieCategorie.forceActiveFocus() }
@@ -209,8 +212,10 @@ Rectangle {
         Accessible.role: Accessible.PageTab
         Accessible.name: "Réglages"
         Accessible.selected: actif
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: Jetons.canape ? hote.marge : 0.6 * Jetons.u; rightMargin: 0.6 * Jetons.u; bottomMargin: 0.8 * Jetons.u }
-        height: 2.6 * Jetons.u
+        // Un profil enfant n'a pas de Réglages : l'entrée s'efface et ne prend plus de place.
+        visible: !hote.profilEnfant
+        anchors { left: parent.left; right: parent.right; bottom: entreeProfil.top; leftMargin: Jetons.canape ? hote.marge : 0.6 * Jetons.u; rightMargin: 0.6 * Jetons.u; bottomMargin: entreeProfil.visible ? 0 : 0.8 * Jetons.u }
+        height: visible ? 2.6 * Jetons.u : 0
         activeFocusOnTab: true
         color: actif || survolReglages.hovered ? Jetons.surface2 : "transparent"
         border.width: activeFocus ? 0.2 * Jetons.u : 0
@@ -222,5 +227,27 @@ Rectangle {
         TapHandler { onTapped: hote.aller("reglages") }
         Keys.onReturnPressed: hote.aller("reglages")
         Keys.onPressed: event => hote.toucheRail(event, entreeReglages)
+    }
+    // Le profil en cours, tout en bas dès qu'il existe des profils : il mène à « Qui regarde ? ».
+    Rectangle {
+        id: entreeProfil
+        readonly property bool actif: false
+        visible: hote.profil.nom !== undefined
+        Accessible.role: Accessible.Button
+        Accessible.name: "Profil " + (hote.profil.nom || "") + ", changer de profil"
+        Accessible.onPressAction: hote.quiRegardeOuvert = true
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: Jetons.canape ? hote.marge : 0.6 * Jetons.u; rightMargin: 0.6 * Jetons.u; bottomMargin: 0.8 * Jetons.u }
+        height: visible ? 2.6 * Jetons.u : 0
+        activeFocusOnTab: true
+        color: survolProfil.hovered ? Jetons.surface2 : "transparent"
+        border.width: activeFocus ? 0.2 * Jetons.u : 0
+        border.color: Jetons.crete
+        Rectangle { id: carreProfil; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; radius: width / 2; color: Jetons.texte2 }
+        Texte { anchors { left: carreProfil.right; leftMargin: 0.7 * Jetons.u; right: parent.right; rightMargin: 0.4 * Jetons.u; verticalCenter: parent.verticalCenter }
+            text: hote.profil.nom || ""; graisse: 500 }
+        HoverHandler { id: survolProfil; cursorShape: Qt.PointingHandCursor }
+        TapHandler { onTapped: hote.quiRegardeOuvert = true }
+        Keys.onReturnPressed: hote.quiRegardeOuvert = true
+        Keys.onPressed: event => hote.toucheRail(event, entreeProfil)
     }
 }

@@ -1,4 +1,4 @@
-// Page Réglages : cinq sections, une seule visible à la fois.
+// Page Réglages : huit sections, une seule visible à la fois.
 // Chaque choix s'applique tout de suite et s'enregistre ; il n'y a pas de bouton « Valider ».
 import QtQuick
 import QtQuick.Controls
@@ -22,7 +22,7 @@ Item {
 
     readonly property var sections: [
         { cle: "sources", nom: "Sources" }, { cle: "lecture", nom: "Lecture" }, { cle: "soustitres", nom: "Sous-titres" },
-        { cle: "image-son", nom: "Image et son" }, { cle: "telecommande", nom: "Télécommande" }, { cle: "bibliotheque", nom: "Bibliothèque" },
+        { cle: "image-son", nom: "Image et son" }, { cle: "telecommande", nom: "Télécommande" }, { cle: "famille", nom: "Famille" }, { cle: "bibliotheque", nom: "Bibliothèque" },
         { cle: "apropos", nom: "À propos" }
     ]
     // Ce que Mire embarque ou interroge, avec la licence de chacun (section « À propos »).
@@ -58,6 +58,10 @@ Item {
     Component.onCompleted: relireSources()
     onVisibleChanged: if (visible) relireSources()
     Connections { target: bibliotheque; function onDossiersChanged() { page.relireSources() } }
+    // Section « Famille » : les profils, relus à chaque changement (voir profils.py).
+    property var profils: bibliotheque.profils()
+    property bool aUnCode: bibliotheque.aUnCodeParental()
+    Connections { target: bibliotheque; function onProfilsChanged() { page.profils = bibliotheque.profils(); page.aUnCode = bibliotheque.aUnCodeParental() } }
     // Où en est l'écoute des génériques : relu quand elle avance, et quand le réglage change.
     property int ecouteRelue: 0
     Connections { target: bibliotheque; function onEcouteChanged() { page.ecouteRelue++ } }
@@ -437,6 +441,101 @@ Item {
                             : parent.compte.titres + " titre(s) et " + parent.compte.dossiers + " dossier(s) ont leurs propres réglages." }
                     Bouton { id: remettre; visible: parent.compte.titres + parent.compte.dossiers > 0; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         texte: "Tout remettre au général"; onClique: reglages.toutRemettreAuGeneral() }
+                }
+            }
+
+            // ---------- Famille ----------
+            Column {
+                id: famille
+                visible: page.section === "famille"
+                width: parent.width
+                property string refus: ""
+                property bool pavePose: false      // le pavé du code est montré
+                Titre { text: "Famille"; bottomPadding: 0.2 * Jetons.u }
+                Note { width: parent.width; text: "À chaque profil ses reprises de lecture, ses « vus » et sa file. La bibliothèque, les playlists et les réglages restent communs. Dès qu'il y a deux profils, Mire demande au lancement qui regarde." }
+                Rubrique { text: "Profils" }
+                Note { visible: page.profils.length === 0; width: parent.width; topPadding: 0; text: "Aucun profil : tout le monde partage les mêmes reprises. Le premier profil créé garde l'historique de ce poste." }
+                Repeater {
+                    model: page.profils
+                    Column {
+                        id: ligneProfil
+                        required property var modelData
+                        width: corps.width
+                        topPadding: 0.5 * Jetons.u
+                        bottomPadding: 0.5 * Jetons.u
+                        spacing: 0.5 * Jetons.u
+                        function regler(enfant, rayons) { famille.refus = bibliotheque.reglerProfil(modelData.id, modelData.nom, enfant, rayons) }
+                        Row {
+                            width: parent.width
+                            spacing: Jetons.u
+                            Texte { width: parent.width - genre.width - retirer.width - 2 * parent.spacing; anchors.verticalCenter: parent.verticalCenter
+                                text: ligneProfil.modelData.nom + (ligneProfil.modelData.actif ? "  ·  en cours" : ""); graisse: 600 }
+                            Choix {
+                                id: genre
+                                options: [{ v: false, t: "Adulte" }, { v: true, t: "Enfant" }]
+                                valeur: ligneProfil.modelData.enfant
+                                onChoisi: v => ligneProfil.regler(v, ligneProfil.modelData.rayons)
+                            }
+                            Bouton { id: retirer; texte: "Retirer"; onClique: famille.refus = bibliotheque.retirerProfil(ligneProfil.modelData.id) }
+                        }
+                        // Profil enfant : les rayons qu'il voit. Rien de coché, il ne voit rien.
+                        Flow {
+                            visible: ligneProfil.modelData.enfant
+                            width: parent.width
+                            spacing: 0.5 * Jetons.u
+                            Texte { height: 2.9 * Jetons.u; verticalAlignment: Text.AlignVCenter; color: Jetons.texte2; text: "Il voit" }
+                            Repeater {
+                                model: page.rayonsDeFichiers
+                                Bouton {
+                                    required property string modelData
+                                    readonly property bool coche: ligneProfil.modelData.rayons.includes(modelData)
+                                    texte: modelData
+                                    principal: coche
+                                    encre: Jetons.rayons[0].encre
+                                    Accessible.role: Accessible.CheckBox
+                                    Accessible.checkable: true
+                                    Accessible.checked: coche
+                                    onClique: ligneProfil.regler(true, coche ? ligneProfil.modelData.rayons.filter(r => r !== modelData)
+                                                                              : ligneProfil.modelData.rayons.concat([modelData]))
+                                }
+                            }
+                        }
+                        Rectangle { width: parent.width; height: 1; color: Jetons.trait }
+                    }
+                }
+                Item { width: 1; height: 0.6 * Jetons.u }
+                Row {
+                    spacing: 0.6 * Jetons.u
+                    TextField {
+                        id: prenom
+                        width: 16 * Jetons.u; height: 2.9 * Jetons.u
+                        placeholderText: "Prénom"
+                        Accessible.name: "Prénom du nouveau profil"
+                        font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
+                        color: Jetons.texte; leftPadding: 0.9 * Jetons.u
+                        background: Rectangle { color: Jetons.surface; border.width: prenom.activeFocus ? 0.2 * Jetons.u : 1; border.color: prenom.activeFocus ? Jetons.crete : Jetons.trait }
+                        onAccepted: ajouterProfil.clique()
+                    }
+                    Bouton { id: ajouterProfil; texte: "Ajouter ce profil"
+                        onClique: { famille.refus = bibliotheque.creerProfil(prenom.text); if (famille.refus === "") prenom.text = "" } }
+                }
+                Note { visible: famille.refus !== ""; width: parent.width; color: "#e6432e"; text: famille.refus }
+                Rubrique { text: "Code parental" }
+                Note { width: parent.width; topPadding: 0; text: page.aUnCode ? "Un code de quatre chiffres est demandé pour quitter un profil enfant."
+                    : "Sans code, un enfant peut passer sur le profil d'un adulte. Avec un code, quitter un profil enfant le demande." }
+                Item { width: 1; height: 0.8 * Jetons.u }
+                Row {
+                    visible: !famille.pavePose
+                    spacing: 0.6 * Jetons.u
+                    Bouton { texte: page.aUnCode ? "Changer le code" : "Définir un code"; onClique: { paveReglages.vider(); famille.pavePose = true; Qt.callLater(paveReglages.prendreFocus) } }
+                    Bouton { visible: page.aUnCode; texte: "Retirer le code"; onClique: famille.refus = bibliotheque.poserCodeParental("") }
+                }
+                PaveCode {
+                    id: paveReglages
+                    visible: famille.pavePose
+                    invite: "Nouveau code, quatre chiffres"
+                    onComplet: code => { famille.refus = bibliotheque.poserCodeParental(code); famille.pavePose = false }
+                    onAbandon: famille.pavePose = false
                 }
             }
 

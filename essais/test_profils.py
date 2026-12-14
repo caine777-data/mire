@@ -1,0 +1,114 @@
+"""
+Essai des profils de la famille : reprises séparées, profil enfant restreint, code parental, synchronisation.
+
+Lancement : python test_profils.py   (code de sortie 1 si un contrôle échoue)
+"""
+
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "appli"))
+
+from PySide6.QtCore import QCoreApplication  # noqa: E402
+
+from mire import profils, synchro  # noqa: E402
+from mire.bibliotheque import Bibliotheque  # noqa: E402
+
+FILM, DESSIN_ANIME, EPISODE = "D:\\Films\\Alpha.mkv", "D:\\Jeunesse\\Beta.mkv", "S:\\Dallas\\E1.mkv"
+
+
+def main() -> int:
+    application = QCoreApplication.instance() or QCoreApplication(sys.argv)
+    echecs: list[str] = []
+
+    def controler(condition: bool, quoi: str) -> None:
+        if not condition:
+            echecs.append(quoi)
+
+    with tempfile.TemporaryDirectory() as dossier:
+        biblio = Bibliotheque(Path(dossier))
+        base = biblio.base
+        assert biblio.creerCategorie("Jeunesse") == ""
+        for chemin, titre, rayon in ((FILM, "Alpha", "Films"), (DESSIN_ANIME, "Beta", "Jeunesse"), (EPISODE, "E1", "Séries")):
+            base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, duree, ajoute, sonde) "
+                         "VALUES (?, ?, '', ?, 'video', 6000, 1, 1)", (chemin, titre, rayon))
+        base.commit()
+
+        def position(chemin: str) -> float:
+            return base.execute("SELECT position FROM medias WHERE chemin = ?", (chemin,)).fetchone()[0]
+
+        def visibles() -> set[str]:
+            return {ligne["titre"] for ligne in base.execute("SELECT titre FROM presents")}
+
+        # Sans profil, rien ne change : l'historique du poste est celui de tout le monde.
+        biblio.noterPosition(FILM, 1200.0, 6000.0)
+        controler(biblio.profils() == [] and biblio.profilActif() == {}, "aucun profil au départ")
+
+        # Le premier profil hérite de l'historique ; le deuxième part de zéro.
+        controler(biblio.creerProfil("  Cédric ") == "", "création du premier profil")
+        controler(biblio.creerProfil("cédric") != "", "un prénom déjà pris est refusé")
+        controler(biblio.creerProfil("Léa") == "", "création du deuxième profil")
+        cedric, lea = (p["id"] for p in biblio.profils())
+        controler(biblio.profilActif().get("nom") == "Cédric", "le premier profil créé est actif")
+        controler(position(FILM) == 1200.0, "le premier profil garde l'historique du poste")
+
+        # Chacun ses reprises et sa file.
+        file_de_cedric = {"a_suivre": [FILM], "soiree": True}
+        controler(biblio.choisirProfil(lea, file_de_cedric) == {}, "le nouveau profil n'a pas de file")
+        controler(position(FILM) == 0.0, "le deuxième profil ne voit pas la reprise du premier")
+        biblio.noterPosition(EPISODE, 300.0, 6000.0)
+        controler(biblio.choisirProfil(cedric, {}) == file_de_cedric, "le premier profil retrouve sa file")
+        controler(position(FILM) == 1200.0 and position(EPISODE) == 0.0, "le premier profil retrouve ses reprises, pas celles de l'autre")
+        biblio.choisirProfil(lea, {})
+        controler(position(EPISODE) == 300.0 and position(FILM) == 0.0, "le deuxième profil retrouve les siennes")
+
+        # Profil enfant : seuls les rayons cochés existent pour lui, y compris à la recherche.
+        controler(biblio.reglerProfil(lea, "Léa", True, ["Jeunesse"]) == "", "passage en profil enfant")
+        controler(visibles() == {"Beta"}, f"un enfant ne voit que ses rayons (vu : {sorted(visibles())})")
+        biblio.chercher("a")
+        controler(biblio.modele_rayon.rowCount() == 1, "la recherche d'un enfant ne sort pas de ses rayons")
+        biblio.choisirProfil(cedric, {})
+        controler(visibles() == {"Alpha", "Beta", "E1"}, "un adulte voit tout")
+
+        # Un fichier déplacé emmène les reprises des profils au repos.
+        profils.suivre_deplacement(base, EPISODE, "S:\\Dallas\\S01E01.mkv")
+        base.execute("UPDATE medias SET chemin = 'S:\\Dallas\\S01E01.mkv' WHERE chemin = ?", (EPISODE,))
+        base.commit()
+        biblio.choisirProfil(lea, {})
+        controler(position("S:\\Dallas\\S01E01.mkv") == 300.0, "la reprise suit le fichier déplacé")
+        biblio.choisirProfil(cedric, {})
+
+        # Code parental.
+        controler(biblio.codeParentalJuste("0000"), "sans code, rien n'est gardé")
+        controler(biblio.poserCodeParental("12a4") != "", "un code qui n'est pas de quatre chiffres est refusé")
+        controler(biblio.poserCodeParental("4821") == "" and biblio.aUnCodeParental(), "pose du code")
+        controler(biblio.codeParentalJuste("4821") and not biblio.codeParentalJuste("4822"), "seul le bon code passe")
+        controler("4821" not in str(base.execute("SELECT * FROM code_parental").fetchone()[:]), "le code n'est pas gardé en clair")
+        controler(biblio.poserCodeParental("") == "" and not biblio.aUnCodeParental(), "retrait du code")
+
+        # Synchronisation : les positions d'un autre poste ne sont retenues que pour le profil du même prénom.
+        etat = synchro.exporter(base)
+        controler(etat["profil"] == "cédric", "l'état déposé porte le prénom du profil actif")
+        biblio.choisirProfil(lea, {})
+        avant = position(FILM)
+        synchro.integrer(base, dict(etat, positions={cle: [999.0, 6000.0, 0, 9e12] for cle in etat["positions"]} or {"x": [1, 1, 0, 1]}))
+        controler(position(FILM) == avant, "les positions d'un autre prénom ne sont pas reprises")
+
+        # Retrait : le profil actif ne part que s'il est le dernier, et laisse alors son état à tout le monde.
+        controler(biblio.retirerProfil(lea) != "", "le profil en cours ne se retire pas tant qu'il en reste d'autres")
+        controler(biblio.retirerProfil(cedric) == "", "retrait d'un profil au repos")
+        controler(biblio.retirerProfil(lea) == "" and biblio.profils() == [], "retrait du dernier profil")
+        controler(visibles() == {"Alpha", "Beta", "E1"}, "sans profil, tout redevient visible")
+        controler(base.execute("SELECT COUNT(*) FROM suivis").fetchone()[0] == 0, "les reprises des profils retirés sont effacées")
+        base.close()
+    del application
+
+    for echec in echecs:
+        print("ECHEC", echec)
+    print("tout est conforme" if not echecs else f"{len(echecs)} échec(s)")
+    return 1 if echecs else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

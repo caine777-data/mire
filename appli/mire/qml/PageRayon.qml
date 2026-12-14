@@ -66,7 +66,8 @@ Item {
         id: boutonDossier
         Keys.onPressed: event => hote.toucheVoisins(event, { gauche: [boutonGrille, boutonSansFiche, boutonRadio, hote.focusRail], haut: boutonCanape,
             bas: [hote.boutonSerie(), hote.entrerContenu] })
-        visible: hote.vueRayon && grille.count > 0
+        // « Ajouter un dossier » n'est pas proposé à un profil enfant ; « Toutes les séries », si.
+        visible: hote.vueRayon && grille.count > 0 && (hote.serieOuverte || !hote.profilEnfant)
         anchors { right: parent.right; rightMargin: hote.marge; verticalCenter: titreRayon.verticalCenter }
         texte: hote.serieOuverte ? "Toutes les séries" : "Ajouter un dossier"
         onClique: hote.serieOuverte ? hote.aller("Séries") : hote.choisirDossier(hote.vue, "")
@@ -277,7 +278,7 @@ Item {
                     text: hote.vue === "recherche" ? (champRecherche.text.trim() ? "Aucun titre ne correspond." : "Tapez un titre ou un nom de dossier dans le champ du haut.") : barreFiltres.nombreActifs > 0 ? "Aucun titre ne correspond à ces filtres. « Tout montrer », au-dessus, les retire." : "Ce rayon est vide. Ajoutez un dossier de votre disque ou de votre NAS : les titres apparaîtront ici."
                 }
                 Bouton {
-                    visible: hote.vueRayon
+                    visible: hote.vueRayon && !hote.profilEnfant
                     texte: "Ajouter un dossier"; principal: true
                     encre: hote.rayonCourant.encre; surEncre: hote.rayonCourant.surEncre
                     onClique: hote.choisirDossier(hote.vue, "")

@@ -31,13 +31,18 @@ QtObject {
     // elles reprennent la couleur. Posées par Principal.qml, qui les lit dans la bibliothèque.
     property var personnels: []
     property var ordre: []             // clés de la colonne de gauche, dans l'ordre choisi par l'utilisateur
+    // Profil enfant (voir profils.py) : les seuls rayons de fichiers qu'il voit. null : pas de restriction.
+    property var rayonsPermis: null
+    readonly property var rayonsDeFichiers: ["Films", "Séries", "Vidéos perso", "Musique"]
     // La colonne de gauche : les sept entrées fixes et les catégories, dans cet ordre. « rayons » reste la mire
     // à sept barres, qui ne change jamais.
     readonly property var rail: {
         const entrees = rayons.concat(personnels.map(c => ({ cle: c.nom, nom: c.nom, encre: rayons[c.encre].encre,
                                                              surEncre: rayons[c.encre].surEncre, perso: true, rangEncre: c.encre })))
         const rang = cle => { const r = ordre.indexOf(cle); return r < 0 ? ordre.length : r }
-        return entrees.sort((a, b) => rang(a.cle) - rang(b.cle))
+        // Accueil, Playlists et Recherche restent : ils ne montrent que les titres des rayons permis.
+        const permis = e => rayonsPermis === null || !(e.perso || rayonsDeFichiers.includes(e.cle)) || rayonsPermis.includes(e.cle)
+        return entrees.filter(permis).sort((a, b) => rang(a.cle) - rang(b.cle))
     }
     function rayon(cle) { return rail.find(r => r.cle === cle) || rayons[0] }
     // Films et les catégories personnelles reçoivent des fiches de film (jaquette, résumé, page du titre).

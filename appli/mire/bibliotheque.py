@@ -24,7 +24,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 
-from mire import categories, ecoute_fond, etiquettes, generiques, morceaux, regles, sauvegarde, sonde, stations
+from mire import categories, ecoute_fond, etiquettes, generiques, morceaux, profils, regles, sauvegarde, sonde, stations
 from mire.dates import ORIGINE_INTERNE, date_de_tournage
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
@@ -388,6 +388,7 @@ class Bibliotheque(QObject):
         self._base.executescript(SCHEMA)
         self._base.executescript(etiquettes.SCHEMA)
         self._base.executescript(categories.SCHEMA)
+        self._base.executescript(profils.SCHEMA)
         self._ajouter_colonnes_manquantes()
 
         self.modele_rayon = ModeleMedias(self)
@@ -500,7 +501,15 @@ class Bibliotheque(QObject):
         self._base.execute("DROP VIEW IF EXISTS lisibles")
         colonnes = ", ".join(c["name"] for c in self._base.execute("PRAGMA table_info(medias)") if c["name"] != "titre")
         self._base.execute(VUE_LISIBLES.format(colonnes=colonnes))
-        self._base.execute(VUE_PRESENTS)
+        # Un profil enfant ne voit que les rayons cochés (voir profils.py) : c'est ici que cela se décide, pour que
+        # les rayons, la recherche, l'accueil, les chaînes et le téléphone soient tous restreints d'un coup.
+        permis = profils.rayons_permis(self._base)
+        if permis is None:
+            self._base.execute(VUE_PRESENTS)
+        else:
+            # Une vue n'accepte pas de paramètre : les noms sont écrits dans la requête, apostrophes doublées.
+            noms = ", ".join("'" + rayon.replace("'", "''") + "'" for rayon in permis)
+            self._base.execute(f"{VUE_PRESENTS} AND rayon IN ({noms or 'NULL'})")
 
     def _reunir_series(self) -> None:
         """Range sous un seul nom une série que ses fichiers écrivent de deux façons (voir noms.series_a_reunir).
@@ -754,6 +763,7 @@ class Bibliotheque(QObject):
         self._base.execute("UPDATE medias SET position = ?, vu = ?, lu_le = ?, ajoute = ? WHERE chemin = ?",
                            (ligne["position"], ligne["vu"], ligne["lu_le"], ligne["ajoute"], nouveau))
         self._base.execute("UPDATE elements SET chemin = ? WHERE chemin = ?", (nouveau, ligne["chemin"]))
+        profils.suivre_deplacement(self._base, ligne["chemin"], nouveau)
         self._base.execute("DELETE FROM medias WHERE chemin = ?", (ligne["chemin"],))
         return True
 
@@ -1300,6 +1310,84 @@ class Bibliotheque(QObject):
         if self._filtres["non_vus"]:
             conditions += " AND vu = 0"
         return conditions, valeurs
+
+    # --- Profils de la famille (voir profils.py) ---
+
+    profilsChanged = Signal()
+
+    @Slot(result="QVariantList")
+    def profils(self) -> list[dict]:
+        return profils.liste(self._base)
+
+    @Slot(result="QVariantMap")
+    def profilActif(self) -> dict:
+        """Le profil en cours, ou un objet vide tant qu'aucun profil n'existe."""
+        return profils.actif(self._base) or {}
+
+    @Slot(str, result=str)
+    def creerProfil(self, nom: str) -> str:
+        """Crée le profil ; rend "" si c'est fait, sinon la raison du refus, à montrer telle quelle."""
+        try:
+            profils.creer(self._base, nom)
+        except profils.ErreurProfil as erreur:
+            return str(erreur)
+        self.profilsChanged.emit()
+        return ""
+
+    @Slot(int, str, bool, "QVariantList", result=str)
+    def reglerProfil(self, identifiant: int, nom: str, enfant: bool, rayons: list) -> str:
+        try:
+            profils.regler(self._base, identifiant, nom, enfant, [str(r) for r in rayons])
+        except profils.ErreurProfil as erreur:
+            return str(erreur)
+        self._appliquer_profil()
+        return ""
+
+    @Slot(int, result=str)
+    def retirerProfil(self, identifiant: int) -> str:
+        try:
+            profils.retirer(self._base, identifiant)
+        except profils.ErreurProfil as erreur:
+            return str(erreur)
+        self._appliquer_profil()
+        return ""
+
+    @Slot(int, "QVariantMap", result="QVariantMap")
+    def choisirProfil(self, identifiant: int, seance_en_cours: dict) -> dict:
+        """Passe à ce profil. On lui confie la file en cours, il rend celle que le nouveau profil avait laissée."""
+        self._valider()
+        seance = profils.basculer(self._base, identifiant, dict(seance_en_cours))
+        self._appliquer_profil()
+        return seance
+
+    def _appliquer_profil(self) -> None:
+        """Après tout changement de profil : la vue des titres visibles est refaite, puis tout ce qui s'affiche est relu."""
+        self._refaire_vues()
+        self._base.commit()
+        self._recharger()
+        self._charger_accueil()
+        self._charger_playlists()
+        self.profilsChanged.emit()
+        # Les chaînes se composent avec les titres visibles : elles sont à refaire.
+        self.mediaMesure.emit()
+
+    @Slot(result=bool)
+    def aUnCodeParental(self) -> bool:
+        return profils.a_un_code(self._base)
+
+    @Slot(str, result=bool)
+    def codeParentalJuste(self, code: str) -> bool:
+        return profils.code_juste(self._base, code)
+
+    @Slot(str, result=str)
+    def poserCodeParental(self, code: str) -> str:
+        """Enregistre le code (ou l'efface s'il est vide) ; rend "" ou la raison du refus."""
+        try:
+            profils.poser_code(self._base, code)
+        except profils.ErreurProfil as erreur:
+            return str(erreur)
+        self.profilsChanged.emit()
+        return ""
 
     # --- Catégories personnelles et ordre de la colonne de gauche (voir categories.py) ---
 

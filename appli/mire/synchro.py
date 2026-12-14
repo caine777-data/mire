@@ -26,7 +26,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 
-from mire import etiquettes
+from mire import etiquettes, profils
 
 FORMAT = 1                       # change si le contenu du fichier change de sens : un autre format est ignoré
 PREFIXE_FICHIER = "mire-"
@@ -89,15 +89,24 @@ def exporter(base: sqlite3.Connection) -> dict:
         playlists.append({"cle": playlist["cle"], "nom": playlist["nom"], "modifie": playlist["modifie"], "titres": titres,
                           # Une playlist par règles voyage par sa phrase, pas par ses titres : chaque poste la compose avec ses fichiers.
                           "regle": playlist["regle"]})
-    return {"format": FORMAT, "positions": positions, "playlists": playlists,
+    # Les positions sont celles du profil actif ici (voir profils.py) : un autre poste ne les retient que s'il est
+    # sur le profil du même prénom, sinon les reprises de l'un se mêleraient à celles de l'autre.
+    return {"format": FORMAT, "profil": _profil_actif(base), "positions": positions, "playlists": playlists,
             "etiquettes": etiquettes.exporter(base, lambda chemin: cle_portable(chemin, sources))}
+
+
+def _profil_actif(base: sqlite3.Connection) -> str:
+    """Prénom du profil actif, en minuscules ; "" sur un poste sans profils (et pour un poste d'avant les profils)."""
+    profil = profils.actif(base)
+    return profil["nom"].casefold() if profil else ""
 
 
 def integrer(base: sqlite3.Connection, etat: dict) -> int:
     """Retient de l'état d'un autre poste ce qui est plus récent qu'ici. Renvoie le nombre de changements."""
     index = _index(base)
     changements = 0
-    for cle, (position, duree, vu, lu_le) in etat.get("positions", {}).items():
+    meme_profil = etat.get("profil", "") == _profil_actif(base)
+    for cle, (position, duree, vu, lu_le) in (etat.get("positions", {}) if meme_profil else {}).items():
         local = index.get(cle)
         if local is None or lu_le <= local["lu_le"] + TOLERANCE_S:
             continue

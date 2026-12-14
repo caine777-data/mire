@@ -157,6 +157,8 @@ ApplicationWindow {
     property int nombreSansFiche: bibliotheque.titresSansFiche().length
 
     function aller(cle) {
+        // Un profil enfant ne va ni aux Réglages ni aux Chaînes, quel que soit le chemin qui y mène.
+        if (profilEnfant && (cle === "reglages" || cle === "chaines")) return
         vue = cle
         serieOuverte = ""
         ficheOuverte = ""
@@ -438,6 +440,37 @@ ApplicationWindow {
         fileDHier = []
         reglages.oublierSeance()
     }
+    // --- Profils de la famille (voir profils.py et QuiRegarde.qml). ---
+    property var profils: []
+    property var profil: ({})                 // le profil en cours ; vide tant qu'aucun profil n'existe
+    readonly property bool profilEnfant: profil.enfant === true
+    property bool quiRegardeOuvert: false
+    // Un écran plein cadre est ouvert (tour de départ, choix du profil) : l'interface dessous ne prend ni focus ni Retour.
+    readonly property bool voileOuvert: departOuvert || quiRegardeOuvert
+    function relireProfils() {
+        profils = bibliotheque.profils()
+        profil = bibliotheque.profilActif()
+        Jetons.rayonsPermis = profilEnfant ? profil.rayons : null
+        // Le rayon affiché vient peut-être d'être retiré à ce profil.
+        if (profilEnfant && (vue === "reglages" || vue === "chaines" || (vueRayon && !profil.rayons.includes(vue)))) vue = "accueil"
+    }
+    Connections { target: bibliotheque; function onProfilsChanged() { fenetre.relireProfils() } }
+    function changerProfil(identifiant) {
+        quiRegardeOuvert = false
+        if (identifiant !== profil.id) {
+            // La lecture en cours s'arrête d'abord : sa position est notée au compte de celui qui regardait.
+            arreterLecture()
+            const laissee = bibliotheque.choisirProfil(identifiant, aSuivre.length > 0 ? { a_suivre: aSuivre, soiree: soiree } : ({}))
+            aSuivre = []
+            soiree = false
+            // La file que ce profil avait laissée lui est proposée à l'accueil, comme au lancement.
+            if (laissee.a_suivre && laissee.a_suivre.length > 0) reglages.noterSeance(laissee.a_suivre, laissee.soiree === true)
+            else reglages.oublierSeance()
+            relireSeance()
+            aller("accueil")
+        }
+        if (Jetons.canape) focusRail()
+    }
     // --- Mire de réglage : le tour de départ (voir MireReglage.qml). ---
     property bool departOuvert: false
     function fermerDepart() {
@@ -479,8 +512,9 @@ ApplicationWindow {
     function entreesRail() {
         const entrees = []
         for (let i = 0; i < rail.rayonsRail.count; i++) entrees.push(rail.rayonsRail.itemAt(i))
-        entrees.push(rail.entreeChaines, rail.entreeCategorie, rail.entreeReglages)
-        return entrees
+        entrees.push(rail.entreeChaines, rail.entreeCategorie, rail.entreeReglages, rail.entreeProfil)
+        // Un profil enfant n'a ni Chaînes, ni Réglages ; sans profils, pas d'entrée de profil.
+        return entrees.filter(entree => entree.visible)
     }
     function focusRail() {
         // Le focus revient sur l'entrée de la vue affichée : on retrouve la colonne là où on l'a quittée.
@@ -634,6 +668,7 @@ ApplicationWindow {
         pageRayon.grille.forceActiveFocus()
     }
     function choisirDossier(rayon, depart) {
+        if (profilEnfant) return
         choixDossier.rayon = rayon
         if (depart) choixDossier.currentFolder = depart
         choixDossier.open()
@@ -674,6 +709,11 @@ ApplicationWindow {
     // Sous l'animation d'ouverture (z 20) : au premier lancement, la mire se découvre quand elle finit.
     MireReglage { id: mireReglage; parent: scene; z: 15; anchors.fill: parent; hote: fenetre; ouverte: fenetre.departOuvert; onFermer: fenetre.fermerDepart() }
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.departOuvert && !fenetre.aideOuverte; onActivated: fenetre.fermerDepart() }
+    QuiRegarde { id: quiRegarde; parent: scene; z: 16; anchors.fill: parent; hote: fenetre; ouvert: fenetre.quiRegardeOuvert
+        onChoisi: identifiant => fenetre.changerProfil(identifiant); onFermer: fenetre.quiRegardeOuvert = false }
+    // Retour arrière sert aussi à corriger le code : il ne ferme que tant qu'on choisit encore.
+    Shortcut { sequence: "Escape"; enabled: fenetre.quiRegardeOuvert && !fenetre.departOuvert && !fenetre.aideOuverte; onActivated: fenetre.changerProfil(fenetre.profil.id) }
+    Shortcut { sequence: "Backspace"; enabled: fenetre.quiRegardeOuvert && quiRegarde.enAttente === null && !fenetre.departOuvert && !fenetre.aideOuverte; onActivated: fenetre.changerProfil(fenetre.profil.id) }
     FicheRaccourcis { parent: scene; z: 50; anchors.fill: parent; ouverte: fenetre.aideOuverte; onFermer: fenetre.aideOuverte = false }
 
     // --- Vidéo : dessinée sous toute l'interface ---
@@ -721,7 +761,7 @@ ApplicationWindow {
     Shortcut { sequences: ["Menu", "M"]; enabled: Jetons.canape && pageRayon.grille.activeFocus && pageRayon.grille.currentItem !== null
         onActivated: { menuCarte.chemin = pageRayon.grille.currentItem.model.chemin; menuCarte.popup(pageRayon.grille.currentItem, Jetons.u, Jetons.u) } }
     // Télécommande : Retour remonte d'un cran dans la bibliothèque (voir retour()). Un champ de saisie garde son Retour arrière.
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && !fenetre.departOuvert && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible && !vuePlaylists.menuRegle.visible); onActivated: fenetre.remonter() }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && !fenetre.voileOuvert && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible && !vuePlaylists.menuRegle.visible); onActivated: fenetre.remonter() }
     // Un menu ouvert se referme à Retour, comme à Échap.
     Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && (Jetons.canape && vuePlaylists.menuRegle.visible); onActivated: vuePlaylists.menuRegle.close() }
     // En passant en mode canapé, et au démarrage dans ce mode, le focus se pose sur la colonne : sans lui, aucune flèche ne mène nulle part.
@@ -731,7 +771,7 @@ ApplicationWindow {
         function onCanapeChanged() {
             reglages.regler("canape", Jetons.canape ? "oui" : "non")
             // Pendant la mire de réglage, le focus reste chez elle (elle le reprend elle-même).
-            if (Jetons.canape && !fenetre.departOuvert) fenetre.focusRail()
+            if (Jetons.canape && !fenetre.voileOuvert) fenetre.focusRail()
         }
     }
     Timer { interval: 0; running: true; onTriggered: if (reglages.valeur("canape") === "oui") Jetons.canape = true }
@@ -1206,6 +1246,9 @@ ApplicationWindow {
         // Premier lancement : pas encore de dossier, tour jamais fermé. Une bibliothèque déjà garnie ne le voit pas.
         if (essai.depart > 0 || (reglages.valeur("depart") !== "fait" && bibliotheque.dossiers().length === 0)) departOuvert = true
         if (essai.depart > 1) mireReglage.aller(essai.depart - 1)
+        // À plusieurs, Mire demande qui regarde avant de montrer les reprises de quelqu'un.
+        relireProfils()
+        if (profils.length > 1 && !departOuvert) quiRegardeOuvert = true
         if (essai.vue) aller(essai.vue)
         if (essai.section) pageReglages.section = essai.section
     }
