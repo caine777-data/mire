@@ -1099,3 +1099,12 @@ Choisi par Cédric parmi trois pistes. Non publiée.
 - Limites et NON VÉRIFIÉ : pas de renommage d'un profil (retirer et recréer) ; le mode Canapé et la télécommande réelle sur ces écrans ; la souris réelle ; les chaînes après un changement de profil ; un changement de profil pendant une lecture ; un profil enfant lancé avec des titres encore à sonder dans d'autres rayons (ils attendent le lancement suivant sous un profil d'adulte) ; la sauvegarde et la restauration avec des profils. Un enfant qui sait fermer Mire ne contourne pas le code (le profil enfant reste actif au lancement suivant), mais quatre chiffres ne résistent pas à quelqu'un qui ouvre la base.
 - Le dossier temporaire d'essai perd ses fichiers isolés : l'outil d'écran est maintenant dans `scratchpad/outils/essai.sh`.
 - Suite demandée par Cédric : quatre sous-discussions Opus 5.5 (audit développeur, audit designer, idées pour un succès, publication et financement), puis les sous-titres en ligne (compte et clé OpenSubtitles à créer par lui).
+
+## 0.44.1 (2026-12-14) : renommer un profil
+
+Demandé par Cédric. Non publiée.
+
+- Réglages, « Famille » : bouton « Renommer » sur chaque profil ; le prénom devient un champ (Entrée ou « Valider », Échap annule). Un prénom vide, trop long ou déjà pris est refusé avec sa raison, le champ reste ouvert.
+- Corrigé au passage : les gestes sur un profil (Adulte ou Enfant, rayons cochés, retirer, renommer) passent par deux fonctions de la section (`famille.appliquer`, `famille.retirer`). Chaque changement recharge la liste et détruit la ligne qui l'a demandé : elle écrivait ensuite le refus dans une section devenue introuvable (« famille is not defined » au journal).
+- Vu à l'écran : renommage accepté, renommage refusé (prénom déjà pris). 22 essais conformes sur 22. Un premier essai de saisie simulée avait raté par manque de délai entre le texte et Entrée (outil d'essai, pas le code).
+- Études Opus 5.5 lancées le même jour, rapports dans `etudes\` (non commités) : `AUDIT_DEVELOPPEUR.md` et `IDEES_SUCCES.md` rendus ; audit designer et étude de diffusion encore en cours à l'écriture de ces lignes. L'audit développeur signale trois points bloquants avant diffusion : appairage du téléphone forçable, mise à jour reposant sur un seul secret GitHub, aucun journal d'erreurs dans l'appli compilée ; et le profil enfant contournable par le téléphone.

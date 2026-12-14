@@ -451,6 +451,10 @@ Item {
                 width: parent.width
                 property string refus: ""
                 property bool pavePose: false      // le pavé du code est montré
+                // Les gestes sur un profil passent par ici : chaque changement recharge la liste et détruit la ligne
+                // qui l'a demandé, qui ne peut donc plus rien écrire après son appel.
+                function appliquer(identifiant, nom, enfant, rayons) { refus = bibliotheque.reglerProfil(identifiant, nom, enfant, rayons) }
+                function retirer(identifiant) { refus = bibliotheque.retirerProfil(identifiant) }
                 Titre { text: "Famille"; bottomPadding: 0.2 * Jetons.u }
                 Note { width: parent.width; text: "À chaque profil ses reprises de lecture, ses « vus » et sa file. La bibliothèque, les playlists et les réglages restent communs. Dès qu'il y a deux profils, Mire demande au lancement qui regarde." }
                 Rubrique { text: "Profils" }
@@ -464,19 +468,49 @@ Item {
                         topPadding: 0.5 * Jetons.u
                         bottomPadding: 0.5 * Jetons.u
                         spacing: 0.5 * Jetons.u
-                        function regler(enfant, rayons) { famille.refus = bibliotheque.reglerProfil(modelData.id, modelData.nom, enfant, rayons) }
+                        property bool enRenommage: false
+                        function regler(enfant, rayons) { famille.appliquer(modelData.id, modelData.nom, enfant, rayons) }
+                        // Un prénom refusé (vide, trop long, déjà pris) laisse le champ ouvert, avec la raison dessous ;
+                        // accepté, la liste se recharge et la ligne revient avec son nouveau prénom.
+                        function renommer() { famille.appliquer(modelData.id, nouveauNom.text, modelData.enfant, modelData.rayons) }
                         Row {
                             width: parent.width
                             spacing: Jetons.u
-                            Texte { width: parent.width - genre.width - retirer.width - 2 * parent.spacing; anchors.verticalCenter: parent.verticalCenter
-                                text: ligneProfil.modelData.nom + (ligneProfil.modelData.actif ? "  ·  en cours" : ""); graisse: 600 }
+                            Item {
+                                width: parent.width - genre.width - renommer.width - retirer.width - 3 * parent.spacing
+                                height: 2.9 * Jetons.u
+                                Texte { visible: !ligneProfil.enRenommage; width: parent.width; anchors.verticalCenter: parent.verticalCenter
+                                    text: ligneProfil.modelData.nom + (ligneProfil.modelData.actif ? "  ·  en cours" : ""); graisse: 600 }
+                                TextField {
+                                    id: nouveauNom
+                                    visible: ligneProfil.enRenommage
+                                    width: Math.min(parent.width, 16 * Jetons.u); height: parent.height
+                                    Accessible.name: "Nouveau prénom de " + ligneProfil.modelData.nom
+                                    font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
+                                    color: Jetons.texte; leftPadding: 0.9 * Jetons.u
+                                    background: Rectangle { color: Jetons.surface; border.width: nouveauNom.activeFocus ? 0.2 * Jetons.u : 1; border.color: nouveauNom.activeFocus ? Jetons.crete : Jetons.trait }
+                                    onAccepted: ligneProfil.renommer()
+                                    Keys.onEscapePressed: { ligneProfil.enRenommage = false; famille.refus = "" }
+                                }
+                            }
                             Choix {
                                 id: genre
                                 options: [{ v: false, t: "Adulte" }, { v: true, t: "Enfant" }]
                                 valeur: ligneProfil.modelData.enfant
                                 onChoisi: v => ligneProfil.regler(v, ligneProfil.modelData.rayons)
                             }
-                            Bouton { id: retirer; texte: "Retirer"; onClique: famille.refus = bibliotheque.retirerProfil(ligneProfil.modelData.id) }
+                            Bouton {
+                                id: renommer
+                                texte: ligneProfil.enRenommage ? "Valider" : "Renommer"
+                                onClique: {
+                                    if (ligneProfil.enRenommage) { ligneProfil.renommer(); return }
+                                    nouveauNom.text = ligneProfil.modelData.nom
+                                    ligneProfil.enRenommage = true
+                                    nouveauNom.forceActiveFocus()
+                                    nouveauNom.selectAll()
+                                }
+                            }
+                            Bouton { id: retirer; texte: "Retirer"; onClique: famille.retirer(ligneProfil.modelData.id) }
                         }
                         // Profil enfant : les rayons qu'il voit. Rien de coché, il ne voit rien.
                         Flow {
