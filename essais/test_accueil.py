@@ -10,6 +10,7 @@ Lancement : python essais/test_accueil.py
 """
 
 import os
+import sqlite3
 import sys
 import tempfile
 import time
@@ -113,10 +114,30 @@ def main() -> int:
         for recul in range(1, 8):
             sauvegarde.faire(base, rangement, aujourdhui - timedelta(days=recul))
         gardees = sauvegarde.liste(rangement)
-        assert len(gardees) == sauvegarde.A_GARDER, len(gardees)
+        # Les plus récentes, plus au besoin la dernière d'une semaine ou d'un mois d'avant.
+        attendues = sauvegarde.jours_a_garder([aujourdhui - timedelta(days=recul) for recul in range(8)])
+        assert {s["jour"] for s in gardees} == attendues and len(gardees) >= sauvegarde.A_GARDER, gardees
+        nombre_garde = len(gardees)
+        # Un an de lancements quotidiens : cinq récentes, une par semaine et une par mois, jamais plus.
+        annee = [date(2026, 12, 14) - timedelta(days=recul) for recul in range(365)]
+        retenues = sorted(sauvegarde.jours_a_garder(annee), reverse=True)
+        assert retenues[:5] == annee[:5], retenues
+        assert date(2026, 12, 6) in retenues, "le dimanche de la semaine d'avant"
+        assert date(2026, 11, 30) in retenues and date(2026, 10, 31) in retenues, "le dernier jour des deux mois d'avant"
+        assert len(retenues) <= sauvegarde.A_GARDER + sauvegarde.SEMAINES_GARDEES + sauvegarde.MOIS_GARDES, retenues
+        # Une base abîmée : sa copie est mise de côté, et aucune bonne sauvegarde ne lui cède la place.
+        abimee = donnees / "abimee.sqlite"
+        abimee.write_bytes(b"SQLite format 3\x00" + bytes(4096))
+        try:
+            fausse = sqlite3.connect(abimee)
+            sauvegarde.faire(fausse, rangement, aujourdhui + timedelta(days=1))
+            raise AssertionError("une copie abîmée a été gardée")
+        except sqlite3.Error:
+            fausse.close()
+        assert len(sauvegarde.liste(rangement)) == nombre_garde, "la copie abîmée ne compte pas"
         assert gardees[0]["jour"] == aujourdhui, "la plus récente d'abord"
         (rangement / "mire-brouillon.sqlite").write_text("pas une sauvegarde")
-        assert len(sauvegarde.liste(rangement)) == sauvegarde.A_GARDER, "un fichier sans date n'est pas pris"
+        assert len(sauvegarde.liste(rangement)) == nombre_garde, "un fichier sans date n'est pas pris"
 
         # Revenir à une sauvegarde : ce qui a été fait depuis disparaît, la base reste utilisable.
         proposees = biblio.sauvegardesAuto()
@@ -130,13 +151,14 @@ def main() -> int:
 
         # Au lancement suivant, la base existe : la sauvegarde du jour est déjà là, rien n'est refait ni perdu.
         biblio = Bibliotheque(donnees)
-        assert len(sauvegarde.liste(rangement)) == sauvegarde.A_GARDER
+        assert len(sauvegarde.liste(rangement)) == nombre_garde
         biblio.fermer()
         # --- Volume par sortie audio et file de la dernière séance, gardés d'un lancement à l'autre ---
         reglages = Reglages(donnees / "reglages.json", lambda chemin: "Films")
         assert reglages.volumeSon("casque") == VOLUME_D_USINE
         assert reglages.valeur("enchainer") == "proposer", "en fin d'épisode, le suivant est proposé d'origine"
         reglages.reglerVolumeSon("casque", 40)
+        reglages.vider()      # le volume s'écrit avec un temps de retard, sauf à la fermeture
         reglages.noterSeance(["F:\\a.mkv", "F:\\b.mkv"], True)
         relus = Reglages(donnees / "reglages.json", lambda chemin: "Films")
         assert relus.volumeSon("casque") == 40 and relus.volumeSon("barre de son") == VOLUME_D_USINE

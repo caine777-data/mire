@@ -18,7 +18,9 @@ Variables d'essai (facultatives) :
 """
 
 import faulthandler
+import hashlib
 import locale
+import logging
 import os
 import sys
 import time
@@ -40,13 +42,14 @@ os.environ["PATH"] = str(DOSSIER_LIBMPV) + os.pathsep + os.environ["PATH"]
 if EST_COMPILEE and sys.platform == "darwin":
     os.environ["DYLD_FALLBACK_LIBRARY_PATH"] = str(DOSSIER_LIBMPV) + os.pathsep + os.environ.get("DYLD_FALLBACK_LIBRARY_PATH", "")
 
-from PySide6.QtCore import QCoreApplication, Qt, QTimer, QUrl  # noqa: E402  (après la modification du PATH)
+from PySide6.QtCore import QCoreApplication, QLockFile, Qt, QTimer, QUrl  # noqa: E402  (après la modification du PATH)
 from PySide6.QtGui import QGuiApplication, QIcon, QSurfaceFormat  # noqa: E402
+from PySide6.QtNetwork import QLocalServer, QLocalSocket  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType  # noqa: E402
 from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
 
 from mire import journal  # noqa: E402
-from mire.bibliotheque import Bibliotheque  # noqa: E402
+from mire.bibliotheque import BaseTropRecente, Bibliotheque  # noqa: E402
 from mire.chaines import Chaines  # noqa: E402
 from mire.essais_gestes import programmer_gestes  # noqa: E402
 from mire.fiches import Fiches  # noqa: E402
@@ -89,6 +92,13 @@ OPENGL_MAC = (4, 1)
 
 # Windows : numéro du réglage « Afficher les animations » (SPI_GETCLIENTAREAANIMATION).
 REGLAGE_ANIMATIONS_WINDOWS = 0x1042
+# Une seule Mire par dossier de données : deux qui écrivent la même base et les mêmes réglages se marchent dessus.
+NOM_VERROU = "mire.verrou"
+# Nom du canal local par lequel une seconde Mire demande à la première de se montrer ; propre au dossier de
+# données, pour qu'une Mire d'essai sur un autre dossier ne réveille pas celle de l'utilisateur.
+CANAL_REVEIL = "mire-" + hashlib.sha1(str(DOSSIER_DONNEES).encode()).hexdigest()[:12]
+DELAI_REVEIL_MS = 1000
+BOITE_ERREUR = 0x10       # MB_ICONERROR : la boîte de message de Windows, avec l'icône d'erreur
 
 
 def mouvement_reduit() -> bool:
@@ -139,6 +149,45 @@ def chrono(etape: str) -> None:
         print(f"chrono {etape} : {(time.perf_counter() - DEBUT) * 1000:.0f} ms", file=sys.stderr, flush=True)
 
 
+def reveiller_l_autre_mire() -> None:
+    """Demande à la Mire déjà ouverte de passer au premier plan. Sans réponse, tant pis : on ne double pas l'appli."""
+    canal = QLocalSocket()
+    canal.connectToServer(CANAL_REVEIL)
+    if not canal.waitForConnected(DELAI_REVEIL_MS):
+        logging.getLogger(__name__).warning("Mire est déjà ouverte sur ce dossier, mais ne répond pas.")
+    canal.disconnectFromServer()
+
+
+def ecouter_les_reveils(fenetre) -> QLocalServer:
+    """Ouvre le canal par lequel une seconde Mire nous réveille. Rend le serveur : il doit vivre autant que l'appli."""
+
+    def montrer() -> None:
+        serveur.nextPendingConnection().close()
+        if fenetre.visibility() == fenetre.Visibility.Minimized:
+            fenetre.showNormal()
+        fenetre.raise_()
+        fenetre.requestActivate()
+
+    serveur = QLocalServer()
+    # Sous macOS et Linux, une Mire plantée laisse son canal derrière elle ; le verrou garantit qu'il n'est à personne.
+    QLocalServer.removeServer(CANAL_REVEIL)
+    serveur.newConnection.connect(montrer)
+    if not serveur.listen(CANAL_REVEIL):
+        logging.getLogger(__name__).warning("Canal de réveil indisponible : %s", serveur.errorString())
+    return serveur
+
+
+def prevenir_et_quitter(message: str) -> None:
+    """Dit pourquoi Mire ne peut pas s'ouvrir, puis quitte. L'interface n'existe pas encore à ce stade."""
+    logging.getLogger(__name__).error(message)
+    if sys.platform == "win32":
+        # Boîte du système : l'appli installée n'a pas de console où lire le message.
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, message, "Mire", BOITE_ERREUR)
+    journal.fermer()
+    sys.exit(1)
+
+
 def main() -> int:
     # Avant tout le reste : ce qui échoue au démarrage est ce qu'on a le plus besoin de lire (voir mire/journal.py).
     dossier_journal = journal.installer(DOSSIER_DONNEES / "journal", VERSION)
@@ -168,7 +217,16 @@ def main() -> int:
     qmlRegisterType(LecteurMpv, "Mire", 1, 0, "LecteurMpv")
 
     DOSSIER_DONNEES.mkdir(parents=True, exist_ok=True)
-    bibliotheque = Bibliotheque(DOSSIER_DONNEES)
+    verrou = QLockFile(str(DOSSIER_DONNEES / NOM_VERROU))
+    verrou.setStaleLockTime(0)        # jamais périmé par l'âge : Qt reconnaît seul le verrou d'un programme mort
+    if not verrou.tryLock(0):
+        reveiller_l_autre_mire()
+        journal.fermer()
+        sys.exit(0)
+    try:
+        bibliotheque = Bibliotheque(DOSSIER_DONNEES)
+    except BaseTropRecente as refus:
+        prevenir_et_quitter(str(refus))
     bibliotheque.aujourdhui = lambda: horloge_des_chaines().date()
     reglages = Reglages(DOSSIER_DONNEES / "reglages.json", lambda chemin: bibliotheque.infos(chemin).get("rayon", ""))
     reseau = Reseau()
@@ -186,12 +244,15 @@ def main() -> int:
         signal.connect(partage.oublier)
     telecommande.fournisseurs.update(partage.fournisseurs())
 
-    def suivre_seuil_vu() -> None:
+    def suivre_seuil_vu(cle: str = "") -> None:
+        # Clé vide : tout a pu changer (lancement, restauration). Les autres réglages ne concernent pas ces trois services.
+        if cle not in ("", "part_vu", "generiques_auto", "antenne_jeunesse"):
+            return
         bibliotheque.part_vu = float(reglages.valeur("part_vu"))
         bibliotheque.ecoute_active = reglages.valeur("generiques_auto") == "oui"
         chaines.regler_jeunesse(str(reglages.valeur("antenne_jeunesse")))
 
-    reglages.change.connect(suivre_seuil_vu)
+    reglages.regle.connect(suivre_seuil_vu)
     bibliotheque.restauree.connect(reglages.relire)
     suivre_seuil_vu()
 
@@ -241,6 +302,7 @@ def main() -> int:
     if os.environ.get("MIRE_CHRONO") == "1":
         fenetre.frameSwapped.connect(noter_premiere_image, Qt.ConnectionType.DirectConnection)
     telecommande.fenetre = fenetre
+    canal_reveil = ecouter_les_reveils(fenetre)  # noqa: F841  (gardé en vie jusqu'à la fin de main)
     # Diagnostic (MIRE_CHRONO=1) : un battement toutes les 50 ms ; s'il arrive en retard, l'interface était figée.
     if os.environ.get("MIRE_CHRONO") == "1":
         dernier = {"t": time.perf_counter()}
@@ -298,6 +360,8 @@ def main() -> int:
 
     code = application.exec()
     # La position de reprise a été notée à la fermeture de la fenêtre (onClosing).
+    verrou.unlock()
+    reglages.vider()      # le volume s'écrit avec un temps de retard : ne pas perdre le dernier
     telecommande.fermer()
     synchro.fermer()      # dépose l'état final pour les autres postes, avant de fermer la base
     bibliotheque.fermer()

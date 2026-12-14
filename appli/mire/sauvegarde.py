@@ -6,6 +6,11 @@ choisies à la main sont du travail qu'on ne peut pas refaire. Une copie de la
 base est donc rangée à côté d'elle, une par jour où Mire est lancé, et les plus
 anciennes sont effacées. La copie passe par SQLite lui-même (backup) : elle
 est cohérente même si une écriture est en cours.
+
+Chaque copie est contrôlée avant d'être gardée : une base abîmée s'ouvre
+souvent encore, et sans ce contrôle ses copies chasseraient en quelques
+jours les dernières bonnes. Pour la même raison, on garde aussi une copie
+par semaine et par mois : un dégât remarqué tard reste rattrapable.
 """
 
 import sqlite3
@@ -17,7 +22,11 @@ PREFIXE = "mire-"
 SUFFIXE = ".sqlite"
 SUFFIXE_PARTIEL = ".partiel"    # une copie interrompue ne doit jamais passer pour une sauvegarde
 FORMAT_JOUR = "%Y-%m-%d"
-A_GARDER = 5
+A_GARDER = 5                    # les copies les plus récentes, quelles que soient leurs dates
+SEMAINES_GARDEES = 3            # en plus : la dernière copie de chacune des dernières semaines où Mire a servi
+MOIS_GARDES = 3                 # et la dernière de chacun des derniers mois
+# Une copie qui échoue au contrôle : une seule, remplacée à chaque fois, gardée pour un éventuel dépannage.
+NOM_COPIE_ABIMEE = "copie-abimee.sqlite"
 # La base telle qu'elle était juste avant la dernière restauration : une seule, remplacée à chaque restauration.
 # Son nom n'a pas de date : la liste des sauvegardes du jour ne la compte pas et ne l'efface pas.
 NOM_AVANT_RESTAURATION = "avant-restauration.sqlite"
@@ -38,18 +47,48 @@ def liste(dossier: Path) -> list[dict]:
     return sorted(trouvees, key=lambda s: s["jour"], reverse=True)
 
 
+class CopieAbimee(sqlite3.DatabaseError):
+    """La copie du jour ne passe pas le contrôle de SQLite : la base en cours est sans doute abîmée."""
+
+
+def jours_a_garder(jours: list[date]) -> set[date]:
+    """Parmi ces jours de sauvegarde, ceux qu'on garde : les plus récents, puis un par semaine et un par mois."""
+    du_plus_recent = sorted(jours, reverse=True)
+    gardes = set(du_plus_recent[:A_GARDER])
+    periodes = ((lambda jour: tuple(jour.isocalendar())[:2], SEMAINES_GARDEES), (lambda jour: (jour.year, jour.month), MOIS_GARDES))
+    for periode_de, combien in periodes:
+        vues: list[tuple] = []
+        for jour in du_plus_recent:
+            if periode_de(jour) in vues:
+                continue
+            if len(vues) == combien:
+                break
+            # Le premier jour rencontré d'une période est sa copie la plus récente.
+            vues.append(periode_de(jour))
+            gardes.add(jour)
+    return gardes
+
+
 def faire(base: sqlite3.Connection, dossier: Path, jour: date) -> Path | None:
-    """Copie la base si ce jour n'a pas encore sa sauvegarde, puis efface les plus anciennes.
+    """Copie la base si ce jour n'a pas encore sa sauvegarde, puis efface celles qu'on ne garde plus.
 
     Rend le fichier écrit, ou None si la sauvegarde du jour existait déjà.
-    Lève OSError ou sqlite3.Error si la copie échoue : à l'appelant de décider.
+    Lève OSError ou sqlite3.Error si la copie échoue, CopieAbimee si elle ne passe pas le contrôle :
+    à l'appelant de décider. Dans les deux cas, aucune ancienne sauvegarde n'est effacée.
     """
     cible = dossier / f"{PREFIXE}{jour.strftime(FORMAT_JOUR)}{SUFFIXE}"
     if cible.is_file():
         return None
     _copier(base, cible)
-    for ancienne in liste(dossier)[A_GARDER:]:
-        ancienne["fichier"].unlink(missing_ok=True)
+    if defaut := defaut_de(cible):
+        # Sortie du rang des sauvegardes : elle ne doit ni être proposée, ni pousser une bonne copie dehors.
+        cible.replace(dossier / NOM_COPIE_ABIMEE)
+        raise CopieAbimee(f"la copie du jour est mise de côté ({defaut})")
+    presentes = liste(dossier)
+    gardes = jours_a_garder([sauvegarde["jour"] for sauvegarde in presentes])
+    for ancienne in presentes:
+        if ancienne["jour"] not in gardes:
+            ancienne["fichier"].unlink(missing_ok=True)
     return cible
 
 

@@ -103,6 +103,20 @@ def controler_partage(bibliotheque: Bibliotheque, chemins: dict[str, str]) -> No
     controler("une clé connue rend son chemin", service.chemin_de(cle), chemins["film"])
     controler("clé inconnue, clé d'un film disparu, clé mal formée : rien",
               [service.chemin_de("0" * 40), service.chemin_de(partage.cle_de(chemins["parti"])), service.chemin_de("../" + cle)], ["", "", ""])
+    # Une clé inconnue répétée ne relit pas la bibliothèque à chaque fois ; un titre ajouté reste trouvé après le délai.
+    maintenant = [1000.0]
+    service.horloge = lambda: maintenant[0]
+    service.oublier()
+    nouveau = str(Path(chemins["film"]).parent / "Nouveau.mkv")
+    service.chemin_de(cle)      # relevé fait
+    bibliotheque.base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute) VALUES (?, 'Nouveau', '', 'Films', 'video', 0)", (nouveau,))
+    controler("relevé non refait à chaque clé inconnue", service.chemin_de(partage.cle_de(nouveau)), "")
+    maintenant[0] += partage.RELEVE_DELAI_MIN_S
+    controler("relevé refait après le délai : le nouveau titre est trouvé", service.chemin_de(partage.cle_de(nouveau)), nouveau)
+    service.oublier()
+    controler("après oublier(), la relecture est immédiate", service.chemin_de(cle), chemins["film"])
+    bibliotheque.base.execute("DELETE FROM medias WHERE chemin = ?", (nouveau,))
+    service.oublier()
     fiche = service.titre(cle)
     controler("la fiche porte l'année, la durée et la reprise", (fiche["annee"], fiche["duree"], fiche["reprise"]), (1954, 6000, 1500))
     controler("position notée", (service.noter(f"{cle}|120.5|6000"), notees), (True, [(chemins["film"], 120.5, 6000.0)]))
@@ -158,6 +172,10 @@ def controler_serveur(appli: QCoreApplication, bibliotheque: Bibliotheque, chemi
     statut, _, corps = demander("/media/" + cle, entetes={**temoin, "Range": "bytes=-240"})
     controler("les derniers octets", (statut, corps == CONTENU_FILM[-240:]), (206, True))
     controler("partie hors du fichier refusée", demander("/media/" + cle, entetes={**temoin, "Range": "bytes=20000-"})[0], 416)
+    # Un Range illisible ou insatisfiable (dont « bytes=-0 ») donne 416 et la taille du fichier, jamais un 206 avec tout le fichier.
+    for illisible in ("bytes=-0", "bytes=-", "bytes=abc", "octets=0-10", "bytes=5-2"):
+        statut, entetes, _ = demander("/media/" + cle, entetes={**temoin, "Range": illisible})
+        controler(f"Range {illisible!r} refusé", (statut, entetes.get("Content-Range")), (416, "bytes */10240"))
     controler("clé inconnue, chemin déguisé en clé : introuvables",
               [demander(c, entetes=temoin)[0] for c in ("/media/" + "0" * 40, "/media/..%2F..%2Fmire.sqlite", "/media/", "/vignette/" + "0" * 40)], [404, 404, 404, 404])
     statut, entetes, corps = demander("/vignette/" + cle, entetes=temoin)

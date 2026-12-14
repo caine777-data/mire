@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "appli"))
 from PySide6.QtCore import QCoreApplication  # noqa: E402
 
-from mire.telecommande import ESSAIS_MAX, TAILLE_MAX_REQUETE, VERROU_PREMIER_DELAI_S, Telecommande  # noqa: E402
+from mire.telecommande import DELAI_SOCKET_S, ESSAIS_MAX, TAILLE_MAX_REQUETE, VERROU_PREMIER_DELAI_S, Telecommande, _Requete  # noqa: E402
 
 DOSSIER_APPLI = Path(__file__).parent.parent / "appli" / "mire"
 RESULTATS: list[bool] = []
@@ -84,6 +84,13 @@ def main() -> int:
         controler("état refusé sans jeton", demander(adresse, "/api/etat")[0], 401)
         controler("commande refusée sans jeton", demander(adresse, "/api/commande", {"action": "haut"})[0], 401)
         controler("commande refusée avec un faux jeton", demander(adresse, "/api/commande", {"action": "haut"}, "faux")[0], 401)
+        controler("la socket a un délai de lecture", _Requete.timeout, DELAI_SOCKET_S)
+        telecommande._appareils = ["empreinte"]
+        telecommande._ecrire_appareils()
+        controler("appareils écrits d'un bloc, sans fichier provisoire oublié",
+                  (json.loads((Path(dossier) / "telecommande.json").read_text(encoding="utf-8")), (Path(dossier) / "telecommande.tmp").exists()),
+                  ({"appareils": ["empreinte"]}, False))
+        telecommande._appareils = []
 
         code = telecommande.code
         faux = "000000" if code != "000000" else "111111"

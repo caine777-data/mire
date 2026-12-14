@@ -32,7 +32,8 @@ FORMAT = 1                       # change si le contenu du fichier change de sen
 PREFIXE_FICHIER = "mire-"
 CLE_REGLAGE = "synchro_dossier"
 DELAI_FERMETURE_S = 3            # à la fermeture, on n'attend pas plus longtemps un NAS qui ne répond pas
-TOLERANCE_S = 1                  # deux dates à moins d'une seconde sont tenues pour le même enregistrement
+AVANCE_MAX_S = 24 * 3600         # une date de lecture plus d'un jour dans le futur vient d'une horloge folle : ignorée
+TOLERANCE_S = 1                # deux dates à moins d'une seconde sont tenues pour le même enregistrement
 
 
 # --- Reconnaître un même fichier d'un poste à l'autre ---
@@ -101,27 +102,64 @@ def _profil_actif(base: sqlite3.Connection) -> str:
     return profil["nom"].casefold() if profil else ""
 
 
+def _position_valide(entree) -> bool:
+    """Vrai si l'entrée est « [position, durée, vu, lu_le] » : quatre nombres, position et durée positives,
+    lu_le pas plus tard que demain (une horloge déréglée, ou un fichier trafiqué, gagnerait sinon pour toujours)."""
+    if not isinstance(entree, (list, tuple)) or len(entree) != 4:
+        return False
+    # bool est un entier en Python : « true » n'est pas un nombre ici.
+    if any(isinstance(valeur, bool) or not isinstance(valeur, (int, float)) for valeur in entree):
+        return False
+    position, duree, _vu, lu_le = entree
+    return position >= 0 and duree >= 0 and lu_le <= time.time() + AVANCE_MAX_S
+
+
 def integrer(base: sqlite3.Connection, etat: dict) -> int:
-    """Retient de l'état d'un autre poste ce qui est plus récent qu'ici. Renvoie le nombre de changements."""
-    index = _index(base)
-    changements = 0
-    meme_profil = etat.get("profil", "") == _profil_actif(base)
-    for cle, (position, duree, vu, lu_le) in (etat.get("positions", {}) if meme_profil else {}).items():
-        local = index.get(cle)
-        if local is None or lu_le <= local["lu_le"] + TOLERANCE_S:
-            continue
-        base.execute(
-            # La durée d'ici, quand elle est connue, vient du fichier lui-même : on la garde.
-            "UPDATE medias SET position = ?, vu = MAX(vu, ?), lu_le = ?, duree = CASE WHEN duree > 0 THEN duree ELSE ? END WHERE chemin = ?",
-            (position, vu, lu_le, duree, local["chemin"]),
-        )
-        changements += 1
-    for playlist in etat.get("playlists", []):
-        changements += _integrer_playlist(base, playlist, index)
-    # Un poste d'une version sans étiquettes n'en envoie pas : la clé manque, rien ne change.
-    changements += etiquettes.integrer(base, etat.get("etiquettes", []), lambda cle: index[cle]["chemin"] if cle in index else "")
-    base.commit()
+    """Retient de l'état d'un autre poste ce qui est plus récent qu'ici. Renvoie le nombre de changements.
+
+    Les entrées mal formées sont ignorées (et comptées dans le journal). Si l'intégration de ce poste échoue
+    malgré tout, elle est annulée en entier : un état à moitié repris vaudrait pire que pas d'état.
+    """
+    try:
+        index = _index(base)
+        changements = 0
+        ignorees = 0
+        meme_profil = etat.get("profil", "") == _profil_actif(base)
+        positions = etat.get("positions", {}) if meme_profil else {}
+        if not isinstance(positions, dict):
+            ignorees += 1
+            positions = {}
+        for cle, entree in positions.items():
+            if not _position_valide(entree):
+                ignorees += 1
+                continue
+            position, duree, vu, lu_le = entree
+            local = index.get(cle)
+            if local is None or lu_le <= local["lu_le"] + TOLERANCE_S:
+                continue
+            base.execute(
+                # La durée d'ici, quand elle est connue, vient du fichier lui-même : on la garde.
+                "UPDATE medias SET position = ?, vu = MAX(vu, ?), lu_le = ?, duree = CASE WHEN duree > 0 THEN duree ELSE ? END WHERE chemin = ?",
+                (position, vu, lu_le, duree, local["chemin"]),
+            )
+            changements += 1
+        for playlist in etat.get("playlists", []):
+            changements += _integrer_playlist(base, playlist, index)
+        # Un poste d'une version sans étiquettes n'en envoie pas : la clé manque, rien ne change.
+        changements += etiquettes.integrer(base, etat.get("etiquettes", []), lambda cle: index[cle]["chemin"] if cle in index else "")
+        base.commit()
+    except (sqlite3.Error, ValueError, KeyError, TypeError, AttributeError) as erreur:
+        base.rollback()
+        print(f"Synchronisation : état du poste « {_nom_du_poste(etat)} » non repris, annulé ({erreur!r}).", file=sys.stderr)
+        return 0
+    if ignorees:
+        print(f"Synchronisation : {ignorees} entrée(s) mal formée(s) ignorée(s) dans l'état du poste « {_nom_du_poste(etat)} ».", file=sys.stderr)
     return changements
+
+
+def _nom_du_poste(etat) -> str:
+    """Nom lisible pour le journal, sans rien supposer d'un fichier qui peut être mal formé."""
+    return str(etat.get("nom", "?")) if isinstance(etat, dict) else "?"
 
 
 def _integrer_playlist(base: sqlite3.Connection, playlist: dict, index: dict[str, sqlite3.Row]) -> int:

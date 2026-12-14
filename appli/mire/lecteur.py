@@ -131,6 +131,10 @@ class LecteurMpv(QQuickFramebufferObject):
         self._reprise_s = 0.0
         self._position = 0.0
         self._duree = 0.0
+        # Vrai une fois que mpv a chargé le fichier demandé. Entre « ouvrir » et ce moment, position et durée
+        # peuvent encore être celles du titre d'avant : rien n'est noté pour la reprise.
+        self._charge = False
+        self._sortie_son = SORTIE_SON_SYSTEME
         self._en_pause = False
         self._pistes_son: list[dict] = []
         self._sous_titres: list[dict] = []
@@ -221,7 +225,7 @@ class LecteurMpv(QQuickFramebufferObject):
         if valeur:
             # Arrivé au bout, le titre est vu : on le note ici. La note périodique s'arrête dès que mpv se met en
             # pause sur la dernière image, et un titre court finirait sans jamais avoir été noté.
-            if self._garde_trace and self._chemin and self._duree > 0:
+            if self._charge and self._garde_trace and self._chemin and self._duree > 0:
                 self.a_enregistrer.emit(self._chemin, self._duree, self._duree)
             self.fini.emit()
 
@@ -236,6 +240,9 @@ class LecteurMpv(QQuickFramebufferObject):
     def _apres_chargement(self) -> None:
         # La reprise ne vaut que pour le fichier qu'on vient d'ouvrir.
         self.mpv["start"] = "none"
+        # Le titre d'avant a pu envoyer une dernière position après « ouvrir » : on repart de la reprise.
+        self._position = self._reprise_s
+        self._charge = True
         pistes = self.mpv.track_list or []
         self._pistes_son_a_essayer = [p["id"] for p in pistes if p["type"] == "audio" and not p.get("selected")]
         self._choisir_sous_titres(pistes)
@@ -321,7 +328,9 @@ class LecteurMpv(QQuickFramebufferObject):
     imageEtroite = Property(bool, _get_image_etroite, notify=cheminChanged)
 
     def _get_sortie_son(self) -> str:
-        return str(self.mpv.audio_device or SORTIE_SON_SYSTEME)
+        # Gardée ici plutôt que relue à mpv : l'interface la demande à chaque pas de volume, et une lecture
+        # de propriété mpv depuis le fil d'interface attend le cœur de mpv. Seul choisirSortieSon la change.
+        return self._sortie_son
 
     sortieSon = Property(str, _get_sortie_son, notify=sortieSonChanged)
 
@@ -346,6 +355,7 @@ class LecteurMpv(QQuickFramebufferObject):
         if nom == self._get_sortie_son():
             return
         self.mpv.audio_device = nom
+        self._sortie_son = nom
         self.sortieSonChanged.emit()
 
     @Slot()
@@ -394,7 +404,7 @@ class LecteurMpv(QQuickFramebufferObject):
 
     @Slot()
     def _enregistrer_position(self) -> None:
-        if self._garde_trace and self._chemin and self._duree > 0 and not self._en_pause:
+        if self._charge and self._garde_trace and self._chemin and self._duree > 0 and not self._en_pause:
             self.a_enregistrer.emit(self._chemin, self._position, self._duree)
 
     # --- Commandes offertes à l'interface ---
@@ -403,6 +413,7 @@ class LecteurMpv(QQuickFramebufferObject):
     def ouvrir(self, chemin: str, reprise_s: float) -> None:
         """Lit un fichier, à partir de reprise_s secondes."""
         self._enregistrer_position()
+        self._oublier_le_titre()
         self._chemin, self._reprise_s = chemin, reprise_s
         self._position = reprise_s
         self.cheminChanged.emit()
@@ -410,6 +421,14 @@ class LecteurMpv(QQuickFramebufferObject):
             self._ouverture_en_attente = True
             return
         self._ouvrir_maintenant()
+
+    def _oublier_le_titre(self) -> None:
+        """Efface la durée du titre qui s'en va. Sans cela, une note de position tombée avant que mpv donne
+        la durée du titre suivant écrirait en base le nouveau chemin avec l'ancienne durée, et le marquerait
+        « vu » à tort (un clip de 5 min suivi d'un film repris à 4 min 50)."""
+        self._charge = False
+        self._duree = 0.0
+        self.dureeChanged.emit()
 
     @Slot()
     def _ouvrir_en_attente(self) -> None:
@@ -446,9 +465,10 @@ class LecteurMpv(QQuickFramebufferObject):
         """Arrête la lecture en notant la position de reprise."""
         if not self._chemin:
             return
-        if self._duree > 0 and self._garde_trace:
+        if self._charge and self._duree > 0 and self._garde_trace:
             self.a_enregistrer.emit(self._chemin, self._position, self._duree)
         self._minuterie_verification.stop()
+        self._oublier_le_titre()
         self._chemin = ""
         self.mpv.stop()
         self.cheminChanged.emit()

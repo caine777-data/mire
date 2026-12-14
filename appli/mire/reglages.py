@@ -13,7 +13,7 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
 DEFAUTS = {
     # Lecture
@@ -54,6 +54,11 @@ DEFAUTS = {
     "synchro_dossier": "",          # dossier partagé où les postes échangent positions et playlists ("" : pas de synchronisation)
 }
 VOLUME_D_USINE = 100             # celui de mpv : plein volume, le système règle le reste
+# Le volume change par salves (touche maintenue, télécommande) : on l'écrit une fois la salve finie.
+DELAI_ECRITURE_VOLUME_MS = 1000
+# Clé annoncée par le signal « regle » quand tout a pu changer d'un coup (relecture, remise au général).
+TOUT = ""
+CLE_SEANCE = "seance"          # la file de la dernière séance : elle ne règle rien dans le lecteur
 PAR_TITRE = ("image", "affiner", "format", "dialogues", "egaliseur")
 NIVEAU_GENERAL, NIVEAU_DOSSIER, NIVEAU_TITRE = "general", "dossier", "titre"
 
@@ -66,7 +71,11 @@ def _en_python(valeur):
 class Reglages(QObject):
     """Lit, résout et enregistre les réglages. Exposé à QML sous le nom « reglages »."""
 
-    change = Signal()
+    change = Signal()             # une valeur a changé : sert au compteur « version » auquel QML se lie
+    # Clé du réglage touché (TOUT si plusieurs). Les abonnés qui font un vrai travail (recherche des fiches,
+    # options du lecteur, sortie du son) s'y branchent et filtrent : s'abonner à « change » les relançait
+    # tous à chaque écriture, quelle qu'elle soit.
+    regle = Signal(str)
 
     def __init__(self, fichier: Path, rayon_de: Callable[[str], str], parent=None) -> None:
         super().__init__(parent)
@@ -74,6 +83,8 @@ class Reglages(QObject):
         self._rayon_de = rayon_de
         self._version = 0
         self._donnees: dict = {}
+        self._minuterie_volume = QTimer(self, singleShot=True, interval=DELAI_ECRITURE_VOLUME_MS)
+        self._minuterie_volume.timeout.connect(self._ecrire)
         self._lire()
 
     def _lire(self) -> None:
@@ -89,19 +100,35 @@ class Reglages(QObject):
     @Slot()
     def relire(self) -> None:
         """Relit le fichier après une restauration de sauvegarde."""
+        self._minuterie_volume.stop()     # un volume en attente appartenait au fichier d'avant la restauration
         self._lire()
-        self._version += 1
-        self.change.emit()
+        self._annoncer(TOUT)
 
     # --- Écriture ---
 
-    def _enregistrer(self) -> None:
+    def _ecrire(self) -> None:
         # Écriture dans un fichier voisin puis remplacement : une coupure ne laisse jamais un fichier à moitié écrit.
         provisoire = self._fichier.with_suffix(".tmp")
         provisoire.write_text(json.dumps(self._donnees, ensure_ascii=False, indent=1), encoding="utf-8")
         os.replace(provisoire, self._fichier)
+
+    def _annoncer(self, cle: str) -> None:
         self._version += 1
         self.change.emit()
+        self.regle.emit(cle)
+
+    def _enregistrer(self, cle: str) -> None:
+        """Écrit le fichier et annonce le réglage touché."""
+        self._minuterie_volume.stop()     # le fichier écrit ici emporte aussi le volume en attente
+        self._ecrire()
+        self._annoncer(cle)
+
+    @Slot()
+    def vider(self) -> None:
+        """Écrit tout de suite ce qui attendait (le volume). À appeler avant de quitter."""
+        if self._minuterie_volume.isActive():
+            self._minuterie_volume.stop()
+            self._ecrire()
 
     @Property(int, notify=change)
     def version(self) -> int:
@@ -117,7 +144,7 @@ class Reglages(QObject):
     @Slot(str, "QVariant")
     def regler(self, cle: str, valeur) -> None:
         self._donnees["general"][cle] = _en_python(valeur)
-        self._enregistrer()
+        self._enregistrer(cle)
 
     # --- Réglage d'un titre, avec sa provenance ---
 
@@ -144,7 +171,7 @@ class Reglages(QObject):
     @Slot(str, str, "QVariant")
     def reglerTitre(self, chemin: str, cle: str, valeur) -> None:
         self._donnees["titres"].setdefault(chemin, {})[cle] = _en_python(valeur)
-        self._enregistrer()
+        self._enregistrer(cle)
 
     @Slot(str, str)
     def etendreAuDossier(self, chemin: str, cle: str) -> None:
@@ -152,7 +179,7 @@ class Reglages(QObject):
         valeur = self.pour(chemin, cle)["valeur"]
         self._donnees["dossiers"].setdefault(str(Path(chemin).parent), {})[cle] = valeur
         self._retirer(self._donnees["titres"], chemin, cle)
-        self._enregistrer()
+        self._enregistrer(cle)
 
     @Slot(str, str)
     def revenirAuGeneral(self, chemin: str, cle: str) -> None:
@@ -160,7 +187,7 @@ class Reglages(QObject):
         self._retirer(self._donnees["titres"], chemin, cle)
         if dossier := self._dossier_regle(chemin, cle):
             self._retirer(self._donnees["dossiers"], dossier, cle)
-        self._enregistrer()
+        self._enregistrer(cle)
 
     @staticmethod
     def _retirer(niveau: dict, nom: str, cle: str) -> None:
@@ -177,7 +204,7 @@ class Reglages(QObject):
     @Slot(str, int)
     def reglerDecalageSon(self, sortie: str, millisecondes: int) -> None:
         self._donnees["decalages_son"][sortie] = millisecondes
-        self._enregistrer()
+        self._enregistrer("decalage_son_ms")
 
     # --- Volume, par sortie audio : la barre de son du salon et le casque du bureau ne se règlent pas pareil ---
 
@@ -190,7 +217,9 @@ class Reglages(QObject):
         # Le lecteur signale aussi la coupure du son : sans changement de volume, rien à écrire.
         if self.volumeSon(sortie) != volume:
             self._donnees["volumes_son"][sortie] = volume
-            self._enregistrer()
+            # Ni écriture immédiate ni annonce : une touche maintenue réécrirait le fichier et relancerait
+            # les abonnés à chaque pas, alors que personne d'autre que le lecteur ne suit le volume.
+            self._minuterie_volume.start()
 
     # --- Dernière séance : la file « À suivre » laissée à la fermeture, proposée au lancement suivant ---
 
@@ -202,13 +231,13 @@ class Reglages(QObject):
     @Slot("QVariant", bool)
     def noterSeance(self, a_suivre, soiree: bool) -> None:
         self._donnees["seance"] = {"a_suivre": list(_en_python(a_suivre)), "soiree": soiree}
-        self._enregistrer()
+        self._enregistrer(CLE_SEANCE)
 
     @Slot()
     def oublierSeance(self) -> None:
         if self._donnees["seance"]:
             self._donnees["seance"] = {}
-            self._enregistrer()
+            self._enregistrer(CLE_SEANCE)
 
     @Slot(str, result=int)
     def decalageSousTitres(self, chemin: str) -> int:
@@ -220,7 +249,7 @@ class Reglages(QObject):
             self._donnees["titres"].setdefault(chemin, {})["decalage_st"] = millisecondes
         else:
             self._retirer(self._donnees["titres"], chemin, "decalage_st")
-        self._enregistrer()
+        self._enregistrer("decalage_st_ms")
 
     # --- Vue d'ensemble ---
 
@@ -240,4 +269,4 @@ class Reglages(QObject):
     @Slot()
     def toutRemettreAuGeneral(self) -> None:
         self._donnees["titres"], self._donnees["dossiers"] = {}, {}
-        self._enregistrer()
+        self._enregistrer(TOUT)

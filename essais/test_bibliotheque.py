@@ -7,6 +7,7 @@ Utilise un échantillon du banc de compatibilité comme faux film.
 """
 
 import shutil
+import sqlite3
 import sys
 import tempfile
 from pathlib import Path
@@ -19,7 +20,7 @@ os.environ["PATH"] = str(ICI.parent / "banc_qml" / "libmpv") + os.pathsep + os.e
 
 from PySide6.QtCore import QCoreApplication, QTimer, QUrl  # noqa: E402
 
-from mire.bibliotheque import Bibliotheque  # noqa: E402
+from mire.bibliotheque import RAYON_PERSO, REVISION_COURANTE, BaseTropRecente, Bibliotheque  # noqa: E402
 
 ECHANTILLON = ICI / "echantillons" / "cas_01.mkv"
 FICHIERS = [
@@ -31,6 +32,44 @@ FICHIERS = [
     "Séries/Engrenages/Saison 2/S02E01.mkv",
 ]
 ATTENTE_MAX_MS = 60000
+
+
+def controler_revisions(dossier: Path, echecs: list[str]) -> None:
+    """Les reprises de données suivent le numéro de révision de la base, et une base trop récente est refusée."""
+    fichier = dossier / "mire.sqlite"
+
+    def revision() -> int:
+        base = sqlite3.connect(fichier)
+        try:
+            return base.execute("PRAGMA user_version").fetchone()[0]
+        finally:
+            base.close()
+
+    Bibliotheque(dossier).fermer()
+    if revision() != REVISION_COURANTE:
+        echecs.append(f"Une base neuve devrait être à la révision {REVISION_COURANTE}, pas {revision()}")
+    # Une base d'avant la datation, ou dont la datation a été coupée : une vidéo perso sans date, révision 1.
+    base = sqlite3.connect(fichier)
+    base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, date_fichier, sonde) "
+                 "VALUES ('P:\\MVI_0001.MP4', 'MVI 0001', '', ?, 'video', 1, 1700000000, 1)", (RAYON_PERSO,))
+    base.execute("PRAGMA user_version = 1")
+    base.commit()
+    base.close()
+    Bibliotheque(dossier).fermer()
+    base = sqlite3.connect(fichier)
+    tournage = base.execute("SELECT tournage FROM medias WHERE chemin = 'P:\\MVI_0001.MP4'").fetchone()[0]
+    if not tournage or revision() != REVISION_COURANTE:
+        echecs.append(f"La vidéo perso sans date n'a pas été reprise (tournage {tournage}, révision {revision()})")
+    # Une base écrite par une Mire à venir : refusée sans y toucher.
+    base.execute(f"PRAGMA user_version = {REVISION_COURANTE + 1}")
+    base.commit()
+    base.close()
+    try:
+        Bibliotheque(dossier).fermer()
+        echecs.append("Une base plus récente que cette version a été ouverte")
+    except BaseTropRecente:
+        if revision() != REVISION_COURANTE + 1:
+            echecs.append("Le refus d'une base trop récente l'a modifiée")
 
 
 def main() -> int:
@@ -119,6 +158,7 @@ def main() -> int:
     minuterie.start(200)
     QTimer.singleShot(ATTENTE_MAX_MS, lambda: (echecs.append("Parcours trop long"), appli.quit()))
     appli.exec()
+    controler_revisions(racine / "donnees_revisions", echecs)
 
     for echec in echecs:
         print("ÉCHEC ", echec)

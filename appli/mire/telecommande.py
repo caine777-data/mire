@@ -18,6 +18,7 @@ import hmac
 import ipaddress
 import json
 import mimetypes
+import os
 import re
 import secrets
 import socket
@@ -44,7 +45,10 @@ ESSAIS_MAX = 5                      # codes faux tolérés avant d'en changer : 
 VERROU_PREMIER_DELAI_S = 30
 VERROU_DELAI_MAX_S = 3600
 HOTES_LOCAUX = ("localhost",)       # en plus des adresses IP, pour le mode serveur (voir hote_permis)
-TAILLE_MAX_REQUETE = 1024           # octets ; une commande tient en quelques dizaines
+# Pendant l'envoi d'un film, le téléphone en pause cesse de lire sans avoir raccroché : on patiente bien plus longtemps.
+DELAI_ENVOI_S = 3600
+DELAI_SOCKET_S = 30                 # secondes sans un octet reçu avant de couper la connexion d'un client
+TAILLE_MAX_REQUETE = 1024          # octets ; une commande tient en quelques dizaines
 ADRESSE_DE_SONDAGE = ("192.0.2.1", 9)   # adresse réservée à la documentation : sert à savoir par quelle carte on sort, rien n'est envoyé
 POLICES = ("Unbounded.ttf", "SchibstedGrotesk.ttf")
 ECHELLE_QR = 8                      # pixels par module ; l'interface réduit ensuite l'image à sa place
@@ -159,6 +163,9 @@ class _Requete(BaseHTTPRequestHandler):
 
     server_version = "Mire"
     sys_version = ""
+    # Délai de lecture de la socket (attribut lu par StreamRequestHandler) : sans lui, un client qui ouvre une connexion
+    # et se tait garde un fil du serveur pour toujours.
+    timeout = DELAI_SOCKET_S
 
     def log_message(self, *_arguments) -> None:
         # Pas de journal sur la sortie standard : il porterait les adresses des téléphones de la maison.
@@ -216,14 +223,19 @@ class _Requete(BaseHTTPRequestHandler):
     # --- Fichiers partagés ---
 
     def _plage(self, taille: int) -> tuple[int, int] | None:
-        """La partie du fichier demandée (premier et dernier octet) ; tout le fichier sans en-tête Range ; None si elle est hors du fichier."""
-        demande = PLAGE.match(self.headers.get("Range", "").strip())
-        if not demande or demande.groups() == ("", ""):
+        """La partie du fichier demandée (premier et dernier octet) ; tout le fichier sans en-tête Range ;
+        None si l'en-tête est illisible ou si la partie est hors du fichier (l'appelant répond alors 416)."""
+        entete = self.headers.get("Range")
+        if entete is None:
             return 0, taille - 1
+        demande = PLAGE.match(entete.strip())
+        # Un Range qu'on ne comprend pas ne doit pas valoir « tout le fichier » en 206 : le navigateur croirait avoir la partie demandée.
+        if not demande or demande.groups() == ("", ""):
+            return None
         debut, fin = demande.groups()
         if debut == "":
-            # « bytes=-500 » : les 500 derniers octets.
-            return max(0, taille - int(fin)), taille - 1
+            # « bytes=-500 » : les 500 derniers octets. « bytes=-0 » n'en demande aucun : insatisfiable.
+            return (max(0, taille - int(fin)), taille - 1) if int(fin) > 0 else None
         premier, dernier = int(debut), min(int(fin), taille - 1) if fin else taille - 1
         return (premier, dernier) if premier <= dernier else None
 
@@ -251,6 +263,7 @@ class _Requete(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "private, max-age=86400" if en_cache else "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
+            self.connection.settimeout(DELAI_ENVOI_S)
             fichier.seek(premier)
             reste = dernier - premier + 1
             while reste > 0:
@@ -407,7 +420,11 @@ class Telecommande(QObject):
         return [a for a in appareils if isinstance(a, str)]
 
     def _ecrire_appareils(self) -> None:
-        self._fichier.write_text(json.dumps({"appareils": self._appareils}, indent=1), encoding="utf-8")
+        # Fichier provisoire puis remplacement d'un seul geste : un arrêt en cours d'écriture ne laisse jamais
+        # un fichier tronqué, qui ferait oublier tous les appareils reliés.
+        provisoire = self._fichier.with_suffix(".tmp")
+        provisoire.write_text(json.dumps({"appareils": self._appareils}, indent=1), encoding="utf-8")
+        os.replace(provisoire, self._fichier)
 
     def reconnait(self, jeton: str) -> bool:
         """Fil du serveur : vrai si ce jeton est celui d'un appareil relié."""

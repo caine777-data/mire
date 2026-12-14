@@ -12,6 +12,7 @@ réseau ne sert jamais à ouvrir un fichier.
 
 import hashlib
 import sqlite3
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -23,6 +24,7 @@ GENRE_RADIO = "radio"           # un flux en ligne : rien à servir depuis ce po
 LIGNES_MAX = 3000               # au-delà, un téléphone peine à afficher la liste ; le filtre de la page fait le reste
 SEUIL_REPRISE_S = 30            # en dessous, on repart du début (même seuil que la bibliothèque)
 LONGUEUR_CLE = 40               # une empreinte SHA-1 en hexadécimal
+RELEVE_DELAI_MIN_S = 5          # entre deux relevés provoqués par des clés inconnues (voir Partage.chemin_de)
 SEPARATEUR_POSITION = "|"
 
 COLONNES = "chemin, titre, sous_titre, rayon, genre, duree, position, vu, vignette, annee, serie, saison, episode"
@@ -99,20 +101,29 @@ class Partage:
         self._noter_position = noter_position       # la bibliothèque : (chemin, position, durée)
         self._ouvert = ouvert                       # le réglage « partage », relu à chaque demande
         self._chemins: dict[str, str] = {}          # clé -> chemin, redressé quand une clé manque
+        self._releve_le: float | None = None        # instant du dernier relevé ; None : aucun relevé valable
+        self.horloge = time.monotonic               # remplaçable par les essais, pour ne pas attendre pour de vrai
 
     def oublier(self) -> None:
         """Vide le relevé des clés. À appeler quand ce qu'on a le droit de voir change (autre profil, base restaurée) :
         sans cela, une adresse retenue sous un profil adulte servirait encore le fichier au profil enfant."""
         self._chemins = {}
+        self._releve_le = None      # le prochain accès relit aussitôt, sans attendre la fin du délai
 
     def chemin_de(self, cle: str) -> str:
         """Le chemin du titre qui porte cette clé ; vide si elle est inconnue ou si le fichier a disparu."""
         if len(cle) != LONGUEUR_CLE:
             return ""
-        if cle not in self._chemins:
-            # Clé inconnue : la bibliothèque a pu changer depuis le dernier relevé. On le refait une fois.
+        if cle not in self._chemins and self._releve_perime():
+            # Clé inconnue : la bibliothèque a pu changer depuis le dernier relevé. On le refait, mais pas à chaque demande :
+            # une page qui insiste sur une clé fausse (ou un titre disparu) relirait sinon toute la bibliothèque à chaque fois.
+            # Rien n'avertit ce service d'un ajout dans la bibliothèque ; un délai court garde donc les nouveaux titres visibles.
             self._chemins = {cle_de(e["chemin"]): e["chemin"] for e in self._base.execute("SELECT chemin FROM presents WHERE genre != ?", (GENRE_RADIO,))}
+            self._releve_le = self.horloge()
         return self._chemins.get(cle, "")
+
+    def _releve_perime(self) -> bool:
+        return self._releve_le is None or self.horloge() - self._releve_le >= RELEVE_DELAI_MIN_S
 
     def titre(self, cle: str) -> dict:
         """La fiche d'un titre : sa ligne, plus résumé, année, durée et point de reprise. Vide s'il n'existe plus."""

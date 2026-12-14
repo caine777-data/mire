@@ -675,10 +675,12 @@ ApplicationWindow {
         if (depart) choixDossier.currentFolder = depart
         choixDossier.open()
     }
-    Connections { target: reglages; function onChange() { fenetre.appliquerReglages() } }
+    // La file de la dernière séance passe par les réglages sans rien changer à la lecture.
+    Connections { target: reglages; function onRegle(cle) { if (cle !== "seance") fenetre.appliquerReglages() } }
     // La sortie du son se choisit dans Réglages et dans la mire de réglage : les deux écrivent le réglage,
     // et c'est ici seulement qu'il est appliqué (sans effet si la sortie est déjà la bonne).
-    Connections { target: reglages; function onChange() { lecteur.choisirSortieSon(reglages.valeur("sortie_son")) } }
+    // Clé vide : tout a pu changer (restauration d'une sauvegarde).
+    Connections { target: reglages; function onRegle(cle) { if (cle === "sortie_son" || cle === "") lecteur.choisirSortieSon(reglages.valeur("sortie_son")) } }
     function suivant() {
         if (rangFile + 1 < file.length) { rangFile++; lancer() }
         else arreterLecture()

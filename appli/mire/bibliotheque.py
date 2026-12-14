@@ -51,7 +51,13 @@ ANNEES_PAR_DECENNIE = 10
 SANS_FILTRE = {"genre": "", "decennie": 0, "non_vus": False}
 # Numéro de révision de la base (PRAGMA user_version) : il dit quelles reprises de données ont déjà été faites.
 # 1 : les fiches de séries rangées avant que Mire ne garde leur année sont redemandées une fois (version 0.42.0).
+# 2 : les vidéos perso restées sans date de tournage sont datées (0.44.6). Avant, cette reprise se déclenchait sur
+#     l'absence de la colonne : une Mire tuée en cours de route ne la refaisait jamais.
+# Tout changement à venir du schéma ou des données doit prendre le numéro suivant : c'est aussi ce numéro qui
+# empêche une Mire plus ancienne d'ouvrir une base qu'elle ne comprend pas.
 REVISION_ANNEE_DES_SERIES = 1
+REVISION_DATES_DES_VIDEOS_PERSO = 2
+REVISION_COURANTE = REVISION_DATES_DES_VIDEOS_PERSO
 # Les résultats des travaux de fond (sondes, écoute, fiches) arrivent un par un, parfois par centaines. Valider la base
 # à chacun, c'est une écriture forcée sur le disque à chaque fois, sur le fil d'interface : on les valide par paquets.
 # En cas de plantage, on perd au plus ce délai de résultats, que le lancement suivant refait.
@@ -75,6 +81,10 @@ INDEX = (
     "CREATE INDEX IF NOT EXISTS extraits_par_chemin ON extraits (chemin)",
 )
 journal = logging.getLogger(__name__)
+
+
+class BaseTropRecente(Exception):
+    """La base a été écrite par une Mire plus récente que celle-ci (retour à une ancienne version)."""
 # Images posées à côté d'un film ou dans le dossier d'une série (convention de Kodi et Jellyfin).
 NOMS_AFFICHE = ("poster", "folder", "cover", "affiche")
 EXTENSIONS_IMAGE = (".jpg", ".jpeg", ".png", ".webp")
@@ -381,6 +391,11 @@ class Bibliotheque(QObject):
         self._dossier_vignettes.mkdir(parents=True, exist_ok=True)
         deja_la = (dossier_donnees / "mire.sqlite").is_file()
         self._base = sqlite3.connect(dossier_donnees / "mire.sqlite")
+        # Avant toute écriture : une version plus ancienne ne sait pas ce que la plus récente a rangé.
+        if self._base.execute("PRAGMA user_version").fetchone()[0] > REVISION_COURANTE:
+            self._base.close()
+            raise BaseTropRecente("Cette bibliothèque a été ouverte par une version plus récente de Mire. "
+                                  "Installez la dernière version pour la retrouver : rien n'a été modifié.")
         self._garde_code = profils.GardeDuCode()
         self._base.row_factory = sqlite3.Row
         if deja_la:
@@ -448,8 +463,8 @@ class Bibliotheque(QObject):
             for nom, definition in colonnes.items():
                 if nom not in presentes:
                     self._base.execute(f"ALTER TABLE {table} ADD COLUMN {nom} {definition}")
-            if table == "medias" and "tournage" not in presentes:
-                self._dater_videos_perso()
+        # Avant les titres datés des vidéos perso, qui ont besoin des dates de tournage.
+        self._reprendre_donnees()
         # Une playlist née avant la synchronisation reçoit son nom universel et une date.
         for ligne in self._base.execute("SELECT id FROM playlists WHERE cle = ''").fetchall():
             self._base.execute("UPDATE playlists SET cle = ?, modifie = ? WHERE id = ?", (uuid.uuid4().hex, time.time(), ligne["id"]))
@@ -458,17 +473,35 @@ class Bibliotheque(QObject):
         self._reunir_series()
         for ordre in INDEX:
             self._base.execute(ordre)
-        self._reprendre_donnees()
         self._base.commit()
 
     def _reprendre_donnees(self) -> None:
-        """Reprises à ne faire qu'une fois par base, suivies par son numéro de révision. Ne valide pas : l'appelant le fait."""
+        """Reprises à ne faire qu'une fois par base, dans l'ordre de leur numéro de révision.
+
+        Chacune est validée d'un bloc avec son numéro : une Mire tuée au milieu laisse la base comme avant,
+        et la reprise est refaite en entier au lancement suivant.
+        """
+        reprises = ((REVISION_ANNEE_DES_SERIES, self._redemander_annee_des_series),
+                    (REVISION_DATES_DES_VIDEOS_PERSO, self._dater_videos_perso))
         revision = self._base.execute("PRAGMA user_version").fetchone()[0]
-        if revision < REVISION_ANNEE_DES_SERIES:
-            # Leur fiche est tenue pour périmée : la recherche en ligne la redemande et rapporte l'année de la série.
-            self._base.execute(f"UPDATE medias SET fiche_le = 0 WHERE rayon = ? AND serie != '' AND annee = 0 "
-                               f"AND fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE})", (RAYON_SERIES,))
-            self._base.execute(f"PRAGMA user_version = {REVISION_ANNEE_DES_SERIES}")
+        for numero, reprise in reprises:
+            if revision >= numero:
+                continue
+            self._base.commit()
+            # Transaction ouverte à la main : le module sqlite3 n'en ouvre pas de lui-même autour d'un PRAGMA.
+            self._base.execute("BEGIN IMMEDIATE")
+            try:
+                reprise()
+                self._base.execute(f"PRAGMA user_version = {numero}")
+                self._base.commit()
+            except BaseException:
+                self._base.rollback()
+                raise
+
+    def _redemander_annee_des_series(self) -> None:
+        # Leur fiche est tenue pour périmée : la recherche en ligne la redemande et rapporte l'année de la série.
+        self._base.execute(f"UPDATE medias SET fiche_le = 0 WHERE rayon = ? AND serie != '' AND annee = 0 "
+                           f"AND fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE})", (RAYON_SERIES,))
 
     def _valider_bientot(self) -> None:
         """Valide l'écriture qui vient d'être faite avec les suivantes : dans une demi-seconde, ou dès qu'il y en a cinquante.
@@ -533,12 +566,13 @@ class Bibliotheque(QObject):
             self._base.execute("UPDATE OR IGNORE generiques SET serie = ? WHERE serie = ?", (retenu, anciens[chemin]))
 
     def _dater_videos_perso(self) -> None:
-        """Une seule fois, sur une base d'avant les dates de tournage : date chaque vidéo perso déjà rangée.
+        """Une seule fois par base : date chaque vidéo perso rangée sans date de tournage.
 
         Le nom et la date du fichier donnent une date tout de suite. Les vidéos repassent ensuite à la sonde,
         qui seule peut lire la date inscrite dans le fichier : compter un fichier ouvert par vidéo perso.
         """
-        for ligne in self._base.execute("SELECT chemin, date_fichier FROM medias WHERE rayon = ? AND genre = 'video'", (RAYON_PERSO,)).fetchall():
+        for ligne in self._base.execute("SELECT chemin, date_fichier FROM medias WHERE rayon = ? AND genre = 'video' AND tournage = 0",
+                                        (RAYON_PERSO,)).fetchall():
             tournage, origine = date_de_tournage({}, Path(ligne["chemin"]).name, ligne["date_fichier"])
             self._base.execute("UPDATE medias SET tournage = ?, tournage_origine = ?, sonde = 0 WHERE chemin = ?", (tournage, origine, ligne["chemin"]))
 

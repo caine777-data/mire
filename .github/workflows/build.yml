@@ -91,6 +91,16 @@ jobs:
           }
           Expand-Archive $env:LIBMPV_ARCHIVE -DestinationPath libmpv
 
+      # Les mêmes essais que sous Linux, sur la plateforme réellement diffusée : un échec arrête la compilation,
+      # donc la publication. libmpv vient d'être décompressée : les essais qui lisent du son la trouvent par le PATH.
+      - name: Essais
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $env:PATH = "$PWD\libmpv;$env:PATH"
+          python essais/tout.py
+
       # Clé TMDB de l'éditeur (secret TMDB_TOKEN, « API Read Access Token ») : elle n'est jamais dans le dépôt.
       # Sans le secret, le fichier est vide et Mire se passe des fiches en ligne.
       - name: Poser la clé TMDB

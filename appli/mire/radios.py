@@ -18,6 +18,7 @@ import urllib.request
 
 from PySide6.QtCore import QObject, Signal, Slot
 
+from mire.reseau_tls import contexte_tls
 from mire.version import VERSION
 
 # Le nom « all » répartit les demandes entre les serveurs de l'annuaire (format de la réponse vérifié le 2026-12-13).
@@ -73,7 +74,7 @@ def chercher(texte: str) -> list[dict]:
                                       "order": "clickcount", "reverse": "true"})
     requete = urllib.request.Request(ADRESSE_ANNUAIRE + "?" + demande, headers={"User-Agent": AGENT})
     try:
-        with urllib.request.urlopen(requete, timeout=DELAI_S) as reponse:
+        with urllib.request.urlopen(requete, timeout=DELAI_S, context=contexte_tls()) as reponse:
             return stations_lues(json.loads(reponse.read().decode("utf-8")))
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as erreur:
         raise ErreurAnnuaire(str(erreur)) from erreur

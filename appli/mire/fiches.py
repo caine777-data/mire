@@ -34,7 +34,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, Signal, Slot
 
 from .bibliotheque import FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE, PREFIXE_SERIE, Bibliotheque
-from .maj import _contexte_tls
+from .reseau_tls import contexte_tls
 from .reglages import Reglages
 
 ADRESSE_API = "https://api.themoviedb.org/3"
@@ -157,7 +157,7 @@ def demander(chemin: str, parametres: dict, cle: str) -> dict:
     adresse = f"{ADRESSE_API}{chemin}?{urllib.parse.urlencode(parametres)}"
     requete = urllib.request.Request(adresse, headers={"Authorization": f"Bearer {cle}", "Accept": "application/json"})
     try:
-        with urllib.request.urlopen(requete, timeout=DELAI_S, context=_contexte_tls()) as reponse:
+        with urllib.request.urlopen(requete, timeout=DELAI_S, context=contexte_tls()) as reponse:
             return json.loads(reponse.read().decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, ValueError, OSError) as erreur:
         raise ErreurReseau(str(erreur)) from erreur
@@ -166,7 +166,7 @@ def demander(chemin: str, parametres: dict, cle: str) -> dict:
 def telecharger_image(chemin_image: str, destination: Path) -> bool:
     """Enregistre une jaquette. Renvoie False si elle n'a pas pu être lue : la fiche reste sans image."""
     try:
-        with urllib.request.urlopen(ADRESSE_IMAGES + chemin_image, timeout=DELAI_S, context=_contexte_tls()) as reponse:
+        with urllib.request.urlopen(ADRESSE_IMAGES + chemin_image, timeout=DELAI_S, context=contexte_tls()) as reponse:
             destination.write_bytes(reponse.read())
         return True
     except (urllib.error.URLError, TimeoutError, OSError):
@@ -277,7 +277,9 @@ class Fiches(QObject):
         self._realisateur_trouve.connect(self._ranger_realisateur)
         self._echec.connect(self._noter_echec)
         bibliotheque.parcoursFini.connect(self.relancer)
-        reglages.change.connect(self.relancer)
+        # Seul l'interrupteur des fiches en ligne relance la recherche : s'abonner à tous les réglages
+        # balayait la bibliothèque à chaque écriture.
+        reglages.regle.connect(lambda cle: self.relancer() if cle in (CLE_REGLAGE, "") else None)
         threading.Thread(target=self._travailler, daemon=True).start()
         self.relancer()
 

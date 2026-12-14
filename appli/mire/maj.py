@@ -24,7 +24,6 @@ import hashlib
 import json
 import os
 import re
-import ssl
 import subprocess
 import sys
 import threading
@@ -34,6 +33,8 @@ from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
+
+from mire.reseau_tls import contexte_tls
 
 DEPOT_PUBLIC = "caine777-data/mire-releases"
 ADRESSE_VERSION = f"https://raw.githubusercontent.com/{DEPOT_PUBLIC}/main/version.json"
@@ -80,23 +81,13 @@ def comparer_versions(a: str, b: str) -> int:
     return (ma > mb) - (ma < mb)
 
 
-def _contexte_tls() -> ssl.SSLContext:
-    # Dans une appli Mac compilée, les certificats du système sont souvent introuvables : la requête
-    # échouerait sans rien dire (constaté sur PodAdmin). certifi embarque les siens.
-    try:
-        import certifi
-    except ImportError:
-        return ssl.create_default_context()
-    return ssl.create_default_context(cafile=certifi.where())
-
-
 def telecharger_json(adresse: str, delai: float = DELAI_S) -> dict | None:
     """Lit un fichier JSON distant. Renvoie None dès que quelque chose manque : la vérification est un confort."""
     if not adresse:
         return None
     requete = urllib.request.Request(adresse, headers={"User-Agent": "Mire", "Accept": "application/json"})
     try:
-        with urllib.request.urlopen(requete, timeout=delai, context=_contexte_tls()) as reponse:
+        with urllib.request.urlopen(requete, timeout=delai, context=contexte_tls()) as reponse:
             donnees = json.loads(reponse.read().decode("utf-8", "replace"))
     except (urllib.error.URLError, OSError, ValueError) as erreur:
         print(f"Vérification impossible ({adresse.rsplit('/', 1)[-1]}) : {erreur}", file=sys.stderr)
@@ -165,7 +156,7 @@ def telecharger_installeur(adresse: str, empreinte: str, destination: Path, avan
     requete = urllib.request.Request(adresse, headers={"User-Agent": "Mire"})
     try:
         destination.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(requete, timeout=DELAI_TELECHARGEMENT_S, context=_contexte_tls()) as reponse, open(provisoire, "wb") as fichier:
+        with urllib.request.urlopen(requete, timeout=DELAI_TELECHARGEMENT_S, context=contexte_tls()) as reponse, open(provisoire, "wb") as fichier:
             attendu = int(reponse.headers.get("Content-Length") or 0)
             recu = 0
             while bloc := reponse.read(TAILLE_BLOC_OCTETS):

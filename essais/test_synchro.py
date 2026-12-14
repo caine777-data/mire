@@ -20,7 +20,7 @@ from PySide6.QtCore import QCoreApplication, QUrl  # noqa: E402
 
 from mire.bibliotheque import Bibliotheque  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
-from mire.synchro import Synchro  # noqa: E402
+from mire.synchro import Synchro, cle_portable, integrer, sources_suivies  # noqa: E402
 
 ECHANTILLON = ICI / "echantillons" / "cas_01.mkv"
 FILMS = ["Alien (1979).mkv", "Amélie/Le Fabuleux Destin (2001).mkv"]
@@ -114,6 +114,24 @@ def main() -> int:
         synchroniser(appli, synchro_bureau)
         if bureau.base.execute("SELECT COUNT(*) FROM playlists").fetchone()[0] != 1:
             echecs.append("La playlist a été dédoublée.")
+
+        # 4 bis. Un fichier de poste avec une entrée mal formée parmi de bonnes : les bonnes sont reprises,
+        # la mauvaise est ignorée ; une date de lecture dans le futur lointain l'est aussi.
+        sources = sources_suivies(salon.base)
+        cle_bonne, cle_futur = (cle_portable(chemin, sources) for chemin in films_salon)
+        maintenant = time.time()
+        etat_etranger = {"format": 1, "profil": "", "playlists": [], "etiquettes": [], "positions": {
+            "films/inconnu.mkv": [10.0, "pas un nombre"],
+            # Datée d'une heure plus tard : elle l'emporte sur tout le reste, tout en restant dans le jour permis.
+            cle_bonne: [300.0, 5400.0, 1, maintenant + 3600],
+            cle_futur: [400.0, 5400.0, 1, maintenant + 10 * 365 * 24 * 3600],
+        }}
+        if integrer(bureau.base, etat_etranger) != 1:
+            echecs.append("Entrée mal formée : le nombre de changements n'est pas celui des seules bonnes entrées.")
+        if bureau.infos(films_bureau[0]).get("reprise") != 300.0:
+            echecs.append(f"Entrée valide non reprise à côté d'une mal formée : {bureau.infos(films_bureau[0])}")
+        if bureau.infos(films_bureau[1]).get("reprise") == 400.0:
+            echecs.append("Une date de lecture dans le futur lointain a été reprise.")
 
         # 5. Dossier injoignable : un message, pas de plantage.
         shutil.rmtree(partage)
