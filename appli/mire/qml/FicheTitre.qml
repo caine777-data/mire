@@ -147,7 +147,17 @@ Item {
                         rowSpacing: 0.7 * Jetons.u
                         width: parent.width
                         Texte { color: Jetons.texte2; text: "Emplacement" }
-                        Texte { width: parent.width - 11 * Jetons.u; text: Jetons.cheminNatif(page.f.dossier); elide: Text.ElideMiddle }
+                        // Le nom du dossier suffit à s'y retrouver ; le chemin entier, coupé au milieu, ne se lisait pas.
+                        Texte {
+                            width: parent.width - 11 * Jetons.u
+                            text: Jetons.cheminNatif(page.f.dossier).split(/[\\/]/).filter(Boolean).pop() || ""
+                            elide: Text.ElideRight
+                            Accessible.name: "Emplacement : " + Jetons.cheminNatif(page.f.dossier)
+                            HoverHandler { id: survolEmplacement }
+                            ToolTip.visible: survolEmplacement.hovered
+                            ToolTip.delay: 400
+                            ToolTip.text: Jetons.cheminNatif(page.f.dossier)
+                        }
                         // Même hauteur que le bouton voisin, pour que le libellé reste sur sa ligne.
                         Texte { visible: page.enLigne; color: Jetons.texte2; text: "Fiche en ligne"; height: 2.9 * Jetons.u; verticalAlignment: Text.AlignVCenter }
                         // Flow : en canapé, le bouton passe sous la phrase au lieu de sortir de l'écran.

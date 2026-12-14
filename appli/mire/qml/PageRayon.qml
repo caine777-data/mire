@@ -129,6 +129,9 @@ Item {
     }
     GridView {
         id: grille
+        // Pour les lecteurs d'écran : la grille est la liste des titres du rayon affiché.
+        Accessible.role: Accessible.List
+        Accessible.name: titreRayon.text
         readonly property bool paysage: hote.vue === "Vidéos perso"
         readonly property real largeurCarte: (paysage ? 16 : 10) * Jetons.u
         readonly property real retraitCarte: 0.5 * Jetons.u

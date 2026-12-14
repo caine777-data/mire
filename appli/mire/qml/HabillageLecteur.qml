@@ -205,10 +205,15 @@ Item {
             onChercher: part => lecteur.allerA(part * lecteur.duree)
         }
         Texte { anchors { left: filVideo.left; top: filVideo.bottom; topMargin: 0.2 * Jetons.u }
+            // Dit en clair au lecteur d'écran : « 1:42 » seul ne dit pas de quoi il s'agit.
+            Accessible.role: Accessible.StaticText
+            Accessible.name: "Position : " + text + " sur " + Jetons.duree(lecteur.duree)
             text: Jetons.duree(lecteur.position); font.features: ({ "tnum": 1 }) }
         Texte {
             anchors { right: filVideo.right; top: filVideo.bottom; topMargin: 0.2 * Jetons.u }
             font.features: ({ "tnum": 1 })
+            Accessible.role: Accessible.StaticText
+            Accessible.name: "Il reste " + Jetons.duree(lecteur.duree - lecteur.position) + ", fin à " + hote.heureDeFin()
             text: "reste " + Jetons.duree(lecteur.duree - lecteur.position) + " · fin à " + hote.heureDeFin()
         }
         Row {

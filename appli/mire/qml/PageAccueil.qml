@@ -86,6 +86,10 @@ Flickable {
         readonly property real largeurAffiche: 10 * Jetons.u
         readonly property real largeurPaysageMelee: 16 * Jetons.u     // comme dans la grille du rayon Vidéos perso
         signal ouverte(string chemin)
+        // Pour les lecteurs d'écran : une liste qui porte le nom de son en-tête, au lieu de cartes sans contexte.
+        property string nom: ""
+        Accessible.role: Accessible.List
+        Accessible.name: nom
         visible: count > 0
         width: parent.width
         // En Canapé le titre d'une carte tient sur deux lignes : la rangée en gagne une.
@@ -199,19 +203,19 @@ Flickable {
         }
 
         EnTete { visible: listeReprendre.count > 0; text: "À suivre" }
-        Rangee { id: listeReprendre; paysage: true; model: modeleReprendre; onOuverte: chemin => hote.lire([chemin], 0) }
+        Rangee { id: listeReprendre; nom: "À suivre"; paysage: true; model: modeleReprendre; onOuverte: chemin => hote.lire([chemin], 0) }
 
         EnTete { visible: listeRecents.count > 0; text: "Ajoutés récemment" }
-        Rangee { id: listeRecents; melee: true; model: modeleRecents; onOuverte: chemin => hote.ouvrirRecent(chemin) }
+        Rangee { id: listeRecents; nom: "Ajoutés récemment"; melee: true; model: modeleRecents; onOuverte: chemin => hote.ouvrirRecent(chemin) }
 
         EnTete { visible: listeFilms.count > 0; text: "Films" }
-        Rangee { id: listeFilms; model: modeleFilms; onOuverte: chemin => hote.ouvrirRecent(chemin) }
+        Rangee { id: listeFilms; nom: "Films"; model: modeleFilms; onOuverte: chemin => hote.ouvrirRecent(chemin) }
 
         EnTete { visible: listeSeries.count > 0; text: "Séries" }
-        Rangee { id: listeSeries; model: modeleSeries; onOuverte: chemin => hote.ouvrirRecent(chemin) }
+        Rangee { id: listeSeries; nom: "Séries"; model: modeleSeries; onOuverte: chemin => hote.ouvrirRecent(chemin) }
 
         EnTete { visible: listePerso.count > 0; text: "Vidéos perso" }
-        Rangee { id: listePerso; paysage: true; model: modelePerso; onOuverte: chemin => hote.ouvrirRecent(chemin) }
+        Rangee { id: listePerso; nom: "Vidéos perso"; paysage: true; model: modelePerso; onOuverte: chemin => hote.ouvrirRecent(chemin) }
 
         // Bibliothèque vide : la mire de service dit quoi faire.
         MireService {

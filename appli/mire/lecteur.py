@@ -241,7 +241,7 @@ class LecteurMpv(QQuickFramebufferObject):
             if liste is None:
                 continue
             liste.append({"id": piste["id"], "libelle": libelle_de_piste(piste, len(liste) + 1, totaux[piste["type"]]),
-                          "choisie": bool(piste.get("selected"))})
+                          "choisie": bool(piste.get("selected")), "codec": str(piste.get("codec") or "")})
         self._pistes_son, self._sous_titres = son, sous_titres
         self.pistesChanged.emit()
 

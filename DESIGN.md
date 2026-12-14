@@ -19,14 +19,6 @@ colors:
   trait: "#2e2e2e"
   texte: "#d9d9d2"
   texte-2: "#a2a29b"
-  clair-fond: "#e6e6df"
-  clair-surface: "#f3f3ee"
-  clair-surface-2: "#d6d6ce"
-  clair-trait: "#b5b5ac"
-  clair-texte: "#0c0c0c"
-  clair-texte-2: "#4b4b47"
-  clair-crete: "#0c0c0c"
-  clair-sur-crete: "#f6f6f0"
 typography:
   display:
     fontFamily: "Unbounded, sans-serif"
@@ -142,14 +134,14 @@ La forme est sèche : angles vifs partout, filets d'un pixel, aucune ombre port�
 - Angles vifs, filets d'un pixel, aucune ombre portée.
 - Unbounded pour les titres et la marque, Schibsted Grotesk pour tout le reste.
 - Une seule structure pour le bureau (base 15 px) et le canapé (base 24 px, marges sûres de 5 %).
-- Thème clair par inversion des neutres et de la crête ; les encres ne changent pas.
+- Un seul thème, sombre : Mire est une antenne, le noir lui va. Le thème clair a été abandonné le 2026-12-14.
 
 ## Colors
 
 Un noir d'antenne, six encres saturées plus un gris, et un blanc de crête qui ne sert qu'au présent.
 
 ### Primary
-- **Blanc de crête** (`crete`) : fond de la barre de lecture en cours, anneau de focus, jauge d'avancement des vignettes, fil de lecture du lecteur, texte des titres, des liens et de l'onglet actif. En thème clair, il s'inverse (`clair-crete`) : la barre de lecture devient noire.
+- **Blanc de crête** (`crete`) : fond de la barre de lecture en cours, anneau de focus, jauge d'avancement des vignettes, fil de lecture du lecteur, texte des titres, des liens et de l'onglet actif.
 - **Noir sur crête** (`sur-crete`) : texte et commandes posés sur le blanc de crête ; fond du gros bouton lecture dans la barre.
 
 ### Secondary
@@ -169,7 +161,6 @@ Les encres de mire. Chacune appartient à un rayon et le suit partout : pastille
 - **Surface haute** (`surface-2`) : survol, élément sélectionné d'une liste, mots modifiables d'une règle de playlist.
 - **Filet** (`trait`) : tous les traits d'un pixel, séparateurs et contours.
 - **Texte** (`texte`) et **texte secondaire** (`texte-2`) : corps et informations d'appoint.
-- **Thème clair** (`clair-*`) : mêmes rôles, valeurs inversées. Le lecteur vidéo plein écran reste sombre dans les deux thèmes.
 
 ### Named Rules
 **La règle du blanc de crête.** En aplat, le blanc de crête désigne ce qui joue ou ce qui a la main : barre de lecture, focus, jauge, état choisi. Aucune autre surface n'est blanche.
@@ -292,7 +283,6 @@ Toujours sombre. Fil de lecture de 0.4rem, partie lue en blanc de crête, anneau
 - **Don't** laisser une couleur nommer seule un rayon : le libellé reste affiché.
 - **Don't** employer Unbounded ailleurs que dans les titres d'écran, les titres de section et la marque.
 - **Don't** descendre sous 0.8rem pour un texte.
-- **Don't** éclaircir le lecteur vidéo en thème clair : il reste sombre.
 
 
 ## Révisions après relecture (2026-12-12)
@@ -304,7 +294,7 @@ La maquette fait foi ; ces règles précisent ou remplacent ce qui précède.
 - L'anneau « vous êtes ici » figure aussi sur la barre de lecture du bas, avec une piste visible et un code temporel à chiffres fixes.
 - Rayon vide : mire d'attente occupant le rayon (barres, échelle de gris, cartouche portant le message), barre du rayon dominante, sans filtres ni tri.
 - L'encre de rayon se pose là où les contenus sont mêlés (Reprendre, playlists, recherche), pas dans la grille d'un rayon. Les signets ne portent pas d'encre.
-- Jauge de reprise toujours claire, quel que soit le thème. En thème clair, un filet cerne les encres.
+- Jauge de reprise toujours claire.
 - Canapé : la zone sûre de 5 % couvre aussi le rail et la barre du bas.
 - Pictogrammes à bouts carrés et jointures en onglet. Titre d'écran à 2,6 rem, interligne 1,12.
 

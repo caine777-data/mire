@@ -1239,3 +1239,12 @@ Demandé par Cédric. Non publiée.
 - La piste A de l'audit (même hauteur, largeur variable) est écartée : une vidéo perso y prenait la place de trois films.
 - Vu à l'écran en Bureau avec deux vidéos perso, un film et trois morceaux. Pas vu : Canapé, focus télécommande dans cette rangée.
 - Reste de l'audit designer : M8 (thème clair : décision de Cédric), M1, M7, G4. Aucune compilation CI depuis la 0.44.6.
+
+## 0.47.3 (2026-12-14) : fin de l'audit designer (M8, G4, M1, M7)
+
+- **M8 : thème clair abandonné** (décision de Cédric). Jetons `clair-*` et mentions retirés de `DESIGN.md` ; `PRODUCT.md` dit « un seul thème, sombre ». À ne pas reproposer.
+- **G4** : `lecteur.py` ajoute `codec` à chaque piste de `pistesSon` ; `VoletImageSon.qml` l'écrit en bas du volet, en texte secondaire (« Piste son : français, stéréo · format aac »). La barre de lecture ne dit toujours que la langue et les canaux.
+- **M1** : dans `FicheTitre.qml`, « Emplacement » n'écrit que le nom du dossier ; le chemin entier vient au survol (`ToolTip`) et dans le nom accessible.
+- **M7** : rangées de l'accueil (`Rangee.nom`) et grille de `PageRayon.qml` annoncées comme listes nommées ; position et temps restant du lecteur dits en clair (`HabillageLecteur.qml`). **La séance avec le Narrateur reste à faire** : rien de cela n'a été entendu.
+- Vu à l'écran en Bureau : la fiche (dossier seul), le volet avec le format du son. Pas vu : la bulle du chemin au survol, le Narrateur.
+- **L'audit designer est clos**, hors M6 (écarté) et la séance Narrateur. Aucune compilation CI depuis la 0.44.6 (0.45.0 à 0.47.3 en sources seulement).

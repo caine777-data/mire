@@ -163,6 +163,17 @@ Rectangle {
                 valeur: { reglages.version; return reglages.decalageSousTitres(volet.chemin) }
                 onRegle: ms => reglages.reglerDecalageSousTitres(volet.chemin, ms)
             }
+            // Le format de la piste son n'est écrit qu'ici, en appoint : la barre de lecture dit la langue et les canaux.
+            Texte {
+                readonly property var piste: lecteur.pistesSon.find(p => p.choisie)
+                visible: piste !== undefined && piste.codec !== ""
+                width: parent.width
+                topPadding: 0.9 * Jetons.u
+                color: Jetons.texte2
+                taille: 0.8 * Jetons.u
+                wrapMode: Text.WordWrap
+                text: piste ? "Piste son : " + piste.libelle + " · format " + piste.codec : ""
+            }
         }
     }
 }

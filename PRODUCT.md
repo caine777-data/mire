@@ -30,7 +30,7 @@ Fichiers locaux et chemins réseau (NAS Synology). Écrans de 13 pouces à la t�
 
 Fonctions retenues (détail dans AGENTS.md) : médiathèque avec jaquettes et métadonnées, reprise de lecture, vidéos personnelles (date, étiquettes), sous-titres générés en local et traduction, recherche dans ce qui est dit, dialogues audibles et mode nuit, playlists mixtes vidéo et son, playlists par règles, extraits et signets, bibliothèque partagée sur le NAS, mode déplacement hors ligne, tolérance à la veille du NAS, égaliseur, réglages d'image (grain, couleurs, format 4/3).
 
-Contraintes : Windows et Mac ; interface fluide à la cadence de l'écran ; thèmes clair et sombre ; interface simple pour non-techniciens.
+Contraintes : Windows et Mac ; interface fluide à la cadence de l'écran ; un seul thème, sombre ; interface simple pour non-techniciens.
 
 Nom proposé : Mire (accord de principe de l'utilisateur avec la direction du même nom, à confirmer avant toute diffusion).
 
