@@ -1119,3 +1119,14 @@ Demandé par Cédric d'après `etudes\AUDIT_DEVELOPPEUR.md` (B1, B2, B3). Non pu
 - 22 essais conformes sur 22.
 
 **Décision de Cédric (2026-12-14) : la signature Ed25519 de `version.json` est abandonnée pour l'instant.** Trop de contrainte (clé à garder, geste à chaque publication) pour un risque faible tant que Mire reste chez lui et ses proches. À rouvrir seulement avant une diffusion publique hors Microsoft Store. Ne pas la reproposer d'ici là. Compilation d'essai de la 0.44.2 (run 49242680073, commit b9fd7a5) réussie sur Windows, macOS et Linux : les actions figées fonctionnent.
+
+## 0.44.3 (2026-12-14) : deux corrections de l'audit designer (G1, G3)
+
+Cédric a collé le verdict de `etudes\AUDIT_DESIGNER.md` : pris comme le choix de ses trois premières corrections. Non publiée.
+
+- **G1, Réglages en Canapé** : `LigneReglage.qml` empile le libellé puis ses valeurs dès que la ligne fait moins de 44 u de large. Vu en Canapé et en Bureau (inchangé) à 1440 px. Le sommaire n'a pas été réduit à 9 u : inutile une fois les lignes empilées. NON VU en 1920 px ni sur les autres sections en Canapé.
+- **G3, vidéos perso datées** : une vidéo perso dont le nom vient de l'appareil (« VID 20231225 143012 », « MVI 0050 ») s'affiche sous sa date de tournage, « 25 décembre 2023, 14 h 30 » ; sans l'heure quand la date vient seulement du fichier. `dates.py` : `nom_d_appareil`, `titre_date`, `NOMS_MOIS` (reprise par `moments.py`). `bibliotheque._titrer_videos_perso` range ce titre dans `titre_fiche`, que la vue `lisibles` préfère déjà : accueil, chaînes, recherche et téléphone suivent sans autre changement. Passe au lancement (bases existantes) et après chaque sonde.
+- **Écarts voulus par rapport à l'audit, à confirmer par Cédric** : un fichier nommé par une personne (« Mariage Paul ») garde son nom, l'audit voulait la date partout ; le sous-titre reste le nom du dossier (souvent parlant : « Noël 2023 ») ; pas de regroupement « 2 vidéos » par jour.
+- Limites connues : un dossier de vidéos perso reclassé dans un autre rayon garde ses titres datés ; la recherche ne trouve plus ces vidéos par leur nom de fichier (elle cherche dans le titre affiché).
+- **G2 (encres employées comme états) : pas fait**, proposé à Cédric, touche à l'apparence des profils.
+- 22 essais conformes sur 22.

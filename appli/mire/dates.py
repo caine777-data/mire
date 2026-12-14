@@ -139,6 +139,30 @@ def date_de_tournage(metadonnees: dict, nom: str, date_fichier: float, maintenan
     return 0.0, ""
 
 
+# Mots que les appareils mettent dans leurs noms de fichiers : « VID 20231225 143012 », « IMG 1234 »,
+# « WhatsApp Video 2023-12-25 at 14 30 12 », « WIN 20231225 14 30 12 Pro »… Un nom fait seulement de ces
+# mots et de chiffres ne dit rien à personne.
+MOTS_D_APPAREIL = frozenset({"vid", "img", "mov", "pxl", "dsc", "dscn", "dscf", "mvi", "gopr", "video", "whatsapp", "at", "clip", "win", "pro", "trim"})
+NOMS_MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
+
+
+def nom_d_appareil(titre: str) -> bool:
+    """Vrai si ce titre est un nom donné par l'appareil (caméra, téléphone) et non par une personne."""
+    mots = re.findall(r"[^\W_]+", titre.lower())
+    return bool(mots) and all(mot in MOTS_D_APPAREIL or any(c.isdigit() for c in mot) for mot in mots)
+
+
+def titre_date(horodatage: float, origine: str) -> str:
+    """La date de tournage écrite pour être lue : « 25 décembre 2023, 14 h 30 ».
+
+    Sans l'heure quand la date vient seulement du fichier : une copie ou une retouche a pu la changer,
+    le jour reste en général le bon, l'heure beaucoup moins.
+    """
+    quand = datetime.fromtimestamp(horodatage)
+    jour = f"{'1er' if quand.day == 1 else quand.day} {NOMS_MOIS[quand.month - 1]} {quand.year}"
+    return jour if origine == ORIGINE_FICHIER else f"{jour}, {quand.hour} h {quand.minute:02d}"
+
+
 def jour_local(horodatage: float) -> str:
     """Jour « AAAA-MM-JJ » en heure locale, ou "" pour 0 : sert à regrouper les clips d'un même jour."""
     if not horodatage:

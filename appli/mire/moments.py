@@ -9,7 +9,7 @@ il se teste seul (essais/test_moments.py). La date de chaque clip vient de dates
 from collections import Counter
 from datetime import date, datetime
 
-NOMS_MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
+from mire.dates import NOMS_MOIS  # une seule liste des mois pour toute l'appli
 # « Ce jour-là » : un moment d'une année passée, à ce nombre de jours près. Le jour exact tombe trop rarement juste.
 ECART_CE_JOUR_LA = 3
 SANS_DATE = 0       # année donnée aux clips dont on ne sait rien : ils ferment la frise, sous leur propre titre

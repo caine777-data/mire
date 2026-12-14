@@ -14,26 +14,34 @@ Item {
     Accessible.name: titre
     Accessible.description: aide
 
+    // Ligne étroite (mode Canapé, où tout est plus gros, ou petite fenêtre) : les valeurs passent sous le texte.
+    // Côte à côte, elles ne laisseraient au libellé que la place d'un mot par ligne.
+    readonly property real largeurMinCoteACote: 44 * Jetons.u
+    readonly property real ecartEmpile: 0.6 * Jetons.u
+    readonly property bool empile: width < largeurMinCoteACote
+
     width: parent ? parent.width : 0
-    height: Math.max(textes.height, choix.height) + 1.4 * Jetons.u
+    height: (empile ? textes.height + ecartEmpile + choix.height : Math.max(textes.height, choix.height)) + 1.4 * Jetons.u
 
     Rectangle {
         id: carre
         visible: ligne.encre.a > 0
         width: visible ? 0.7 * Jetons.u : 0; height: 0.7 * Jetons.u
-        anchors.verticalCenter: parent.verticalCenter
+        y: textes.y + 0.35 * Jetons.u      // à hauteur de la première ligne du titre, que la ligne soit empilée ou non
         color: ligne.encre
     }
     Column {
         id: textes
-        anchors { left: carre.right; leftMargin: carre.visible ? 0.7 * Jetons.u : 0; right: choix.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
+        anchors { left: carre.right; leftMargin: carre.visible ? 0.7 * Jetons.u : 0; right: ligne.empile ? parent.right : choix.left; rightMargin: ligne.empile ? 0 : Jetons.u }
+        y: ligne.empile ? 0.7 * Jetons.u : (ligne.height - height) / 2
         spacing: 0.15 * Jetons.u
         Texte { width: parent.width; text: ligne.titre; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         Texte { width: parent.width; visible: ligne.aide !== ""; text: ligne.aide; color: Jetons.texte2; taille: 0.87 * Jetons.u; wrapMode: Text.WordWrap; elide: Text.ElideNone }
     }
     Choix {
         id: choix
-        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+        x: ligne.empile ? textes.x : ligne.width - width
+        y: ligne.empile ? textes.y + textes.height + ligne.ecartEmpile : (ligne.height - height) / 2
         options: ligne.options
         // « version » change à chaque écriture : la valeur affichée se relit alors d'elle-même.
         valeur: { reglages.version; return reglages.valeur(ligne.cle) }

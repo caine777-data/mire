@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "appli"))
 from mire.dates import (  # noqa: E402
     ORIGINE_FICHIER, ORIGINE_INTERNE, ORIGINE_NOM,
-    date_de_tournage, date_dans_metadonnees, date_dans_nom, jour_local,
+    date_de_tournage, date_dans_metadonnees, date_dans_nom, jour_local, nom_d_appareil, titre_date,
 )
 
 # Horloge figée au 1er juin 2024 : le refus du futur ne dépend pas de la date réelle.
@@ -98,6 +98,13 @@ def controles() -> list[tuple[str, object, object]]:
          date_de_tournage({"creation_time": "1904-01-01T00:00:00Z"}, "20231225_143012.mp4", 5.0, MAINTENANT), (noel, ORIGINE_NOM)),
         # --- Jour local ---
         ("jour_local", jour_local(local(2023, 12, 25, 23, 59)), "2023-12-25"),
+        # --- Titre daté des vidéos au nom d'appareil ---
+        ("noms d'appareil", [nom_d_appareil(n) for n in ("VID 20231225 143012", "IMG 1234", "GOPR0042", "20231225 143012",
+                                                         "WhatsApp Video 2023-12-25 at 14 30 12", "PXL 20230101 123456789")], [True] * 6),
+        ("noms donnés par quelqu'un", [nom_d_appareil(n) for n in ("Mariage Paul", "Noël 2023", "Vacances 2019 03", "")], [False] * 4),
+        ("titre daté", titre_date(local(2023, 12, 25, 14, 5), ORIGINE_NOM), "25 décembre 2023, 14 h 05"),
+        ("titre daté, premier du mois", titre_date(local(2024, 3, 1, 9, 0), ORIGINE_INTERNE), "1er mars 2024, 9 h 00"),
+        ("titre daté sans heure quand la date vient du fichier", titre_date(local(2023, 12, 25, 14, 5), ORIGINE_FICHIER), "25 décembre 2023"),
         ("jour_local zéro", jour_local(0.0), ""),
     ]
 

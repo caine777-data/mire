@@ -25,7 +25,7 @@ from pathlib import Path
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 
 from mire import categories, ecoute_fond, etiquettes, generiques, morceaux, profils, regles, sauvegarde, sonde, stations
-from mire.dates import ORIGINE_INTERNE, date_de_tournage
+from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
 from mire.noms import analyser, series_a_reunir
@@ -453,6 +453,7 @@ class Bibliotheque(QObject):
         for ligne in self._base.execute("SELECT id FROM playlists WHERE cle = ''").fetchall():
             self._base.execute("UPDATE playlists SET cle = ?, modifie = ? WHERE id = ?", (uuid.uuid4().hex, time.time(), ligne["id"]))
         self._refaire_vues()
+        self._titrer_videos_perso()
         self._reunir_series()
         for ordre in INDEX:
             self._base.execute(ordre)
@@ -832,6 +833,23 @@ class Bibliotheque(QObject):
         self._base.execute("UPDATE medias SET tournage = ?, tournage_origine = ? WHERE chemin = ? AND rayon = ?",
                            (tournage, ORIGINE_INTERNE, chemin, RAYON_PERSO))
 
+    def _titrer_videos_perso(self, chemin: str = "") -> None:
+        """Donne aux vidéos perso au nom d'appareil (« VID 20231225 143012 ») un titre lisible : leur date de tournage.
+
+        Le titre est rangé dans « titre_fiche », que la vue « lisibles » préfère au nom du fichier : accueil,
+        chaînes, recherche et téléphone le reçoivent sans rien changer. Les vidéos perso n'ont jamais de fiche
+        en ligne, la colonne est libre pour elles. Un fichier nommé par une personne garde son nom.
+        Sans chemin : toute la bibliothèque (au lancement, pour les bases d'avant cette règle).
+        """
+        condition, valeurs = ("AND chemin = ?", (chemin,)) if chemin else ("", ())
+        lignes = self._base.execute(
+            f"SELECT chemin, titre, titre_fiche, tournage, tournage_origine FROM medias WHERE rayon = ? AND genre = 'video' {condition}",
+            (RAYON_PERSO, *valeurs)).fetchall()
+        for ligne in lignes:
+            voulu = titre_date(ligne["tournage"], ligne["tournage_origine"]) if ligne["tournage"] and nom_d_appareil(ligne["titre"]) else ""
+            if voulu != ligne["titre_fiche"]:
+                self._base.execute("UPDATE medias SET titre_fiche = ? WHERE chemin = ?", (voulu, ligne["chemin"]))
+
     @Slot(str, dict)
     def _noter_morceau(self, chemin: str, lues: dict) -> None:
         """Range ce que le morceau dit de lui-même. Un champ absent du fichier ne remplace rien : le nom du fichier reste."""
@@ -853,6 +871,8 @@ class Bibliotheque(QObject):
             f"duree = MAX(duree, ?), sonde = CASE WHEN genre = 'audio' THEN {SONDE_MORCEAU_LU} ELSE {SONDE_FAITE} END WHERE chemin = ?",
             (vignette, vignette, duree, chemin),
         )
+        # La sonde vient peut-être de lire la vraie date de tournage : le titre daté la suit.
+        self._titrer_videos_perso(chemin)
         for voisin in self._partager_pochette(chemin):
             self._rafraichir_media(voisin)
         self._valider_bientot()
