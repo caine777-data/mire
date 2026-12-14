@@ -825,7 +825,9 @@ ApplicationWindow {
     Shortcut { sequence: "Space"; enabled: lecteur.chemin !== "" && !saisie.activeFocus && !fenetre.panneLecture; onActivated: lecteur.basculerPause() }
     Shortcut { sequence: "Left"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && !fenetre.telecommandeSurBarre && !(Jetons.canape && voletReglages.visible); onActivated: { lecteur.sauter(-fenetre.sautArriere); habillage.montrer() } }
     Shortcut { sequence: "Right"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && !fenetre.telecommandeSurBarre && !(Jetons.canape && voletReglages.visible); onActivated: { lecteur.sauter(fenetre.sautAvant); habillage.montrer() } }
-    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && !fenetre.panneLecture && (fenetre.videoOuverte && !Jetons.canape); onActivated: fenetre.arreterLecture() }
+    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && !fenetre.panneLecture && (fenetre.videoOuverte && !Jetons.canape)
+        // En plein écran, Échap en sort d'abord et la vidéo continue ; un second appui arrête la lecture.
+        onActivated: fenetre.visibility === Window.FullScreen ? fenetre.basculerPleinEcran() : fenetre.arreterLecture() }
     // Télécommande, dans le lecteur (mode canapé). La règle est dans AGENTS.md ; les fonctions sont plus haut.
     readonly property bool telecommandeSurBarre: Jetons.canape && habillage.barreEnMain && habillage.montre
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && !fenetre.panneLecture && (fenetre.videoOuverte && Jetons.canape); onActivated: fenetre.retourLecteur() }

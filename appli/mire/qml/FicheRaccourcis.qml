@@ -13,7 +13,7 @@ Rectangle {
             ["Espace", "Pause, reprise"],
             ["←  →", "Reculer, avancer (durées dans Réglages, Lecture)"],
             ["Entrée", "Passer le générique ; lancer tout de suite l'épisode annoncé"],
-            ["Échap", "Arrêter la lecture"],
+            ["Échap", "Quitter le plein écran, puis arrêter la lecture"],
             ["F11", "Plein écran"]] },
         { titre: "Chaînes", lignes: [
             ["↑  ↓", "Chaîne suivante, chaîne précédente"],

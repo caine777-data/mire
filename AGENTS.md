@@ -1348,3 +1348,8 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - Après le passage en plein écran, la fenêtre redemande le premier plan (`raise()`, `requestActivate()`) : Windows ne range sa barre des tâches que devant une fenêtre active qui couvre l'écran. **Cause supposée, défaut non reproduit ici** : à revoir sur le PC où c'est arrivé.
 - Mesuré à l'écran (2560×1440) : fenêtre → plein écran 2560×1440 → fenêtre 1440×900 ; agrandie → plein écran → agrandie.
 - Pas changé, à proposer : en mode Bureau, Échap pendant une vidéo arrête la lecture sans sortir du plein écran ; le bouton plein écran n'existe que dans le lecteur vidéo (ailleurs : F11).
+
+## 0.49.6 (2026-12-14) : Échap sort d'abord du plein écran (choix de Cédric)
+
+- Mode Bureau, vidéo ouverte : en plein écran, Échap revient à la fenêtre et la vidéo continue ; un second appui arrête la lecture. Hors plein écran et en Canapé : rien ne change. L'aide (F1) le dit.
+- Lancement sans erreur QML et 23 essais conformes. **Pas rejoué au clavier** : les touches simulées n'atteignent pas les raccourcis ; à essayer à la main.
