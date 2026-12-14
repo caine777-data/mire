@@ -4,7 +4,7 @@ name: Build installers
 # modèle de PodAdmin.
 #
 # Trois usages du bouton « Run workflow » :
-#   • tout laisser par défaut      → compilation d'essai (installeur en artefact, 14 jours) ;
+#   • tout laisser par défaut      → compilation d'essai (installeur en artefact, 3 jours) ;
 #   • écrire OUI dans « version »  → publication : Release + version.json sur le dépôt public ;
 #   • choisir bloquer / débloquer  → n'écrit que etat.json sur le dépôt public, ne compile rien.
 # Voir MISE_A_JOUR.md.
