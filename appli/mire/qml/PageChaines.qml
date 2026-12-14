@@ -238,7 +238,18 @@ Item {
                 }
 
                 Rectangle {
-                    width: page.colonne; height: parent.height; color: Jetons.surface
+                    id: caseChaine
+                    // Ce qui passe sur cette chaîne à l'instant ; rien pour une chaîne en relâche ou fermée à cette heure.
+                    readonly property var aLAntenne: ligne.modelData.programmes.find(p => p.debut <= page.maintenant && page.maintenant < p.fin) || null
+                    width: page.colonne; height: parent.height
+                    color: survolChaine.hovered ? Jetons.surface2 : Jetons.surface
+                    // À la souris, la case de la chaîne vaut son programme en cours : elle le montre dans le panneau,
+                    // prêt à être regardé. La télécommande, elle, passe par les blocs de la grille.
+                    HoverHandler { id: survolChaine; enabled: caseChaine.aLAntenne !== null; cursorShape: Qt.PointingHandCursor }
+                    TapHandler {
+                        enabled: caseChaine.aLAntenne !== null
+                        onTapped: { page.choix = { numero: ligne.modelData.numero, debut: caseChaine.aLAntenne.debut }; boutonPrincipal.forceActiveFocus() }
+                    }
                     Texte { id: numero; x: 0.9 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 1.7 * Jetons.u
                         color: Jetons.texte2; font.features: ({ "tnum": 1 }); text: ligne.modelData.numero }
                     Rectangle { id: encreChaine; anchors { left: numero.right; leftMargin: 0.5 * Jetons.u; verticalCenter: parent.verticalCenter }

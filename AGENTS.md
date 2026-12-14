@@ -1319,3 +1319,10 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - **Recomposition à chaque fichier mesuré** : `mediaMesure` passe par la même attente de 2 s que les fiches ; le changement de profil recompose tout de suite par `profilsChanged`. Mesure : une recomposition coûte 50 ms pour 3 220 titres (sur le fil de l'interface), le reste (accueil, grille, lecture) moins de 1 ms une fois en cache.
 - Pages accueil, Chaînes, Films et Réglages ouvertes sur 3 220 titres : aucun avertissement QML.
 - **`test_actualisation` instable (une fois sur cinq dans la suite complète)** : l'essai fermait la base et effaçait son dossier pendant que le fil des vignettes sondait encore les fichiers copiés, puis sortait par l'arrêt ordinaire de Python avec un lecteur mpv ouvert. Il attend maintenant la fin des sondes et sort par `os._exit`, comme `test_bibliotheque` et l'appli. Le code non nul n'a pas été reproduit (0 sur 30 avant correction) ; la trace du fil de fond, vue 2 fois sur 30 avant, 0 sur 30 après. L'appli n'est pas concernée (`lancer.py` sort déjà par `os._exit`). `test_disparus` et `test_generiques` lancent aussi des parcours sans cette précaution, sur de faux fichiers : pas touchés.
+
+## 0.49.2 (2026-12-14) : case de la chaîne cliquable dans la grille (demande de Cédric)
+
+- Page Chaînes : un clic sur la case d'une chaîne (numéro et nom) choisit son programme en cours, comme un clic sur son bloc : le panneau le montre, le focus va au bouton « Prendre en cours de route ». Survol : fond `surface2` et main. Une chaîne en relâche ou fermée à cette heure n'a rien à choisir : sa case reste inerte. Souris seulement ; la télécommande passe toujours par les blocs.
+- Vu à l'écran (Bureau, clic sur « Jamais vus »). Pas vu : Canapé, chaîne en relâche.
+- Télécommande du téléphone : le QR code porte le code à six chiffres, scanner suffit à relier. Cédric a demandé de **garder ce comportement**.
+- Compilation d'essai de la 0.49.1 réussie (Windows, Linux, macOS), installeur Windows installé et lancé par Cédric : fonctionne.
