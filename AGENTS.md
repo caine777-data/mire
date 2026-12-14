@@ -1341,3 +1341,10 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - `Bibliotheque._reunir_series()` : sans épisode modèle sous le nom retenu, la fiche repart « à chercher ». Les bases existantes se corrigent seules au lancement (appel déjà en place).
 - Mesuré sur la base réelle de Cédric, en lecture seule : 7 219 épisodes, 87 à renommer, tous de Code Quantum, aucun autre titre touché. Pas rejoué dans l'appli sur sa base : à voir après installation (les saisons 2 à 5 reprennent la fiche de la saison 1 ; la fiche choisie à la main pour la saison 2 est remplacée par celle-ci).
 - Essais : trois cas dans `test_noms.py`.
+
+## 0.49.5 (2026-12-14) : plein écran (demande de Cédric : barre des tâches restée par-dessus sur un PC)
+
+- Les trois entrées (F11, double-clic sur l'image, bouton de la barre de lecture) passent par `Principal.basculerPleinEcran()`. En sortant, la fenêtre revient à son état d'avant : une fenêtre agrandie ne retombe plus en 1440×900.
+- Après le passage en plein écran, la fenêtre redemande le premier plan (`raise()`, `requestActivate()`) : Windows ne range sa barre des tâches que devant une fenêtre active qui couvre l'écran. **Cause supposée, défaut non reproduit ici** : à revoir sur le PC où c'est arrivé.
+- Mesuré à l'écran (2560×1440) : fenêtre → plein écran 2560×1440 → fenêtre 1440×900 ; agrandie → plein écran → agrandie.
+- Pas changé, à proposer : en mode Bureau, Échap pendant une vidéo arrête la lecture sans sortir du plein écran ; le bouton plein écran n'existe que dans le lecteur vidéo (ailleurs : F11).

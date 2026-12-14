@@ -87,7 +87,7 @@ Item {
         cursorShape: habillage.montre ? Qt.ArrowCursor : Qt.BlankCursor
         onPositionChanged: habillage.montrer()
         onClicked: { lecteur.basculerPause(); habillage.montrer() }
-        onDoubleClicked: hote.visibility = hote.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+        onDoubleClicked: hote.basculerPleinEcran()
     }
 
     // Haut : le retour à gauche, le logo d'antenne à droite. Le titre est dit par le synthé, à l'ouverture.
@@ -307,7 +307,7 @@ Item {
             }
             BoutonPicto { id: boutonSoiree; picto: "soiree"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; texte: hote.soiree ? "Soirée : en service" : "Soirée"; actif: hote.soiree; onClique: hote.soiree = !hote.soiree }
             BoutonPicto { id: boutonImageSon; picto: "image_son"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; texte: "Image et son"; actif: voletReglages.visible; onClique: { voletSuite.ouvert = false; voletReglages.visible = !voletReglages.visible } }
-            BoutonPicto { picto: "plein_ecran"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; texte: "Plein écran"; onClique: hote.visibility = hote.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }
+            BoutonPicto { picto: "plein_ecran"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; texte: "Plein écran"; onClique: hote.basculerPleinEcran() }
         }
     }
 }

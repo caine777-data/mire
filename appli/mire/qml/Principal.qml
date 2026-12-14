@@ -743,6 +743,18 @@ ApplicationWindow {
     // et c'est ici seulement qu'il est appliqué (sans effet si la sortie est déjà la bonne).
     // Clé vide : tout a pu changer (restauration d'une sauvegarde).
     Connections { target: reglages; function onRegle(cle) { if (cle === "sortie_son" || cle === "") lecteur.choisirSortieSon(reglages.valeur("sortie_son")) } }
+    // --- Plein écran : F11, double-clic sur l'image, bouton de la barre de lecture ---
+    // L'état d'avant (fenêtre ordinaire ou agrandie) : on y revient en sortant, une fenêtre agrandie ne rétrécit pas.
+    property int avantPleinEcran: Window.Windowed
+    function basculerPleinEcran() {
+        if (visibility === Window.FullScreen) { visibility = avantPleinEcran; return }
+        avantPleinEcran = visibility === Window.Maximized ? Window.Maximized : Window.Windowed
+        visibility = Window.FullScreen
+        // Windows ne range sa barre des tâches que devant une fenêtre active qui couvre tout l'écran. Si le
+        // passage se fait sans que la fenêtre soit au premier plan, la barre reste par-dessus et cache le bas
+        // de la barre de lecture, bouton de sortie compris : on redemande donc le premier plan.
+        Qt.callLater(function () { fenetre.raise(); fenetre.requestActivate() })
+    }
     function suivant() {
         if (rangFile + 1 < file.length) { rangFile++; lancer() }
         else arreterLecture()
@@ -857,7 +869,7 @@ ApplicationWindow {
     Shortcut { sequence: "Down"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible && !fenetre.telecommandeSurBarre; onActivated: fenetre.zapper(-1) }
     // Entrée (OK de la télécommande) passe le générique tant que le bouton est à l'écran.
     Shortcut { sequences: ["Return", "Enter"]; enabled: fenetre.dansGenerique && !voletReglages.visible && !fenetre.telecommandeSurBarre; onActivated: fenetre.passerGenerique() }
-    Shortcut { sequence: "F11"; onActivated: fenetre.visibility = fenetre.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }
+    Shortcut { sequence: "F11"; onActivated: fenetre.basculerPleinEcran() }
 
     FolderDialog {
         id: choixDossier
