@@ -1202,3 +1202,10 @@ Demandé par Cédric. Non publiée.
 - Vu à l'écran : rayon Musique vide en Bureau, Playlists vide en Canapé, « Pas de signal » sur un film dont le fichier manque. Pas vu : l'état d'attente, la recherche vide, la bibliothèque vide, une radio ou un morceau en panne, « Réessayer », le clavier dans la panne. Pas d'essai automatique du signal `echec`.
 - À savoir pour les essais d'écran : un fichier sur un lecteur absent met plusieurs secondes à échouer (`MIRE_DELAI_CAPTURE=12000`).
 - Pas fait (autres emplois prévus par l'audit) : source injoignable dans Réglages, chaîne en relâche, page « Sans fiche » vide.
+
+## 0.46.1 (2026-12-14) : fin des défauts de l'audit designer sans choix de dessin (I6, M1)
+
+- **I6** : en Canapé, nom de chaîne et titre du panneau des chaînes sur deux lignes, colonne des noms à 11 u (`PageChaines.qml`). Vu à l'écran.
+- **M1** : `Jetons.cheminNatif` écrit tous les chemins comme le système (Réglages, mire de réglage, fiche d'un titre). Vu dans Réglages, Bibliothèque. Pas fait : dossier parent seul dans la fiche, chemin complet au survol.
+- **I7** : rien à faire dans l'habillage du lecteur, il n'a aucune animation.
+- **Reste de l'audit designer, tout à faire valider par Cédric** : proposition B et I9 (lecteur en pictogrammes, maquette d'abord), I2 (formats d'image dans une rangée mêlée : une vidéo perso y ferait 26 u de large), M2 (libellés des cases de la mire de réglage), M4 (mini-mire d'un morceau sans pochette), M5 (« ‹ Films » en lien), M6 (champ de recherche réduit), M8 (thème clair). Sans choix mais pas faits : codec dans le volet « Image et son » (G4), régions pour le lecteur d'écran (M7).

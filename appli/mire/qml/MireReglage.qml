@@ -26,7 +26,7 @@ Rectangle {
     function sourcesDe(rayon) { return sources.filter(s => s.rayon === rayon) }
     // Ce que l'étape a déjà obtenu, en une ligne : « D:\Films · 42 titres ».
     function resume(rayon) {
-        return sourcesDe(rayon).map(s => s.chemin + " · " + s.nombre + (s.nombre > 1 ? " titres" : " titre")).join("\n")
+        return sourcesDe(rayon).map(s => Jetons.cheminNatif(s.chemin) + " · " + s.nombre + (s.nombre > 1 ? " titres" : " titre")).join("\n")
     }
     function aller(rang) {
         etape = Math.max(0, Math.min(nombreEtapes - 1, rang))

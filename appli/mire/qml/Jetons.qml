@@ -56,6 +56,8 @@ QtObject {
     // Vrai pendant qu'une carte est glissée : fait apparaître le volet des playlists.
     property bool glisse: false
 
+    // Un chemin écrit comme le système l'écrit : des barres obliques inversées sous Windows, partout dans l'appli.
+    function cheminNatif(chemin) { return Qt.platform.os === "windows" ? String(chemin || "").replace(/\//g, "\\") : String(chemin || "") }
     function duree(secondes) {
         const s = Math.max(0, Math.round(secondes)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60)
         const deux = n => String(n).padStart(2, "0")

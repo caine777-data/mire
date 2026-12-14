@@ -50,7 +50,6 @@ Item {
     property bool fichesActives: fiches.actives()
     function relireSources() { sources = bibliotheque.dossiers(); verifierSources() }
     // Mire garde ses chemins avec des barres obliques ; sous Windows, on les montre comme l'Explorateur.
-    function cheminLisible(chemin) { return Qt.platform.os === "windows" ? chemin.replace(/\//g, "\\") : chemin }
     function verifierSources() { reseau.verifierSources(sources.map(s => s.chemin)) }
     // Adresse matérielle retenue quand le poste répondait : c'est elle qui permet de le réveiller plus tard.
     function macConnue(hote) { reglages.version; return hote ? reglages.valeur("mac@" + hote.toLowerCase()) || "" : "" }
@@ -158,7 +157,7 @@ Item {
                         Rectangle { id: encre; width: 0.7 * Jetons.u; height: width; anchors.verticalCenter: parent.verticalCenter; color: Jetons.rayon(source.modelData.rayon).encre }
                         Column {
                             anchors { left: encre.right; leftMargin: 0.7 * Jetons.u; right: etat.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
-                            Texte { width: parent.width; text: page.cheminLisible(source.modelData.chemin); elide: Text.ElideMiddle }
+                            Texte { width: parent.width; text: Jetons.cheminNatif(source.modelData.chemin); elide: Text.ElideMiddle }
                             Texte { width: parent.width; color: source.introuvables > 0 ? Jetons.texte : Jetons.texte2; graisse: source.introuvables > 0 ? 700 : 400; taille: 0.87 * Jetons.u
                                 text: "Rayon " + source.modelData.rayon + " · " + source.modelData.nombre + (source.modelData.nombre > 1 ? " titres" : " titre")
                                     + (source.introuvables > 0 ? " · " + source.introuvables + " introuvables : vérifiez le dossier" : "") }
@@ -590,7 +589,7 @@ Item {
                 width: parent.width
                 Titre { text: "Bibliothèque"; bottomPadding: 0.6 * Jetons.u }
                 Texte { text: "Emplacement sur ce poste" }
-                Texte { width: parent.width; color: Jetons.texte2; text: application.dossierDonnees; elide: Text.ElideMiddle }
+                Texte { width: parent.width; color: Jetons.texte2; text: Jetons.cheminNatif(application.dossierDonnees); elide: Text.ElideMiddle }
                 Rubrique { text: "Sauvegarde" }
                 Note { width: parent.width; text: "Positions de lecture, playlists et réglages, copiés dans un dossier « Sauvegarde Mire » à l'endroit choisi (votre NAS, par exemple). Vos fichiers ne sont pas copiés." }
                 Item { width: 1; height: 0.8 * Jetons.u }
@@ -624,7 +623,7 @@ Item {
                 }
                 Rubrique { text: "Plusieurs postes" }
                 Note { width: parent.width; text: "Choisissez un dossier commun (sur votre NAS, par exemple), le même sur chaque poste. Mire y dépose ses positions de lecture et ses playlists à l'ouverture et à la fermeture, et reprend celles des autres postes : un film commencé au salon se reprend au bureau. Chaque poste garde sa propre bibliothèque." }
-                Texte { visible: synchro.dossier !== ""; width: parent.width; color: Jetons.texte2; text: synchro.dossier; elide: Text.ElideMiddle; topPadding: 0.6 * Jetons.u }
+                Texte { visible: synchro.dossier !== ""; width: parent.width; color: Jetons.texte2; text: Jetons.cheminNatif(synchro.dossier); elide: Text.ElideMiddle; topPadding: 0.6 * Jetons.u }
                 Item { width: 1; height: 0.8 * Jetons.u }
                 Row {
                     spacing: 0.6 * Jetons.u

@@ -15,7 +15,7 @@ Item {
     readonly property int pasGraduation: 30
     // Environ trois heures au bureau ; deux en canapé, où chaque bloc doit rester lisible à trois mètres.
     readonly property int fenetreMin: Jetons.canape ? 120 : 180
-    readonly property real colonne: (Jetons.canape ? 10.5 : 15) * Jetons.u
+    readonly property real colonne: (Jetons.canape ? 11 : 15) * Jetons.u
     readonly property int rafraichirMs: 30000
 
     property real maintenant: 0
@@ -115,7 +115,8 @@ Item {
                             + (panneau.ligne.origine ? " : " + page.minuscule(panneau.ligne.origine) : "")
                     }
                 }
-                Texte { width: parent.width; taille: 1.3 * Jetons.u; graisse: 700; text: panneau.p.titre }
+                Texte { width: parent.width; taille: 1.3 * Jetons.u; graisse: 700; text: panneau.p.titre
+                    wrapMode: Jetons.canape ? Text.WordWrap : Text.NoWrap; maximumLineCount: Jetons.canape ? 2 : 1 }
                 Texte { width: parent.width; color: Jetons.texte2; text: panneau.p.precision + " · " + panneau.annonce }
             }
             Row {
@@ -245,7 +246,9 @@ Item {
                     Column {
                         id: nomChaine
                         anchors { left: encreChaine.right; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 0.7 * Jetons.u; rightMargin: 0.6 * Jetons.u }
-                        Texte { width: parent.width; text: ligne.modelData.nom }
+                        // En Canapé, deux lignes : à trois mètres, un nom coupé se lit comme une faute.
+                        Texte { width: parent.width; text: ligne.modelData.nom
+                            wrapMode: Jetons.canape ? Text.WordWrap : Text.NoWrap; maximumLineCount: Jetons.canape ? 2 : 1 }
                         // En canapé la colonne se resserre : l'origine de la chaîne se lit dans le panneau.
                         Texte { width: parent.width; visible: !Jetons.canape; color: Jetons.texte2; taille: 0.8 * Jetons.u
                             wrapMode: Text.WordWrap; elide: Text.ElideNone; text: ligne.modelData.origine }

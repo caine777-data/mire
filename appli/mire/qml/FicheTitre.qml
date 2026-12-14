@@ -131,7 +131,7 @@ Item {
                         rowSpacing: 0.7 * Jetons.u
                         width: parent.width
                         Texte { color: Jetons.texte2; text: "Emplacement" }
-                        Texte { width: parent.width - 11 * Jetons.u; text: page.f.dossier || ""; elide: Text.ElideMiddle }
+                        Texte { width: parent.width - 11 * Jetons.u; text: Jetons.cheminNatif(page.f.dossier); elide: Text.ElideMiddle }
                         // Même hauteur que le bouton voisin, pour que le libellé reste sur sa ligne.
                         Texte { visible: page.enLigne; color: Jetons.texte2; text: "Fiche en ligne"; height: 2.9 * Jetons.u; verticalAlignment: Text.AlignVCenter }
                         // Flow : en canapé, le bouton passe sous la phrase au lieu de sortir de l'écran.
