@@ -1140,3 +1140,12 @@ Validé par Cédric (« Oui, applique »). Non publiée. Règle posée : **les e
 - `PaveCode.qml` : un code refusé fait trembler les cases une fois (rien si `application.mouvementReduit`).
 - `QuiRegarde.qml` : tuiles neutres, initiale blanche sur `surface2` ; le profil enfant porte un filet de mire (`Barres`) sous sa pastille.
 - Vu à l'écran : « Qui regarde ? », source en ligne, refus dans Famille. NON VU : source injoignable ou endormie (carré barré), refus et tremblement du pavé, mode Canapé. 22 essais conformes sur 22.
+
+## 0.44.5 (2026-12-14) : suite de l'audit développeur (I1, I2, I7)
+
+Demandé par Cédric. Non publiée.
+
+- **I7, CI** : `release` attend `build-windows` ET `build-linux` (c'est Linux qui joue les essais : des essais en échec bloquent la publication) et ne part que de `main`. `pyinstaller==6.22.3` et `certifi==2026.11.20` figés (versions du venv local). PAS FAIT : essais dans le job Windows, `--require-hashes`, Python et `windows-latest` flottants.
+- **I2, profil enfant et téléphone** : `bibliotheque.permis(chemin)` (lit `presents`) remplace `infos` pour les actions `lire` et `suite` ; `infos` décrit tout titre connu, elle ne vaut pas permission. L'action `chaine` est refusée au profil enfant. `Partage.oublier()` vide le relevé clé → chemin sur `profilsChanged` et `restauree` (lancer.py et serveur.py). Code parental : `profils.GardeDuCode`, 3 codes faux ferment le pavé 30 s, délai doublé ensuite (plafond 1 h), en mémoire ; `bibliotheque.attenteCodeParental()`, message dans `QuiRegarde.qml`. PAS FAIT (e) : les positions notées depuis la page du téléphone vont toujours au profil actif du poste.
+- **I1, restauration** : `sauvegarde.defaut_de` contrôle la source en lecture seule (`quick_check`, tables `medias`, `playlists`, `dossiers`) ; `sauvegarde.garder_avant_restauration` met la base en cours dans `sauvegardes\avant-restauration.sqlite` (une seule, remplacée à chaque fois). Sans ces deux étapes, rien n'est écrasé. Cette copie paraît en tête des sauvegardes dans Réglages, « Bibliothèque » : « Revenir au moment d'avant la dernière restauration ».
+- Essais ajoutés dans `test_profils.py` et `test_bibliotheque.py`. 22 conformes sur 22. NON VU à l'écran : le message d'attente du pavé, le bouton de retour avant restauration ; les actions du téléphone sous profil enfant n'ont été vérifiées que par `permis`, pas par un vrai téléphone.

@@ -117,8 +117,10 @@ Rectangle {
         anchors.centerIn: parent
         invite: ecran.enAttente ? "Code parental, pour passer à " + ecran.enAttente.nom : ""
         onComplet: code => {
-            if (bibliotheque.codeParentalJuste(code)) ecran.choisi(ecran.enAttente.id)
-            else refuser("Ce n'est pas le bon code.")
+            if (bibliotheque.codeParentalJuste(code)) { ecran.choisi(ecran.enAttente.id); return }
+            // Après plusieurs codes faux, le pavé se ferme un moment (voir profils.GardeDuCode).
+            const attente = bibliotheque.attenteCodeParental()
+            refuser(attente > 0 ? "Trop de codes faux. Nouvel essai possible dans " + (attente >= 60 ? Math.ceil(attente / 60) + " min." : attente + " s.") : "Ce n'est pas le bon code.")
         }
         onAbandon: { ecran.enAttente = null; Qt.callLater(ecran.prendreFocus) }
     }

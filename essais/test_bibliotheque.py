@@ -89,7 +89,19 @@ def main() -> int:
         biblio._base.execute("DELETE FROM elements")
         biblio._base.execute("DELETE FROM playlists")
         biblio._base.commit()
+        # Un fichier qui n'est pas une base de Mire est refusé avant tout écrasement.
+        intrus = racine / "intrus"
+        intrus.mkdir()
+        (intrus / "mire.sqlite").write_bytes(b"ceci n'est pas une base")
+        avant = biblio._base.execute("SELECT COUNT(*) FROM medias").fetchone()[0]
+        message = biblio.restaurer(QUrl.fromLocalFile(str(intrus)))
+        if "Rien n'a été changé" not in message or biblio._base.execute("SELECT COUNT(*) FROM medias").fetchone()[0] != avant:
+            echecs.append(f"Restauration d'un fichier étranger : {message}")
         biblio.restaurer(QUrl.fromLocalFile(str(depot)))
+        # La base d'avant restauration (playlists effacées) est gardée et proposée en tête de liste.
+        proposees = biblio.sauvegardesAuto()
+        if not proposees or "avant" not in proposees[0]["jour"]:
+            echecs.append(f"Base d'avant restauration non proposée : {proposees[:1]}")
         biblio.ouvrirPlaylist(identifiant)
         if biblio.cheminsPlaylist() != chemins_episodes[:2]:
             echecs.append(f"Restauration : playlist relue {biblio.cheminsPlaylist()}")

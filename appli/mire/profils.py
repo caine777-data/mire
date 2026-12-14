@@ -15,8 +15,10 @@ Ce module ne connaît que la base SQLite : il se teste sans Qt (voir essais/test
 
 import hashlib
 import json
+import math
 import secrets
 import sqlite3
+import time
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS profils (
@@ -31,6 +33,11 @@ CREATE TABLE IF NOT EXISTS code_parental (sel TEXT NOT NULL, empreinte TEXT NOT 
 LONGUEUR_MAX = 16                   # au-delà, le prénom ne tient plus dans la colonne
 PROFILS_MAX = 6                     # une famille : l'écran « Qui regarde ? » tient sur une rangée
 CHIFFRES_DU_CODE = 4
+# Quatre chiffres, c'est dix mille codes : sans frein, un enfant patient les essaie tous, à commencer par les dates
+# d'anniversaire. Après quelques codes faux le pavé se ferme, et de plus en plus longtemps.
+CODES_FAUX_TOLERES = 3
+PREMIERE_ATTENTE_S = 30
+ATTENTE_MAX_S = 3600
 # Un titre a un état à ranger dès qu'une de ces trois colonnes n'est plus à zéro.
 A_UN_ETAT = "position > 0 OR vu > 0 OR lu_le > 0"
 
@@ -172,6 +179,35 @@ def poser_code(base: sqlite3.Connection, code: str) -> None:
         sel = secrets.token_hex(8)
         base.execute("INSERT INTO code_parental VALUES (?, ?)", (sel, _empreinte(code, sel)))
     base.commit()
+
+
+class GardeDuCode:
+    """Le frein du code parental : compte les codes faux et dit combien de temps attendre avant le prochain essai.
+
+    Tenu en mémoire : relancer Mire le remet à zéro, mais relancer coûte plus de temps qu'attendre.
+    """
+
+    def __init__(self, horloge=time.monotonic) -> None:
+        self._horloge = horloge
+        self._faux = 0
+        self._ferme_jusqu_a = 0.0
+        self._attente_s = PREMIERE_ATTENTE_S
+
+    def attente(self) -> int:
+        """Secondes à attendre avant le prochain essai ; 0 si le pavé est ouvert."""
+        reste = self._ferme_jusqu_a - self._horloge()
+        return math.ceil(reste) if reste > 0 else 0
+
+    def noter(self, juste: bool) -> None:
+        """À appeler après chaque code examiné. Un code juste remet le frein à zéro."""
+        if juste:
+            self._faux, self._attente_s = 0, PREMIERE_ATTENTE_S
+            return
+        self._faux += 1
+        if self._faux >= CODES_FAUX_TOLERES:
+            self._faux = 0
+            self._ferme_jusqu_a = self._horloge() + self._attente_s
+            self._attente_s = min(2 * self._attente_s, ATTENTE_MAX_S)
 
 
 def code_juste(base: sqlite3.Connection, code: str) -> bool:

@@ -182,6 +182,8 @@ def main() -> int:
                                  "recherche": lambda texte: {"resultats": resultats_pour_telephone(bibliotheque, texte)},
                                  "suite": lambda _texte: {"suite": suite_pour_telephone(bibliotheque, telecommande.suite())}}
     partage = Partage(bibliotheque.base, bibliotheque.noterPosition, lambda: reglages.valeur("partage") == "oui")
+    for signal in (bibliotheque.profilsChanged, bibliotheque.restauree):
+        signal.connect(partage.oublier)
     telecommande.fournisseurs.update(partage.fournisseurs())
 
     def suivre_seuil_vu() -> None:

@@ -381,6 +381,7 @@ class Bibliotheque(QObject):
         self._dossier_vignettes.mkdir(parents=True, exist_ok=True)
         deja_la = (dossier_donnees / "mire.sqlite").is_file()
         self._base = sqlite3.connect(dossier_donnees / "mire.sqlite")
+        self._garde_code = profils.GardeDuCode()
         self._base.row_factory = sqlite3.Row
         if deja_la:
             # Avant toute retouche du schéma : si une mise à jour abîme la base, la copie d'avant existe.
@@ -1397,7 +1398,25 @@ class Bibliotheque(QObject):
 
     @Slot(str, result=bool)
     def codeParentalJuste(self, code: str) -> bool:
-        return profils.code_juste(self._base, code)
+        """Vrai si le code est le bon. Pendant une attente (voir attenteCodeParental), tout code est refusé sans être examiné."""
+        if self._garde_code.attente():
+            return False
+        juste = profils.code_juste(self._base, code)
+        self._garde_code.noter(juste)
+        return juste
+
+    @Slot(result=int)
+    def attenteCodeParental(self) -> int:
+        """Secondes à attendre avant de pouvoir essayer un code, après plusieurs codes faux ; 0 sinon."""
+        return self._garde_code.attente()
+
+    @Slot(str, result=bool)
+    def permis(self, chemin: str) -> bool:
+        """Vrai si le profil en cours a le droit de lire ce titre. À demander avant toute lecture venue du réseau.
+
+        « infos » décrit tout titre connu, rayons interdits compris : elle ne doit pas servir de permission.
+        """
+        return self._base.execute("SELECT 1 FROM presents WHERE chemin = ?", (chemin,)).fetchone() is not None
 
     @Slot(str, result=str)
     def poserCodeParental(self, code: str) -> str:
@@ -1841,8 +1860,11 @@ class Bibliotheque(QObject):
     @Slot(result="QVariantList")
     def sauvegardesAuto(self) -> list[dict]:
         """Les sauvegardes automatiques, la plus récente d'abord, pour la page Réglages : fichier et jour en clair."""
-        return [{"fichier": str(s["fichier"]), "jour": sauvegarde.jour_en_clair(s["jour"])}
-                for s in sauvegarde.liste(self._dossier_donnees / sauvegarde.DOSSIER)]
+        dossier = self._dossier_donnees / sauvegarde.DOSSIER
+        connues = [{"fichier": str(s["fichier"]), "jour": sauvegarde.jour_en_clair(s["jour"])} for s in sauvegarde.liste(dossier)]
+        # En tête : la base d'avant la dernière restauration, pour revenir sur une restauration malheureuse.
+        avant = dossier / sauvegarde.NOM_AVANT_RESTAURATION
+        return ([{"fichier": str(avant), "jour": "moment d'avant la dernière restauration"}] if avant.is_file() else []) + connues
 
     @Slot(str, result=str)
     def revenirASauvegarde(self, fichier: str) -> str:
@@ -1853,7 +1875,23 @@ class Bibliotheque(QObject):
         return self._reprendre_base(Path(fichier), None, autre_poste=False)
 
     def _reprendre_base(self, fichier_base: Path, fichier_reglages: Path | None, autre_poste: bool) -> str:
-        """Recopie une base sauvegardée par-dessus la base ouverte, puis relit tout. Rend un message pour l'écran."""
+        """Recopie une base sauvegardée par-dessus la base ouverte, puis relit tout. Rend un message pour l'écran.
+
+        Rien n'est écrasé avant deux précautions : la source est contrôlée (une base étrangère ou tronquée
+        est refusée), et la base en cours est mise de côté, pour pouvoir revenir en arrière.
+        """
+        defaut = sauvegarde.defaut_de(fichier_base)
+        if defaut:
+            return f"{defaut} Rien n'a été changé."
+        dossier_sauvegardes = self._dossier_donnees / sauvegarde.DOSSIER
+        # Revenir à la base d'avant restauration : on ne peut pas la remplacer pendant qu'on la relit.
+        if fichier_base != dossier_sauvegardes / sauvegarde.NOM_AVANT_RESTAURATION:
+            try:
+                self._base.commit()
+                sauvegarde.garder_avant_restauration(self._base, dossier_sauvegardes)
+            except (OSError, sqlite3.Error) as erreur:
+                journal.warning("Copie avant restauration impossible : %s", erreur)
+                return "La bibliothèque en cours n'a pas pu être mise de côté (disque plein ?). Rien n'a été changé."
         try:
             copie = sqlite3.connect(fichier_base)
             try:

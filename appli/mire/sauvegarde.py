@@ -18,6 +18,10 @@ SUFFIXE = ".sqlite"
 SUFFIXE_PARTIEL = ".partiel"    # une copie interrompue ne doit jamais passer pour une sauvegarde
 FORMAT_JOUR = "%Y-%m-%d"
 A_GARDER = 5
+# La base telle qu'elle était juste avant la dernière restauration : une seule, remplacée à chaque restauration.
+# Son nom n'a pas de date : la liste des sauvegardes du jour ne la compte pas et ne l'efface pas.
+NOM_AVANT_RESTAURATION = "avant-restauration.sqlite"
+TABLES_ATTENDUES = frozenset({"medias", "playlists", "dossiers"})    # sans elles, ce n'est pas une base de Mire
 MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
 
 
@@ -43,8 +47,15 @@ def faire(base: sqlite3.Connection, dossier: Path, jour: date) -> Path | None:
     cible = dossier / f"{PREFIXE}{jour.strftime(FORMAT_JOUR)}{SUFFIXE}"
     if cible.is_file():
         return None
-    dossier.mkdir(parents=True, exist_ok=True)
-    # On écrit sous un nom provisoire : une coupure en pleine copie ne laisse pas une sauvegarde tronquée.
+    _copier(base, cible)
+    for ancienne in liste(dossier)[A_GARDER:]:
+        ancienne["fichier"].unlink(missing_ok=True)
+    return cible
+
+
+def _copier(base: sqlite3.Connection, cible: Path) -> None:
+    """Copie la base vers ce fichier, sous un nom provisoire d'abord : une coupure ne laisse pas une copie tronquée."""
+    cible.parent.mkdir(parents=True, exist_ok=True)
     provisoire = cible.with_suffix(SUFFIXE_PARTIEL)
     provisoire.unlink(missing_ok=True)
     copie = sqlite3.connect(provisoire)
@@ -54,9 +65,36 @@ def faire(base: sqlite3.Connection, dossier: Path, jour: date) -> Path | None:
     finally:
         copie.close()
     provisoire.replace(cible)
-    for ancienne in liste(dossier)[A_GARDER:]:
-        ancienne["fichier"].unlink(missing_ok=True)
+
+
+def garder_avant_restauration(base: sqlite3.Connection, dossier: Path) -> Path:
+    """Met de côté la base en cours avant qu'une restauration l'écrase. Lève OSError ou sqlite3.Error en cas d'échec."""
+    cible = dossier / NOM_AVANT_RESTAURATION
+    _copier(base, cible)
     return cible
+
+
+def defaut_de(fichier: Path) -> str:
+    """Pourquoi ce fichier ne peut pas être restauré, en clair pour l'utilisateur ; "" s'il est bon.
+
+    Ouvert en lecture seule : contrôler une sauvegarde ne doit jamais la modifier.
+    """
+    try:
+        source = sqlite3.connect(f"{fichier.resolve().as_uri()}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return "Ce fichier ne s'ouvre pas."
+    try:
+        etat = source.execute("PRAGMA quick_check").fetchone()
+        tables = {ligne[0] for ligne in source.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    except sqlite3.Error:
+        return "Ce fichier n'est pas une base lisible : il est peut-être incomplet."
+    finally:
+        source.close()
+    if etat is None or etat[0] != "ok":
+        return "Cette sauvegarde est abîmée."
+    if not TABLES_ATTENDUES <= tables:
+        return "Ce fichier n'est pas une bibliothèque de Mire."
+    return ""
 
 
 def jour_en_clair(jour: date) -> str:

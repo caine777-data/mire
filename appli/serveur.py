@@ -97,6 +97,8 @@ def main() -> int:
     synchro = Synchro(bibliotheque, reglages, arguments.donnees)
     telecommande = Telecommande(arguments.donnees, DOSSIER / "mire", reglages, hote=arguments.hote)
     partage = Partage(bibliotheque.base, bibliotheque.noterPosition, lambda: True)
+    for signal in (bibliotheque.profilsChanged, bibliotheque.restauree):
+        signal.connect(partage.oublier)
     telecommande.fournisseurs = {"chaines": lambda _texte: {"chaines": chaines_pour_telephone(chaines)},
                                  "recherche": lambda texte: {"resultats": resultats_pour_telephone(bibliotheque, texte)},
                                  # Pas de lecteur ici, donc pas de file « À suivre ».

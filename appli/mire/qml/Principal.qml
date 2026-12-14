@@ -36,13 +36,15 @@ ApplicationWindow {
             else if (action === "piste_son") lecteur.pisteSonSuivante()
             else if (action === "sous_titres") lecteur.sousTitresSuivants()
             else if (action === "generique" && fenetre.dansGenerique) fenetre.passerGenerique()
-            else if (action === "chaine") fenetre.ouvrirChaine(parseInt(valeur) || 0, -1)
+            // Les Chaînes sont cachées au profil enfant : le téléphone ne les ouvre pas non plus.
+            else if (action === "chaine") { if (!fenetre.profilEnfant) fenetre.ouvrirChaine(parseInt(valeur) || 0, -1) }
             else if (action === "soiree") fenetre.soiree = !fenetre.soiree
             else if (action === "suite") fenetre.mettreALaSuite(valeur)
             else if (action === "suite_monter") fenetre.monterDansLaSuite(parseInt(valeur))
             else if (action === "suite_retirer") fenetre.retirerDeLaSuite(parseInt(valeur))
             // Le téléphone renvoie l'identifiant reçu de la recherche : on ne lit que ce que la bibliothèque connaît.
-            else if (action === "lire" && bibliotheque.infos(valeur).chemin !== undefined) fenetre.lire([valeur], 0)
+            // « permis » et non « infos » : un titre d'un rayon interdit au profil en cours est connu, mais ne se lit pas.
+            else if (action === "lire" && bibliotheque.permis(valeur)) fenetre.lire([valeur], 0)
             fenetre.publierEtat()
         }
     }
@@ -334,7 +336,7 @@ ApplicationWindow {
     property var aSuivre: []
     onASuivreChanged: telecommande.publierSuite(aSuivre)
     function mettreALaSuite(chemin) {
-        if (bibliotheque.infos(chemin).chemin === undefined) return
+        if (!bibliotheque.permis(chemin)) return
         // Rien ne joue : « à la suite » de rien, c'est maintenant.
         if (lecteur.chemin === "") lire([chemin], 0)
         else aSuivre = aSuivre.concat([chemin])

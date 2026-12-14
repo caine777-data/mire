@@ -77,7 +77,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
-          python -m pip install pyinstaller
+          python -m pip install pyinstaller==6.22.3
 
       - name: Récupérer libmpv et vérifier son empreinte
         env:
@@ -280,7 +280,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
-          python -m pip install pyinstaller
+          python -m pip install pyinstaller==6.22.3
 
       # Tous les essais/test_*.py, chacun dans son processus (voir essais/tout.py), avant de compiler : une régression
       # se voit ici plutôt que chez l'utilisateur. Ceux qui lisent une vidéo d'essai sont passés (elles ne sont pas
@@ -393,7 +393,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
-          python -m pip install pyinstaller
+          python -m pip install pyinstaller==6.22.3
 
       - name: Poser la clé TMDB
         env:
@@ -479,9 +479,11 @@ jobs:
 
   # ───────────────────────────── Publication ─────────────────────────────
   release:
-    needs: [build-windows]
+    # La publication attend aussi le job Linux : c'est lui qui joue les essais. Des essais en échec bloquent donc la publication.
+    needs: [build-windows, build-linux]
     runs-on: ubuntu-latest
-    if: inputs.version != '' && inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer'
+    # Seule la branche main publie : une branche d'essai ne doit jamais partir chez les utilisateurs.
+    if: github.ref == 'refs/heads/main' && inputs.version != '' && inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer'
     steps:
       # Le checkout d'abord : il nettoie le dossier de travail, donc les artefacts s'il venait après.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # actions/checkout@v4, relevé le 2026-12-14

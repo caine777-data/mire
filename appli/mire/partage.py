@@ -100,6 +100,11 @@ class Partage:
         self._ouvert = ouvert                       # le réglage « partage », relu à chaque demande
         self._chemins: dict[str, str] = {}          # clé -> chemin, redressé quand une clé manque
 
+    def oublier(self) -> None:
+        """Vide le relevé des clés. À appeler quand ce qu'on a le droit de voir change (autre profil, base restaurée) :
+        sans cela, une adresse retenue sous un profil adulte servirait encore le fichier au profil enfant."""
+        self._chemins = {}
+
     def chemin_de(self, cle: str) -> str:
         """Le chemin du titre qui porte cette clé ; vide si elle est inconnue ou si le fichier a disparu."""
         if len(cle) != LONGUEUR_CLE:

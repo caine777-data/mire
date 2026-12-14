@@ -85,6 +85,25 @@ def main() -> int:
         controler(biblio.poserCodeParental("4821") == "" and biblio.aUnCodeParental(), "pose du code")
         controler(biblio.codeParentalJuste("4821") and not biblio.codeParentalJuste("4822"), "seul le bon code passe")
         controler("4821" not in str(base.execute("SELECT * FROM code_parental").fetchone()[:]), "le code n'est pas gardé en clair")
+        # Frein : au troisième code faux le pavé se ferme, même au bon code ; il rouvre après l'attente, qui double ensuite.
+        instant = [0.0]
+        garde = profils.GardeDuCode(horloge=lambda: instant[0])
+        for _ in range(profils.CODES_FAUX_TOLERES):
+            garde.noter(False)
+        controler(garde.attente() == profils.PREMIERE_ATTENTE_S, "trois codes faux ferment le pavé")
+        instant[0] += profils.PREMIERE_ATTENTE_S
+        controler(garde.attente() == 0, "le pavé rouvre après l'attente")
+        for _ in range(profils.CODES_FAUX_TOLERES):
+            garde.noter(False)
+        controler(garde.attente() == 2 * profils.PREMIERE_ATTENTE_S, "l'attente double à la salve suivante")
+        biblio.codeParentalJuste("0001"), biblio.codeParentalJuste("0002")     # avec celui d'au-dessus : trois codes faux
+        controler(biblio.attenteCodeParental() > 0 and not biblio.codeParentalJuste("4821"), "pavé fermé : le bon code est refusé aussi")
+        biblio._garde_code = profils.GardeDuCode()
+        # Permission de lire : un titre hors des rayons du profil enfant est connu, mais pas permis.
+        controler(biblio.permis(FILM) and biblio.infos(FILM) != {}, "profil adulte : le film est permis")
+        biblio.choisirProfil(lea, {})
+        controler(not biblio.permis(FILM) and biblio.infos(FILM) != {} and biblio.permis(DESSIN_ANIME), "profil enfant : le film est connu mais pas permis")
+        biblio.choisirProfil(cedric, {})
         controler(biblio.poserCodeParental("") == "" and not biblio.aUnCodeParental(), "retrait du code")
 
         # Synchronisation : les positions d'un autre poste ne sont retenues que pour le profil du même prénom.
