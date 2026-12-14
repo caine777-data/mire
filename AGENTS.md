@@ -1162,3 +1162,15 @@ Demandé par Cédric. Non publiée.
 - **C3** : `synchro.integrer` valide chaque entrée (quatre nombres, bornes, `lu_le` au plus demain), annule le poste entier en cas d'échec.
 - **C4** : délai de socket 30 s (1 h pendant l'envoi d'un fichier), 416 sur `Range` illisible, `telecommande.json` écrit par fichier provisoire, relevé du partage au plus toutes les 5 s sur clé inconnue. Pas fait : plafond de fils, mention « HTTP en clair » dans Réglages (texte à proposer).
 - **Restent, à décider par Cédric** : I9 (clé TMDB), C5 (blocage à distance dans une appli publique), I8 publication des trois systèmes. **Restent, sans urgence** : C1 (essais QML), C6 (découper `bibliotheque.py`, plan à proposer d'abord).
+
+## 0.45.0 (2026-12-14) : l'accueil devient l'antenne (audit designer, proposition A et défaut I1)
+
+- **Validé par Cédric sur maquette** avant d'être codé.
+- `qml/PageAccueil.qml` réécrit : horloge d'antenne (heure de `chaines.minute()`, donc figée par `MIRE_HEURE` ; deux-points qui battent, fixes en mouvement réduit) et date (`chaines.jourDit()`) à la place du titre d'écran ; rangées « En ce moment », « À suivre » (l'ancien « Reprendre », qui contenait déjà les épisodes suivants), « Ajoutés récemment », « Films », « Séries », « Vidéos perso ». Composants internes `EnTete` (titre 1,05 u sous un filet), `Rangee`, `FonduDroit`. Plus aucune rangée ne prend la taille d'un titre d'écran.
+- `qml/TuileAntenne.qml` (nouveau) : image du titre en cours, cartouche noir, filet à l'encre de la chaîne, jauge du temps écoulé en blanc de crête, heure de fin. Clic ou Entrée : `hote.ouvrirChaine(numero, -1)` ; clic droit ou touche Menu : « Prendre en cours de route » / « Depuis le début ».
+- `chaines.enCeMoment()` : une entrée par chaîne à l'antenne, cinq au plus ; une chaîne en relâche ou fermée à cette heure n'y figure pas. Le profil enfant est respecté sans code de plus (les chaînes se composent depuis la vue `presents`).
+- `bibliotheque._apercu(rayon)` et les modèles `modele_films`, `modele_series`, `modele_perso` (exposés `modeleFilms`, etc.) : films non vus les plus récents, une carte par série, dernières vidéos perso tournées. Pas de rangée Musique (il faudrait des cartes d'album).
+- Focus : `pageAccueil.rangees()`, `premiereRangee()`, `entrer()`, `voisine()` ; `Principal.qml` n'adresse plus les listes par leur nom.
+- Vu à l'écran (jeu en base sans fichiers, 21 h 07) : Bureau, Canapé, descente au clavier de rangée en rangée. **Pas vu** : le lancement d'une chaîne depuis une tuile (pas de vrais fichiers), le menu de la tuile, le profil enfant, la bibliothèque vide avec l'horloge.
+- Défaut connu, d'avant : en Canapé, le cadre de focus de la première carte d'une rangée est rogné à gauche.
+- **Outil d'essai** : le dossier `outils` du scratchpad et plusieurs jeux d'essai ont disparu en cours de session (nettoyage du dossier temporaire). `essai.sh` a été refait ; jeu actuel : `don_ant` (46 titres en base, sans fichiers).

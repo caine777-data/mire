@@ -485,8 +485,8 @@ ApplicationWindow {
     // --- Fiche des raccourcis (F1 ou « ? ») : voir FicheRaccourcis.qml. ---
     property bool aideOuverte: false
     function focusSousBandeau() {
-        if (pageAccueil.listeReprendre.count > 0) pageAccueil.listeReprendre.forceActiveFocus()
-        else if (pageAccueil.listeRecents.count > 0) pageAccueil.listeRecents.forceActiveFocus()
+        const rangee = pageAccueil.premiereRangee()
+        if (rangee) pageAccueil.entrer(rangee)
     }
     function ouvrirRecent(chemin) {
         // Une saison arrivée d'un coup tient en une carte : elle mène à la série, dans son rayon.
@@ -540,7 +540,7 @@ ApplicationWindow {
         if (enFrise) { pageRayon.frisePerso.entrer(); return }
         if (vue === "reglages") { premierFocus(pageReglages); return }
         if (vue === "playlists") { premierFocus(vuePlaylists); return }
-        const cible = vue !== "accueil" ? (pageRayon.grille.visible ? pageRayon.grille : null) : pageAccueil.listeReprendre.count > 0 ? pageAccueil.listeReprendre : pageAccueil.listeRecents
+        const cible = vue !== "accueil" ? (pageRayon.grille.visible ? pageRayon.grille : null) : pageAccueil.premiereRangee()
         if (!cible || cible.count === 0) return
         // Une vue qui n'a encore rien de sélectionné avalerait le premier appui sans rien montrer.
         // De même une sélection restée au-delà de la fin, après un rechargement.

@@ -268,7 +268,7 @@ def main() -> int:
     contexte.setContextProperty("radios", radios)
     contexte.setContextProperty("telecommande", telecommande)
     contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES), "dossierJournal": QUrl.fromLocalFile(str(dossier_journal)).toString(), "mouvementReduit": mouvement_reduit(), "ouverture": mode_ouverture(str(reglages.valeur("ouverture")))})
-    for nom in ("rayon", "reprendre", "recents", "elements", "playlists"):
+    for nom in ("rayon", "reprendre", "recents", "films", "series", "perso", "elements", "playlists"):
         contexte.setContextProperty("modele" + nom.capitalize(), getattr(bibliotheque, "modele_" + nom))
     contexte.setContextProperty("essai", {
         "capture": os.environ.get("MIRE_CAPTURE", ""),

@@ -85,6 +85,14 @@ def main() -> int:
         assert not any("Maigret\\S0" in chemin for chemin in recents), "les épisodes réunis ne reparaissent pas un par un"
         carte = biblio.modele_recents._lignes[2]
         assert carte["sousTitre"] == "8 nouveaux épisodes", carte["sousTitre"]
+        # --- Une rangée par rayon : les films pas encore vus, et une carte par série ---
+        films = chemins(biblio.modele_films)
+        assert films[0] == "F:\\Film neuf.mkv", films
+        vus = {ligne[0] for ligne in base.execute("SELECT chemin FROM medias WHERE rayon = 'Films' AND vu = 1")}
+        assert not vus & set(films), "un film déjà vu n'est pas proposé sur l'accueil"
+        series = chemins(biblio.modele_series)
+        assert series[:2] == [PREFIXE_SERIE + "Columbo", PREFIXE_SERIE + "Maigret"] and len(series) == len(set(series)), series
+        assert biblio.modele_series._lignes[1]["sousTitre"] == "9 épisodes", biblio.modele_series._lignes[1]
 
         # --- Index : posés, et suivis par les requêtes qu'ils visent ---
         noms = {ligne["name"] for ligne in base.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}

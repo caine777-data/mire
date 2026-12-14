@@ -50,6 +50,7 @@ EPISODES_MIN_MARATHON = 4
 TITRES_MIN_CE_JOUR_LA = 2
 # Pris en route à moins d'une minute du début : autant commencer au début.
 SEUIL_DEBUT_S = 60
+TUILES_EN_CE_MOMENT_MAX = 5      # rangée « En ce moment » de l'accueil : au-delà, la page Chaînes fait mieux
 
 # Jours d'émission, comptés comme datetime.weekday() : lundi = 0.
 JOURS_MARATHON = (5, 6)
@@ -527,6 +528,27 @@ class Chaines(QObject):
             lignes.append({"numero": chaine.numero, "nom": chaine.nom, "origine": chaine.origine, "encre": chaine.encre,
                            "perso": chaine.perso, "relache": relache, "programmes": programmes})
         return lignes
+
+    @Slot(result="QVariantList")
+    def enCeMoment(self) -> list[dict]:
+        """Ce qui passe à cet instant, pour l'accueil : une entrée par chaîne à l'antenne, dans l'ordre des numéros.
+
+        Une chaîne en relâche ou fermée à cette heure n'y figure pas : il n'y a rien à y prendre en route.
+        « chemin » est le fichier en cours de lecture (celui dont l'accueil montre l'image).
+        """
+        jour = self._horloge().date()
+        instant = self.minute() * MINUTE_S
+        en_cours = []
+        for chaine in self.du_jour(jour):
+            passage = passage_a(chaine, instant) if chaine.emet(jour) else None
+            if passage is None:
+                continue
+            rang, _position = point_de_lecture(passage, instant)
+            en_cours.append({**self._decrire(passage, 0), "numero": chaine.numero, "nom": chaine.nom, "encre": chaine.encre,
+                             "chemin": passage.emission.pistes[rang].chemin})
+            if len(en_cours) == TUILES_EN_CE_MOMENT_MAX:
+                break
+        return en_cours
 
     @Slot(int, float, result="QVariantMap")
     def programme(self, numero: int, minute: float) -> dict:

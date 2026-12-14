@@ -39,6 +39,7 @@ EXTENSIONS_AUDIO = {
     ".mka", ".mp2", ".ape", ".wv", ".alac", ".dsf",
 }
 RAYON_MUSIQUE = "Musique"
+RAYON_FILMS = "Films"
 RAYONS_VIDEO = ("Films", "Séries", "Vidéos perso")
 RAYON_SERIES = "Séries"
 RAYON_PERSO = "Vidéos perso"
@@ -65,6 +66,7 @@ VALIDATION_DIFFEREE_MS = 500
 ECRITURES_EN_ATTENTE_MAX = 50
 REPRENDRE_MAX = 6                # cartes de la rangée « Reprendre » de l'accueil
 RECENTS_MAX = 14                 # cartes de la rangée « Ajoutés récemment »
+APERCU_MAX = 14                  # cartes de la rangée d'un rayon sur l'accueil
 # Des épisodes arrivés à moins d'une semaine d'écart sont une même livraison : une seule carte pour la série.
 FENETRE_NOUVEAUTES_S = 7 * 24 * 3600
 # Tout ce qui se trouve sous un dossier : un intervalle sur le chemin, que l'index de la clé sait suivre
@@ -410,9 +412,14 @@ class Bibliotheque(QObject):
         self.modele_rayon = ModeleMedias(self)
         self.modele_reprendre = ModeleMedias(self)
         self.modele_recents = ModeleMedias(self)
+        # Une rangée par rayon sur l'accueil (voir _apercu).
+        self.modele_films = ModeleMedias(self)
+        self.modele_series = ModeleMedias(self)
+        self.modele_perso = ModeleMedias(self)
         self.modele_elements = ModeleMedias(self)
         self.modele_playlists = ModelePlaylists(self)
-        self._modeles = (self.modele_rayon, self.modele_reprendre, self.modele_recents, self.modele_elements)
+        self._modeles = (self.modele_rayon, self.modele_reprendre, self.modele_recents, self.modele_elements,
+                         self.modele_films, self.modele_series, self.modele_perso)
         self._rayon_affiche = ""
         self._filtres = dict(SANS_FILTRE)
         self._serie_ouverte = ""
@@ -1612,6 +1619,9 @@ class Bibliotheque(QObject):
     def _charger_accueil(self) -> None:
         self.modele_reprendre.charger(self._a_reprendre())
         self.modele_recents.charger(self._recents())
+        self.modele_films.charger(self._apercu(RAYON_FILMS))
+        self.modele_series.charger(self._apercu(RAYON_SERIES))
+        self.modele_perso.charger(self._apercu(RAYON_PERSO))
 
     def _a_reprendre(self) -> list:
         """La rangée « Reprendre » : les titres commencés, et l'épisode qui suit le dernier qu'on a fini.
@@ -1678,6 +1688,30 @@ class Bibliotheque(QObject):
             cartes.append({"chemin": PREFIXE_SERIE + ligne["serie"], "titre": ligne["serie"], "sous_titre": f"{nouveaux} nouveaux épisodes",
                            "rayon": RAYON_SERIES, "genre": "serie", "duree": 0.0, "position": 0.0, "vu": False,
                            "vignette": self._image_de_serie(ligne["serie"])})
+        return cartes
+
+    def _apercu(self, rayon: str) -> list:
+        """La rangée d'un rayon sur l'accueil : de quoi donner envie d'y entrer, pas son contenu entier.
+
+        Films : ceux qu'on n'a pas vus, les derniers arrivés d'abord. Séries : une carte par série, celles qui ont
+        reçu des épisodes le plus récemment d'abord. Vidéos perso : les dernières tournées.
+        """
+        colonnes = ", ".join(COLONNES)
+        if rayon == RAYON_FILMS:
+            return self._base.execute(f"SELECT {colonnes} FROM presents WHERE rayon = ? AND vu = 0 ORDER BY ajoute DESC, titre LIMIT ?",
+                                      (rayon, APERCU_MAX)).fetchall()
+        if rayon == RAYON_PERSO:
+            return self._base.execute(f"SELECT {colonnes} FROM presents WHERE rayon = ? AND genre = 'video' ORDER BY tournage DESC, titre LIMIT ?",
+                                      (rayon, APERCU_MAX)).fetchall()
+        cartes = []
+        for serie in self._base.execute(
+                "SELECT serie, COUNT(*) AS episodes, MIN(vu) AS toute_vue FROM presents WHERE rayon = ? AND serie != '' "
+                "GROUP BY serie COLLATE NOCASE ORDER BY MAX(ajoute) DESC, serie LIMIT ?", (RAYON_SERIES, APERCU_MAX)).fetchall():
+            episodes = serie["episodes"]
+            cartes.append({"chemin": PREFIXE_SERIE + serie["serie"], "titre": serie["serie"],
+                           "sous_titre": f"{episodes} épisodes" if episodes > 1 else "1 épisode",
+                           "rayon": RAYON_SERIES, "genre": "serie", "duree": 0.0, "position": 0.0, "vu": bool(serie["toute_vue"]),
+                           "vignette": self._image_de_serie(serie["serie"])})
         return cartes
 
     def _rafraichir_media(self, chemin: str) -> None:

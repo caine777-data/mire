@@ -1,7 +1,8 @@
-// Page d'accueil de Mire, sortie de Principal.qml : file de la dernière séance, rangées « Reprendre » et « Ajoutés récemment »,
-// puis la mire d'attente quand la bibliothèque est vide.
+// Page d'accueil de Mire, sortie de Principal.qml. Elle se présente comme une antenne : l'horloge tient lieu de
+// titre d'écran, puis viennent « En ce moment » (ce que chaque chaîne diffuse), « À suivre » (reprises et épisodes
+// suivants), « Ajoutés récemment » et une rangée par rayon. Bibliothèque vide : la mire d'attente dit quoi faire.
 // Elle attend dans « hote » la fenêtre principale (id « fenetre »), plus la zone de contenu, le bouton « Canapé » de la barre
-// d'outils et le menu des cartes. Les deux rangées sont exposées par alias : la télécommande de la fenêtre y pose le focus.
+// d'outils et le menu des cartes. La fenêtre pose le focus par premiereRangee().
 import QtQuick
 import QtQuick.Controls.Basic
 import Mire
@@ -12,17 +13,116 @@ Flickable {
     required property var zoneContenu
     required property var boutonCanape
     required property var menuDeCarte
-    property alias listeReprendre: listeReprendre
-    property alias listeRecents: listeRecents
     id: pageAccueil
     visible: hote.vue === "accueil"
     anchors { left: parent.left; right: parent.right; top: barreOutils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
     contentHeight: accueil.height + 2 * Jetons.u
     clip: true
+
+    // --- Heure d'antenne : celle des chaînes, pour que l'horloge et les tuiles ne se contredisent jamais ---
+    property real minute: chaines.minute()
+    property var enCeMoment: []
+    property bool deuxPointsAllumes: true
+    readonly property int periodeHorlogeMs: 500      // un battement des deux-points par seconde
+    function relireAntenne() { enCeMoment = chaines.enCeMoment() }
+    Timer {
+        interval: pageAccueil.periodeHorlogeMs
+        repeat: true
+        // Page cachée (lecture en cours, autre rayon) : rien ne tourne.
+        running: pageAccueil.visible
+        triggeredOnStart: true
+        onTriggered: {
+            const avant = Math.floor(pageAccueil.minute)
+            pageAccueil.minute = chaines.minute()
+            pageAccueil.deuxPointsAllumes = application.mouvementReduit || !pageAccueil.deuxPointsAllumes
+            // Les tuiles ne changent qu'à la minute : un programme finit, un autre commence.
+            if (Math.floor(pageAccueil.minute) !== avant || pageAccueil.enCeMoment.length === 0) pageAccueil.relireAntenne()
+        }
+    }
+    Connections { target: chaines; function onChange() { if (pageAccueil.visible) pageAccueil.relireAntenne() } }
+
+    // --- Focus au clavier et à la télécommande : les rangées visibles, de haut en bas ---
+    function rangees() { return [listeAntenne, listeReprendre, listeRecents, listeFilms, listeSeries, listePerso].filter(r => r.count > 0) }
+    function premiereRangee() { return rangees()[0] || null }
+    function entrer(rangee) {
+        if (rangee.currentIndex < 0 || rangee.currentIndex >= rangee.count) rangee.currentIndex = 0
+        hote.prendreFocus(rangee)
+    }
+    function voisine(rangee, pas) {
+        const toutes = rangees()
+        const cible = toutes[toutes.indexOf(rangee) + pas]
+        if (cible) entrer(cible)
+        else if (pas < 0 && bandeauFile.visible) boutonReprendreFile.forceActiveFocus()
+        else if (pas < 0) boutonCanape.forceActiveFocus()
+    }
+
+    // Titre d'une rangée : toujours le même, un filet au-dessus. Aucune rangée ne prend la taille d'un titre d'écran.
+    component EnTete: Column {
+        property alias text: libelle.text
+        width: parent.width
+        spacing: 0.7 * Jetons.u
+        Rectangle { width: parent.width - hote.marge; height: 1; color: Jetons.trait }
+        Titre { id: libelle }
+    }
+    // Une rangée qui déborde le dit : ses dernières cartes s'effacent dans le fond, comme les bords du rail.
+    component FonduDroit: Rectangle {
+        required property ListView liste
+        visible: liste.contentWidth > liste.width && !liste.atXEnd
+        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+        width: 3 * Jetons.u
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: "transparent" }
+            GradientStop { position: 1; color: Jetons.fond }
+        }
+    }
+    // Rangée de cartes : mêmes gestes pour toutes, seuls le modèle, le format et l'ouverture changent.
+    component Rangee: ListView {
+        id: rangee
+        property bool paysage: false
+        signal ouverte(string chemin)
+        visible: count > 0
+        width: parent.width
+        height: (paysage ? 19 * Jetons.u * 9 / 16 : 15 * Jetons.u) + 4.2 * Jetons.u
+        orientation: ListView.Horizontal
+        spacing: Jetons.u
+        delegate: Carte {
+            paysage: rangee.paysage
+            // En canapé, trois vignettes entières tiennent dans la zone sûre.
+            largeur: !rangee.paysage ? 10 * Jetons.u : Jetons.canape ? (rangee.width - hote.marge - 2 * Jetons.u) / 3 : 19 * Jetons.u
+            y: 0.6 * Jetons.u
+            enFocus: ListView.isCurrentItem && rangee.activeFocus
+            onOuvrir: rangee.ouverte(chemin)
+            onMenu: if (!chemin.startsWith("serie:")) { menuDeCarte.chemin = chemin; menuDeCarte.popup() }
+        }
+        activeFocusOnTab: true
+        Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
+        Keys.onLeftPressed: event => { if (Jetons.canape && currentIndex <= 0) hote.focusRail(); else event.accepted = false }
+        Keys.onUpPressed: event => { if (Jetons.canape) pageAccueil.voisine(rangee, -1); else event.accepted = false }
+        Keys.onDownPressed: event => { if (Jetons.canape) pageAccueil.voisine(rangee, 1); else event.accepted = false }
+        FonduDroit { liste: rangee }
+    }
+
     Column {
         id: accueil
         width: parent.width
         spacing: 1.2 * Jetons.u
+
+        // L'horloge d'antenne : le seul titre de l'écran.
+        Column {
+            spacing: 0.3 * Jetons.u
+            Accessible.role: Accessible.Heading
+            Accessible.name: "Il est " + Math.floor(pageAccueil.minute / 60) + " heures " + Math.floor(pageAccueil.minute % 60) + ", " + chaines.jourDit()
+            Row {
+                readonly property real taille: (Jetons.canape ? 3 : 3.4) * Jetons.u
+                id: horloge
+                // Chiffres de largeur fixe : l'heure ne bouge pas d'un pixel quand un 1 remplace un 8.
+                Titre { text: String(Math.floor(pageAccueil.minute / 60) % 24).padStart(2, "0"); taille: horloge.taille; graisse: 800; color: Jetons.crete; font.features: ({ "tnum": 1 }); Accessible.ignored: true }
+                Titre { text: ":"; taille: horloge.taille; graisse: 800; color: Jetons.crete; opacity: pageAccueil.deuxPointsAllumes ? 1 : 0.3; Accessible.ignored: true }
+                Titre { text: String(Math.floor(pageAccueil.minute % 60)).padStart(2, "0"); taille: horloge.taille; graisse: 800; color: Jetons.crete; font.features: ({ "tnum": 1 }); Accessible.ignored: true }
+            }
+            Texte { text: chaines.jourDit(); color: Jetons.texte2; taille: 0.92 * Jetons.u; Accessible.ignored: true }
+        }
 
         // La file laissée à la dernière fermeture : on la reprend d'un geste, ou on l'oublie.
         Row {
@@ -53,57 +153,62 @@ Flickable {
                 Keys.onDownPressed: hote.focusSousBandeau()
             }
         }
-        Titre { visible: listeReprendre.count > 0; text: "Reprendre"; taille: 2.6 * Jetons.u }
+
+        // Ce que chaque chaîne diffuse à cet instant. Entrée ou clic : on prend le programme en cours de route.
+        EnTete { visible: listeAntenne.count > 0; text: "En ce moment" }
         ListView {
-            id: listeReprendre
+            id: listeAntenne
             visible: count > 0
             width: parent.width
-            height: 19 * Jetons.u * 9 / 16 + 4.2 * Jetons.u
+            height: 9 * Jetons.u + 1.4 * Jetons.u
             orientation: ListView.Horizontal
             spacing: Jetons.u
-            model: modeleReprendre
-            delegate: Carte {
-                paysage: true
-                // En canapé, trois vignettes entières tiennent dans la zone sûre.
-                largeur: Jetons.canape ? (listeReprendre.width - hote.marge - 2 * Jetons.u) / 3 : 19 * Jetons.u
+            model: pageAccueil.enCeMoment
+            delegate: TuileAntenne {
+                required property var modelData
+                required property int index
+                programme: modelData
+                minute: pageAccueil.minute
                 y: 0.6 * Jetons.u
-                enFocus: ListView.isCurrentItem && listeReprendre.activeFocus
-                onOuvrir: hote.lire([chemin], 0)
-                onMenu: { menuDeCarte.chemin = chemin; menuDeCarte.popup() }
+                enFocus: ListView.isCurrentItem && listeAntenne.activeFocus
+                onOuvrir: hote.ouvrirChaine(programme.numero, -1)
+                onMenu: { menuAntenne.programme = programme; menuAntenne.popup() }
             }
             activeFocusOnTab: true
             Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
+            Keys.onMenuPressed: if (currentItem) currentItem.menu()
             Keys.onLeftPressed: event => { if (Jetons.canape && currentIndex <= 0) hote.focusRail(); else event.accepted = false }
-            Keys.onDownPressed: event => { if (Jetons.canape && listeRecents.count > 0) listeRecents.forceActiveFocus(); else event.accepted = false }
-            Keys.onUpPressed: event => { if (!Jetons.canape) event.accepted = false; else if (bandeauFile.visible) boutonReprendreFile.forceActiveFocus(); else boutonCanape.forceActiveFocus() }
+            Keys.onUpPressed: event => { if (Jetons.canape) pageAccueil.voisine(listeAntenne, -1); else event.accepted = false }
+            Keys.onDownPressed: event => { if (Jetons.canape) pageAccueil.voisine(listeAntenne, 1); else event.accepted = false }
+            FonduDroit { liste: listeAntenne }
+        }
+        Menu {
+            id: menuAntenne
+            property var programme: ({})
+            MenuItem { text: "Prendre en cours de route"; onTriggered: hote.ouvrirChaine(menuAntenne.programme.numero, -1) }
+            MenuItem { text: "Depuis le début"; onTriggered: hote.ouvrirChaine(menuAntenne.programme.numero, menuAntenne.programme.debut) }
         }
 
-        Titre { visible: listeRecents.count > 0; text: "Ajoutés récemment"; taille: (listeReprendre.count > 0 ? 1.05 : 2.6) * Jetons.u }
-        ListView {
-            id: listeRecents
-            visible: count > 0
-            width: parent.width
-            height: 15 * Jetons.u + 4.2 * Jetons.u
-            orientation: ListView.Horizontal
-            spacing: Jetons.u
-            model: modeleRecents
-            delegate: Carte {
-                y: 0.6 * Jetons.u
-                enFocus: ListView.isCurrentItem && listeRecents.activeFocus
-                onOuvrir: hote.ouvrirRecent(chemin)
-                onMenu: { menuDeCarte.chemin = chemin; menuDeCarte.popup() }
-            }
-            activeFocusOnTab: true
-            Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
-            Keys.onLeftPressed: event => { if (Jetons.canape && currentIndex <= 0) hote.focusRail(); else event.accepted = false }
-            Keys.onUpPressed: event => { if (!Jetons.canape) event.accepted = false; else if (listeReprendre.count > 0) listeReprendre.forceActiveFocus(); else if (bandeauFile.visible) boutonReprendreFile.forceActiveFocus(); else boutonCanape.forceActiveFocus() }
-        }
+        EnTete { visible: listeReprendre.count > 0; text: "À suivre" }
+        Rangee { id: listeReprendre; paysage: true; model: modeleReprendre; onOuverte: chemin => hote.lire([chemin], 0) }
+
+        EnTete { visible: listeRecents.count > 0; text: "Ajoutés récemment" }
+        Rangee { id: listeRecents; model: modeleRecents; onOuverte: chemin => hote.ouvrirRecent(chemin) }
+
+        EnTete { visible: listeFilms.count > 0; text: "Films" }
+        Rangee { id: listeFilms; model: modeleFilms; onOuverte: chemin => hote.ouvrirRecent(chemin) }
+
+        EnTete { visible: listeSeries.count > 0; text: "Séries" }
+        Rangee { id: listeSeries; model: modeleSeries; onOuverte: chemin => hote.ouvrirRecent(chemin) }
+
+        EnTete { visible: listePerso.count > 0; text: "Vidéos perso" }
+        Rangee { id: listePerso; paysage: true; model: modelePerso; onOuverte: chemin => hote.ouvrirRecent(chemin) }
 
         // Bibliothèque vide : la mire d'attente dit quoi faire.
         Item {
             visible: listeRecents.count === 0
             width: parent.width - hote.marge
-            height: zoneContenu.height - 12 * Jetons.u
+            height: zoneContenu.height - 18 * Jetons.u
             Barres { anchors.fill: parent }
             Rectangle {
                 anchors.centerIn: parent
