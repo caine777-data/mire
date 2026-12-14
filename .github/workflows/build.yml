@@ -264,7 +264,7 @@ jobs:
           name: Mire-Windows-Setup
           path: installer/Mire-Windows-Setup.exe
           # Le stockage des builds est commun à tous les dépôts du compte.
-          retention-days: 14
+          retention-days: 3
 
   # ──────────────────────────────── LINUX ────────────────────────────────
   # Archive à décompresser. libmpv n'est PAS dans l'archive : c'est celle du système (paquet libmpv2),
@@ -347,7 +347,7 @@ jobs:
           path: |
             Mire-Linux-x86_64.tar.gz
             ${{ runner.temp }}/capture.png
-          retention-days: 14
+          retention-days: 3
 
   # ──────────────────────────────── macOS ────────────────────────────────
   # Mac à puce Apple. libmpv est compilée ici sous LGPL (FFmpeg sans --enable-gpl, mpv -Dgpl=false), comme pour
@@ -458,7 +458,7 @@ jobs:
           path: |
             Mire-macOS.dmg
             ${{ runner.temp }}/capture.png
-          retention-days: 14
+          retention-days: 3
 
   # ───────────────────────── Blocage à distance ──────────────────────────
   blocage:

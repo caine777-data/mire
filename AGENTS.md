@@ -1326,3 +1326,4 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - Vu à l'écran (Bureau, clic sur « Jamais vus »). Pas vu : Canapé, chaîne en relâche.
 - Télécommande du téléphone : le QR code porte le code à six chiffres, scanner suffit à relier. Cédric a demandé de **garder ce comportement**.
 - Compilation d'essai de la 0.49.1 réussie (Windows, Linux, macOS), installeur Windows installé et lancé par Cédric : fonctionne.
+- **Quota des paquets de compilation** (2026-12-14) : la compilation d'essai de la 0.49.2 a construit et testé les trois paquets, mais GitHub a refusé de les stocker (quota plein : 37 paquets, 4 Go en trois jours). 34 anciens paquets supprimés avec l'accord de Cédric, conservation ramenée de 14 à 3 jours dans `build.yml`. La 0.49.2 reste à recompiler une fois le quota recalculé (6 à 12 h).
