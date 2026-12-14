@@ -11,6 +11,8 @@ Rectangle {
     required property var hote
     property bool ouverte: false
     property int etape: 0
+    // Le nom de chaque étape, écrit dans sa case en bas de mire : on sait où l'on est et ce qui reste.
+    readonly property var nomsEtapes: ["Écran", "Films", "Autres rayons", "Son", "Prêt"]
     signal fermer()
 
     readonly property int nombreEtapes: 5
@@ -83,7 +85,8 @@ Rectangle {
         enTravail: mire.hote.activite !== ""
     }
 
-    // Bas de mire : une case par étape. Faite, elle prend une encre ; en cours, le blanc de crête.
+    // Bas de mire : une case par étape, avec son nom. En cours, le blanc de crête ; faite, le filet blanc.
+    // Pas d'encre ici : les encres nomment les rayons, jamais un état.
     Row {
         id: progression
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
@@ -91,13 +94,36 @@ Rectangle {
         Repeater {
             model: mire.nombreEtapes
             Rectangle {
+                id: caseEtape
                 required property int index
+                readonly property bool enCours: index === mire.etape
+                readonly property bool faite: index < mire.etape
                 width: progression.width / mire.nombreEtapes
                 height: progression.height
-                // Les encres des rayons, à partir de Films : la première barre de la mire est le gris de l'accueil.
-                color: index < mire.etape ? Jetons.rayons[index + 1].encre : index === mire.etape ? Jetons.crete : Jetons.surface2
+                color: enCours ? Jetons.crete : faite ? Jetons.surface2 : Jetons.surface
                 border.width: 1
-                border.color: Jetons.fond
+                border.color: enCours ? Jetons.crete : Jetons.fond
+                // Le filet de l'étape faite est posé en retrait : le bord extérieur reste le joint noir entre les cases.
+                Rectangle {
+                    visible: caseEtape.faite
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    color: "transparent"
+                    border.width: 1
+                    border.color: Jetons.crete
+                }
+                Texte {
+                    // L'étape est déjà dite par le nom accessible de la mire.
+                    Accessible.ignored: true
+                    anchors.centerIn: parent
+                    width: parent.width - Jetons.u
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    text: mire.nomsEtapes[caseEtape.index]
+                    taille: 0.87 * Jetons.u
+                    graisse: caseEtape.enCours ? 700 : 400
+                    color: caseEtape.enCours ? Jetons.fond : Jetons.texte2
+                }
             }
         }
     }

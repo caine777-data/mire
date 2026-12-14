@@ -1222,3 +1222,12 @@ Demandé par Cédric. Non publiée.
 - `Principal.qml` : `boutonsBarre` suit l'ordre de l'écran ; sans cible, la télécommande prend `habillage.boutonLecture`.
 - Vu à l'écran : barre et synthé en Bureau et en Canapé, pictogrammes agrandis, pause prolongée, bulle au survol. Pas vu : le focus de la télécommande dans la barre, les boutons précédent, suivant, sous-titres, générique et « À suivre », une chaîne, le mouvement réduit. Un arrêt brutal de Mire à la fermeture (erreur de segmentation) est apparu une fois pendant un essai en pause, pas aux deux essais suivants : à surveiller.
 - Jeu d'essai avec un vrai film de dix minutes : scratchpad `don_b` et `films_b` (fabriqué par ffmpeg, peut disparaître).
+
+## 0.47.1 (2026-12-14) : points mineurs de l'audit designer (M2, M4, M5)
+
+- **M2, `MireReglage.qml`** : chaque case d'étape porte son nom (`nomsEtapes` : Écran, Films, Autres rayons, Son, Prêt). En cours : aplat blanc de crête, texte `fond` gras. Faite : `surface2` et filet blanc. À venir : `surface`. Plus d'encre de rayon dans ces cases.
+- **M4, `Carte.qml`** : un morceau sans pochette (genre autre que « video », pas d'image) montre une mini-mire des sept encres (`partMiniMire` 0,4 de la case, `opaciteMiniMire` 0,35) et l'initiale du titre. Une vidéo sans image garde son titre dans la case.
+- **M5, `FicheTitre.qml`** : le bouton « Retour au rayon » devient le lien `lienRetour` (« ‹ Films », `texte2`, 0,87 u), toujours atteignable au clavier (`activeFocusOnTab`, Entrée).
+- **M6 (champ de recherche réduit) : écarté par Cédric**, à ne pas reproposer.
+- Vu à l'écran en Bureau : la mire de réglage à l'étape 2, trois morceaux sans pochette, la fiche d'un film. Pas vu : Canapé, focus du lien retour, morceau sans pochette sur l'accueil.
+- Reste de l'audit designer : I2 (formats d'image dans une rangée mêlée), M8 (thème clair : décision de Cédric), M1, M7, G4. Aucune compilation CI depuis la 0.44.6.

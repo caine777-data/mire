@@ -20,6 +20,8 @@ Item {
     Accessible.name: [titre, sousTitre, vu ? "vu" : ""].filter(Boolean).join(", ")
 
     property bool paysage: false
+    readonly property real partMiniMire: 0.4       // part de la case occupée par la mini-mire d'un morceau sans pochette
+    readonly property real opaciteMiniMire: 0.35   // atténuée : elle habille la case, elle ne nomme aucun rayon
     property real largeur: 10 * Jetons.u
     property bool montrerEncre: true     // inutile dans la grille d'un seul rayon
     property bool enFocus: activeFocus
@@ -48,9 +50,36 @@ Item {
             sourceSize.width: 480
             visible: status === Image.Ready
         }
-        // Sans image, le titre tient lieu de jaquette.
+        // Un morceau sans pochette : une mini-mire atténuée et l'initiale. Le titre est déjà écrit dessous,
+        // le répéter dans une case carrée ne laissait que deux mots coupés.
+        Row {
+            id: miniMire
+            visible: !image.visible && carte.genre !== "video"
+            width: parent.width
+            height: parent.height * carte.partMiniMire
+            opacity: carte.opaciteMiniMire
+            Repeater {
+                model: Jetons.rayons
+                Rectangle {
+                    required property var modelData
+                    width: miniMire.width / Jetons.rayons.length
+                    height: miniMire.height
+                    color: modelData.encre
+                }
+            }
+        }
         Titre {
-            visible: !image.visible
+            visible: miniMire.visible
+            anchors { left: parent.left; right: parent.right; top: miniMire.bottom; bottom: parent.bottom }
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            text: carte.titre.trim().charAt(0).toUpperCase()
+            color: Jetons.crete
+            taille: 2.6 * Jetons.u
+        }
+        // Une vidéo sans image : le titre tient lieu de jaquette.
+        Titre {
+            visible: !image.visible && !miniMire.visible
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 0.7 * Jetons.u; bottomMargin: 1.1 * Jetons.u }
             text: carte.titre
             wrapMode: Text.WordWrap
