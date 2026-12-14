@@ -1,6 +1,6 @@
 // Page d'accueil de Mire, sortie de Principal.qml. Elle se présente comme une antenne : l'horloge tient lieu de
 // titre d'écran, puis viennent « En ce moment » (ce que chaque chaîne diffuse), « À suivre » (reprises et épisodes
-// suivants), « Ajoutés récemment » et une rangée par rayon. Bibliothèque vide : la mire d'attente dit quoi faire.
+// suivants), « Ajoutés récemment » et une rangée par rayon. Bibliothèque vide : la mire de service dit quoi faire.
 // Elle attend dans « hote » la fenêtre principale (id « fenetre »), plus la zone de contenu, le bouton « Canapé » de la barre
 // d'outils et le menu des cartes. La fenêtre pose le focus par premiereRangee().
 import QtQuick
@@ -205,33 +205,16 @@ Flickable {
         EnTete { visible: listePerso.count > 0; text: "Vidéos perso" }
         Rangee { id: listePerso; paysage: true; model: modelePerso; onOuverte: chemin => hote.ouvrirRecent(chemin) }
 
-        // Bibliothèque vide : la mire d'attente dit quoi faire.
-        Item {
+        // Bibliothèque vide : la mire de service dit quoi faire.
+        MireService {
             visible: listeRecents.count === 0
             width: parent.width - hote.marge
             height: zoneContenu.height - 18 * Jetons.u
-            Barres { anchors.fill: parent }
-            Rectangle {
-                anchors.centerIn: parent
-                width: Math.min(32 * Jetons.u, parent.width * 0.8)
-                height: accueilVide.height + 3 * Jetons.u
-                color: Jetons.fond
-                border.width: 1
-                border.color: Jetons.crete
-                Column {
-                    id: accueilVide
-                    anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 1.8 * Jetons.u }
-                    spacing: 0.9 * Jetons.u
-                    Titre { text: "Mire"; color: Jetons.crete; taille: 1.5 * Jetons.u }
-                    Texte { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Votre bibliothèque est vide. Ouvrez un rayon, puis ajoutez un dossier de votre disque ou de votre NAS." }
-                    Row {
-                        visible: !hote.profilEnfant     // ajouter des dossiers n'est pas l'affaire d'un profil enfant
-                        spacing: 0.6 * Jetons.u
-                        Bouton { texte: "Ouvrir le rayon Films"; principal: true; onClique: hote.aller("Films") }
-                        Bouton { texte: "Réglages de départ"; onClique: hote.departOuvert = true }
-                    }
-                }
-            }
+            titre: "Mire"
+            phrase: "Votre bibliothèque est vide. Ouvrez un rayon, puis ajoutez un dossier de votre disque ou de votre NAS."
+            // Ajouter des dossiers n'est pas l'affaire d'un profil enfant.
+            Bouton { visible: !hote.profilEnfant; texte: "Ouvrir le rayon Films"; principal: true; onClique: hote.aller("Films") }
+            Bouton { visible: !hote.profilEnfant; texte: "Réglages de départ"; onClique: hote.departOuvert = true }
         }
     }
 }

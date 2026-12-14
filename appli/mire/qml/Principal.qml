@@ -175,6 +175,7 @@ ApplicationWindow {
     property var enCours: ({})
     property bool videoOuverte: false
     property string messageAlerte: ""
+    property bool panneLecture: false         // le titre lancé n'a pas pu être ouvert : la mire de service le dit
 
     // dUneTraite : la file se lit jusqu'au bout quel que soit le réglage « Enchaîner » (un moment des vidéos perso).
     property bool dUneTraite: false
@@ -732,6 +733,8 @@ ApplicationWindow {
         anchors.fill: parent
         onFini: fenetre.finDeTitre()
         onAlerte: function (message) { fenetre.messageAlerte = message; effacerAlerte.restart() }
+        onEchec: fenetre.panneLecture = true
+        onCheminChanged: fenetre.panneLecture = false
     }
     Timer { id: effacerAlerte; interval: 9000; onTriggered: fenetre.messageAlerte = "" }
 
@@ -1217,7 +1220,38 @@ ApplicationWindow {
         }
     }
 
-    // Message de l'appli : une piste qui ne peut pas être lue, un fichier qui ne s'ouvre pas, une chaîne fermée.
+    // Lecture impossible : « Pas de signal », sur l'image pendant une vidéo, sur la page pour un morceau ou une radio.
+    MireService {
+        id: panne
+        parent: scene
+        z: 8
+        visible: fenetre.panneLecture
+        readonly property real debutZone: fenetre.videoOuverte ? 0 : rail.width
+        x: debutZone; width: parent.width - debutZone; height: parent.height
+        etat: "panne"
+        phrase: fenetre.radioEnCours ? "Cette radio ne répond pas. Elle est peut-être fermée, ou la connexion est coupée."
+            : "Ce fichier n'a pas pu être ouvert. Il est peut-être incomplet, ou le disque est injoignable."
+        function fermer() { fenetre.panneLecture = false; fenetre.arreterLecture() }
+        onVisibleChanged: if (visible) boutonReessayer.forceActiveFocus()
+        // La mire couvre la page : un clic à côté du cartouche ne doit pas atteindre ce qui est dessous.
+        MouseArea { parent: panne; anchors.fill: parent; z: -1; acceptedButtons: Qt.AllButtons }
+        Bouton {
+            id: boutonReessayer
+            texte: "Réessayer"; principal: true
+            onClique: { fenetre.panneLecture = false; lecteur.ouvrir(lecteur.chemin, 0) }
+            Keys.onPressed: event => { if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) { panne.fermer(); event.accepted = true }
+                                       else fenetre.toucheVoisins(event, { droite: boutonFermerPanne }) }
+        }
+        Bouton {
+            id: boutonFermerPanne
+            texte: "Fermer"
+            onClique: panne.fermer()
+            Keys.onPressed: event => { if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) { panne.fermer(); event.accepted = true }
+                                       else fenetre.toucheVoisins(event, { gauche: boutonReessayer }) }
+        }
+    }
+
+    // Message de l'appli : une piste qui ne peut pas être lue, une chaîne fermée.
     // Hors de l'habillage du lecteur : un morceau ou une radio en échec le montre aussi, par-dessus la bibliothèque.
     Rectangle {
         parent: scene

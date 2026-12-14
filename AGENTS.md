@@ -1192,3 +1192,13 @@ Demandé par Cédric. Non publiée.
 - `PictoEcran.qml` (nouveau) : premier pictogramme de Mire, au trait à bouts carrés, dessiné en rectangles (écran ou télévision). Modèle pour ceux du lecteur (proposition B).
 - Vu à l'écran : Réglages, Lecture en Bureau et en Canapé, bascule par clic. Pas vu : la bulle au survol, le focus plein blanc d'une option, le volet du lecteur.
 - **Outil d'essai** : le bouton de bascule se clique en 1385,51 (Bureau) ; en Canapé il est plus large, vers 1270,93.
+
+## 0.46.0 (2026-12-14) : mire de service (audit designer, proposition C et I5)
+
+- **Validée par Cédric sur maquette** (`etudes/maquette_mire_de_service.png`, non suivie par git).
+- `MireService.qml` (nouveau) : sept barres (celle du rayon élargie), échelle de gris en onze paliers, cartouche noir. Propriétés `rang`, `etat` (« vide », « attente », « panne »), `titre`, `phrase` ; les boutons se déclarent en enfants. En attente, un balayage de 1,6 s remplit la barre du rayon (rien en mouvement réduit). En panne, barres désaturées et titre « Pas de signal ». En Canapé, barres à 70 % (point M3 de l'audit).
+- Emplois : rayon vide et recherche vide (`PageRayon.qml`, en « attente » avec le texte de `hote.activite` tant que Mire parcourt des dossiers), bibliothèque vide (`PageAccueil.qml`), Playlists vide (`PagePlaylists.qml`, le titre d'écran reste « Playlists »), lecture impossible (`Principal.qml`, `panneLecture`, boutons « Réessayer » et « Fermer », Échap ferme).
+- `lecteur.py` : un titre qui ne s'ouvre pas émet `echec` au lieu d'une `alerte` ; le bandeau d'alerte ne sert plus qu'aux pistes illisibles et aux chaînes fermées.
+- Vu à l'écran : rayon Musique vide en Bureau, Playlists vide en Canapé, « Pas de signal » sur un film dont le fichier manque. Pas vu : l'état d'attente, la recherche vide, la bibliothèque vide, une radio ou un morceau en panne, « Réessayer », le clavier dans la panne. Pas d'essai automatique du signal `echec`.
+- À savoir pour les essais d'écran : un fichier sur un lecteur absent met plusieurs secondes à échouer (`MIRE_DELAI_CAPTURE=12000`).
+- Pas fait (autres emplois prévus par l'audit) : source injoignable dans Réglages, chaîne en relâche, page « Sans fiche » vide.

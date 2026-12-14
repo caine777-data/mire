@@ -105,12 +105,22 @@ Item {
 
     Item {
         anchors { left: colonnePlaylists.right; leftMargin: 2.2 * Jetons.u; right: parent.right; top: parent.top; bottom: parent.bottom }
-        Titre { id: titrePlaylist; text: vuePlaylists.choisie ? vuePlaylists.nomChoisie : listePlaylists.count ? "Choisissez une playlist" : "Aucune playlist pour l'instant"; taille: 2.6 * Jetons.u }
+        Titre { id: titrePlaylist; text: vuePlaylists.choisie ? vuePlaylists.nomChoisie : listePlaylists.count ? "Choisissez une playlist" : "Playlists"; taille: 2.6 * Jetons.u }
         Texte {
+            id: aidePlaylists
             visible: !vuePlaylists.choisie && listePlaylists.count === 0
             anchors { top: titrePlaylist.bottom; topMargin: 0.8 * Jetons.u }
             width: Math.min(parent.width, 38 * Jetons.u); wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Jetons.texte2
             text: "Une playlist range des titres de tous les rayons dans l'ordre que vous voulez. Donnez-lui un nom à gauche, puis ajoutez-y des titres par un clic droit sur une carte, ou en la glissant ici. Une playlist par règles se remplit toute seule : les films d'un genre, les titres jamais vus, les derniers ajoutés."
+        }
+        // Aucune playlist : l'écran garde son titre, la mire de service dit le reste.
+        MireService {
+            visible: aidePlaylists.visible
+            anchors { left: parent.left; right: parent.right; top: aidePlaylists.bottom; bottom: parent.bottom; topMargin: 1.4 * Jetons.u; rightMargin: hote.marge; bottomMargin: 1.4 * Jetons.u }
+            rang: Jetons.rayons.findIndex(r => r.cle === hote.vue)
+            titre: "Playlists"
+            phrase: "Aucune playlist pour l'instant."
+            Bouton { texte: "Créer une playlist"; principal: true; encre: hote.rayonCourant.encre; surEncre: hote.rayonCourant.surEncre; onClique: vuePlaylists.creer(false) }
         }
         // La règle se lit comme une phrase ; chaque partie encadrée ouvre le menu de ses choix.
         Menu {

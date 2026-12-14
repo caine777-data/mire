@@ -1,5 +1,5 @@
 // Page des rayons et de la recherche, sortie de Principal.qml : titre, boutons du rayon (dossier, radio, Grille/Frise), filtres,
-// frise des vidéos perso, grille des cartes avec l'en-tête d'une série ouverte, et la mire d'attente d'un rayon vide.
+// frise des vidéos perso, grille des cartes avec l'en-tête d'une série ouverte, et la mire de service d'un rayon vide.
 // Elle attend dans « hote » la fenêtre principale (id « fenetre ») et les éléments de celle-ci qu'elle utilise (barre d'outils,
 // champ de recherche, bouton « Canapé », panneau radio, volet d'étiquettes, menu des cartes). Grille, boutons et filtres sont
 // exposés par alias : la fenêtre y pose le focus de la télécommande et relit la frise.
@@ -261,34 +261,24 @@ Item {
             else event.accepted = false
         }
     }
-    // Rayon vide : la mire d'attente occupe le rayon, la barre du rayon domine.
-    Item {
+    // Rayon vide : la mire de service occupe le rayon, la barre du rayon domine.
+    MireService {
         visible: grille.count === 0
         anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u; rightMargin: hote.marge; bottomMargin: 1.4 * Jetons.u }
-        Barres { anchors.fill: parent; actif: hote.rangRayon }
-        Rectangle {
-            anchors.centerIn: parent
-            width: Math.min(30 * Jetons.u, parent.width * 0.8)
-            height: rayonVide.height + 3 * Jetons.u
-            color: Jetons.fond
-            border.width: 1
-            border.color: Jetons.crete
-            Column {
-                id: rayonVide
-                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 1.8 * Jetons.u }
-                spacing: 0.9 * Jetons.u
-                Titre { text: hote.vue === "recherche" ? "Recherche" : hote.rayonCourant.nom; color: Jetons.crete; taille: 1.5 * Jetons.u }
-                Texte {
-                    width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
-                    text: hote.vue === "recherche" ? (champRecherche.text.trim() ? "Aucun titre ne correspond." : "Tapez un titre ou un nom de dossier dans le champ du haut.") : barreFiltres.nombreActifs > 0 ? "Aucun titre ne correspond à ces filtres. « Tout montrer », au-dessus, les retire." : "Ce rayon est vide. Ajoutez un dossier de votre disque ou de votre NAS : les titres apparaîtront ici."
-                }
-                Bouton {
-                    visible: hote.vueRayon && !hote.profilEnfant
-                    texte: "Ajouter un dossier"; principal: true
-                    encre: hote.rayonCourant.encre; surEncre: hote.rayonCourant.surEncre
-                    onClique: hote.choisirDossier(hote.vue, "")
-                }
-            }
+        // Un rayon sans titre pendant que Mire parcourt les dossiers n'est pas vide : il se remplit.
+        readonly property bool seRemplit: hote.vueRayon && hote.activite !== "" && barreFiltres.nombreActifs === 0
+        rang: hote.rangRayon
+        etat: seRemplit ? "attente" : "vide"
+        titre: hote.vue === "recherche" ? "Recherche" : hote.rayonCourant.nom
+        phrase: seRemplit ? hote.activite
+            : hote.vue === "recherche" ? (champRecherche.text.trim() ? "Aucun titre ne correspond." : "Tapez un titre ou un nom de dossier dans le champ du haut.")
+            : barreFiltres.nombreActifs > 0 ? "Aucun titre ne correspond à ces filtres. « Tout montrer », au-dessus, les retire."
+            : "Ce rayon est vide. Ajoutez un dossier de votre disque ou de votre NAS : les titres apparaîtront ici."
+        Bouton {
+            visible: hote.vueRayon && !hote.profilEnfant
+            texte: "Ajouter un dossier"; principal: true
+            encre: hote.rayonCourant.encre; surEncre: hote.rayonCourant.surEncre
+            onClique: hote.choisirDossier(hote.vue, "")
         }
     }
 }

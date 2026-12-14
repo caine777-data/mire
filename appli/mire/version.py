@@ -1,3 +1,3 @@
 """Numéro de version de Mire. Source unique : l'appli, l'installeur et la publication le lisent ici."""
 
-VERSION = "0.45.2"
+VERSION = "0.46.0"

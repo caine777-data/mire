@@ -129,6 +129,7 @@ class LecteurMpv(QQuickFramebufferObject):
     niveauxChanged = Signal()       # niveau du son par bande, pour les barres qui battent pendant une radio
     fini = Signal()                               # le fichier est arrivé à sa fin
     alerte = Signal(str)                          # message pour l'utilisateur
+    echec = Signal()                              # le titre n'a pas pu être ouvert : l'interface montre « Pas de signal »
     a_enregistrer = Signal(str, float, float)     # chemin, position, durée
     ferme = Signal()                              # mpv est arrêté proprement : l'appli peut quitter
     _fichier_charge = Signal()
@@ -427,7 +428,7 @@ class LecteurMpv(QQuickFramebufferObject):
     @Slot()
     def _signaler_echec(self) -> None:
         if self._chemin:
-            self.alerte.emit("Ce fichier n'a pas pu être ouvert. Il est peut-être incomplet, ou le disque est injoignable.")
+            self.echec.emit()
 
     @Slot()
     def _enregistrer_position(self) -> None:
