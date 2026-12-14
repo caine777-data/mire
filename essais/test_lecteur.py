@@ -22,7 +22,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")     # aucune fenêtre n'es
 from PySide6.QtCore import QTimer  # noqa: E402
 from PySide6.QtGui import QGuiApplication  # noqa: E402
 
-from mire.lecteur import LecteurMpv  # noqa: E402
+from mire.lecteur import LecteurMpv, libelle_de_piste  # noqa: E402
 
 ECHANTILLONS = RACINE / "essais" / "echantillons"
 ATTENTE_MAX_MS = 30000
@@ -44,6 +44,15 @@ def main() -> int:
     lecteur.contexte_rendu = object()     # sans surface de rendu, « ouvrir » attendrait une fenêtre qui ne viendra pas
 
     echecs: list[str] = []
+    # Une piste se nomme par sa langue et ses canaux, jamais par son codec.
+    attendus = (({"type": "audio", "lang": "eng", "demux-channel-count": 6, "codec": "ac3"}, "anglais, 5.1"),
+                ({"type": "audio", "lang": "fr", "demux-channel-count": 2, "codec": "aac"}, "français, stéréo"),
+                ({"type": "audio", "codec": "aac"}, "piste 1 sur 2"),
+                ({"type": "sub", "lang": "und"}, "piste 1 sur 2"),
+                ({"type": "sub", "lang": "fin"}, "fin"))
+    for piste, attendu in attendus:
+        if libelle_de_piste(piste, 1, 2) != attendu:
+            echecs.append(f"Libellé de piste : {libelle_de_piste(piste, 1, 2)!r} au lieu de {attendu!r}")
     notes: list[tuple[str, float, float]] = []
     fins: list[str] = []
     lecteur.a_enregistrer.connect(lambda chemin, position, duree: notes.append((chemin, position, duree)))

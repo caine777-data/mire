@@ -131,11 +131,16 @@ Item {
         id: grille
         readonly property bool paysage: hote.vue === "Vidéos perso"
         readonly property real largeurCarte: (paysage ? 16 : 10) * Jetons.u
-        anchors { left: parent.left; right: parent.right; top: barreFiltres.visible ? barreFiltres.bottom : titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u; rightMargin: hote.marge - Jetons.u }
+        readonly property real retraitCarte: 0.5 * Jetons.u
+        anchors { left: parent.left; right: parent.right; top: barreFiltres.visible ? barreFiltres.bottom : titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u; rightMargin: hote.marge - Jetons.u
+                  // Chaque carte laisse 0,5 u à sa gauche pour son cadre de focus : la grille recule d'autant, et le bord
+                  // des cartes tombe sous celui du titre du rayon.
+                  leftMargin: -grille.retraitCarte }
         visible: count > 0 && !hote.enFrise
         clip: true
         cellWidth: largeurCarte + 1.1 * Jetons.u
-        cellHeight: (paysage ? 9 : hote.vue === "Musique" ? 10 : 15) * Jetons.u + 5 * Jetons.u
+        // En Canapé le titre d'une carte tient sur deux lignes : la case en gagne une.
+        cellHeight: (paysage ? 9 : hote.vue === "Musique" ? 10 : 15) * Jetons.u + (Jetons.canape ? 6.3 : 5) * Jetons.u
         model: modeleRayon
         activeFocusOnTab: true
         // L'en-tête change de hauteur avec le mode : sans ce retour en haut, la grille reste décalée dessous.
@@ -229,7 +234,7 @@ Item {
             width: grille.cellWidth
             height: grille.cellHeight
             Carte {
-                x: 0.5 * Jetons.u; y: 0.7 * Jetons.u
+                x: grille.retraitCarte; y: 0.7 * Jetons.u
                 chemin: case_.model.chemin; titre: case_.model.titre
                 // Dans la page d'une série, son nom est déjà en titre : on ne le répète pas sous chaque épisode.
                 sousTitre: hote.serieOuverte ? "" : case_.model.sousTitre

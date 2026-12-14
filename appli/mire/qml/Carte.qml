@@ -14,7 +14,9 @@ Item {
     required property real duree
     required property int index
     // Pour les lecteurs d'écran : la carte se dit par son titre, sa précision et son état.
-    Accessible.role: Accessible.ListItem
+    // Bouton, pas élément de liste : le lecteur d'écran annonce ainsi qu'on peut l'ouvrir.
+    Accessible.role: Accessible.Button
+    Accessible.onPressAction: ouvrir()
     Accessible.name: [titre, sousTitre, vu ? "vu" : ""].filter(Boolean).join(", ")
 
     property bool paysage: false
@@ -28,7 +30,7 @@ Item {
     height: jaquette.height + legende.height + 0.5 * Jetons.u
     scale: enFocus || survol.hovered ? 1.05 : 1
     z: scale > 1 ? 2 : 0
-    Behavior on scale { NumberAnimation { duration: 120 } }
+    Behavior on scale { enabled: !application.mouvementReduit; NumberAnimation { duration: 120 } }
 
     Rectangle {
         id: jaquette
@@ -82,7 +84,12 @@ Item {
         id: legende
         anchors { top: jaquette.bottom; topMargin: 0.5 * Jetons.u }
         width: parent.width
-        Texte { width: parent.width; text: carte.titre; taille: (Jetons.canape ? 1 : 0.9) * Jetons.u }
+        // En Canapé, deux lignes : à trois mètres, un titre coupé se lit comme une faute.
+        Texte {
+            width: parent.width; text: carte.titre; taille: (Jetons.canape ? 1 : 0.9) * Jetons.u
+            wrapMode: Jetons.canape ? Text.WordWrap : Text.NoWrap
+            maximumLineCount: Jetons.canape ? 2 : 1
+        }
         Texte {
             width: parent.width
             color: Jetons.texte2

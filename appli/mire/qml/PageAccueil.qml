@@ -83,7 +83,8 @@ Flickable {
         signal ouverte(string chemin)
         visible: count > 0
         width: parent.width
-        height: (paysage ? 19 * Jetons.u * 9 / 16 : 15 * Jetons.u) + 4.2 * Jetons.u
+        // En Canapé le titre d'une carte tient sur deux lignes : la rangée en gagne une.
+        height: (paysage ? 19 * Jetons.u * 9 / 16 : 15 * Jetons.u) + (Jetons.canape ? 5.5 : 4.2) * Jetons.u
         orientation: ListView.Horizontal
         spacing: Jetons.u
         delegate: Carte {

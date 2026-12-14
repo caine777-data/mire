@@ -1174,3 +1174,12 @@ Demandé par Cédric. Non publiée.
 - Vu à l'écran (jeu en base sans fichiers, 21 h 07) : Bureau, Canapé, descente au clavier de rangée en rangée. **Pas vu** : le lancement d'une chaîne depuis une tuile (pas de vrais fichiers), le menu de la tuile, le profil enfant, la bibliothèque vide avec l'horloge.
 - Défaut connu, d'avant : en Canapé, le cadre de focus de la première carte d'une rangée est rogné à gauche.
 - **Outil d'essai** : le dossier `outils` du scratchpad et plusieurs jeux d'essai ont disparu en cours de session (nettoyage du dossier temporaire). `essai.sh` a été refait ; jeu actuel : `don_ant` (46 titres en base, sans fichiers).
+
+## 0.45.1 (2026-12-14) : défauts de l'audit designer qui ne demandent pas de choix (G4, I6, I7, I8, M7 en partie)
+
+- **G4** : `lecteur.libelle_de_piste` nomme une piste par sa langue et ses canaux (« anglais, 5.1 »), sinon « piste 1 sur 2 » ; plus de codec dans la barre de lecture. Pas fait : le codec en texte secondaire dans le volet « Image et son ».
+- **I6** : en Canapé, le titre d'une carte tient sur deux lignes (`Carte.qml`) ; rangées de l'accueil et cases de la grille agrandies d'autant. Pas fait : colonne des noms de chaînes à 11 u, titre du panneau des chaînes sur deux lignes.
+- **I7** : mouvement réduit respecté par l'agrandissement des cartes et par `Barres.qml` (largeur sans animation, vague de travail remplacée par des barres à 60 %). Pas fait : fondus de l'habillage du lecteur ; pas de `Jetons.mouvementReduit`, les composants lisent `application.mouvementReduit`.
+- **I8** : la grille d'un rayon recule de 0,5 u (`retraitCarte`), ses cartes tombent sous le titre du rayon. Vu en Canapé, pas en Bureau. Pas fait : répartir les cellules sur toute la largeur.
+- **M7** : les cartes ont le rôle `Button` et s'ouvrent par l'action du lecteur d'écran. Pas fait : régions, séance avec le Narrateur.
+- **Restent à soumettre à Cédric** (choix de dessin) : I3 (option retenue d'un `Choix`), I4 (bascule Bureau / Canapé en un bouton), proposition C et I5 (mire de service), proposition B et I9 (lecteur en pictogrammes), I2 (formats dans une rangée mêlée), M2 à M6, M8 (thème clair : le coder ou le retirer de `DESIGN.md`). M1 (chemins) reste à faire, sans choix.

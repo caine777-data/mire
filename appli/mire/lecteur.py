@@ -82,6 +82,32 @@ class RenduMpv(QQuickFramebufferObject.Renderer):
         )
 
 
+# Codes de langue rencontrés dans les fichiers (ISO 639-1 et 639-2), écrits comme on les dit.
+LANGUES = {
+    "fr": "français", "fre": "français", "fra": "français", "en": "anglais", "eng": "anglais",
+    "de": "allemand", "ger": "allemand", "deu": "allemand", "es": "espagnol", "spa": "espagnol",
+    "it": "italien", "ita": "italien", "pt": "portugais", "por": "portugais", "ja": "japonais", "jpn": "japonais",
+    "nl": "néerlandais", "dut": "néerlandais", "nld": "néerlandais", "ru": "russe", "rus": "russe",
+    "zh": "chinois", "chi": "chinois", "zho": "chinois", "ko": "coréen", "kor": "coréen", "ar": "arabe", "ara": "arabe",
+}
+# Nombre de canaux d'une piste son, dit comme sur une jaquette.
+CANAUX = {1: "mono", 2: "stéréo", 6: "5.1", 8: "7.1"}
+
+
+def libelle_de_piste(piste: dict, rang: int, total: int) -> str:
+    """Ce que l'habillage écrit pour une piste son ou de sous-titres : sa langue, et pour le son ses canaux.
+
+    « anglais, 5.1 », « français, stéréo » ; sans langue connue, « piste 1 sur 2 ». Le codec n'est pas dit :
+    il ne renseigne personne devant un film. Un code de langue inconnu de la table est écrit tel quel.
+    """
+    code = str(piste.get("lang") or "").lower()
+    langue = LANGUES.get(code, code if code not in ("", "und") else "")
+    parties = [langue or f"piste {rang} sur {total}"]
+    if piste.get("type") == "audio" and (canaux := CANAUX.get(piste.get("demux-channel-count"))):
+        parties.append(canaux)
+    return ", ".join(parties)
+
+
 class LecteurMpv(QQuickFramebufferObject):
     """Élément QML « LecteurMpv » : lecture, état et garde-fous."""
 
@@ -207,13 +233,14 @@ class LecteurMpv(QQuickFramebufferObject):
 
     def _sur_pistes(self, _nom, pistes) -> None:
         son, sous_titres = [], []
+        par_genre = {"audio": son, "sub": sous_titres}
+        totaux = {genre: sum(1 for piste in pistes or [] if piste["type"] == genre) for genre in par_genre}
         for piste in pistes or []:
-            libelle = " · ".join(str(v) for v in (piste.get("lang"), piste.get("title"), piste.get("codec")) if v)
-            entree = {"id": piste["id"], "libelle": libelle or f"Piste {piste['id']}", "choisie": bool(piste.get("selected"))}
-            if piste["type"] == "audio":
-                son.append(entree)
-            elif piste["type"] == "sub":
-                sous_titres.append(entree)
+            liste = par_genre.get(piste["type"])
+            if liste is None:
+                continue
+            liste.append({"id": piste["id"], "libelle": libelle_de_piste(piste, len(liste) + 1, totaux[piste["type"]]),
+                          "choisie": bool(piste.get("selected"))})
         self._pistes_son, self._sous_titres = son, sous_titres
         self.pistesChanged.emit()
 
