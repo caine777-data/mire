@@ -1064,3 +1064,13 @@ Piste 2 choisie par Cédric (« mire de réglage »), déroulé en cinq étapes 
 - Écarts par rapport au déroulé annoncé, à confirmer par Cédric : les « premières affiches dans la mire » sont remplacées par le chemin du dossier et son nombre de titres, avec la vague sur les barres pendant le rangement ; le choix « Affiches et résumés en ligne » a été ajouté à l'étape Films ; le choix de la sortie du son n'existe pour l'instant que dans le tour (pas dans Réglages, « Image et son »).
 - Vu à l'écran : les cinq étapes en mode Bureau, la traversée au clavier avec passage en Canapé à l'étape 1 (focus gardé, arrivée à l'étape 5), Échap (retour à l'accueil, `depart = fait`), accueil vide avec ses deux boutons. 21 essais conformes sur 21. Compilation CI de la 0.42.4 réussie (run 49162563946, trois systèmes).
 - NON VÉRIFIÉ : le sélecteur de dossier ouvert depuis le tour (fenêtre du système), la note d'essai à l'oreille et le changement de sortie sur un vrai appareil (la note n'a été jouée que sur une sortie muette), la souris réelle, une vraie télécommande, macOS et Linux, la présence de `lavfi` dans les libmpv livrées par la CI. En mode Canapé, « Réglages de départ » sur l'accueil vide ne s'atteint pas aux flèches (comme « Ouvrir le rayon Films » avant lui).
+
+## 0.43.1 (2026-12-14) : affiches dans la mire de réglage
+
+Demandé par Cédric (« vas-y » aux affiches en plus du nombre). Non publiée.
+
+- Étape Films de `qml/MireReglage.qml` : sous le chemin et le nombre de titres, une rangée de petites jaquettes (`ListView` sur `modeleRecents`, seuls les titres du rayon Films s'y montrent, fondu à l'arrivée de l'image). Sans jaquette (fiches en ligne refusées, hors ligne), la case reste un aplat. Le dossier choisi, la consigne « Montrez à Mire le dossier… » s'efface pour laisser la place.
+- Filet de sécurité : le cartouche rétrécit (`scale`) quand il dépasse la hauteur disponible (mode Canapé sur une fenêtre de 900 px).
+- Vu à l'écran, Bureau et Canapé, avec cinq faux fichiers aux titres de films muets du domaine public (seuls noms envoyés à TMDB) : cinq affiches. 21 essais conformes sur 21.
+- Le scratchpad d'essai a été vidé entre deux séances : `essai.sh` a été recréé, les jeux `don_serie` et `don_cat` n'existent plus (à refaire si besoin).
+- Reste des écarts de la 0.43.0 : le choix de la sortie du son n'existe que dans le tour. NON VÉRIFIÉ : inchangé (sélecteur de dossier depuis le tour, note à l'oreille, souris et télécommande réelles).

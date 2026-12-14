@@ -111,6 +111,8 @@ Rectangle {
         color: Jetons.fond
         border.width: 1
         border.color: Jetons.crete
+        // Filet de sécurité pour un petit écran en mode Canapé : le cartouche rétrécit plutôt que de déborder.
+        scale: Math.min(1, (mire.height - progression.height - 2 * Jetons.u) / height)
 
         Column {
             id: contenu
@@ -140,7 +142,8 @@ Rectangle {
                 width: parent.width
                 spacing: 0.9 * Jetons.u
                 Titre { text: "Vos films"; color: Jetons.crete; taille: 1.5 * Jetons.u }
-                Note { text: "Montrez à Mire le dossier où ils se trouvent, sur ce poste ou sur votre NAS. Vos fichiers ne sont ni déplacés ni modifiés." }
+                // Le dossier choisi, la consigne a servi : elle laisse sa place aux affiches.
+                Note { visible: mire.sourcesDe("Films").length === 0; text: "Montrez à Mire le dossier où ils se trouvent, sur ce poste ou sur votre NAS. Vos fichiers ne sont ni déplacés ni modifiés." }
                 Note { text: "Pour trouver affiches et résumés, Mire envoie les noms des fichiers de ce rayon au site TMDB. Rien d'autre ne sort de chez vous." }
                 Row {
                     spacing: Jetons.u
@@ -153,6 +156,46 @@ Rectangle {
                 }
                 Bouton { texte: mire.sourcesDe("Films").length > 0 ? "Ajouter un autre dossier" : "Choisir le dossier des films"; onClique: mire.hote.choisirDossier("Films", "") }
                 Note { visible: text !== ""; color: Jetons.texte; text: mire.resume("Films") }
+                // Les films eux-mêmes, dès qu'ils sont rangés : c'est le moment où l'on voit sa médiathèque arriver.
+                // La liste vient des ajouts récents, tous rayons mêlés : seuls les films s'y montrent. Sans jaquette
+                // (fiches en ligne refusées, poste hors ligne), la case reste un aplat et la ligne du dessus fait foi.
+                ListView {
+                    id: affiches
+                    readonly property real largeurAffiche: 4.6 * Jetons.u
+                    visible: mire.sourcesDe("Films").some(s => s.nombre > 0)
+                    width: parent.width
+                    height: largeurAffiche * 1.5
+                    orientation: ListView.Horizontal
+                    interactive: false
+                    clip: true
+                    model: modeleRecents
+                    delegate: Item {
+                        id: affiche
+                        required property string rayon
+                        required property string titre
+                        required property string vignette
+                        readonly property bool film: rayon === "Films"
+                        visible: film
+                        width: film ? affiches.largeurAffiche + 0.5 * Jetons.u : 0
+                        height: affiches.height
+                        Accessible.ignored: true      // décor : le nombre de titres est déjà dit au-dessus
+                        Rectangle {
+                            width: affiches.largeurAffiche
+                            height: parent.height
+                            color: Jetons.surface2
+                            clip: true
+                            Image {
+                                anchors.fill: parent
+                                source: affiche.film ? affiche.vignette : ""
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                                sourceSize.width: 240
+                                opacity: status === Image.Ready ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: 400 } }
+                            }
+                        }
+                    }
+                }
             }
 
             // ---------- 3. Séries, vidéos perso, musique ----------
