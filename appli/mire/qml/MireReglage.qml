@@ -312,5 +312,7 @@ Rectangle {
         }
     }
 
-    component Note: Texte { width: parent.width; color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+    // Text.Wrap : coupe entre les mots, et à défaut n'importe où. Un chemin Windows n'a pas d'espace :
+    // en WordWrap il sortait du cartouche en Canapé.
+    component Note: Texte { width: parent.width; color: Jetons.texte2; wrapMode: Text.Wrap; elide: Text.ElideNone }
 }

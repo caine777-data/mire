@@ -1248,3 +1248,9 @@ Demandé par Cédric. Non publiée.
 - **M7** : rangées de l'accueil (`Rangee.nom`) et grille de `PageRayon.qml` annoncées comme listes nommées ; position et temps restant du lecteur dits en clair (`HabillageLecteur.qml`). **La séance avec le Narrateur reste à faire** : rien de cela n'a été entendu.
 - Vu à l'écran en Bureau : la fiche (dossier seul), le volet avec le format du son. Pas vu : la bulle du chemin au survol, le Narrateur.
 - **L'audit designer est clos**, hors M6 (écarté) et la séance Narrateur. Aucune compilation CI depuis la 0.44.6 (0.45.0 à 0.47.3 en sources seulement).
+
+## 0.47.4 (2026-12-14) : revue à l'écran des versions 0.45 à 0.47, un correctif
+
+- **Correctif** : dans `MireReglage.qml`, `Note` passe de `Text.WordWrap` à `Text.Wrap`. Un chemin Windows (sans espace) sortait du cartouche en Canapé. Reste un détail : Qt coupe après « C: », qui se retrouve seul sur sa ligne quand le chemin est long.
+- **Vu à l'écran, conforme** : en Canapé, l'accueil avec la rangée mêlée et son contour de focus, la fiche avec le lien retour pris au clavier (souligné), la mire de réglage et ses cases nommées, le rayon Musique (mini-mires, titres sur deux lignes), le lecteur avec le focus de la télécommande dans la barre (Bas prend lecture/pause, Droite passe au son, bulle au-dessus) ; en Bureau, le rayon Films, la recherche vide et la bibliothèque vide en mire de service.
+- **Toujours pas vu** : lecteur sur une chaîne, boutons précédent / suivant / sous-titres / générique / « À suivre », panne d'un morceau ou d'une radio, « Réessayer », mouvement réduit, état d'attente de la mire, bulles au survol (bascule, chemin de la fiche), séance Narrateur.
