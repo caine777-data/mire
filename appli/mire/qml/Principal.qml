@@ -388,12 +388,28 @@ ApplicationWindow {
     // --- Fin des programmes : une minuterie de sommeil. Armée pendant un titre, elle vaut pour celui qui finit ensuite ;
     // à sa fin rien ne s'enchaîne, la mire de fin s'affiche, puis l'écran s'éteint. Mire ne met pas le poste en veille :
     // la commande diffère d'un système à l'autre, et le système éteint l'écran de lui-même quand plus rien ne joue. ---
-    property bool finDesProgrammes: false
+    // Combien de titres encore avant la fin : 0, pas de fin demandée ; 1, après le titre en cours ; 2 ou 3, pour une série
+    // (« encore deux épisodes et au lit »).
+    property int titresAvantFin: 0
+    readonly property bool finDesProgrammes: titresAvantFin > 0
+    readonly property var choixDeFin: [1, 2, 3, 0]     // dans l'ordre du panneau ; 0 : ne pas arrêter
+    // Le choix entre un, deux ou trois épisodes n'a de sens que pour un épisode lu hors chaîne : un film n'a pas de suivant.
+    readonly property bool finParEpisodes: enCours.rayon === "Séries" && !enChaine
+    // Le panneau du choix, dessiné par HabillageLecteur.qml. Pas un Menu : une fenêtre surgissante ouverte pendant
+    // une lecture fait tomber l'appli (erreur de segmentation constatée le 2026-12-15).
+    property bool choixFinOuvert: false
+    onFinParEpisodesChanged: if (!finParEpisodes) choixFinOuvert = false
+    function demanderFin() {
+        if (finParEpisodes) choixFinOuvert = !choixFinOuvert
+        else titresAvantFin = titresAvantFin > 0 ? 0 : 1
+    }
+    function choisirFin(titres) { titresAvantFin = titres; choixFinOuvert = false }
     property bool finAffichee: false        // la mire de fin, pendant le compte à rebours
     property bool eteint: false             // l'écran noir qui la suit
     // Une minute : le temps de regarder la mire et de se raviser sans se presser (allongé à la demande de Cédric).
     readonly property int delaiExtinctionS: 60
-    readonly property string motDeFin: finDesProgrammes ? "fin des programmes à" : "fin à"
+    readonly property string motDeFin: titresAvantFin > 1 ? "fin des programmes dans " + titresAvantFin + " épisodes, vers"
+                                     : finDesProgrammes ? "fin des programmes à" : "fin à"
     function resterEncore() {
         finAffichee = false
         if (Jetons.canape) Qt.callLater(entrerContenu)
@@ -408,6 +424,14 @@ ApplicationWindow {
         // La fin des programmes passe avant la file et l'enchaînement : on a demandé que tout s'arrête.
         // Un album sur une chaîne va d'abord jusqu'à son dernier morceau.
         if (finDesProgrammes && !(enChaine && rangFile + 1 < file.length)) {
+            // Encore des épisodes demandés : le suivant part tout de suite, quel que soit le réglage « Enchaîner »
+            // (on vient de dire combien on en voulait). S'il n'y en a plus, la série est finie : fin des programmes.
+            const apres = titresAvantFin > 1 ? (rangFile + 1 < file.length ? file[rangFile + 1] : bibliotheque.episodeSuivant(enCours.chemin)) : ""
+            if (apres !== "") {
+                titresAvantFin--
+                if (rangFile + 1 < file.length) suivant(); else lire([apres], 0)
+                return
+            }
             arreterLecture()
             finAffichee = true
             return
@@ -777,12 +801,13 @@ ApplicationWindow {
         videoOuverte = false
         enCours = ({})
         // Arrêter soi-même la lecture retire la fin des programmes : elle ne doit pas surprendre au titre suivant.
-        finDesProgrammes = false
+        titresAvantFin = 0
     }
     // Ce qu'il reste à regarder, en secondes d'horloge : à vitesse 2, une heure de film dure trente minutes.
     function resteReel() { return (lecteur.duree - lecteur.position) / lecteur.vitesse }
     function heureDeFin() {
-        const fin = new Date(Date.now() + resteReel() * 1000)
+        // Avec plusieurs épisodes encore à voir, on compte les suivants à la durée de celui-ci : une estimation (« vers »).
+        const fin = new Date(Date.now() + (resteReel() + Math.max(0, titresAvantFin - 1) * lecteur.duree / lecteur.vitesse) * 1000)
         return String(fin.getHours()).padStart(2, "0") + ":" + String(fin.getMinutes()).padStart(2, "0")
     }
 

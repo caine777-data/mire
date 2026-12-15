@@ -1455,14 +1455,22 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 
 Tout se fait, par lots, maquette validée avant chaque lot à écran. Numéros : P = `etudes/PETITES_CHOSES.md`, A = `etudes/AUTRES_IDEES.md`.
 
-1. Lot séries : A2 « J'arrête cette série », A1 épisode au hasard et série en vrac, A3 fin des programmes après 2 ou 3 épisodes. Maquette `etudes/maquette_lot_series.jpg` envoyée, en attente.
+1. Lot séries : ÉCARTÉ par Cédric le 2026-12-15, ne pas reproposer A1 (épisode au hasard, série en vrac : doublon des chaînes) ni A2 (« J'arrête cette série »). Seul A3 est gardé, livré en 0.55.0.
 2. Journal des lectures (prérequis de A7), invisible ; le bilan « L'année sur Mire » viendra fin 2027.
 3. A4 neige au zapping (maquette animée d'abord ; un son de souffle à fabriquer).
 4. Lot regroupements : P8 sagas et P9 versions d'un film, ensemble (ils changent la façon de réunir les titres ; P8 ajoute un appel TMDB par film).
 5. A9 fichiers qui posent problème (la sonde ne note pas ses échecs : à enregistrer d'abord).
 6. A6 « Dans la lignée de ce morceau ».
 7. A5 chaîne Guide.
-8. A8 cartes à scanner pour les enfants.
-9. P13 paroles synchronisées (.lrc).
+- A8 cartes à scanner et P13 paroles synchronisées : absents de la liste retenue par Cédric, ne pas les lancer sans demande.
 - P12 enchaînement sans blanc : attend l'écoute d'un album live par Cédric.
 - Rien de publié depuis la 0.51.0 : 0.52.0 à 0.54.1 attendent une compilation (lancée par Cédric).
+
+## 0.55.0 (2026-12-15) : fin des programmes après 2 ou 3 épisodes (A3)
+
+- `Principal.titresAvantFin` (0 à 3) remplace le booléen ; `finDesProgrammes` en découle. Pendant un épisode lu hors chaîne (`finParEpisodes`), le bouton de fin des programmes ouvre un panneau dessiné dans `HabillageLecteur.qml` (après cet épisode, après 2, après 3, ne pas arrêter). Pour un film, un morceau ou une chaîne : bascule comme avant.
+- `finDeTitre` : tant qu'il reste des épisodes demandés, le suivant part tout de suite, quel que soit le réglage « Enchaîner » ; série finie avant le compte : fin des programmes. L'heure annoncée (« vers ») compte les épisodes suivants à la durée de celui en cours.
+- Piège : un `Menu` (fenêtre surgissante) ouvert pendant une lecture fait tomber l'appli (erreur de segmentation) ; d'où le panneau dessiné dans l'habillage.
+- Vérifié sur la série d'essai de trois épisodes : panneau ouvert, « Après 2 épisodes » choisi, annonce « Dans 2 épisodes, vers 21:54 », E01 et E02 lus, E03 intact, mire de fin affichée (planche `etudes/fin_apres_episodes_0.55.0.jpg`) ; 27 essais conformes.
+- Écart avec la maquette : le bouton est celui de la barre (pictogramme marche/arrêt), pas une lune.
+- NON VÉRIFIÉ : le panneau aux flèches en Canapé, « Après 3 épisodes », une série qui finit avant le compte, la télécommande du téléphone (elle n'a pas ce bouton). Limite : Échap ne ferme pas le panneau, il faut recliquer le bouton ou choisir une ligne.

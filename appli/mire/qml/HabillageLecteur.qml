@@ -46,10 +46,11 @@ Item {
     // Fin des programmes mise en service ou retirée : la synthé le confirme, avec l'heure où l'écran s'éteindra.
     Connections {
         target: hote
-        function onFinDesProgrammesChanged() {
+        function onTitresAvantFinChanged() {
             if (!hote.videoOuverte || lecteur.duree <= 0) return
             synthe.titre = hote.finDesProgrammes ? "Fin des programmes" : "Fin des programmes annulée"
-            synthe.ligne = hote.finDesProgrammes ? "Après ce titre, à " + hote.heureDeFin() : "La lecture continuera comme d'habitude"
+            synthe.ligne = hote.titresAvantFin > 1 ? "Dans " + hote.titresAvantFin + " épisodes, vers " + hote.heureDeFin()
+                         : hote.finDesProgrammes ? "Après ce titre, à " + hote.heureDeFin() : "La lecture continuera comme d'habitude"
             synthe.encre = Jetons.rayon(hote.enCours.rayon || "accueil").encre
             synthe.annoncer()
         }
@@ -298,12 +299,58 @@ Item {
                 onClique: { voletReglages.visible = false; voletSuite.ouvert = !voletSuite.ouvert }
             }
             BoutonPicto {
+                id: boutonFin
                 picto: "fin_programmes"; calage: "droite"; ecartBulle: barreLecture.leveeBulle
                 // Une radio ne finit pas : rien à attendre d'elle.
                 visible: hote.enCours.genre !== "radio"
-                texte: hote.finDesProgrammes ? "Fin des programmes : en service" : "Fin des programmes après ce titre"
+                texte: hote.titresAvantFin > 1 ? "Fin des programmes : dans " + hote.titresAvantFin + " épisodes"
+                     : hote.finDesProgrammes ? "Fin des programmes : en service" : hote.finParEpisodes ? "Fin des programmes" : "Fin des programmes après ce titre"
                 actif: hote.finDesProgrammes
-                onClique: hote.finDesProgrammes = !hote.finDesProgrammes
+                onClique: hote.demanderFin()
+                // Pendant un épisode : après celui-ci, après deux, après trois, ou pas du tout.
+                Rectangle {
+                    id: panneauFin
+                    visible: hote.choixFinOuvert
+                    anchors { right: parent.right; bottom: parent.top; bottomMargin: 0.6 * Jetons.u }
+                    width: 15 * Jetons.u
+                    height: lignesFin.height + 1.2 * Jetons.u
+                    color: Jetons.surface
+                    border.width: 1
+                    border.color: Jetons.crete
+                    Column {
+                        id: lignesFin
+                        x: 0.6 * Jetons.u; y: 0.6 * Jetons.u
+                        width: parent.width - 1.2 * Jetons.u
+                        Titre { text: "Fin des programmes"; taille: 0.9 * Jetons.u; bottomPadding: 0.4 * Jetons.u; leftPadding: 0.5 * Jetons.u }
+                        Repeater {
+                            model: hote.choixDeFin
+                            Rectangle {
+                                id: ligneFin
+                                required property int modelData
+                                readonly property bool choisie: hote.titresAvantFin === modelData
+                                width: lignesFin.width
+                                height: 2.4 * Jetons.u
+                                activeFocusOnTab: true
+                                color: activeFocus ? Jetons.crete : survolFin.hovered ? Jetons.surface2 : "transparent"
+                                Accessible.role: Accessible.RadioButton
+                                Accessible.name: libelleFin.text
+                                Accessible.checked: choisie
+                                Accessible.onPressAction: hote.choisirFin(modelData)
+                                Rectangle { x: 0.5 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.8 * Jetons.u; height: width
+                                    color: ligneFin.choisie ? (ligneFin.activeFocus ? Jetons.fond : Jetons.crete) : "transparent"
+                                    border.width: 1; border.color: ligneFin.activeFocus ? Jetons.fond : ligneFin.choisie ? Jetons.crete : Jetons.texte2 }
+                                Texte { id: libelleFin; x: 1.9 * Jetons.u; anchors.verticalCenter: parent.verticalCenter
+                                    color: ligneFin.activeFocus ? Jetons.fond : ligneFin.choisie ? Jetons.crete : Jetons.texte; graisse: ligneFin.choisie ? 700 : 400
+                                    text: ligneFin.modelData === 0 ? "Ne pas arrêter" : ligneFin.modelData === 1 ? "Après cet épisode" : "Après " + ligneFin.modelData + " épisodes" }
+                                HoverHandler { id: survolFin; cursorShape: Qt.PointingHandCursor }
+                                TapHandler { onTapped: hote.choisirFin(ligneFin.modelData) }
+                                Keys.onReturnPressed: hote.choisirFin(modelData)
+                                Keys.onEnterPressed: hote.choisirFin(modelData)
+                                Keys.onSpacePressed: hote.choisirFin(modelData)
+                            }
+                        }
+                    }
+                }
             }
             BoutonPicto { id: boutonSoiree; picto: "soiree"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; texte: hote.soiree ? "Soirée : en service" : "Soirée"; actif: hote.soiree; onClique: hote.soiree = !hote.soiree }
             BoutonPicto { id: boutonImageSon; picto: "image_son"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; texte: "Image et son"; actif: voletReglages.visible; onClique: { voletSuite.ouvert = false; voletReglages.visible = !voletReglages.visible } }
