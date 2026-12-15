@@ -1353,3 +1353,12 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 
 - Mode Bureau, vidéo ouverte : en plein écran, Échap revient à la fenêtre et la vidéo continue ; un second appui arrête la lecture. Hors plein écran et en Canapé : rien ne change. L'aide (F1) le dit.
 - Lancement sans erreur QML et 23 essais conformes. **Pas rejoué au clavier** : les touches simulées n'atteignent pas les raccourcis ; à essayer à la main.
+
+## 0.50.0 (2026-12-15) : sur Mac, un partage réseau se monte tout seul (retour d'un testeur, choix de Cédric)
+
+- Retour : sur Mac, Mire voyait le partage SMB d'un Raspberry mais le sélecteur de dossier s'ouvrait vide tant que le partage n'était pas monté à la main. Cause : « Y choisir un dossier » ouvrait `file://poste/partage`, adresse que seul Windows comprend.
+- `reseau.py` : `ouvrir_partage()` décide selon le système. Windows : inchangé. Mac : cherche le partage dans la sortie de `mount`, sinon le fait monter par macOS (`osascript`, `mount volume`, adresse passée en argument), puis ouvre le sélecteur dans `/Volumes/…`. Linux : message seulement (le montage dépend du bureau). L'identifiant reste demandé et gardé par le système.
+- Source hors ligne sur Mac : tant qu'une source est montée, `verifierSources` relève l'adresse de son partage (réglage `partage@<chemin>`, compte sans mot de passe). Démontée, elle s'affiche « Non monté » avec un bouton « Reconnecter » (`Reseau.remonter`).
+- Essais : `essais/test_reseau.py` (lecture de la sortie de `mount`, 13 cas). Page Réglages ouverte sous Windows avec une source, sans avertissement QML.
+- NON VÉRIFIÉ : rien de ce qui est propre au Mac n'a tourné sur un Mac (`osascript`, forme réelle de `mount`, bouton Reconnecter). C'est le testeur qui confirmera sur une compilation d'essai. Si le système remonte le partage sous un autre nom (`/Volumes/Films-1`), la source restera hors ligne.
+- Demandé par Cédric, à maquetter avant tout code : la mire de fin des programmes doit devenir « la vraie mire ronde » (mire à cercle central).

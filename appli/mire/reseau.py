@@ -19,25 +19,33 @@ import subprocess
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote, unquote
 
-from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtCore import QObject, QUrl, Signal, Slot
 
 PORT_PARTAGE = 445            # SMB, le partage de fichiers de Windows, des NAS et de Samba
 DELAI_PORTE_S = 0.4           # sur un réseau local, une porte ouverte répond en quelques millisecondes
 DELAI_COMMANDE_S = 12
+DELAI_MONTAGE_S = 120         # le système peut demander un identifiant : on laisse le temps de le saisir
 PORT_REVEIL = 9               # port habituel du « paquet magique » Wake-on-LAN
 EN_PARALLELE = 64
 # Lignes « nom   Disque   remarque » de net view (le mot change avec la langue de Windows), ou de smbutil sur Mac.
 _PARTAGE = re.compile(r"^(.+?)\s{2,}(?:Disque|Disk)\b", re.M)
 _MAC = re.compile(r"(?:[0-9a-f]{1,2}[:-]){5}[0-9a-f]{1,2}", re.I)
 _CHEMIN_RESEAU = re.compile(r"^(?://|\\\\)([^/\\]+)")
+# Ligne de « mount » sur Mac : « //compte@poste/partage on /Volumes/partage (smbfs, …) ».
+_MONTAGE_SMB = re.compile(r"^//(?:([^@/]*)@)?([^/]+)/(.+?) on (/.+?) \(smbfs\b", re.M)
+MESSAGE_MONTAGE_ECHOUE = ("Ce partage n'a pas pu être monté. Montez-le dans le Finder (Aller > Se connecter au serveur), "
+                          "puis ajoutez-le avec « Choisir un dossier ».")
+MESSAGE_MONTAGE_A_FAIRE = ("Montez d'abord ce partage dans votre gestionnaire de fichiers, "
+                           "puis ajoutez-le avec « Choisir un dossier ».")
 
 
-def _commande(*arguments: str) -> str:
+def _commande(*arguments: str, delai_s: float = DELAI_COMMANDE_S) -> str:
     """Sortie d'une commande du système, ou chaîne vide si elle échoue ou tarde trop."""
     try:
         resultat = subprocess.run(
-            arguments, capture_output=True, timeout=DELAI_COMMANDE_S,
+            arguments, capture_output=True, timeout=delai_s,
             creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
         )
     except (subprocess.TimeoutExpired, OSError):
@@ -94,6 +102,69 @@ def partages_de(poste: str) -> list[str]:
     return [p.strip() for p in _PARTAGE.findall(sortie)]
 
 
+def montages_smb(sortie_mount: str) -> list[dict]:
+    """Partages montés sur un Mac, lus dans la sortie de « mount » : [{point, adresse, partage}].
+
+    L'adresse (« smb://compte@poste/partage ») sert à remonter le partage plus tard. Elle garde le nom du
+    compte, que le trousseau du système utilise pour retrouver le mot de passe, jamais le mot de passe.
+    """
+    montages = []
+    for compte, poste, partage, point in _MONTAGE_SMB.findall(sortie_mount):
+        compte = compte.split(":")[0].split(";")[-1]      # « domaine;compte:motdepasse » : on ne garde que le compte
+        adresse = "smb://" + (compte + "@" if compte else "") + poste + "/" + partage
+        montages.append({"point": point, "adresse": adresse, "partage": unquote(partage)})
+    return montages
+
+
+def point_de_montage(montages: list[dict], poste: str, partage: str) -> str:
+    """Dossier où ce partage est monté, ou chaîne vide.
+
+    Le système nomme parfois le poste autrement que l'utilisateur (« pi._smb._tcp.local » pour « pi », ou son
+    adresse) : si le poste ne se reconnaît pas, un partage de ce nom monté une seule fois est pris pour le bon.
+    """
+    homonymes = [m for m in montages if m["partage"].lower() == partage.lower()]
+    for montage in homonymes:
+        hote = montage["adresse"].split("@")[-1].removeprefix("smb://").split("/")[0].lower()
+        if hote == poste.lower() or hote.startswith(poste.lower() + "."):
+            return montage["point"]
+    return homonymes[0]["point"] if len(homonymes) == 1 else ""
+
+
+def partage_de_la_source(montages: list[dict], chemin: str) -> str:
+    """Adresse du partage monté qui contient ce dossier, ou chaîne vide pour un disque local."""
+    for montage in montages:
+        if chemin == montage["point"] or chemin.startswith(montage["point"] + "/"):
+            return montage["adresse"]
+    return ""
+
+
+def monter(adresse: str) -> bool:
+    """Demande à macOS de monter un partage (« smb://poste/partage »). Bloque jusqu'à la réponse du système.
+
+    C'est le système qui demande l'identifiant s'il en faut un, et qui le range dans son trousseau.
+    """
+    # TODO: non essayé sur un vrai Mac. L'adresse passe en argument du script, jamais dans son texte :
+    # un nom de partage avec des guillemets ne peut pas en changer le sens.
+    sortie = _commande("osascript", "-e", "on run argv", "-e", "mount volume (item 1 of argv)", "-e", "end run",
+                       adresse, delai_s=DELAI_MONTAGE_S)
+    return sortie != ""
+
+
+def ouvrir_partage(poste: str, partage: str) -> tuple[str, str]:
+    """Adresse où ouvrir le sélecteur de dossier pour ce partage, et message à montrer si ce n'est pas possible."""
+    if sys.platform == "win32":
+        # Windows ouvre un partage par son adresse, sans montage.
+        return "file://" + poste + "/" + quote(partage), ""
+    if sys.platform != "darwin":
+        # Sous Linux, le montage dépend du bureau (GNOME, KDE…) : on ne le tente pas.
+        return "", MESSAGE_MONTAGE_A_FAIRE
+    point = point_de_montage(montages_smb(_commande("mount")), poste, partage)
+    if not point:
+        monter("smb://" + poste + "/" + quote(partage))
+        point = point_de_montage(montages_smb(_commande("mount")), poste, partage)
+    return (QUrl.fromLocalFile(point).toString(), "") if point else ("", MESSAGE_MONTAGE_ECHOUE)
+
+
 def hote_de(chemin: str) -> str:
     """Nom ou adresse du poste d'un chemin réseau (« //nas/video »), chaîne vide pour un disque local."""
     trouve = _CHEMIN_RESEAU.match(chemin)
@@ -137,7 +208,9 @@ class Reseau(QObject):
 
     postesTrouves = Signal(list)                 # [{adresse, nom}]
     partagesTrouves = Signal(str, list)          # poste, noms de ses partages de fichiers
-    etatsTrouves = Signal("QVariantMap")         # chemin d'une source -> {joignable, hote, mac}
+    etatsTrouves = Signal("QVariantMap")         # chemin d'une source -> {joignable, hote, mac, partage}
+    partagePret = Signal(str, str)               # adresse où ouvrir le sélecteur de dossier, ou message d'échec
+    remontageFini = Signal(bool)
 
     @staticmethod
     def _en_fond(travail) -> None:
@@ -158,12 +231,26 @@ class Reseau(QObject):
         """Dit pour chaque source si elle répond ; pour un poste du réseau qui répond, relève son adresse matérielle."""
         def verifier() -> None:
             etats = {}
+            # Sur Mac, une source réseau est un dossier de /Volumes : on relève de quel partage il vient
+            # tant qu'il est monté, pour pouvoir le remonter le jour où il ne l'est plus.
+            montages = montages_smb(_commande("mount")) if sys.platform == "darwin" else []
             for chemin in chemins:
                 hote = hote_de(chemin)
                 joignable = os.path.isdir(chemin)
-                etats[chemin] = {"joignable": joignable, "hote": hote, "mac": adresse_materielle(hote) if hote and joignable else ""}
+                etats[chemin] = {"joignable": joignable, "hote": hote, "mac": adresse_materielle(hote) if hote and joignable else "",
+                                 "partage": partage_de_la_source(montages, chemin) if joignable else ""}
             self.etatsTrouves.emit(etats)
         self._en_fond(verifier)
+
+    @Slot(str, str)
+    def ouvrirPartage(self, poste: str, partage: str) -> None:
+        """Prépare le choix d'un dossier dans ce partage : sur Mac, le monte d'abord."""
+        self._en_fond(lambda: self.partagePret.emit(*ouvrir_partage(poste, partage)))
+
+    @Slot(str)
+    def remonter(self, adresse: str) -> None:
+        """Remonte le partage d'une source hors ligne (Mac)."""
+        self._en_fond(lambda: self.remontageFini.emit(monter(adresse)))
 
     @Slot(str, result=bool)
     def reveiller(self, mac: str) -> bool:

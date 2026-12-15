@@ -52,6 +52,8 @@ Item {
     // Mire garde ses chemins avec des barres obliques ; sous Windows, on les montre comme l'Explorateur.
     function verifierSources() { reseau.verifierSources(sources.map(s => s.chemin)) }
     // Adresse matérielle retenue quand le poste répondait : c'est elle qui permet de le réveiller plus tard.
+    // Sur Mac : le partage d'où vient une source, retenu tant qu'il était monté. Il permet de le remonter.
+    function partageConnu(chemin) { reglages.version; return reglages.valeur("partage@" + chemin) || "" }
     function macConnue(hote) { reglages.version; return hote ? reglages.valeur("mac@" + hote.toLowerCase()) || "" : "" }
     Timer { id: recontrole; interval: 20000; onTriggered: page.verifierSources() }
     Component.onCompleted: relireSources()
@@ -84,7 +86,16 @@ Item {
             for (const chemin in etats) {
                 const e = etats[chemin]
                 if (e.mac && page.macConnue(e.hote) !== e.mac) reglages.regler("mac@" + e.hote.toLowerCase(), e.mac)
+                if (e.partage && page.partageConnu(chemin) !== e.partage) reglages.regler("partage@" + chemin, e.partage)
             }
+        }
+        function onPartagePret(depart, message) {
+            page.etatReseau = message
+            if (depart) page.demanderDossier(page.rayonCible, depart)
+        }
+        function onRemontageFini(reussi) {
+            page.etatReseau = reussi ? "" : "Le partage n'a pas pu être monté. Vérifiez que le poste est allumé."
+            page.verifierSources()
         }
         function onPartagesTrouves(poste, noms) {
             page.posteVu = poste
@@ -150,9 +161,10 @@ Item {
                         readonly property var etatConnu: page.etats[modelData.chemin]
                         readonly property bool enLigne: etatConnu !== undefined && etatConnu.joignable
                         readonly property string mac: etatConnu !== undefined && !etatConnu.joignable ? page.macConnue(etatConnu.hote) : ""
+                        readonly property string partage: etatConnu !== undefined && !etatConnu.joignable ? page.partageConnu(modelData.chemin) : ""
                         // Plus de la moitié des titres manquent d'un coup : Mire ne masque rien sans confirmation (voir Bibliotheque._suivre_fichiers).
                         readonly property int introuvables: modelData.introuvables || 0
-                        readonly property string libelle: etatConnu === undefined ? "Vérification…" : enLigne ? "En ligne" : mac ? "Endormi ou éteint" : "Injoignable"
+                        readonly property string libelle: etatConnu === undefined ? "Vérification…" : enLigne ? "En ligne" : mac ? "Endormi ou éteint" : partage ? "Non monté" : "Injoignable"
                         width: corps.width; height: 3.9 * Jetons.u
                         Rectangle { id: encre; width: 0.7 * Jetons.u; height: width; anchors.verticalCenter: parent.verticalCenter; color: Jetons.rayon(source.modelData.rayon).encre }
                         Column {
@@ -189,7 +201,9 @@ Item {
                             spacing: 0.5 * Jetons.u
                             Bouton { visible: source.mac !== ""; texte: "Réveiller"
                                 onClique: { page.etatReseau = reseau.reveiller(source.mac) ? "Réveil envoyé. Nouvelle vérification dans vingt secondes." : "Le réveil n'a pas pu être envoyé."; recontrole.restart() } }
-                            Bouton { visible: source.etatConnu !== undefined && !source.enLigne && source.mac === ""; texte: "Réessayer"; onClique: page.verifierSources() }
+                            Bouton { visible: source.partage !== ""; texte: "Reconnecter"
+                                onClique: { page.etatReseau = "Montage du partage…"; reseau.remonter(source.partage) } }
+                            Bouton { visible: source.etatConnu !== undefined && !source.enLigne && source.mac === "" && source.partage === ""; texte: "Réessayer"; onClique: page.verifierSources() }
                             Bouton { visible: source.introuvables > 0; texte: "Masquer ces titres"; onClique: bibliotheque.confirmerRetrait(source.modelData.chemin) }
                             Bouton {
                                 // Retrait en deux temps : un appui de trop, à la télécommande surtout, ne retire pas une source.
@@ -260,7 +274,7 @@ Item {
                         Texte { anchors { left: parent.left; right: ouvrir.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
                             text: "\\\\" + page.posteVu + "\\" + partage.modelData }
                         Bouton { id: ouvrir; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            texte: "Y choisir un dossier"; onClique: page.demanderDossier(page.rayonCible, "file://" + page.posteVu + "/" + encodeURIComponent(partage.modelData)) }
+                            texte: "Y choisir un dossier"; onClique: { page.etatReseau = Qt.platform.os === "osx" ? "Montage du partage…" : ""; reseau.ouvrirPartage(page.posteVu, partage.modelData) } }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                     }
                 }
