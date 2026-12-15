@@ -1474,3 +1474,11 @@ Tout se fait, par lots, maquette validée avant chaque lot à écran. Numéros :
 - Vérifié sur la série d'essai de trois épisodes : panneau ouvert, « Après 2 épisodes » choisi, annonce « Dans 2 épisodes, vers 21:54 », E01 et E02 lus, E03 intact, mire de fin affichée (planche `etudes/fin_apres_episodes_0.55.0.jpg`) ; 27 essais conformes.
 - Écart avec la maquette : le bouton est celui de la barre (pictogramme marche/arrêt), pas une lune.
 - NON VÉRIFIÉ : le panneau aux flèches en Canapé, « Après 3 épisodes », une série qui finit avant le compte, la télécommande du téléphone (elle n'a pas ce bouton). Limite : Échap ne ferme pas le panneau, il faut recliquer le bouton ou choisir une ligne.
+
+## 0.56.0 (2026-12-15) : journal des lectures, invisible (prérequis de A7 « L'année sur Mire »)
+
+- `seances.py` : table `seances` dans la base de la bibliothèque (chemin, titre, rayon et genre recopiés, début, secondes réellement passées, terminé, profil, chaîne d'origine). `Seances` écoute `lecteur.cheminChanged`, compte une seconde par seconde hors pause, écrit la séance dès 30 s puis toutes les 30 s, et la clôt au titre suivant ou à la fermeture (`aboutToQuit`). L'interface annonce la chaîne par `seances.situer` (`onChaineSuivieChanged`).
+- Choix validés par Cédric : radios comprises, rien sous 30 s, rien ne sort du poste. Rien n'affiche le journal ; le bilan est à faire fin 2027.
+- Vérifié : `test_seances.py` (11 contrôles, faux lecteur) ; une vraie écoute de radio de 44 s dans Mire, retrouvée dans la base (`FIP, Musique, radio, 44 s`) ; 28 essais conformes.
+- NON VÉRIFIÉ sur une vraie lecture : l'origine « Chaîne N », le profil actif, un film vu jusqu'au bout (seulement par l'essai), une base existante à la mise à jour (la table se crée au lancement).
+- Limites : les secondes sont d'horloge (à vitesse 2, une heure de film compte trente minutes) ; un titre relu aussitôt après lui-même reste dans la même séance ; changer de profil en cours de lecture garde le profil du début.

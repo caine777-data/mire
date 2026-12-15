@@ -410,6 +410,8 @@ ApplicationWindow {
     readonly property int delaiExtinctionS: 60
     readonly property string motDeFin: titresAvantFin > 1 ? "fin des programmes dans " + titresAvantFin + " épisodes, vers"
                                      : finDesProgrammes ? "fin des programmes à" : "fin à"
+    // Le journal des lectures note d'où vient un titre (voir seances.py).
+    onChaineSuivieChanged: seances.situer(chaineSuivie.numero !== undefined ? "Chaîne " + chaineSuivie.numero + " · " + chaineSuivie.nom : "")
     function resterEncore() {
         finAffichee = false
         if (Jetons.canape) Qt.callLater(entrerContenu)

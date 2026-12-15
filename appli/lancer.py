@@ -59,6 +59,7 @@ from mire.partage import Partage  # noqa: E402
 from mire.radios import Radios  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
 from mire.reseau import Reseau  # noqa: E402
+from mire.seances import Seances  # noqa: E402
 from mire.synchro import Synchro  # noqa: E402
 from mire.telecommande import Telecommande, chaines_pour_telephone, resultats_pour_telephone, suite_pour_telephone  # noqa: E402
 from mire.version import VERSION  # noqa: E402
@@ -268,6 +269,9 @@ def main() -> int:
     contexte.setContextProperty("chaines", chaines)
     contexte.setContextProperty("fiches", fiches)
     contexte.setContextProperty("radios", radios)
+    # Journal des lectures (voir seances.py) : invisible, il prépare le bilan de l'année.
+    seances = Seances(bibliotheque)
+    contexte.setContextProperty("seances", seances)
     contexte.setContextProperty("telecommande", telecommande)
     contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES), "dossierJournal": QUrl.fromLocalFile(str(dossier_journal)).toString(), "mouvementReduit": mouvement_reduit(), "ouverture": mode_ouverture(str(reglages.valeur("ouverture")))})
     for nom in ("rayon", "reprendre", "recents", "films", "series", "perso", "elements", "playlists"):
@@ -322,6 +326,8 @@ def main() -> int:
     veille.pretAFermer.connect(fenetre.close)
     lecteur = fenetre.findChild(LecteurMpv, "lecteur")
     lecteur.a_enregistrer.connect(bibliotheque.noterPosition)
+    seances.suivre(lecteur)
+    application.aboutToQuit.connect(seances.clore)
     programmer_gestes(fenetre, os.environ.get("MIRE_GESTES", ""), telecommande)
     if os.environ.get("MIRE_DOSSIER"):
         bibliotheque.ajouterDossier(QUrl.fromLocalFile(os.environ["MIRE_DOSSIER"]), os.environ.get("MIRE_VUE", "Films"))

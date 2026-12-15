@@ -1,0 +1,117 @@
+"""
+Essais du journal des lectures (appli/mire/seances.py) avec un faux lecteur : les secondes sont comptées à la main,
+sans attendre l'horloge. Aucun fichier n'est lu.
+
+Lancement : python test_seances.py   (code de sortie 1 si un contrôle échoue)
+"""
+import os
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+ICI = Path(__file__).parent
+sys.path.insert(0, str(ICI.parent / "appli"))
+os.environ["PATH"] = str(ICI.parent / "banc_qml" / "libmpv") + os.pathsep + os.environ["PATH"]
+
+from PySide6.QtCore import QCoreApplication, QObject, Signal  # noqa: E402
+
+from mire.bibliotheque import GENRE_RADIO, RAYON_FILMS, Bibliotheque  # noqa: E402
+from mire.seances import SEUIL_SEANCE_S, Seances  # noqa: E402
+
+FILM = "D:\\Films\\Alien (1979).mkv"
+AUTRE = "D:\\Films\\Brazil (1985).mkv"
+RADIO = "https://exemple.invalid/flux"
+DUREE_FILM_S = 7000.0
+echecs: list[str] = []
+
+
+class FauxLecteur(QObject):
+    """Ce que le journal lit du lecteur : le titre ouvert, la pause, la position et la durée."""
+
+    cheminChanged = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.chemin, self.enPause, self.position, self.duree = "", False, 0.0, 0.0
+
+    def ouvrir(self, chemin: str, duree: float = 0.0) -> None:
+        self.chemin, self.position, self.duree, self.enPause = chemin, 0.0, duree, False
+        self.cheminChanged.emit()
+
+
+def controler(nom: str, vrai: bool) -> None:
+    print(("  ok   " if vrai else "  ÉCHEC ") + nom)
+    if not vrai:
+        echecs.append(nom)
+
+
+def main() -> int:
+    application = QCoreApplication.instance() or QCoreApplication(sys.argv)
+    dossier = Path(tempfile.mkdtemp(prefix="mire_seances_"))
+    try:
+        biblio = Bibliotheque(dossier)
+        base = biblio._base
+        for chemin, titre, genre in ((FILM, "Alien", "video"), (AUTRE, "Brazil", "video"), (RADIO, "Radio d'essai", GENRE_RADIO)):
+            base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, sonde) VALUES (?, ?, '', ?, ?, 0, 1)", (chemin, titre, RAYON_FILMS, genre))
+        base.commit()
+        lecteur = FauxLecteur()
+        journal = Seances(biblio)
+        journal.suivre(lecteur)
+        journal._compte.stop()      # l'essai compte lui-même les secondes
+
+        def lignes() -> list:
+            return base.execute("SELECT * FROM seances ORDER BY id").fetchall()
+
+        def laisser_passer(secondes: int) -> None:
+            for _ in range(secondes):
+                journal._compter()
+
+        # Du zapping : rien n'est noté.
+        lecteur.ouvrir(FILM, DUREE_FILM_S)
+        laisser_passer(SEUIL_SEANCE_S - 1)
+        lecteur.ouvrir(AUTRE, DUREE_FILM_S)
+        controler("une séance plus courte que le seuil n'est pas notée", lignes() == [])
+
+        # Une vraie séance, avec une pause au milieu, quittée avant la fin.
+        laisser_passer(40)
+        lecteur.enPause = True
+        laisser_passer(100)
+        lecteur.enPause = False
+        laisser_passer(20)
+        controler("la séance est écrite avant d'être finie", len(lignes()) == 1 and lignes()[0]["secondes"] == 60)
+        lecteur.ouvrir(FILM, DUREE_FILM_S)
+        seance = lignes()[0]
+        controler("la pause n'est pas comptée", seance["secondes"] == 60)
+        controler("titre, rayon et genre sont recopiés", (seance["titre"], seance["rayon"], seance["genre"]) == ("Brazil", RAYON_FILMS, "video"))
+        controler("une séance quittée en route n'est pas terminée", seance["termine"] == 0)
+
+        # Un film vu jusqu'au bout, pris sur une chaîne.
+        journal.situer("Chaîne 2 · Jamais vus")
+        laisser_passer(35)
+        lecteur.position = DUREE_FILM_S - 1
+        laisser_passer(1)
+        journal.situer("")          # l'interface quitte la chaîne juste avant de lancer le titre suivant
+        lecteur.ouvrir(RADIO)
+        seance = lignes()[1]
+        controler("un film vu jusqu'au bout est terminé", seance["termine"] == 1 and seance["secondes"] == 36)
+        controler("la chaîne d'origine est notée", seance["origine"] == "Chaîne 2 · Jamais vus")
+
+        # Une radio, puis la fermeture de Mire.
+        lecteur.duree, lecteur.position = 45.0, 45.0
+        laisser_passer(45)
+        journal.clore()
+        seance = lignes()[2]
+        controler("une radio est notée à la fermeture, jamais terminée", (seance["genre"], seance["secondes"], seance["termine"]) == (GENRE_RADIO, 45, 0))
+        controler("hors chaîne, pas d'origine", seance["origine"] == "")
+        controler("sans profil, le profil reste vide", seance["profil"] == "")
+        controler("trois séances au total", len(lignes()) == 3)
+        del application
+    finally:
+        shutil.rmtree(dossier, ignore_errors=True)
+    print("Tout passe." if not echecs else f"{len(echecs)} contrôle(s) en échec.")
+    return 1 if echecs else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
