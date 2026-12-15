@@ -1450,3 +1450,19 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - Vérifié à 1440×900 en Canapé : trois chaînes visibles au lieu d'une et demie ; flèches colonne → grille → panneau → radios → « Ajouter une radio » → panneau (planche `etudes/chaines_canape_0.54.1.jpg`) ; 27 essais conformes.
 - Limite : à côté du titre, deux tuiles seulement se voient sans défiler à cette largeur (davantage sur un téléviseur). NON VÉRIFIÉ : un vrai téléviseur.
 - Piège d'essai : en Canapé, laisser 4 s avant la première touche simulée et 700 ms entre deux, sinon le focus n'est pas encore posé.
+
+## Programme décidé le 2026-12-15 (Cédric : « tu m'intègres aussi ce que tu dis à faire après diffusion »)
+
+Tout se fait, par lots, maquette validée avant chaque lot à écran. Numéros : P = `etudes/PETITES_CHOSES.md`, A = `etudes/AUTRES_IDEES.md`.
+
+1. Lot séries : A2 « J'arrête cette série », A1 épisode au hasard et série en vrac, A3 fin des programmes après 2 ou 3 épisodes. Maquette `etudes/maquette_lot_series.jpg` envoyée, en attente.
+2. Journal des lectures (prérequis de A7), invisible ; le bilan « L'année sur Mire » viendra fin 2027.
+3. A4 neige au zapping (maquette animée d'abord ; un son de souffle à fabriquer).
+4. Lot regroupements : P8 sagas et P9 versions d'un film, ensemble (ils changent la façon de réunir les titres ; P8 ajoute un appel TMDB par film).
+5. A9 fichiers qui posent problème (la sonde ne note pas ses échecs : à enregistrer d'abord).
+6. A6 « Dans la lignée de ce morceau ».
+7. A5 chaîne Guide.
+8. A8 cartes à scanner pour les enfants.
+9. P13 paroles synchronisées (.lrc).
+- P12 enchaînement sans blanc : attend l'écoute d'un album live par Cédric.
+- Rien de publié depuis la 0.51.0 : 0.52.0 à 0.54.1 attendent une compilation (lancée par Cédric).
