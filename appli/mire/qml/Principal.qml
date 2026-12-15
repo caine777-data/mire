@@ -385,7 +385,8 @@ ApplicationWindow {
     property bool finDesProgrammes: false
     property bool finAffichee: false        // la mire de fin, pendant le compte à rebours
     property bool eteint: false             // l'écran noir qui la suit
-    readonly property int delaiExtinctionS: 30
+    // Une minute : le temps de regarder la mire et de se raviser sans se presser (allongé à la demande de Cédric).
+    readonly property int delaiExtinctionS: 60
     readonly property string motDeFin: finDesProgrammes ? "fin des programmes à" : "fin à"
     function resterEncore() {
         finAffichee = false
@@ -1305,8 +1306,8 @@ ApplicationWindow {
         }
     }
 
-    // Fin des programmes : la mire de service couvre tout, le temps de se raviser ; puis l'écran s'éteint.
-    MireService {
+    // Fin des programmes : la mire ronde couvre tout, le temps de se raviser ; puis l'écran s'éteint.
+    MireRonde {
         id: mireDeFin
         parent: scene
         z: 9
@@ -1324,7 +1325,7 @@ ApplicationWindow {
         function toucheRetour(event) { return event.key === Qt.Key_Escape || event.key === Qt.Key_Back || event.key === Qt.Key_Backspace }
         // La mire couvre la page : un clic à côté du cartouche ne doit pas atteindre ce qui est dessous.
         MouseArea { parent: mireDeFin; anchors.fill: parent; z: -1; acceptedButtons: Qt.AllButtons }
-        // Un fond plein sous les barres atténuées : sans lui la page se verrait au travers.
+        // Un fond plein sous le dessin atténué : sans lui la page se verrait au travers.
         Rectangle { parent: mireDeFin; anchors.fill: parent; z: -2; color: Jetons.fond }
         Bouton {
             id: boutonRester
@@ -1590,7 +1591,9 @@ ApplicationWindow {
         // À plusieurs, Mire demande qui regarde avant de montrer les reprises de quelqu'un.
         relireProfils()
         if (profils.length > 1 && !departOuvert) quiRegardeOuvert = true
-        if (essai.vue) aller(essai.vue)
+        // « fin » n'est pas une page : c'est la mire de fin des programmes, montrée telle quelle pour un essai d'écran.
+        if (essai.vue === "fin") finAffichee = true
+        else if (essai.vue) aller(essai.vue)
         if (essai.section) pageReglages.section = essai.section
     }
     Timer { interval: 4500; running: essai.volet; onTriggered: voletReglages.visible = true }

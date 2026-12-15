@@ -1362,3 +1362,12 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - Essais : `essais/test_reseau.py` (lecture de la sortie de `mount`, 13 cas). Page Réglages ouverte sous Windows avec une source, sans avertissement QML.
 - NON VÉRIFIÉ : rien de ce qui est propre au Mac n'a tourné sur un Mac (`osascript`, forme réelle de `mount`, bouton Reconnecter). C'est le testeur qui confirmera sur une compilation d'essai. Si le système remonte le partage sous un autre nom (`/Volumes/Films-1`), la source restera hors ligne.
 - Demandé par Cédric, à maquetter avant tout code : la mire de fin des programmes doit devenir « la vraie mire ronde » (mire à cercle central).
+
+## 0.51.0 (2026-12-15) : la mire de fin des programmes devient une mire ronde (demande de Cédric, maquette validée)
+
+- `qml/MireRonde.qml` (nouveau) : grille, créneaux au bord, cercle portant le titre, un damier, les sept encres, l'heure d'antenne sur la croix de centrage, les traits de netteté, l'échelle de gris, la phrase et la marque. Dessin fixe peint dans un `Canvas` (rognage en cercle), textes et boutons par-dessus à plein éclat. Dessin original dans l'esprit des mires à cercle, pas la copie d'une mire existante.
+- `Principal.qml` : l'écran de fin emploie `MireRonde` au lieu de `MireService` (mêmes boutons, même éclat de 0,35). Les écrans vides, d'attente et de panne gardent `MireService`.
+- Délai avant extinction : 30 s → 60 s (`delaiExtinctionS`), Cédric ayant demandé de rallonger l'affichage sans donner de durée : valeur choisie par moi, à ajuster.
+- Essai d'écran : `MIRE_VUE=fin` montre la mire de fin. Vu en Bureau, fenêtre 1440×900, heure figée : conforme à la maquette (`etudes/maquette_mire_ronde_*.jpg`, capture `etudes/mire_ronde_0.51.0.jpg`).
+- Écarts avec la maquette : grille centrée sur le cercle ; boutons à la taille des boutons de Mire, donc plus petits.
+- NON VÉRIFIÉ : mode Canapé (éclat encore multiplié par 0,7), très petite fenêtre, compte à rebours jusqu'à l'extinction, lecteur d'écran.
