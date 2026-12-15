@@ -73,3 +73,7 @@ workflow). Pour en changer : remplacer le fichier de la Release et l'empreinte.
   avant d'ajouter le job macOS.
 - Avant toute diffusion : relire les licences (libmpv des builds shinchiro et python-mpv sont
   sous GPL ou LGPL selon les options de compilation) et les conditions de TMDB.
+
+## Publication : ce que fait le workflow (depuis le 2026-12-15)
+
+Avec `OUI` dans « version », le workflow ouvre une release en brouillon sur le dépôt public, y attache `Mire-Windows-Setup.exe` et `Mire-macOS.dmg` au fil des compilations, puis la rend visible et écrit `version.json` si les trois compilations et les essais ont réussi. Les fichiers publiés ne passent plus par les paquets de compilation : le quota de stockage du compte ne peut plus bloquer une publication. Un brouillon laissé par une tentative échouée est repris à la tentative suivante.

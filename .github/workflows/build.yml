@@ -1,6 +1,6 @@
 name: Build installers
 
-# Compile Mire et publie l'installeur Windows (Mire-Windows-Setup.exe), sur le
+# Compile Mire et publie l'installeur Windows (Mire-Windows-Setup.exe) et l'image disque Mac (Mire-macOS.dmg), sur le
 # modèle de PodAdmin.
 #
 # Trois usages du bouton « Run workflow » :
@@ -62,9 +62,58 @@ env:
   LIBMPV_SHA256: DE3A69A31A95BA7ED7E1AE5F49F3FEF72D25240F344006C0AA063485190586A4
 
 jobs:
+  # ─────────────────────── Brouillon de la release ───────────────────────
+  # Publication seulement. Ouvre sur le dépôt public une release en BROUILLON, invisible du public : chaque
+  # compilation y attache son fichier, et le job « release » la rend visible à la fin, si tout a réussi.
+  # Les fichiers publiés ne passent donc plus par les paquets de compilation, dont le quota (commun à tous
+  # les dépôts du compte) a fait échouer deux publications. Ce job est sauté pour une compilation d'essai.
+  brouillon:
+    name: Brouillon de la release
+    # Seule la branche main publie : une branche d'essai ne doit jamais partir chez les utilisateurs.
+    if: github.ref == 'refs/heads/main' && inputs.version != '' && inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer'
+    runs-on: ubuntu-latest
+    outputs:
+      num: ${{ steps.v.outputs.num }}
+      etiquette: v${{ steps.v.outputs.num }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # actions/checkout@v4, relevé le 2026-12-14
+
+      # Le numéro vient du code compilé, jamais du formulaire : sinon l'appli pourrait
+      # annoncer une mise à jour vers elle-même.
+      - name: Déterminer le numéro de version (depuis le code)
+        id: v
+        run: |
+          NUM=$(grep -oE 'VERSION[[:space:]]*=[[:space:]]*"[^"]+"' appli/mire/version.py | grep -oE '"[^"]+"' | tr -d '"')
+          if [ -z "$NUM" ]; then
+            echo "::error::Impossible de lire la version dans appli/mire/version.py"
+            exit 1
+          fi
+          echo "num=$NUM" >> "$GITHUB_OUTPUT"
+
+      - name: Ouvrir le brouillon sur le dépôt public
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          DEPOT: ${{ vars.RELEASES_REPO || format('{0}/mire-releases', github.repository_owner) }}
+          ETIQUETTE: v${{ steps.v.outputs.num }}
+          NOTES: ${{ inputs.notes || 'Nouvelle version.' }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Secret RELEASES_TOKEN absent : rien n'a été publié (voir MISE_A_JOUR.md)."
+            exit 1
+          fi
+          # Une release de ce numéro existe déjà (brouillon d'une tentative échouée, ou version republiée) :
+          # on la garde, les fichiers attachés ensuite remplacent les siens.
+          if gh release view "$ETIQUETTE" --repo "$DEPOT" > /dev/null 2>&1; then
+            echo "La release $ETIQUETTE existe déjà : elle est reprise."
+          else
+            gh release create "$ETIQUETTE" --repo "$DEPOT" --draft --title "Mire $ETIQUETTE" --notes "$NOTES"
+          fi
+
   # ─────────────────────────────── WINDOWS ───────────────────────────────
   build-windows:
-    if: inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer'
+    needs: brouillon
+    # « brouillon » est sauté pour une compilation d'essai : sans !cancelled(), ce job le serait aussi.
+    if: ${{ !cancelled() && needs.brouillon.result != 'failure' && inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # actions/checkout@v4, relevé le 2026-12-14
@@ -258,7 +307,16 @@ jobs:
           Set-Content -Path "Mire.iss" -Value $iss -Encoding UTF8
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "Mire.iss"
 
-      - name: Publier l'installeur Windows
+      - name: Attacher l'installeur à la release (publication)
+        if: needs.brouillon.result == 'success'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          DEPOT: ${{ vars.RELEASES_REPO || format('{0}/mire-releases', github.repository_owner) }}
+        run: gh release upload "${{ needs.brouillon.outputs.etiquette }}" installer/Mire-Windows-Setup.exe --repo "$DEPOT" --clobber
+
+      - name: Garder l'installeur Windows en paquet (compilation d'essai)
+        if: needs.brouillon.result != 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # actions/upload-artifact@v4, relevé le 2026-12-14
         with:
           name: Mire-Windows-Setup
@@ -341,7 +399,10 @@ jobs:
           FIN
           tar -C dist -czf Mire-Linux-x86_64.tar.gz Mire
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # actions/upload-artifact@v4, relevé le 2026-12-14
+      - name: Garder l'archive Linux en paquet (compilation d'essai)
+        # En publication, rien de Linux n'est publié et le paquet ne servirait qu'à remplir le quota.
+        if: github.ref != 'refs/heads/main' || inputs.version == ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # actions/upload-artifact@v4, relevé le 2026-12-14
         with:
           name: Mire-Linux
           path: |
@@ -354,7 +415,8 @@ jobs:
   # Windows (voir libmpv.yml), puis rangée dans l'appli. NON ESSAYÉ sur un vrai Mac à ce jour : seul l'essai de
   # lancement ci-dessous dit si l'appli s'ouvre. L'appli n'est pas signée : au premier lancement, clic droit, Ouvrir.
   build-macos:
-    if: inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer'
+    needs: brouillon
+    if: ${{ !cancelled() && needs.brouillon.result != 'failure' && inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer' }}
     runs-on: macos-15
     env:
       MPV_VERSION: v0.42.0
@@ -452,7 +514,16 @@ jobs:
       - name: Fabriquer l'image disque
         run: hdiutil create -volname "Mire" -srcfolder dist/Mire.app -ov -format UDZO Mire-macOS.dmg
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # actions/upload-artifact@v4, relevé le 2026-12-14
+      - name: Attacher l'image disque à la release (publication)
+        if: needs.brouillon.result == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          DEPOT: ${{ vars.RELEASES_REPO || format('{0}/mire-releases', github.repository_owner) }}
+        run: gh release upload "${{ needs.brouillon.outputs.etiquette }}" Mire-macOS.dmg --repo "$DEPOT" --clobber
+
+      - name: Garder l'image disque en paquet (compilation d'essai)
+        if: needs.brouillon.result != 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # actions/upload-artifact@v4, relevé le 2026-12-14
         with:
           name: Mire-macOS
           path: |
@@ -489,46 +560,25 @@ jobs:
 
   # ───────────────────────────── Publication ─────────────────────────────
   release:
-    # La publication attend aussi le job Linux : c'est lui qui joue les essais. Des essais en échec bloquent donc la publication.
-    needs: [build-windows, build-linux]
+    # La publication attend les trois compilations. Le job Linux joue les essais : des essais en échec la bloquent.
+    # Une compilation Mac en échec la bloque aussi, puisque son image disque fait partie de ce qui est publié.
+    needs: [brouillon, build-windows, build-linux, build-macos]
     runs-on: ubuntu-latest
-    # Seule la branche main publie : une branche d'essai ne doit jamais partir chez les utilisateurs.
     if: github.ref == 'refs/heads/main' && inputs.version != '' && inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer'
     steps:
-      # Le checkout d'abord : il nettoie le dossier de travail, donc les artefacts s'il venait après.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # actions/checkout@v4, relevé le 2026-12-14
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # actions/download-artifact@v4, relevé le 2026-12-14
-
-      # Le numéro vient du code compilé, jamais du formulaire : sinon l'appli pourrait
-      # annoncer une mise à jour vers elle-même.
-      - name: Déterminer le numéro de version (depuis le code)
+      - name: Rendre la release visible
         id: v
-        run: |
-          NUM=$(grep -oE 'VERSION[[:space:]]*=[[:space:]]*"[^"]+"' appli/mire/version.py | grep -oE '"[^"]+"' | tr -d '"')
-          if [ -z "$NUM" ]; then
-            echo "::error::Impossible de lire la version dans appli/mire/version.py"
-            exit 1
-          fi
-          echo "num=$NUM" >> "$GITHUB_OUTPUT"
-
-      - name: Vérifier le jeton de publication
         env:
-          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          DEPOT: ${{ vars.RELEASES_REPO || format('{0}/mire-releases', github.repository_owner) }}
+          ETIQUETTE: ${{ needs.brouillon.outputs.etiquette }}
         run: |
-          if [ -z "$RELEASES_TOKEN" ]; then
-            echo "::error::Secret RELEASES_TOKEN absent : rien n'a été publié (voir MISE_A_JOUR.md)."
-            exit 1
-          fi
-
-      - name: Créer la release sur le dépôt public
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65  # softprops/action-gh-release@v2, relevé le 2026-12-14
-        with:
-          repository: ${{ vars.RELEASES_REPO || format('{0}/mire-releases', github.repository_owner) }}
-          token: ${{ secrets.RELEASES_TOKEN }}
-          tag_name: v${{ steps.v.outputs.num }}
-          name: Mire v${{ steps.v.outputs.num }}
-          body: ${{ inputs.notes || 'Nouvelle version.' }}
-          files: Mire-Windows-Setup/Mire-Windows-Setup.exe
+          set -e
+          # L'installeur est repris tel qu'il sera servi : son empreinte part dans version.json.
+          gh release download "$ETIQUETTE" --repo "$DEPOT" --pattern Mire-Windows-Setup.exe --dir Mire-Windows-Setup
+          gh release download "$ETIQUETTE" --repo "$DEPOT" --pattern Mire-macOS.dmg --dir Mire-macOS
+          gh release edit "$ETIQUETTE" --repo "$DEPOT" --draft=false --latest
+          echo "num=${{ needs.brouillon.outputs.num }}" >> "$GITHUB_OUTPUT"
 
       # version.json est écrit par Python : une phrase de notes avec des guillemets
       # ne doit pas produire un fichier illisible par les applis installées.

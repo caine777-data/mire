@@ -1371,3 +1371,10 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - Essai d'écran : `MIRE_VUE=fin` montre la mire de fin. Vu en Bureau, fenêtre 1440×900, heure figée : conforme à la maquette (`etudes/maquette_mire_ronde_*.jpg`, capture `etudes/mire_ronde_0.51.0.jpg`).
 - Écarts avec la maquette : grille centrée sur le cercle ; boutons à la taille des boutons de Mire, donc plus petits.
 - NON VÉRIFIÉ : mode Canapé (éclat encore multiplié par 0,7), très petite fenêtre, compte à rebours jusqu'à l'extinction, lecteur d'écran.
+
+## Publication sans paquet de compilation (2026-12-15, workflow seul, pas de nouvelle version)
+
+- Constat : la publication de la 0.51.0 lancée par Cédric a échoué sur les trois systèmes au dépôt des paquets (« Artifact storage quota has been hit »), comme la 0.49.2. Le compte gardait environ 2 Go de paquets sur sept dépôts (mire 660 Mo, TransfertPrismes 633, PodAdmin 333, PodTeleverseur-2.0 179, carnet-imprimantes 112, EnqueteGen 94, RamWatch 13). Les six paquets de Mire ont été supprimés avec son accord ; les autres dépôts n'ont pas été touchés.
+- `build.yml` : en publication, un job `brouillon` ouvre une release en brouillon sur `mire-releases` ; Windows et Mac y attachent leur fichier (`gh release upload`), puis `release` la rend visible et écrit `version.json`. Plus aucun paquet en publication. En compilation d'essai, rien ne change (paquets à 3 jours).
+- Décision de Cédric : le `.dmg` Mac est publié sur le dépôt public à côté de l'installeur Windows et y reste. Linux reste en essai seulement. Conséquence : une compilation Mac en échec bloque désormais la publication.
+- NON VÉRIFIÉ : ce chemin ne peut s'essayer qu'en publiant. Seule la structure du fichier a été contrôlée (YAML lu, dépendances des jobs). Points à surveiller à la première publication : `gh release upload` et `download` sur un brouillon, droits de `RELEASES_TOKEN`. Un brouillon laissé par une tentative échouée est repris à la suivante.
