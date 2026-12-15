@@ -3,10 +3,10 @@ Radios en ligne : reconnaître une adresse de flux, chercher une station par son
 
 La recherche interroge l'annuaire libre Radio Browser (https://www.radio-browser.info, gratuit, sans clé) :
 seul le texte tapé par l'utilisateur part sur le réseau, rien de sa bibliothèque. Une radio ajoutée est
-rangée par bibliotheque.py comme un titre du rayon Musique dont le « chemin » est l'adresse du flux ;
-mpv lit ces flux directement.
+rangée par bibliotheque.py comme un titre dont le « chemin » est l'adresse du flux ; mpv lit ces flux
+directement. Elles se montrent dans la page Chaînes, pas dans la grille du rayon Musique.
 
-Contenu : `est_une_adresse`, `stations_lues` (tri de la réponse de l'annuaire, sans réseau, donc testable),
+Contenu : `est_une_adresse`, `genre_lu`, `stations_lues` (tri de la réponse de l'annuaire, sans réseau, donc testable),
 `chercher` (l'appel réseau) et `Radios`, l'objet offert à l'interface.
 """
 
@@ -30,6 +30,9 @@ RESULTATS_MAX = 20
 # Un flux se lit par le web, et par rien d'autre : mpv ouvrirait aussi un fichier local ou un périphérique.
 DEBUTS_D_ADRESSE = ("http://", "https://")
 CODEC_INCONNU = "UNKNOWN"
+GENRE_MAX = 24               # caractères : la ligne tient sous le nom, dans une tuile
+# Étiquettes de l'annuaire qui décrivent le tuyau et non la radio (relevé sur des réponses réelles, 2026-12-15).
+ETIQUETTES_TECHNIQUES = frozenset({"hls", "m3u8", "aac", "aac+", "mp3", "ogg", "opus", "flac", "icecast", "shoutcast", "stream", "live", "radio", "hd"})
 NOM_MAX = 80                 # caractères : certains noms de l'annuaire sont des slogans entiers
 MESSAGE_SANS_RESEAU = "L'annuaire des radios ne répond pas. Réessayez plus tard, ou collez l'adresse du flux."
 
@@ -44,8 +47,21 @@ def est_une_adresse(texte: str) -> bool:
     return texte.startswith(DEBUTS_D_ADRESSE) and len(texte) > len("https://") and " " not in texte
 
 
+def genre_lu(etiquettes: str, pays: str) -> str:
+    """Une ligne pour dire ce qu'est la radio : sa première étiquette qui parle de contenu, à défaut son pays.
+
+    L'annuaire donne les étiquettes en une chaîne séparée par des virgules, remplie par ses utilisateurs :
+    « hls,m3u8,musique,public radio » ; les mots du tuyau et les débits (« 128 ») sont passés.
+    """
+    for etiquette in etiquettes.split(","):
+        etiquette = " ".join(etiquette.split())
+        if etiquette and etiquette.lower() not in ETIQUETTES_TECHNIQUES and not etiquette[0].isdigit() and len(etiquette) <= GENRE_MAX:
+            return etiquette[0].upper() + etiquette[1:]
+    return pays.strip()[:GENRE_MAX]
+
+
 def stations_lues(reponse: list) -> list[dict]:
-    """Ce qu'on garde de la réponse de l'annuaire : nom, adresse du flux, précision (pays, qualité).
+    """Ce qu'on garde de la réponse de l'annuaire : nom, adresse du flux, précision (pays, qualité), genre.
 
     Une station sans nom ou sans adresse lisible par le web est passée, comme un doublon d'adresse
     (l'annuaire est rempli par ses utilisateurs : la même radio y figure souvent plusieurs fois).
@@ -64,7 +80,8 @@ def stations_lues(reponse: list) -> list[dict]:
         codec = str(brute.get("codec") or "")
         # « UNKNOWN » est ce que l'annuaire écrit quand il n'a pas su lire le flux : ce n'est pas une information.
         precision = [str(brute.get("country") or ""), "" if codec.upper() == CODEC_INCONNU else codec, f"{debit} kb/s" if debit else ""]
-        stations.append({"nom": nom, "adresse": adresse, "precision": " · ".join(p for p in precision if p)})
+        stations.append({"nom": nom, "adresse": adresse, "precision": " · ".join(p for p in precision if p),
+                         "genre": genre_lu(str(brute.get("tags") or ""), str(brute.get("country") or ""))})
     return stations
 
 
@@ -81,7 +98,7 @@ def chercher(texte: str) -> list[dict]:
 
 
 class Radios(QObject):
-    """Ce que l'interface peut demander : chercher une station, l'ajouter au rayon Musique, la retirer."""
+    """Ce que l'interface peut demander : chercher une station, la ranger parmi les radios, la retirer."""
 
     resultats = Signal(str, list, str)      # texte cherché, stations trouvées, message si l'annuaire n'a pas répondu
 
@@ -107,12 +124,15 @@ class Radios(QObject):
         except ErreurAnnuaire:
             self.resultats.emit(texte, [], MESSAGE_SANS_RESEAU)
 
-    @Slot(str, str, result=bool)
-    def ajouter(self, nom: str, adresse: str) -> bool:
-        """Range la radio au rayon Musique ; faux si l'adresse n'est pas celle d'un flux du web."""
+    @Slot(str, str, str, result=bool)
+    def ajouter(self, nom: str, adresse: str, genre: str = "") -> bool:
+        """Range la radio ; faux si l'adresse n'est pas celle d'un flux du web, ou si elle est déjà rangée.
+
+        `genre` est la ligne montrée sous le nom ; vide pour une adresse collée à la main.
+        """
         if not est_une_adresse(adresse):
             return False
-        return self._bibliotheque.ajouter_radio(nom, adresse.strip())
+        return self._bibliotheque.ajouter_radio(nom, adresse.strip(), genre)
 
     @Slot(str)
     def retirer(self, adresse: str) -> None:

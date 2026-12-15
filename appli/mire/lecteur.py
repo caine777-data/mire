@@ -173,6 +173,8 @@ class LecteurMpv(QQuickFramebufferObject):
         self._sous_titres: list[dict] = []
         self._chapitres: list[dict] = []
         self._pistes_son_a_essayer: list[int] = []
+        # Gardée ici : l'interface la relit encore pendant la fermeture, quand mpv ne répond plus.
+        self._vitesse = VITESSE_NORMALE
         self._pistes_voulues: dict = {}     # langues retenues pour la série du titre à ouvrir (voir vouloirPistes)
         self._ouverture_en_attente = False
         self._reglages: dict = {}
@@ -501,6 +503,7 @@ class LecteurMpv(QQuickFramebufferObject):
 
     def _ouvrir_maintenant(self) -> None:
         # La vitesse ne vaut que pour le titre où elle a été choisie.
+        self._vitesse = VITESSE_NORMALE
         self.mpv.speed = VITESSE_NORMALE
         self.vitesseChanged.emit()
         self.mpv["start"] = f"{self._reprise_s:.1f}" if self._reprise_s > 0 else "none"
@@ -612,6 +615,7 @@ class LecteurMpv(QQuickFramebufferObject):
 
     @Slot(float)
     def reglerVitesse(self, vitesse: float) -> None:
+        self._vitesse = vitesse
         self.mpv.speed = vitesse
         self.vitesseChanged.emit()
 
@@ -621,7 +625,7 @@ class LecteurMpv(QQuickFramebufferObject):
     volume = Property(int, lambda self: round(self.mpv.volume or 0), notify=sonChanged)
     muet = Property(bool, lambda self: bool(self.mpv.mute), notify=sonChanged)
     duree = Property(float, lambda self: self._duree, notify=dureeChanged)
-    vitesse = Property(float, lambda self: float(self.mpv.speed or VITESSE_NORMALE), notify=vitesseChanged)
+    vitesse = Property(float, lambda self: self._vitesse, notify=vitesseChanged)
     enPause = Property(bool, lambda self: self._en_pause, notify=enPauseChanged)
     chemin = Property(str, lambda self: self._chemin, notify=cheminChanged)
     pistesSon = Property("QVariantList", lambda self: self._pistes_son, notify=pistesChanged)

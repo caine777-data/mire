@@ -19,11 +19,12 @@ Rectangle {
         champ.forceActiveFocus()
     }
     function valider() {
-        if (adresseSaisie) ajouter(nomSaisi.text.trim() || champ.text.trim(), champ.text.trim())
+        if (adresseSaisie) ajouter(nomSaisi.text.trim() || champ.text.trim(), champ.text.trim(), "")
         else if (champ.text.trim() !== "") { attente = true; message = ""; stations = []; radios.chercher(champ.text) }
     }
-    function ajouter(nom, adresse) {
-        message = radios.ajouter(nom, adresse) ? "« " + nom + " » est dans le rayon Musique." : "« " + nom + " » y est déjà."
+    // genre : la ligne montrée sous le nom dans la page Chaînes ; l'annuaire la donne, une adresse collée n'en a pas.
+    function ajouter(nom, adresse, genre) {
+        message = radios.ajouter(nom, adresse, genre) ? "« " + nom + " » est rangée avec vos radios, dans la page Chaînes." : "« " + nom + " » y est déjà."
     }
 
     visible: false
@@ -110,7 +111,7 @@ Rectangle {
                 Texte { anchors { left: parent.left; leftMargin: 0.6 * Jetons.u; right: boutonAjouter.left; rightMargin: Jetons.u }
                     y: 1.8 * Jetons.u; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u; text: station.modelData.precision }
                 Bouton { id: boutonAjouter; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    texte: "Ajouter"; implicitHeight: 2.4 * Jetons.u; onClique: panneau.ajouter(station.modelData.nom, station.modelData.adresse) }
+                    texte: "Ajouter"; implicitHeight: 2.4 * Jetons.u; onClique: panneau.ajouter(station.modelData.nom, station.modelData.adresse, station.modelData.genre) }
                 HoverHandler { id: survolStation }
             }
         }

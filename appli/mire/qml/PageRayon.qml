@@ -1,7 +1,7 @@
-// Page des rayons et de la recherche, sortie de Principal.qml : titre, boutons du rayon (dossier, radio, Grille/Frise), filtres,
+// Page des rayons et de la recherche, sortie de Principal.qml : titre, boutons du rayon (dossier, Grille/Frise), filtres,
 // frise des vidéos perso, grille des cartes avec l'en-tête d'une série ouverte, et la mire de service d'un rayon vide.
 // Elle attend dans « hote » la fenêtre principale (id « fenetre ») et les éléments de celle-ci qu'elle utilise (barre d'outils,
-// champ de recherche, bouton « Canapé », panneau radio, volet d'étiquettes, menu des cartes). Grille, boutons et filtres sont
+// champ de recherche, bouton « Canapé », volet d'étiquettes, menu des cartes). Grille, boutons et filtres sont
 // exposés par alias : la fenêtre y pose le focus de la télécommande et relit la frise.
 import QtQuick
 import QtQuick.Controls.Basic
@@ -12,7 +12,6 @@ Item {
     required property Item barreOutils
     required property var champRecherche
     required property var boutonCanape
-    required property var panneauDeRadio
     required property var voletDesEtiquettes
     required property var menuDeCarte
     property alias grille: grille
@@ -56,16 +55,8 @@ Item {
         onClique: hote.sansFicheOuverte = true
     }
     Bouton {
-        id: boutonRadio
-        visible: hote.vue === "Musique"
-        anchors { right: boutonDossier.visible ? boutonDossier.left : parent.right; rightMargin: boutonDossier.visible ? 0.6 * Jetons.u : hote.marge; verticalCenter: titreRayon.verticalCenter }
-        texte: "Ajouter une radio"
-        onClique: panneauDeRadio.ouvrir()
-        Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, droite: boutonDossier, haut: boutonCanape, bas: hote.entrerContenu })
-    }
-    Bouton {
         id: boutonDossier
-        Keys.onPressed: event => hote.toucheVoisins(event, { gauche: [boutonGrille, boutonSansFiche, boutonRadio, hote.focusRail], haut: boutonCanape,
+        Keys.onPressed: event => hote.toucheVoisins(event, { gauche: [boutonGrille, boutonSansFiche, hote.focusRail], haut: boutonCanape,
             bas: [hote.boutonSerie(), hote.entrerContenu] })
         // « Ajouter un dossier » n'est pas proposé à un profil enfant ; « Toutes les séries », si.
         visible: hote.vueRayon && grille.count > 0 && (hote.serieOuverte || !hote.profilEnfant)

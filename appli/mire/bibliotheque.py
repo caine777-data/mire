@@ -123,7 +123,7 @@ PART_VU = 0.95                # au-delà de 95 %, le titre est tenu pour vu (le 
 # y repassent une fois.
 SONDE_FAITE = 1
 SONDE_MORCEAU_LU = 3
-GENRE_RADIO = "radio"         # un flux en ligne, rangé au rayon Musique ; son « chemin » est l'adresse du flux
+GENRE_RADIO = "radio"         # un flux en ligne ; son « chemin » est l'adresse du flux. Montré dans la page Chaînes.
 SOUS_TITRE_RADIO = "Radio"
 EXTRAIT_MIN_S = 1             # en dessous, c'est un double appui sur le bouton, pas un extrait
 
@@ -382,6 +382,7 @@ class Bibliotheque(QObject):
     activiteChanged = Signal()                      # un travail de fond commence, avance ou finit : les barres de l'en-tête le montrent
     ecouteChanged = Signal()                        # l'écoute des génériques a avancé : la page Réglages relit ce qu'il reste
     playlistChanged = Signal()
+    radiosChanged = Signal()                        # une radio rangée ou retirée : la page Chaînes relit sa rangée
     extraitsChanged = Signal()                      # un extrait noté ou retiré
     mediaMesure = Signal()                          # la durée d'un fichier vient d'être lue : les chaînes sont à recomposer
     ficheNotee = Signal()                           # genres ou réalisateur viennent de changer : les chaînes qui en vivent aussi
@@ -949,16 +950,27 @@ class Bibliotheque(QObject):
 
     # --- Radios (voir radios.py) ---
 
-    def ajouter_radio(self, nom: str, adresse: str) -> bool:
-        """Range un flux au rayon Musique ; faux s'il y est déjà. L'adresse a été contrôlée par radios.py."""
+    @Slot(result="QVariantList")
+    def radiosRangees(self) -> list[dict]:
+        """Les radios de la maison, par nom : [{ chemin, titre, genre }], pour la rangée de la page Chaînes."""
+        return [{"chemin": r["chemin"], "titre": r["titre"], "genre": "" if r["sous_titre"] == SOUS_TITRE_RADIO else r["sous_titre"]}
+                for r in self._base.execute(f"SELECT chemin, titre, sous_titre FROM presents WHERE genre = '{GENRE_RADIO}' ORDER BY titre COLLATE NOCASE")]
+
+    def ajouter_radio(self, nom: str, adresse: str, genre: str = "") -> bool:
+        """Range un flux ; faux s'il y est déjà. L'adresse a été contrôlée par radios.py.
+
+        La ligne reste attachée au rayon Musique dans la base (la télécommande et les sauvegardes s'y fient),
+        mais la grille de ce rayon ne la montre plus.
+        """
         if self._base.execute("SELECT 1 FROM medias WHERE chemin = ?", (adresse,)).fetchone():
             return False
         # « sonde » posée d'emblée : un flux n'a ni image à saisir ni durée à mesurer.
         self._base.execute(
             "INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, sonde) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (adresse, " ".join(nom.split()) or adresse, SOUS_TITRE_RADIO, RAYON_MUSIQUE, GENRE_RADIO, time.time(), SONDE_FAITE))
+            (adresse, " ".join(nom.split()) or adresse, " ".join(genre.split()) or SOUS_TITRE_RADIO, RAYON_MUSIQUE, GENRE_RADIO, time.time(), SONDE_FAITE))
         self._base.commit()
         self._recharger()
+        self.radiosChanged.emit()
         return True
 
     def _est_une_radio(self, chemin: str) -> bool:
@@ -971,6 +983,7 @@ class Bibliotheque(QObject):
         self._base.commit()
         self._recharger()
         self._charger_playlists()
+        self.radiosChanged.emit()
 
     # --- Extraits : un début et une fin marqués dans un titre ; aucun fichier n'est écrit ---
 
@@ -1608,12 +1621,12 @@ class Bibliotheque(QObject):
                 f"SELECT {colonnes} FROM presents WHERE rayon = ? AND serie = ''{conditions} ORDER BY titre COLLATE NOCASE", (RAYON_SERIES, *valeurs)
             ).fetchall()
         else:
-            # Les radios passent en tête du rayon Musique : mêlées aux morceaux, on ne les retrouverait pas.
+            # Les radios ne sont pas dans la grille du rayon Musique : elles ont leur rangée dans la page Chaînes.
             # Les morceaux se rangent par artiste, album et piste : un disque reste d'un seul tenant (ailleurs ces colonnes sont vides).
             conditions, valeurs = self._conditions_filtres()
             # Sous un filtre, les stations maison s'effacent : elles ne sont d'aucun genre ni d'aucune année.
             lignes = (self._stations() if self._rayon_affiche == RAYON_MUSIQUE and not conditions else []) + self._base.execute(
-                f"SELECT {colonnes} FROM presents WHERE rayon = ?{conditions} ORDER BY genre != '{GENRE_RADIO}', artiste COLLATE NOCASE, album COLLATE NOCASE, piste, titre COLLATE NOCASE", (self._rayon_affiche, *valeurs)
+                f"SELECT {colonnes} FROM presents WHERE rayon = ? AND genre != '{GENRE_RADIO}'{conditions} ORDER BY artiste COLLATE NOCASE, album COLLATE NOCASE, piste, titre COLLATE NOCASE", (self._rayon_affiche, *valeurs)
             ).fetchall()
         self.modele_rayon.charger(lignes)
         self._charger_accueil()

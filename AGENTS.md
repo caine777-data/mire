@@ -1403,3 +1403,14 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - Temps restant et heure de fin divisés par la vitesse (`Principal.resteReel`).
 - Essais : `essais/test_pistes.py` (faux mpv, 6 cas). Vu à l'écran sur deux épisodes sans langue : pistes « #2 » retenues, reste 0:07 pour 14 s à vitesse 2 (`etudes/lot_lecture_0.52.1.jpg`).
 - NON VÉRIFIÉ : inchangé par rapport à la 0.52.0 (épisode suivant automatique, Canapé, sous-titres en image).
+
+## 0.53.0 (2026-12-15) : les radios ont leur rangée dans la page Chaînes (maquette `etudes/maquette_radios.jpg` validée)
+
+- `PageChaines.qml` : rangée « Radios » sous le titre (composant `TuileRadio`), une tuile par radio, « À l'écoute » et barres sur celle qu'on entend, dernière tuile « Ajouter une radio » (absente en profil enfant). La grille s'appelle « Chaînes de la maison ». Clic droit ou touche Menu : le menu de carte (« Retirer cette radio »).
+- Le rayon Musique ne montre plus les radios et n'a plus le bouton « Ajouter une radio ». Dans la base, une radio garde `rayon = Musique` (télécommande et sauvegardes inchangées) ; `Bibliotheque.radiosRangees()` et le signal `radiosChanged` servent la rangée.
+- Ligne sous le nom : `radios.genre_lu` prend la première étiquette de l'annuaire qui parle de contenu (les mots techniques, « hls », « aac », sont passés), à défaut le pays ; rangée dans `sous_titre`. Les radios déjà rangées et les adresses collées affichent « En direct ».
+- Correctif de la 0.52 : `lecteur.vitesse` lisait mpv après son arrêt (erreur dans le journal à la fermeture) ; la vitesse est gardée dans `_vitesse`.
+- Vérifié : page Chaînes en Bureau avec quatre radios et trois chaînes, clic sur une tuile (lecture lancée, « À l'écoute », barre du bas « En direct »), clic sur « Ajouter une radio » (panneau ouvert), rayon Musique sans radio ni bouton (capture `etudes/radios_0.53.0.jpg`). `test_radios_extraits.py` complété, 25 essais conformes.
+- Écarts avec la maquette : tuile d'ajout à bord plein (pas en pointillé), barres de la tuile à l'écoute jointives, texte d'explication et panneau du programme gardés entre la rangée et la grille.
+- NON VÉRIFIÉ : barres qui battent dans la tuile (plates sur la capture, comme dans la barre du bas), ajout réel depuis l'annuaire avec son genre, clic droit et « Retirer », mode Canapé et télécommande (flèches entre tuiles, haut et bas vers le panneau), profil enfant, rangée plus large que l'écran.
+- Limite : la rangée prend environ 190 px à la grille des chaînes en Bureau.

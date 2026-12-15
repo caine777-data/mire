@@ -50,6 +50,11 @@ def essais_de_l_annuaire() -> None:
     controler("un codec inconnu et un débit nul ne s'affichent pas", stations[1]["precision"] == "")
     controler("à défaut d'adresse résolue, l'adresse simple sert", stations[1]["adresse"] == "http://exemple.invalid/b")
     controler("une réponse vide donne une liste vide", radios.stations_lues([]) == [])
+    # Étiquettes telles que l'annuaire les rend (relevé du 2026-12-15) : les mots du tuyau sont passés.
+    controler("le genre est la première étiquette qui parle de contenu", radios.genre_lu("hls,m3u8,musique,public radio", "France") == "Musique")
+    controler("sans étiquette utile, le pays", radios.genre_lu("aac, 128", "France") == "France" and radios.genre_lu("", "") == "")
+    controler("le genre accompagne chaque station", [s["genre"] for s in radios.stations_lues(
+        [{"name": "A", "url": "http://exemple.invalid/a", "tags": "aac,jazz", "country": "France"}])] == ["Jazz"])
 
 
 def essais_de_la_bibliotheque(biblio: Bibliotheque) -> None:
@@ -66,6 +71,14 @@ def essais_de_la_bibliotheque(biblio: Bibliotheque) -> None:
     controler("un flux ne garde ni point de reprise ni marque « vu »", (ligne["position"], ligne["vu"]) == (0, 0))
     controler("les règles des playlists ne voient pas les radios", biblio._medias_pour_regles()[0] == [])
     controler("la recherche la trouve", [r["chemin"] for r in biblio.trouver("radio une", 5)] == [FLUX])
+    # Les radios ont leur rangée dans la page Chaînes : la grille du rayon Musique ne les montre pas.
+    service.ajouter("Radio Deux", FLUX + "2", "  Jazz ")
+    controler("la rangée des radios, par nom, avec le genre donné", biblio.radiosRangees() == [
+        {"chemin": FLUX + "2", "titre": "Radio Deux", "genre": "Jazz"}, {"chemin": FLUX, "titre": "Radio Une", "genre": ""}])
+    biblio.montrerRayon(RAYON_MUSIQUE)
+    controler("la grille du rayon Musique ne montre pas les radios", biblio.cheminsRayon() == [])
+    service.retirer(FLUX + "2")
+    controler("une radio retirée quitte la rangée", [r["chemin"] for r in biblio.radiosRangees()] == [FLUX])
 
     controler("un extrait à l'envers est refusé", not biblio.noterExtrait(FLUX, 30.0, 10.0))
     controler("un extrait trop court est refusé", not biblio.noterExtrait(FLUX, 30.0, 30.4))

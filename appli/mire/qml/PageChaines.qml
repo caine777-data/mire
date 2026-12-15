@@ -1,4 +1,5 @@
-// Vue Chaînes : la grille d'antenne, calée sur l'horloge. Une ligne par chaîne, un bloc par
+// Vue Chaînes : en tête, la rangée des radios en ligne (une tuile par radio rangée, voir radios.py) ; dessous,
+// la grille d'antenne, calée sur l'horloge. Une ligne par chaîne, un bloc par
 // programme (sa largeur dit sa durée), un trait pour « maintenant », et un panneau qui décrit
 // le programme choisi. Le calcul vient de chaines.py ; ici on ne fait que dessiner.
 // Les instants sont en minutes depuis minuit.
@@ -10,6 +11,9 @@ Item {
     // debut négatif : prendre l'antenne en cours de route ; sinon le programme qui commence à cette minute.
     signal regarder(int numero, real debut)
     signal sortirAGauche()      // télécommande : gauche depuis le bord, la fenêtre rend le focus à la colonne
+    signal ecouter(string chemin)       // une radio de la rangée
+    signal ajouterRadio()
+    signal menuRadio(string chemin)     // clic droit ou touche Menu sur une radio
     property real marge: 2.2 * Jetons.u
 
     readonly property int pasGraduation: 30
@@ -24,6 +28,22 @@ Item {
     property var lignes: []
     property var choix: null        // { numero, debut } du programme montré dans le panneau
 
+    // --- Radios ---
+    property var niveaux: []            // sept niveaux du son, donnés par la fenêtre pendant une radio
+    property var radiosRangees: []      // [{ chemin, titre, genre }]
+    // Un profil enfant ne range pas de radio : sans radio à écouter, la rangée n'a rien à lui montrer.
+    readonly property bool rangeeVisible: radiosRangees.length > 0 || !Jetons.lectureSeule
+    readonly property real largeurTuile: 12 * Jetons.u
+    readonly property real hauteurTuile: 7.8 * Jetons.u
+    function relireRadios() { radiosRangees = bibliotheque.radiosRangees() }
+    Component.onCompleted: relireRadios()
+    Connections { target: bibliotheque; function onRadiosChanged() { page.relireRadios() } }
+    // Télécommande : pose le focus sur la tuile de ce rang ; au-delà de la dernière radio, sur « Ajouter une radio ».
+    function focusRadio(rang) {
+        if (rang < rangee.count) { rangee.positionViewAtIndex(rang, ListView.Contain); const tuile = rangee.itemAtIndex(rang); if (tuile) tuile.forceActiveFocus() }
+        else if (rangee.footerItem) { rangee.positionViewAtEnd(); rangee.footerItem.tuile.forceActiveFocus() }
+    }
+
     readonly property var ligneChoisie: choix ? lignes.find(l => l.numero === choix.numero) || null : null
     readonly property var programmeChoisi: ligneChoisie ? ligneChoisie.programmes.find(p => p.debut === choix.debut) || null : null
 
@@ -34,7 +54,8 @@ Item {
     function dureeDite(m) { m = Math.max(1, Math.round(m)); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + deux(m % 60) }
     // Télécommande : depuis les boutons du panneau, la flèche bas pose le focus sur le programme montré.
     function entrerGrille() {
-        if (choix === null) return
+        // Sans chaîne à l'antenne, il reste les radios à atteindre.
+        if (choix === null) { if (rangeeVisible) focusRadio(0); return }
         const rang = lignes.findIndex(l => l.numero === choix.numero)
         if (rang < 0) return
         liste.positionViewAtIndex(rang, ListView.Contain)
@@ -65,7 +86,8 @@ Item {
         liste.contentY = Math.max(0, Math.min(defilement, liste.contentHeight - liste.height))
         if (tenaitFocus) entrerGrille()
     }
-    onVisibleChanged: if (visible) relire()
+    // Les radios se relisent aussi à l'ouverture : le profil a pu changer, ou une sauvegarde être relue.
+    onVisibleChanged: if (visible) { relire(); relireRadios() }
     onFenetreMinChanged: if (visible) relire()
     Connections { target: chaines; function onChange() { if (page.visible) page.relire() } }
     // L'heure avance : le trait suit.
@@ -78,13 +100,116 @@ Item {
     }
     Timer { interval: page.rafraichirMs; repeat: true; running: page.visible; onTriggered: page.avancer() }
 
-    // --- En-tête : titre, explication, panneau du programme choisi ---
+    // Une tuile de la rangée des radios : une radio rangée, ou « Ajouter une radio ».
+    component TuileRadio: Rectangle {
+        id: tuile
+        property string nom: ""
+        property string genre: ""
+        property bool ecoute: false     // c'est elle qu'on entend
+        property bool ajout: false      // la tuile « Ajouter une radio »
+        signal active()
+        signal menu()
+        signal versGauche()
+        signal versDroite()
+        width: page.largeurTuile
+        height: page.hauteurTuile
+        activeFocusOnTab: true
+        color: ecoute || survolTuile.hovered ? Jetons.surface2 : ajout ? "transparent" : Jetons.surface
+        border.width: activeFocus ? 0.25 * Jetons.u : ecoute ? 2 : 1
+        border.color: activeFocus || ecoute ? Jetons.crete : Jetons.trait
+        Accessible.role: Accessible.Button
+        Accessible.name: ajout ? "Ajouter une radio" : nom + (ecoute ? ", à l'écoute" : ", radio")
+        Accessible.onPressAction: active()
+
+        // Les sept barres de la mire : elles battent pour la radio à l'écoute, restent couchées pour les autres.
+        Battement { visible: tuile.ecoute; x: 0.9 * Jetons.u; y: 0.9 * Jetons.u; width: 5.4 * Jetons.u; height: 2.3 * Jetons.u; niveaux: page.niveaux }
+        Row {
+            visible: !tuile.ecoute && !tuile.ajout
+            x: 0.9 * Jetons.u; y: 2.8 * Jetons.u
+            spacing: 0.2 * Jetons.u
+            Repeater { model: Jetons.rayons.length; Rectangle { width: 0.6 * Jetons.u; height: 0.4 * Jetons.u; color: Jetons.trait } }
+        }
+        Texte { visible: tuile.ecoute; anchors { right: parent.right; rightMargin: 0.7 * Jetons.u } y: 0.9 * Jetons.u
+            color: Jetons.crete; graisse: 600; taille: (Jetons.canape ? 0.75 : 0.8) * Jetons.u; text: "À l'écoute" }
+        Titre { visible: !tuile.ajout; x: 0.9 * Jetons.u; y: 4 * Jetons.u; width: parent.width - 1.8 * Jetons.u; color: Jetons.crete; taille: Jetons.u; text: tuile.nom }
+        Texte { visible: !tuile.ajout; x: 0.9 * Jetons.u; y: 5.7 * Jetons.u; width: parent.width - 1.8 * Jetons.u
+            color: Jetons.texte2; taille: (Jetons.canape ? 0.8 : 0.88) * Jetons.u; text: tuile.genre }
+        Column {
+            visible: tuile.ajout
+            anchors.centerIn: parent
+            spacing: 0.2 * Jetons.u
+            Texte { anchors.horizontalCenter: parent.horizontalCenter; taille: 1.9 * Jetons.u; text: "+" }
+            Texte { anchors.horizontalCenter: parent.horizontalCenter; graisse: 600; text: "Ajouter une radio" }
+        }
+        HoverHandler { id: survolTuile; cursorShape: Qt.PointingHandCursor }
+        TapHandler { onTapped: tuile.active() }
+        TapHandler { acceptedButtons: Qt.RightButton; onTapped: tuile.menu() }
+        Keys.onReturnPressed: active()
+        Keys.onEnterPressed: active()
+        Keys.onSpacePressed: active()
+        Keys.onMenuPressed: menu()
+        Keys.onLeftPressed: versGauche()
+        Keys.onRightPressed: versDroite()
+        Keys.onDownPressed: if (panneau.visible) boutonPrincipal.forceActiveFocus()
+    }
+
+    // --- En-tête : titre, radios, explication, panneau du programme choisi ---
     Column {
         id: tete
         anchors { left: parent.left; right: parent.right; rightMargin: page.marge }
         spacing: 0.7 * Jetons.u
 
         Titre { text: "Chaînes"; taille: 2.6 * Jetons.u }
+
+        Row {
+            visible: page.rangeeVisible
+            spacing: 1.2 * Jetons.u
+            Titre { anchors.baseline: precisionRadios.baseline; text: "Radios" }
+            Texte { id: precisionRadios; color: Jetons.texte2; text: "En direct, par Internet" }
+        }
+        ListView {
+            id: rangee
+            visible: page.rangeeVisible
+            width: parent.width
+            height: page.hauteurTuile
+            orientation: ListView.Horizontal
+            spacing: 0.9 * Jetons.u
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: page.radiosRangees
+            delegate: TuileRadio {
+                required property var modelData
+                required property int index
+                nom: modelData.titre
+                genre: modelData.genre || "En direct"
+                ecoute: lecteur.chemin === modelData.chemin
+                onActive: page.ecouter(modelData.chemin)
+                onMenu: page.menuRadio(modelData.chemin)
+                onVersGauche: index === 0 ? page.sortirAGauche() : page.focusRadio(index - 1)
+                onVersDroite: page.focusRadio(index + 1)
+            }
+            // « Ajouter une radio » ferme la rangée ; un profil enfant ne l'a pas.
+            footer: Jetons.lectureSeule ? null : tuileAjout
+            Component {
+                id: tuileAjout
+                Item {
+                    readonly property alias tuile: ajout
+                    readonly property real retrait: rangee.count > 0 ? rangee.spacing : 0
+                    width: page.largeurTuile + retrait
+                    height: page.hauteurTuile
+                    TuileRadio {
+                        id: ajout
+                        x: parent.retrait
+                        ajout: true
+                        onActive: page.ajouterRadio()
+                        onVersGauche: rangee.count > 0 ? page.focusRadio(rangee.count - 1) : page.sortirAGauche()
+                    }
+                }
+            }
+        }
+        // Avec les radios au-dessus, la grille a besoin de son nom.
+        Titre { visible: page.rangeeVisible && page.lignes.length > 0; topPadding: 0.5 * Jetons.u; text: "Chaînes de la maison" }
+
         Texte {
             width: Math.min(parent.width, 52 * Jetons.u)
             color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone
@@ -143,6 +268,7 @@ Item {
                     texte: panneau.enCours ? "Prendre en cours de route" : "Regarder maintenant"
                     onClique: page.regarder(page.choix.numero, panneau.enCours ? -1 : page.choix.debut)
                     Keys.onDownPressed: page.entrerGrille()
+                    Keys.onUpPressed: if (page.rangeeVisible) page.focusRadio(0)
                     Keys.onRightPressed: if (boutonDebut.visible) boutonDebut.forceActiveFocus()
                     Keys.onLeftPressed: page.sortirAGauche()
                 }
@@ -150,6 +276,7 @@ Item {
                     id: boutonDebut
                     visible: panneau.enCours; texte: "Depuis le début"; onClique: page.regarder(page.choix.numero, page.choix.debut)
                     Keys.onDownPressed: page.entrerGrille()
+                    Keys.onUpPressed: if (page.rangeeVisible) page.focusRadio(0)
                     Keys.onLeftPressed: boutonPrincipal.forceActiveFocus()
                 }
             }

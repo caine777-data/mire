@@ -1023,6 +1023,10 @@ ApplicationWindow {
                 anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
                 marge: fenetre.marge
                 onRegarder: (numero, debut) => fenetre.ouvrirChaine(numero, debut)
+                niveaux: fenetre.niveauxRadio
+                onEcouter: chemin => fenetre.lire([chemin], 0)
+                onAjouterRadio: panneauRadio.ouvrir()
+                onMenuRadio: chemin => { menuCarte.chemin = chemin; menuCarte.popup() }
             }
 
             PageReglages {
@@ -1036,7 +1040,7 @@ ApplicationWindow {
             }
 
             // ---------- Rayon et recherche ----------
-            PageRayon { id: pageRayon; hote: fenetre; barreOutils: outils; champRecherche: saisie; boutonCanape: modeCanape; panneauDeRadio: panneauRadio; voletDesEtiquettes: voletEtiquettes; menuDeCarte: menuCarte }
+            PageRayon { id: pageRayon; hote: fenetre; barreOutils: outils; champRecherche: saisie; boutonCanape: modeCanape; voletDesEtiquettes: voletEtiquettes; menuDeCarte: menuCarte }
 
             // ---------- Playlists ----------
             PagePlaylists { id: vuePlaylists; hote: fenetre; barreOutils: outils }
