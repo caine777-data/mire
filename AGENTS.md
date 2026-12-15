@@ -1443,3 +1443,10 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - Écarts avec la maquette : cartes d'épisode en format affiche (comme avant), pas en 16/9 ; pas de « Résumé caché » (un épisode n'a pas de résumé à lui) ; libellés des réglages « Image nette / Image floutée » et « Tout montrer / Cacher le vu » au lieu de Non / Oui ; réglages rangés dans la section Bibliothèque.
 - NON VÉRIFIÉ : le flou sur une vraie bibliothèque et sur une carte de l'accueil, l'accueil sans le vu à l'écran (seulement par l'essai), le mode Canapé pour la ligne Bonus, une bibliothèque existante au premier lancement après mise à jour (le rattachement des bonus y passe au lancement, essayé seulement sur base neuve), les bonus côté téléphone.
 - Limites : un dossier Extras à côté de plusieurs films, ou un bonus sans film reconnaissable, reste un titre ordinaire ; seul le rayon Films a des bonus ; les noms « Other », « Scenes », « Shorts » ne sont pas reconnus (trop courants pour de vrais films) ; un bonus déjà commencé ne paraît pas dans « Reprendre ».
+
+## 0.54.1 (2026-12-15) : page Chaînes resserrée en Canapé (demande de Cédric après l'essai Canapé)
+
+- En Canapé, avec des radios à montrer (`PageChaines.enLigne`) : le titre « Chaînes » passe à gauche de la rangée des radios (`ligneRadios`), les titres « Radios » et « Chaînes de la maison » se taisent. Le mode Bureau ne change pas.
+- Vérifié à 1440×900 en Canapé : trois chaînes visibles au lieu d'une et demie ; flèches colonne → grille → panneau → radios → « Ajouter une radio » → panneau (planche `etudes/chaines_canape_0.54.1.jpg`) ; 27 essais conformes.
+- Limite : à côté du titre, deux tuiles seulement se voient sans défiler à cette largeur (davantage sur un téléviseur). NON VÉRIFIÉ : un vrai téléviseur.
+- Piège d'essai : en Canapé, laisser 4 s avant la première touche simulée et 700 ms entre deux, sinon le focus n'est pas encore posé.

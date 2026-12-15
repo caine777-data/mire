@@ -36,6 +36,8 @@ Item {
     readonly property real largeurTuile: 15 * Jetons.u
     // Basse : la rangée ne doit prendre à la grille des chaînes que la hauteur d'une de ses lignes.
     readonly property real hauteurTuile: 4 * Jetons.u
+    // Canapé, avec des radios à montrer : titre de la page et radios tiennent sur une seule ligne.
+    readonly property bool enLigne: Jetons.canape && rangeeVisible
     readonly property real tiretPointille: 0.3 * Jetons.u
     function relireRadios() { radiosRangees = bibliotheque.radiosRangees() }
     Component.onCompleted: relireRadios()
@@ -167,18 +169,25 @@ Item {
         anchors { left: parent.left; right: parent.right; rightMargin: page.marge }
         spacing: 0.7 * Jetons.u
 
-        Titre { text: "Chaînes"; taille: 2.6 * Jetons.u }
+        // En Canapé tout est plus gros et la grille manque de hauteur : le titre de la page passe sur la ligne des radios
+        // (voir « ligneRadios »), et les deux titres de partie se taisent.
+        Titre { visible: !page.enLigne; text: "Chaînes"; taille: 2.6 * Jetons.u }
 
         Row {
-            visible: page.rangeeVisible
+            visible: page.rangeeVisible && !page.enLigne
             spacing: 1.2 * Jetons.u
             Titre { anchors.baseline: precisionRadios.baseline; text: "Radios" }
             Texte { id: precisionRadios; color: Jetons.texte2; text: "En direct, par Internet" }
         }
-        ListView {
+        Item {
+          id: ligneRadios
+          visible: page.rangeeVisible
+          width: parent.width
+          height: page.hauteurTuile
+          Titre { id: titreEnLigne; visible: page.enLigne; anchors.verticalCenter: parent.verticalCenter; text: "Chaînes"; taille: 2.6 * Jetons.u }
+          ListView {
             id: rangee
-            visible: page.rangeeVisible
-            width: parent.width
+            anchors { left: page.enLigne ? titreEnLigne.right : parent.left; leftMargin: page.enLigne ? 1.6 * Jetons.u : 0; right: parent.right }
             height: page.hauteurTuile
             orientation: ListView.Horizontal
             spacing: 0.9 * Jetons.u
@@ -214,9 +223,10 @@ Item {
                     }
                 }
             }
+          }
         }
         // Avec les radios au-dessus, la grille a besoin de son nom.
-        Titre { visible: page.rangeeVisible && page.lignes.length > 0; topPadding: 0.5 * Jetons.u; text: "Chaînes de la maison" }
+        Titre { visible: page.rangeeVisible && page.lignes.length > 0 && !page.enLigne; topPadding: 0.5 * Jetons.u; text: "Chaînes de la maison" }
 
         // L'explication cède sa place dès qu'il y a une grille à montrer ; elle reste pour dire pourquoi la page est vide.
         Texte {
