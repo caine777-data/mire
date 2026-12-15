@@ -28,6 +28,8 @@ DEFAUTS = {
     "affichage_perso": "frise",   # frise | grille : le rayon Vidéos perso par années et moments, ou en cartes
     "telecommande": "non",        # oui | non : serveur local de la télécommande sur téléphone (voir telecommande.py)
     "partage": "non",             # oui | non : le serveur de la télécommande sert aussi la bibliothèque et ses fichiers (voir partage.py)
+    "episodes_flous": "non",      # oui | non : l'image d'un épisode pas encore vu est floutée (elle peut en dire trop)
+    "accueil_sans_vus": "non",    # oui | non : « Ajoutés récemment » et « Vidéos perso », à l'accueil, sans les titres déjà vus
     "canape": "non",              # oui | non : l'interface de salon, gardée d'un lancement à l'autre
     "depart": "a_faire",          # a_faire | fait : la mire de réglage du premier lancement (qml/MireReglage.qml)
     "sortie_son": "auto",         # nom mpv de la sortie audio choisie ; « auto » : celle du système

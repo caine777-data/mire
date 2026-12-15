@@ -1,5 +1,6 @@
 // Carte d'un média : jaquette (ou aplat avec le titre), jauge de reprise, légende.
 import QtQuick
+import QtQuick.Effects
 
 Item {
     id: carte
@@ -20,6 +21,10 @@ Item {
     Accessible.name: [titre, sousTitre, vu ? "vu" : ""].filter(Boolean).join(", ")
 
     property bool paysage: false
+    // Un épisode pas encore commencé, quand le réglage le demande : son image, tirée de la vidéo, peut en dire trop.
+    // La carte d'une série entière porte une jaquette, pas une image d'épisode : elle reste nette.
+    readonly property bool surprise: Jetons.episodesFlous && rayon === "Séries" && genre === "video" && !vu && avance === 0
+    readonly property int flouMax: 48
     // Films, épisodes et séries entières se montrent en affiche (2/3) ; musique et radios en carré.
     readonly property bool enAffiche: genre === "video" || genre === "serie"
     readonly property real partMiniMire: 0.4       // part de la case occupée par la mini-mire d'un morceau sans pochette
@@ -55,6 +60,13 @@ Item {
             asynchronous: true
             sourceSize.width: 480
             visible: status === Image.Ready
+            layer.enabled: carte.surprise
+            layer.effect: MultiEffect { blurEnabled: true; blur: 1; blurMax: carte.flouMax }
+        }
+        Texte {
+            visible: carte.surprise && image.visible
+            anchors { left: parent.left; bottom: parent.bottom; margins: 0.6 * Jetons.u }
+            color: Jetons.crete; graisse: 600; taille: (Jetons.canape ? 0.8 : 0.85) * Jetons.u; text: "Pas encore vu"
         }
         // Un morceau sans pochette : une mini-mire atténuée et l'initiale. Le titre est déjà écrit dessous,
         // le répéter dans une case carrée ne laissait que deux mots coupés.

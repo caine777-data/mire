@@ -6,6 +6,8 @@ import QtQuick
 QtObject {
     // Deux distances d'usage : bureau (15 px) et canapé (24 px). Toutes les tailles en découlent.
     property bool canape: false
+    // Réglage « Épisodes pas encore vus : image floutée » ; posé par Principal.qml, lu par les cartes.
+    property bool episodesFlous: false
     readonly property real u: canape ? 24 : 15
 
     readonly property color fond: "#0c0c0c"

@@ -11,6 +11,8 @@ Item {
     signal fermer()
     signal menu()
     signal ouvrir(string chemin)         // un titre lié a été choisi : la fenêtre ouvre sa page
+    signal lireBonus(string chemin)      // un bonus du film a été choisi : la fenêtre le lit seul
+    property var bonus: []               // ce que rend bibliotheque.bonusDe : [{ chemin, titre, duree }]
     property var lies: ({ titre: "", cartes: [] })   // ce que rend bibliotheque.titresLies
 
     // États de la fiche en ligne : les mêmes valeurs que FICHE_* dans bibliotheque.py.
@@ -32,6 +34,7 @@ Item {
     function relire() {
         f = chemin ? bibliotheque.fiche(chemin) : ({})
         lies = chemin ? bibliotheque.titresLies(chemin) : ({ titre: "", cartes: [] })
+        bonus = chemin ? bibliotheque.bonusDe(chemin) : []
         enLigne = Jetons.aFiches(f.rayon) && fiches.actives()
     }
     function ouvrirChoix() {
@@ -189,6 +192,41 @@ Item {
                         estSerie: false
                         aUneFiche: page.aUneFiche
                         onFerme: { page.choix = false; boutonLire.forceActiveFocus() }
+                    }
+                }
+            }
+
+            // --- Bonus du film : coulisses, scènes coupées, bande-annonce (voir bonus.py) ---
+            Column {
+                visible: page.bonus.length > 0
+                width: parent.width
+                spacing: 0.8 * Jetons.u
+                Titre { text: "Bonus"; taille: 1.1 * Jetons.u }
+                Flow {
+                    width: parent.width
+                    spacing: 0.9 * Jetons.u
+                    Repeater {
+                        model: page.bonus
+                        Rectangle {
+                            id: unBonus
+                            required property var modelData
+                            width: (Jetons.canape ? 13 : 14.5) * Jetons.u
+                            height: 3.4 * Jetons.u
+                            activeFocusOnTab: true
+                            color: survolBonus.hovered ? Jetons.surface2 : Jetons.surface
+                            border.width: activeFocus ? 0.2 * Jetons.u : 1
+                            border.color: activeFocus ? Jetons.crete : Jetons.trait
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "Bonus : " + modelData.titre + (modelData.duree > 0 ? ", " + Jetons.duree(modelData.duree) : "")
+                            Accessible.onPressAction: page.lireBonus(modelData.chemin)
+                            Keys.onReturnPressed: page.lireBonus(modelData.chemin)
+                            Keys.onEnterPressed: page.lireBonus(modelData.chemin)
+                            Texte { x: 0.9 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.8 * Jetons.u; graisse: 600; text: unBonus.modelData.titre }
+                            Texte { x: 0.9 * Jetons.u; y: 1.8 * Jetons.u; width: parent.width - 1.8 * Jetons.u; visible: unBonus.modelData.duree > 0
+                                color: Jetons.texte2; taille: 0.87 * Jetons.u; text: Jetons.duree(unBonus.modelData.duree) }
+                            HoverHandler { id: survolBonus; cursorShape: Qt.PointingHandCursor }
+                            TapHandler { onTapped: page.lireBonus(unBonus.modelData.chemin) }
+                        }
                     }
                 }
             }

@@ -606,6 +606,11 @@ Item {
                 Titre { text: "Bibliothèque"; bottomPadding: 0.6 * Jetons.u }
                 Texte { text: "Emplacement sur ce poste" }
                 Texte { width: parent.width; color: Jetons.texte2; text: Jetons.cheminNatif(application.dossierDonnees); elide: Text.ElideMiddle }
+                Rubrique { text: "Ce que Mire montre" }
+                LigneReglage { titre: "Épisodes pas encore vus"; aide: "Flouter leur image garde la surprise. Le titre reste lisible."; cle: "episodes_flous"
+                    options: [{ v: "non", t: "Image nette" }, { v: "oui", t: "Image floutée" }] }
+                LigneReglage { titre: "Accueil : cacher ce qui est déjà vu"; aide: "Dans « Ajoutés récemment » et « Vidéos perso ». La rangée « Films » le fait déjà."; cle: "accueil_sans_vus"
+                    options: [{ v: "non", t: "Tout montrer" }, { v: "oui", t: "Cacher le vu" }] }
                 Rubrique { text: "Sauvegarde" }
                 Note { width: parent.width; text: "Positions de lecture, playlists et réglages, copiés dans un dossier « Sauvegarde Mire » à l'endroit choisi (votre NAS, par exemple). Vos fichiers ne sont pas copiés." }
                 Item { width: 1; height: 0.8 * Jetons.u }

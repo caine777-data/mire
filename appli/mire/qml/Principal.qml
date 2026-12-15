@@ -869,7 +869,9 @@ ApplicationWindow {
             if (Jetons.canape && !fenetre.voileOuvert) fenetre.focusRail()
         }
     }
-    Timer { interval: 0; running: true; onTriggered: if (reglages.valeur("canape") === "oui") Jetons.canape = true }
+    Timer { interval: 0; running: true; onTriggered: { if (reglages.valeur("canape") === "oui") Jetons.canape = true
+        Jetons.episodesFlous = reglages.valeur("episodes_flous") === "oui" } }
+    Connections { target: reglages; function onRegle(cle) { if (cle === "episodes_flous" || cle === "") Jetons.episodesFlous = reglages.valeur("episodes_flous") === "oui" } }
     Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && (!fenetre.videoOuverte && fenetre.sansFicheOuverte); onActivated: fenetre.sansFicheOuverte = false }
     // Volet ouvert, les flèches gardent leur rôle habituel : on doit pouvoir parcourir ses réglages.
     Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible && !fenetre.telecommandeSurBarre; onActivated: fenetre.zapper(1) }
@@ -1004,6 +1006,7 @@ ApplicationWindow {
                 onLire: { const liste = bibliotheque.cheminsRayon(), rang = liste.indexOf(fenetre.ficheOuverte)
                     if (rang >= 0) fenetre.lire(liste, rang); else fenetre.lire([fenetre.ficheOuverte], 0) }
                 onOuvrir: chemin => fenetre.ficheOuverte = chemin
+                onLireBonus: chemin => fenetre.lire([chemin], 0)
                 onFermer: fenetre.fermerFiche()
                 onMenu: { menuCarte.chemin = fenetre.ficheOuverte; menuCarte.popup() }
             }

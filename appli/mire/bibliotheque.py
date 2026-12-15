@@ -24,7 +24,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 
-from mire import categories, ecoute_fond, etiquettes, generiques, morceaux, profils, regles, sauvegarde, sonde, stations
+from mire import bonus, categories, ecoute_fond, etiquettes, generiques, morceaux, profils, regles, sauvegarde, sonde, stations
 from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
@@ -148,6 +148,8 @@ COLONNES_AJOUTEES = {
     # Réalisateur du film, pour la chaîne Cycle (plusieurs noms séparés par « , »). NULL : pas encore demandé ;
     # vide : demandé, TMDB n'en donne pas. Cette différence évite de reposer la question à chaque lancement.
     "realisateur": "TEXT",
+    # Bonus d'un film (voir bonus.py) : chemin du film qu'il accompagne ; vide pour un titre ordinaire.
+    "bonus_de": "TEXT NOT NULL DEFAULT ''",
     # Taille du fichier : avec sa date, elle reconnaît un fichier déplacé ou renommé (0 : pas encore relevée).
     "taille": "INTEGER NOT NULL DEFAULT 0",
     # Instant où le fichier a été constaté manquant, dossier joignable (0 : présent). Le titre est alors masqué, pas effacé.
@@ -165,7 +167,8 @@ PAR_ETIQUETTE = " OR chemin IN (SELECT chemin FROM etiquettes WHERE retiree = 0 
 # La liste des colonnes est écrite au lancement (voir _refaire_vues) : la vue doit connaître celles ajoutées depuis.
 VUE_LISIBLES = ("CREATE VIEW lisibles AS SELECT {colonnes}, CASE WHEN titre_fiche != '' THEN titre_fiche ELSE titre END AS titre, "
                 "titre AS titre_fichier FROM medias")
-VUE_PRESENTS = "CREATE VIEW presents AS SELECT * FROM lisibles WHERE absent_depuis = 0"
+# Sans les bonus : ils se montrent sur la page de leur film, nulle part ailleurs.
+VUE_PRESENTS = "CREATE VIEW presents AS SELECT * FROM lisibles WHERE absent_depuis = 0 AND bonus_de = ''"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS dossiers (chemin TEXT PRIMARY KEY, rayon TEXT NOT NULL);
@@ -424,6 +427,7 @@ class Bibliotheque(QObject):
         self._rayon_affiche = ""
         self._filtres = dict(SANS_FILTRE)
         self._serie_ouverte = ""
+        self.accueil_sans_vus = False   # réglable : voir regler_accueil_sans_vus
         self.part_vu = PART_VU      # réglable : part du titre à partir de laquelle il compte comme vu
         self._recherche = ""
         self._playlist_ouverte = 0
@@ -473,6 +477,8 @@ class Bibliotheque(QObject):
                     self._base.execute(f"ALTER TABLE {table} ADD COLUMN {nom} {definition}")
         # Avant les titres datés des vidéos perso, qui ont besoin des dates de tournage.
         self._reprendre_donnees()
+        # Une bibliothèque rangée avant la colonne « bonus_de » y reçoit ses bonus dès ce lancement.
+        self._rattacher_bonus()
         # Une playlist née avant la synchronisation reçoit son nom universel et une date.
         for ligne in self._base.execute("SELECT id FROM playlists WHERE cle = ''").fetchall():
             self._base.execute("UPDATE playlists SET cle = ?, modifie = ? WHERE id = ?", (uuid.uuid4().hex, time.time(), ligne["id"]))
@@ -680,12 +686,38 @@ class Bibliotheque(QObject):
                 {"date_fichier": 0.0, "taille": 0, "tournage": 0.0, "tournage_origine": "", **fiche, "ajoute": maintenant, "affiche": int(bool(fiche["vignette"]))},
             )
             self._file_sondes.put(fiche["chemin"])
+        self._rattacher_bonus()
         self._reunir_series()
         self._base.commit()
         self._recharger()
         self.parcoursFini.emit(dossier, len(fiches))
         self.dossiersChanged.emit()
         self._lancer_ecoute()
+
+    def _rattacher_bonus(self) -> None:
+        """Note, pour chaque vidéo du rayon Films, le film qu'elle accompagne si c'est un bonus (voir bonus.py).
+
+        Refait en entier à chaque passage : un film ajouté après ses bonus les reçoit, un dossier renommé les rend.
+        """
+        lignes = self._base.execute("SELECT chemin, bonus_de FROM medias WHERE rayon = ? AND genre = 'video'", (RAYON_FILMS,)).fetchall()
+        liens = bonus.rattacher([ligne["chemin"] for ligne in lignes])
+        for ligne in lignes:
+            film = liens.get(ligne["chemin"], "")
+            if film != ligne["bonus_de"]:
+                self._base.execute("UPDATE medias SET bonus_de = ? WHERE chemin = ?", (film, ligne["chemin"]))
+
+    @Slot(str, result="QVariantList")
+    def bonusDe(self, chemin: str) -> list[dict]:
+        """Les bonus de ce film, pour sa page : [{ chemin, titre, duree }]."""
+        return [{"chemin": b["chemin"], "titre": bonus.nom_affiche(b["chemin"], b["titre"]), "duree": b["duree"]}
+                for b in self._base.execute("SELECT chemin, titre, duree FROM lisibles WHERE bonus_de = ? AND absent_depuis = 0 "
+                                            "ORDER BY titre COLLATE NOCASE", (chemin,))]
+
+    def regler_accueil_sans_vus(self, sans_vus: bool) -> None:
+        """Réglage « Accueil : cacher ce qui est déjà vu » ; l'accueil est relu tout de suite."""
+        if sans_vus != self.accueil_sans_vus:
+            self.accueil_sans_vus = sans_vus
+            self._charger_accueil()
 
     # --- Fichiers disparus, revenus, déplacés ---
 
@@ -1687,6 +1719,9 @@ class Bibliotheque(QObject):
         for ligne in self._base.execute(f"SELECT {colonnes}, serie, ajoute FROM presents ORDER BY ajoute DESC, titre"):
             if len(cartes) >= RECENTS_MAX:
                 break
+            # Réglage « cacher ce qui est déjà vu » : un épisode vu ne retire pas pour autant la carte de sa série.
+            if self.accueil_sans_vus and ligne["vu"] and not (ligne["rayon"] == RAYON_SERIES and ligne["serie"]):
+                continue
             if ligne["rayon"] != RAYON_SERIES or not ligne["serie"]:
                 cartes.append(ligne)
                 continue
@@ -1716,7 +1751,8 @@ class Bibliotheque(QObject):
             return self._base.execute(f"SELECT {colonnes} FROM presents WHERE rayon = ? AND vu = 0 ORDER BY ajoute DESC, titre LIMIT ?",
                                       (rayon, APERCU_MAX)).fetchall()
         if rayon == RAYON_PERSO:
-            return self._base.execute(f"SELECT {colonnes} FROM presents WHERE rayon = ? AND genre = 'video' ORDER BY tournage DESC, titre LIMIT ?",
+            sans_vus = " AND vu = 0" if self.accueil_sans_vus else ""
+            return self._base.execute(f"SELECT {colonnes} FROM presents WHERE rayon = ? AND genre = 'video'{sans_vus} ORDER BY tournage DESC, titre LIMIT ?",
                                       (rayon, APERCU_MAX)).fetchall()
         cartes = []
         for serie in self._base.execute(
