@@ -12,7 +12,9 @@ Rectangle {
     property string onglet: "image"     // « image » ou « pistes »
     readonly property var vitesses: [{ v: 0.75, t: "0,75" }, { v: 1, t: "1" }, { v: 1.25, t: "1,25" }, { v: 1.5, t: "1,5" }, { v: 2, t: "2" }]
     // Les pistes de sous-titres, précédées de « Aucun » (numéro 0 : mpv numérote les pistes à partir de 1).
-    readonly property var choixSousTitres: [{ v: 0, t: "Aucun" }].concat(lecteur.sousTitres.map(p => ({ v: p.id, t: p.libelle })))
+    readonly property var choixSousTitres: [{ v: 0, t: "Aucun" }].concat(lecteur.sousTitres.map(p => ({ v: p.id, t: volet.nomDePiste(p.libelle) })))
+    // Dans une phrase de la barre, une piste s'écrit « anglais, 5.1 » ; seule sur un bouton, « Anglais 5.1 ».
+    function nomDePiste(libelle) { return (libelle.charAt(0).toUpperCase() + libelle.slice(1)).replace(", ", " ") }
     function numeroDe(pistes, marque) { const piste = pistes.find(p => p[marque]); return piste ? piste.id : 0 }
     signal comparer(bool actif)   // tenu : montrer l'image sans son regard
     Accessible.role: Accessible.Pane
@@ -93,6 +95,7 @@ Rectangle {
             Choix {
                 width: parent.width
                 surVideo: true
+                etale: true
                 options: [{ v: "image", t: "Image et son" }, { v: "pistes", t: "Pistes et vitesse" }]
                 valeur: volet.onglet
                 onChoisi: v => volet.onglet = v
@@ -191,7 +194,7 @@ Rectangle {
                     id: choixSon
                     visible: lecteur.pistesSon.length > 1
                     width: parent.width; surVideo: true
-                    options: lecteur.pistesSon.map(p => ({ v: p.id, t: p.libelle }))
+                    options: lecteur.pistesSon.map(p => ({ v: p.id, t: volet.nomDePiste(p.libelle) }))
                     valeur: volet.numeroDe(lecteur.pistesSon, "choisie")
                     onChoisi: v => lecteur.choisirPisteSon(v)
                 }
@@ -224,6 +227,7 @@ Rectangle {
                     text: "Ce fichier n'a qu'une piste son et pas de sous-titres."
                 }
                 Entete { visible: !volet.enChaine; nom: "Vitesse"; portee: "Revient à 1 au titre suivant" }
+                // L'heure de fin affichée dans la barre suit la vitesse choisie.
                 Choix {
                     visible: !volet.enChaine
                     width: parent.width; surVideo: true

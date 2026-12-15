@@ -232,8 +232,8 @@ Item {
             anchors { right: filVideo.right; top: filVideo.bottom; topMargin: 0.2 * Jetons.u }
             font.features: ({ "tnum": 1 })
             Accessible.role: Accessible.StaticText
-            Accessible.name: "Il reste " + Jetons.duree(lecteur.duree - lecteur.position) + ", " + hote.motDeFin + " " + hote.heureDeFin()
-            text: "reste " + Jetons.duree(lecteur.duree - lecteur.position) + " · " + hote.motDeFin + " " + hote.heureDeFin()
+            Accessible.name: "Il reste " + Jetons.duree(hote.resteReel()) + ", " + hote.motDeFin + " " + hote.heureDeFin()
+            text: "reste " + Jetons.duree(hote.resteReel()) + " · " + hote.motDeFin + " " + hote.heureDeFin()
         }
         Row {
             id: commandesGauche

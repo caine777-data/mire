@@ -8,6 +8,7 @@ Flow {
     property var options: []          // [{ v: valeur, t: "Libellé" }]
     property var valeur
     property bool surVideo: false
+    property bool etale: false        // les options se partagent toute la largeur (des onglets)
     signal choisi(var v)
     spacing: -1                       // les filets voisins se recouvrent : un seul trait entre deux options
 
@@ -23,7 +24,9 @@ Flow {
             Accessible.checkable: true
             Accessible.checked: actif
             Accessible.onPressAction: choix.choisi(modelData.v)
-            width: libelle.implicitWidth + 1.6 * Jetons.u
+            // Étalées : parts égales, en comptant le filet que deux voisines mettent en commun.
+            width: choix.etale ? (choix.width - choix.spacing * (choix.options.length - 1)) / choix.options.length
+                               : libelle.implicitWidth + 1.6 * Jetons.u
             height: 2.6 * Jetons.u
             z: actif || activeFocus ? 1 : 0
             activeFocusOnTab: true

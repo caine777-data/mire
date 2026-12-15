@@ -94,6 +94,7 @@ LANGUES = {
 CANAUX = {1: "mono", 2: "stéréo", 6: "5.1", 8: "7.1"}
 VITESSE_NORMALE = 1.0
 SANS_PISTE = "no"               # « aucun sous-titre », retenu comme un choix (le mot de mpv)
+MARQUE_DE_RANG = "#"            # « #2 » : la deuxième piste, quand le fichier ne dit pas sa langue
 RANG_DU_SECOND = 1              # « main-selection » de mpv : 0 pour le sous-titre principal, 1 pour le deuxième
 
 
@@ -299,7 +300,14 @@ class LecteurMpv(QQuickFramebufferObject):
     def _appliquer_pistes_voulues(self, pistes: list[dict]) -> None:
         """Reprend les langues retenues pour la série. Une langue absente du fichier laisse le choix ordinaire."""
         def piste_en(genre: str, langue: str):
-            return next((p["id"] for p in pistes if p["type"] == genre and str(p.get("lang") or "").lower() == langue), None)
+            if not langue:
+                return None     # rien de retenu : sans ce retour, une piste sans langue passerait pour « la bonne »
+            du_genre = [p for p in pistes if p["type"] == genre]
+            # Une piste sans langue a été retenue par son rang (« #2 ») : on reprend la piste de même rang.
+            if langue.startswith(MARQUE_DE_RANG):
+                rang = int(langue[len(MARQUE_DE_RANG):] or 0)
+                return du_genre[rang - 1]["id"] if 1 <= rang <= len(du_genre) else None
+            return next((p["id"] for p in du_genre if str(p.get("lang") or "").lower() == langue), None)
 
         voulues = self._pistes_voulues
         if (son := piste_en("audio", voulues.get("son", ""))) is not None:
@@ -556,10 +564,14 @@ class LecteurMpv(QQuickFramebufferObject):
         if not numero or numero == "no":
             self.pisteChoisie.emit(genre, SANS_PISTE)
             return
-        # Une piste sans langue ne se retrouverait pas dans l'épisode suivant : rien n'est annoncé.
-        langue = next((str(p.get("lang") or "").lower() for p in self.mpv.track_list or [] if p["id"] == numero and p["type"] == ("audio" if genre == "son" else "sub")), "")
-        if langue:
-            self.pisteChoisie.emit(genre, langue)
+        du_genre = [p for p in self.mpv.track_list or [] if p["type"] == ("audio" if genre == "son" else "sub")]
+        rang = next((r for r, p in enumerate(du_genre, start=1) if p["id"] == numero), 0)
+        if not rang:
+            return
+        # Sans langue écrite dans le fichier, on retient le rang de la piste : dans une série, les épisodes
+        # rangent presque toujours leurs pistes dans le même ordre.
+        langue = str(du_genre[rang - 1].get("lang") or "").lower()
+        self.pisteChoisie.emit(genre, langue if langue not in ("", "und") else f"{MARQUE_DE_RANG}{rang}")
 
     @Slot()
     def pisteSonSuivante(self) -> None:

@@ -779,8 +779,10 @@ ApplicationWindow {
         // Arrêter soi-même la lecture retire la fin des programmes : elle ne doit pas surprendre au titre suivant.
         finDesProgrammes = false
     }
+    // Ce qu'il reste à regarder, en secondes d'horloge : à vitesse 2, une heure de film dure trente minutes.
+    function resteReel() { return (lecteur.duree - lecteur.position) / lecteur.vitesse }
     function heureDeFin() {
-        const fin = new Date(Date.now() + (lecteur.duree - lecteur.position) * 1000)
+        const fin = new Date(Date.now() + resteReel() * 1000)
         return String(fin.getHours()).padStart(2, "0") + ":" + String(fin.getMinutes()).padStart(2, "0")
     }
 

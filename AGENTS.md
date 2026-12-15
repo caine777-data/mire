@@ -1395,3 +1395,11 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - Écarts avec la maquette : les deux onglets ne prennent pas toute la largeur du volet ; libellés des pistes en minuscules avec les canaux (« anglais, mono »), comme dans la barre.
 - NON VÉRIFIÉ : passage automatique à l'épisode suivant (seule la réouverture du même épisode a été vue), sous-titres en image (PGS, DVD) comme deuxième sous-titre, mode Canapé et navigation à la télécommande dans le nouvel onglet, vitesse avec la minuterie « fin à » (l'heure de fin affichée ne tient pas compte de la vitesse).
 - Demandé par Cédric, à maquetter : donner aux radios un emplacement à elles, hors du rayon Musique (pistes : entrée « Radios » dans le menu, rangée dans la page Chaînes, filtre dans Musique).
+
+## 0.52.1 (2026-12-15) : les quatre écarts du lot lecture, corrigés à la demande de Cédric
+
+- Onglets du volet sur toute la largeur (`Choix.etale`). Pistes écrites « Anglais 5.1 » dans le volet (`VoletImageSon.nomDePiste`) ; la barre garde sa phrase.
+- Une piste sans langue est retenue par son rang (« #2 », `MARQUE_DE_RANG`). Défaut trouvé au passage et corrigé : sans rien de retenu, `_appliquer_pistes_voulues` prenait la première piste sans langue pour « la bonne » et forçait son et sous-titres.
+- Temps restant et heure de fin divisés par la vitesse (`Principal.resteReel`).
+- Essais : `essais/test_pistes.py` (faux mpv, 6 cas). Vu à l'écran sur deux épisodes sans langue : pistes « #2 » retenues, reste 0:07 pour 14 s à vitesse 2 (`etudes/lot_lecture_0.52.1.jpg`).
+- NON VÉRIFIÉ : inchangé par rapport à la 0.52.0 (épisode suivant automatique, Canapé, sous-titres en image).
