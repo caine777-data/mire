@@ -33,8 +33,10 @@ Item {
     property var radiosRangees: []      // [{ chemin, titre, genre }]
     // Un profil enfant ne range pas de radio : sans radio à écouter, la rangée n'a rien à lui montrer.
     readonly property bool rangeeVisible: radiosRangees.length > 0 || !Jetons.lectureSeule
-    readonly property real largeurTuile: 12 * Jetons.u
-    readonly property real hauteurTuile: 7.8 * Jetons.u
+    readonly property real largeurTuile: 15 * Jetons.u
+    // Basse : la rangée ne doit prendre à la grille des chaînes que la hauteur d'une de ses lignes.
+    readonly property real hauteurTuile: 4 * Jetons.u
+    readonly property real tiretPointille: 0.3 * Jetons.u
     function relireRadios() { radiosRangees = bibliotheque.radiosRangees() }
     Component.onCompleted: relireRadios()
     Connections { target: bibliotheque; function onRadiosChanged() { page.relireRadios() } }
@@ -115,32 +117,38 @@ Item {
         height: page.hauteurTuile
         activeFocusOnTab: true
         color: ecoute || survolTuile.hovered ? Jetons.surface2 : ajout ? "transparent" : Jetons.surface
-        border.width: activeFocus ? 0.25 * Jetons.u : ecoute ? 2 : 1
+        // La tuile d'ajout a un bord en pointillé (dessiné plus bas) : ce n'est pas encore une radio.
+        border.width: activeFocus ? 0.25 * Jetons.u : ecoute ? 2 : ajout ? 0 : 1
         border.color: activeFocus || ecoute ? Jetons.crete : Jetons.trait
+        Canvas {
+            visible: tuile.ajout && !tuile.activeFocus
+            anchors.fill: parent
+            onPaint: {
+                const trait = getContext("2d")
+                trait.reset()
+                trait.strokeStyle = Jetons.texte2
+                trait.lineWidth = 1
+                trait.setLineDash([page.tiretPointille, page.tiretPointille])
+                trait.strokeRect(0.5, 0.5, width - 1, height - 1)
+            }
+        }
         Accessible.role: Accessible.Button
         Accessible.name: ajout ? "Ajouter une radio" : nom + (ecoute ? ", à l'écoute" : ", radio")
         Accessible.onPressAction: active()
 
         // Les sept barres de la mire : elles battent pour la radio à l'écoute, restent couchées pour les autres.
-        Battement { visible: tuile.ecoute; x: 0.9 * Jetons.u; y: 0.9 * Jetons.u; width: 5.4 * Jetons.u; height: 2.3 * Jetons.u; niveaux: page.niveaux }
+        Battement { visible: tuile.ecoute; x: 0.8 * Jetons.u; y: 0.9 * Jetons.u; width: 2.8 * Jetons.u; height: 2.2 * Jetons.u; niveaux: page.niveaux }
         Row {
             visible: !tuile.ecoute && !tuile.ajout
-            x: 0.9 * Jetons.u; y: 2.8 * Jetons.u
-            spacing: 0.2 * Jetons.u
-            Repeater { model: Jetons.rayons.length; Rectangle { width: 0.6 * Jetons.u; height: 0.4 * Jetons.u; color: Jetons.trait } }
+            x: 0.8 * Jetons.u; y: 2.7 * Jetons.u
+            Repeater { model: Jetons.rayons.length; Rectangle { width: 0.4 * Jetons.u; height: 0.4 * Jetons.u; color: index % 2 ? "transparent" : Jetons.trait } }
         }
-        Texte { visible: tuile.ecoute; anchors { right: parent.right; rightMargin: 0.7 * Jetons.u } y: 0.9 * Jetons.u
-            color: Jetons.crete; graisse: 600; taille: (Jetons.canape ? 0.75 : 0.8) * Jetons.u; text: "À l'écoute" }
-        Titre { visible: !tuile.ajout; x: 0.9 * Jetons.u; y: 4 * Jetons.u; width: parent.width - 1.8 * Jetons.u; color: Jetons.crete; taille: Jetons.u; text: tuile.nom }
-        Texte { visible: !tuile.ajout; x: 0.9 * Jetons.u; y: 5.7 * Jetons.u; width: parent.width - 1.8 * Jetons.u
-            color: Jetons.texte2; taille: (Jetons.canape ? 0.8 : 0.88) * Jetons.u; text: tuile.genre }
-        Column {
-            visible: tuile.ajout
-            anchors.centerIn: parent
-            spacing: 0.2 * Jetons.u
-            Texte { anchors.horizontalCenter: parent.horizontalCenter; taille: 1.9 * Jetons.u; text: "+" }
-            Texte { anchors.horizontalCenter: parent.horizontalCenter; graisse: 600; text: "Ajouter une radio" }
-        }
+        Titre { visible: !tuile.ajout; x: 4.2 * Jetons.u; y: 0.6 * Jetons.u; width: parent.width - 4.9 * Jetons.u; color: Jetons.crete; taille: 0.95 * Jetons.u; text: tuile.nom }
+        // Sous le nom : le genre, ou « À l'écoute » pour celle qu'on entend.
+        Texte { visible: !tuile.ajout; x: 4.2 * Jetons.u; y: 2.15 * Jetons.u; width: parent.width - 4.9 * Jetons.u
+            color: tuile.ecoute ? Jetons.crete : Jetons.texte2; graisse: tuile.ecoute ? 600 : 400
+            taille: (Jetons.canape ? 0.8 : 0.85) * Jetons.u; text: tuile.ecoute ? "À l'écoute" : tuile.genre }
+        Texte { visible: tuile.ajout; anchors.centerIn: parent; graisse: 600; text: "+  Ajouter une radio" }
         HoverHandler { id: survolTuile; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: tuile.active() }
         TapHandler { acceptedButtons: Qt.RightButton; onTapped: tuile.menu() }
@@ -210,7 +218,9 @@ Item {
         // Avec les radios au-dessus, la grille a besoin de son nom.
         Titre { visible: page.rangeeVisible && page.lignes.length > 0; topPadding: 0.5 * Jetons.u; text: "Chaînes de la maison" }
 
+        // L'explication cède sa place dès qu'il y a une grille à montrer ; elle reste pour dire pourquoi la page est vide.
         Texte {
+            visible: page.lignes.length === 0
             width: Math.min(parent.width, 52 * Jetons.u)
             color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone
             text: page.lignes.length

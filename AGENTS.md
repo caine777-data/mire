@@ -1414,3 +1414,10 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - Écarts avec la maquette : tuile d'ajout à bord plein (pas en pointillé), barres de la tuile à l'écoute jointives, texte d'explication et panneau du programme gardés entre la rangée et la grille.
 - NON VÉRIFIÉ : barres qui battent dans la tuile (plates sur la capture, comme dans la barre du bas), ajout réel depuis l'annuaire avec son genre, clic droit et « Retirer », mode Canapé et télécommande (flèches entre tuiles, haut et bas vers le panneau), profil enfant, rangée plus large que l'écran.
 - Limite : la rangée prend environ 190 px à la grille des chaînes en Bureau.
+
+## 0.53.1 (2026-12-15) : rangée des radios compacte (validée par Cédric sur capture réelle, `etudes/radios_compactes_projet.jpg`)
+
+- Tuiles de 4 u de haut et 15 u de large : barres à gauche, nom et genre à droite ; « À l'écoute » remplace le genre. Tuile d'ajout à bord pointillé (`Canvas`). Le texte d'explication de la page ne s'affiche plus que sans chaîne. La grille regagne environ 105 px.
+- Vérifié : capture en Bureau, radio à l'écoute, barres qui battent (tuile et barre du bas) ; 25 essais conformes.
+- NON VÉRIFIÉ : inchangé (Canapé, télécommande, clic droit « Retirer », ajout réel depuis l'annuaire, profil enfant, rangée plus large que l'écran).
+- Écartées par Cédric au profit de celle-ci : radios en lignes de la grille, onglets « Chaînes / Radios » (ne pas reproposer sans demande).
