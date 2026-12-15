@@ -60,6 +60,7 @@ DELAI_ECRITURE_VOLUME_MS = 1000
 # Clé annoncée par le signal « regle » quand tout a pu changer d'un coup (relecture, remise au général).
 TOUT = ""
 CLE_SEANCE = "seance"          # la file de la dernière séance : elle ne règle rien dans le lecteur
+GENRES_DE_PISTE = ("son", "st", "st2")     # piste son, sous-titres, deuxième sous-titre
 PAR_TITRE = ("image", "affiner", "format", "dialogues", "egaliseur")
 NIVEAU_GENERAL, NIVEAU_DOSSIER, NIVEAU_TITRE = "general", "dossier", "titre"
 
@@ -89,7 +90,7 @@ class Reglages(QObject):
         self._lire()
 
     def _lire(self) -> None:
-        self._donnees = {"general": {}, "dossiers": {}, "titres": {}, "decalages_son": {}, "volumes_son": {}, "seance": {}}
+        self._donnees = {"general": {}, "dossiers": {}, "titres": {}, "decalages_son": {}, "volumes_son": {}, "seance": {}, "series": {}}
         if self._fichier.is_file():
             # Un fichier abîmé ne doit pas empêcher l'appli de s'ouvrir : on repart des valeurs d'usine
             # en gardant l'ancien fichier de côté pour qu'il reste récupérable.
@@ -207,6 +208,35 @@ class Reglages(QObject):
         self._donnees["decalages_son"][sortie] = millisecondes
         self._enregistrer("decalage_son_ms")
 
+    # Un fichier dont le son est mal calé a aussi son décalage à lui : il s'ajoute à celui de la sortie.
+
+    @Slot(str, result=int)
+    def decalageSonTitre(self, chemin: str) -> int:
+        return int(self._donnees["titres"].get(chemin, {}).get("decalage_son", 0))
+
+    @Slot(str, int)
+    def reglerDecalageSonTitre(self, chemin: str, millisecondes: int) -> None:
+        if millisecondes:
+            self._donnees["titres"].setdefault(chemin, {})["decalage_son"] = millisecondes
+        else:
+            self._retirer(self._donnees["titres"], chemin, "decalage_son")
+        self._enregistrer("decalage_son_ms")
+
+    # --- Pistes choisies à la main, retenues par série : la VO sous-titrée du premier épisode vaut pour les suivants.
+    # On retient une langue (« eng »), pas un numéro de piste : l'ordre des pistes change d'un fichier à l'autre. ---
+
+    @Slot(str, result="QVariantMap")
+    def pistesDeSerie(self, serie: str) -> dict:
+        """Langues retenues pour cette série : {son, st, st2}, chacune absente si rien n'a été choisi."""
+        return dict(self._donnees["series"].get(serie, {}))
+
+    @Slot(str, str, str)
+    def reglerPisteDeSerie(self, serie: str, genre: str, langue: str) -> None:
+        if not serie or genre not in GENRES_DE_PISTE or not langue:
+            return
+        self._donnees["series"].setdefault(serie, {})[genre] = langue
+        self._enregistrer("pistes_de_serie")
+
     # --- Volume, par sortie audio : la barre de son du salon et le casque du bureau ne se règlent pas pareil ---
 
     @Slot(str, result=int)
@@ -259,7 +289,7 @@ class Reglages(QObject):
         """Tous les réglages en vigueur pour lire ce fichier sur cette sortie audio."""
         reglages = {cle: self.valeur(cle) for cle in DEFAUTS}
         reglages.update({cle: self.pour(chemin, cle)["valeur"] for cle in PAR_TITRE})
-        reglages["decalage_son_ms"] = self.decalageSon(sortie)
+        reglages["decalage_son_ms"] = self.decalageSon(sortie) + self.decalageSonTitre(chemin)
         reglages["decalage_st_ms"] = self.decalageSousTitres(chemin)
         return reglages
 

@@ -1,4 +1,4 @@
-// Volet « Image et son » du lecteur.
+// Volet de réglages du lecteur, en deux onglets : « Image et son », « Pistes et vitesse » (maquette validée le 2026-12-15).
 // Chaque réglage dit d'où vient sa valeur (général, dossier, titre). Y toucher le rend
 // propre au titre ; deux liens permettent ensuite de l'étendre au dossier ou d'y renoncer.
 import QtQuick
@@ -7,6 +7,13 @@ Rectangle {
     id: volet
     property string chemin
     property string sortie
+    property string serie               // nom de la série de l'épisode en cours ; vide pour un film
+    property bool enChaine: false       // sur une chaîne, l'heure fait foi : pas de vitesse
+    property string onglet: "image"     // « image » ou « pistes »
+    readonly property var vitesses: [{ v: 0.75, t: "0,75" }, { v: 1, t: "1" }, { v: 1.25, t: "1,25" }, { v: 1.5, t: "1,5" }, { v: 2, t: "2" }]
+    // Les pistes de sous-titres, précédées de « Aucun » (numéro 0 : mpv numérote les pistes à partir de 1).
+    readonly property var choixSousTitres: [{ v: 0, t: "Aucun" }].concat(lecteur.sousTitres.map(p => ({ v: p.id, t: p.libelle })))
+    function numeroDe(pistes, marque) { const piste = pistes.find(p => p[marque]); return piste ? piste.id : 0 }
     signal comparer(bool actif)   // tenu : montrer l'image sans son regard
     Accessible.role: Accessible.Pane
     Accessible.name: "Image et son"
@@ -38,6 +45,17 @@ Rectangle {
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: lien.clique() }
         Keys.onReturnPressed: lien.clique()
+    }
+    // En-tête d'un bloc : son nom, et à droite ce que vaut le choix (pour la série, pour ce titre).
+    component Entete: Item {
+        id: entete
+        property string nom
+        property string portee
+        property bool particulier: false
+        width: parent.width; height: nomEntete.height
+        Titre { id: nomEntete; text: entete.nom; taille: 0.9 * Jetons.u; graisse: 600 }
+        Texte { anchors { right: parent.right; baseline: nomEntete.baseline }
+            taille: 0.82 * Jetons.u; color: entete.particulier ? Jetons.crete : Jetons.texte2; text: entete.portee }
     }
     component Decalage: Item {
         id: decalage
@@ -72,9 +90,18 @@ Rectangle {
             width: parent.width
             spacing: 0.5 * Jetons.u
 
+            Choix {
+                width: parent.width
+                surVideo: true
+                options: [{ v: "image", t: "Image et son" }, { v: "pistes", t: "Pistes et vitesse" }]
+                valeur: volet.onglet
+                onChoisi: v => volet.onglet = v
+            }
+
             // Comparaison : l'image d'origine tant que le bouton est tenu.
             Rectangle {
                 id: comparer
+                visible: volet.onglet === "image"
                 width: parent.width; height: 2.9 * Jetons.u
                 activeFocusOnTab: true
                 color: tenir.pressed ? Jetons.surface2 : "transparent"
@@ -97,6 +124,7 @@ Rectangle {
                     readonly property var affiner: { reglages.version; return estImage ? reglages.pour(volet.chemin, "affiner").valeur : ({}) }
                     readonly property bool affinerModifie: Object.keys(affiner).some(cle => affiner[cle] !== 0)
                     property bool affinerOuvert: false
+                    visible: volet.onglet === "image"
                     function reglerCurseur(cle, v) {
                         const nouveau = Object.assign({}, affiner)
                         nouveau[cle] = v
@@ -152,13 +180,74 @@ Rectangle {
                 }
             }
 
-            Titre { text: "Décalages"; taille: 0.9 * Jetons.u; graisse: 600; topPadding: 0.9 * Jetons.u }
+            // ---------- Onglet « Pistes et vitesse » ----------
+            Column {
+                visible: volet.onglet === "pistes"
+                width: parent.width
+                spacing: 0.45 * Jetons.u
+                topPadding: 0.7 * Jetons.u
+                Entete { visible: choixSon.visible; nom: "Son"; particulier: volet.serie !== ""; portee: volet.serie ? "Retenu pour la série" : "Pour ce titre" }
+                Choix {
+                    id: choixSon
+                    visible: lecteur.pistesSon.length > 1
+                    width: parent.width; surVideo: true
+                    options: lecteur.pistesSon.map(p => ({ v: p.id, t: p.libelle }))
+                    valeur: volet.numeroDe(lecteur.pistesSon, "choisie")
+                    onChoisi: v => lecteur.choisirPisteSon(v)
+                }
+                Item { visible: choixSon.visible; width: 1; height: 0.5 * Jetons.u }
+                Entete { visible: choixSt.visible; nom: "Sous-titres"; particulier: volet.serie !== ""; portee: volet.serie ? "Retenu pour la série" : "Pour ce titre" }
+                Choix {
+                    id: choixSt
+                    visible: lecteur.sousTitres.length > 0
+                    width: parent.width; surVideo: true
+                    options: volet.choixSousTitres
+                    valeur: volet.numeroDe(lecteur.sousTitres, "choisie")
+                    onChoisi: v => lecteur.choisirSousTitres(v)
+                }
+                Item { visible: choixSt.visible; width: 1; height: 0.5 * Jetons.u }
+                // Il faut au moins deux pistes pour en montrer deux.
+                Entete { visible: choixSt2.visible; nom: "Deuxième sous-titre"; portee: "En haut de l'image" }
+                Choix {
+                    id: choixSt2
+                    visible: lecteur.sousTitres.length > 1
+                    width: parent.width; surVideo: true
+                    options: volet.choixSousTitres
+                    valeur: volet.numeroDe(lecteur.sousTitres, "seconde")
+                    onChoisi: v => lecteur.choisirSecondSousTitre(v)
+                }
+                Item { visible: choixSt2.visible; width: 1; height: 0.5 * Jetons.u }
+                Texte {
+                    visible: !choixSon.visible && !choixSt.visible
+                    width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                    color: Jetons.texte2; taille: 0.87 * Jetons.u; bottomPadding: 0.5 * Jetons.u
+                    text: "Ce fichier n'a qu'une piste son et pas de sous-titres."
+                }
+                Entete { visible: !volet.enChaine; nom: "Vitesse"; portee: "Revient à 1 au titre suivant" }
+                Choix {
+                    visible: !volet.enChaine
+                    width: parent.width; surVideo: true
+                    options: volet.vitesses
+                    valeur: lecteur.vitesse
+                    onChoisi: v => lecteur.reglerVitesse(v)
+                }
+            }
+
+            Titre { visible: volet.onglet === "pistes"; text: "Décalages"; taille: 0.9 * Jetons.u; graisse: 600; topPadding: 0.9 * Jetons.u }
             Decalage {
-                titre: "Son"; portee: "Retenu pour cette sortie audio"
+                visible: volet.onglet === "pistes"
+                titre: "Son, ce titre"; portee: "Retenu pour ce fichier"
+                valeur: { reglages.version; return reglages.decalageSonTitre(volet.chemin) }
+                onRegle: ms => reglages.reglerDecalageSonTitre(volet.chemin, ms)
+            }
+            Decalage {
+                visible: volet.onglet === "pistes"
+                titre: "Son, cette sortie audio"; portee: "Retenu pour cette sortie"
                 valeur: { reglages.version; return reglages.decalageSon(volet.sortie) }
                 onRegle: ms => reglages.reglerDecalageSon(volet.sortie, ms)
             }
             Decalage {
+                visible: volet.onglet === "pistes"
                 titre: "Sous-titres"; portee: "Retenu pour ce fichier"
                 valeur: { reglages.version; return reglages.decalageSousTitres(volet.chemin) }
                 onRegle: ms => reglages.reglerDecalageSousTitres(volet.chemin, ms)

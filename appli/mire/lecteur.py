@@ -92,6 +92,9 @@ LANGUES = {
 }
 # Nombre de canaux d'une piste son, dit comme sur une jaquette.
 CANAUX = {1: "mono", 2: "stéréo", 6: "5.1", 8: "7.1"}
+VITESSE_NORMALE = 1.0
+SANS_PISTE = "no"               # « aucun sous-titre », retenu comme un choix (le mot de mpv)
+RANG_DU_SECOND = 1              # « main-selection » de mpv : 0 pour le sous-titre principal, 1 pour le deuxième
 
 
 def libelle_de_piste(piste: dict, rang: int, total: int) -> str:
@@ -123,6 +126,8 @@ class LecteurMpv(QQuickFramebufferObject):
     enPauseChanged = Signal()
     cheminChanged = Signal()
     pistesChanged = Signal()
+    vitesseChanged = Signal()
+    pisteChoisie = Signal(str, str)               # genre (« son », « st », « st2 ») et langue d'une piste choisie à la main
     chapitresChanged = Signal()
     sonChanged = Signal()           # volume ou coupure du son, changés par la télécommande
     sortieSonChanged = Signal()     # le son part vers une autre sortie (mire de réglage)
@@ -167,6 +172,7 @@ class LecteurMpv(QQuickFramebufferObject):
         self._sous_titres: list[dict] = []
         self._chapitres: list[dict] = []
         self._pistes_son_a_essayer: list[int] = []
+        self._pistes_voulues: dict = {}     # langues retenues pour la série du titre à ouvrir (voir vouloirPistes)
         self._ouverture_en_attente = False
         self._reglages: dict = {}
         self._comparaison = False
@@ -240,8 +246,12 @@ class LecteurMpv(QQuickFramebufferObject):
             liste = par_genre.get(piste["type"])
             if liste is None:
                 continue
+            # mpv marque « selected » les deux sous-titres affichés ; « main-selection » vaut 1 pour le deuxième.
+            choisie = bool(piste.get("selected"))
+            seconde = choisie and piste["type"] == "sub" and piste.get("main-selection") == RANG_DU_SECOND
             liste.append({"id": piste["id"], "libelle": libelle_de_piste(piste, len(liste) + 1, totaux[piste["type"]]),
-                          "choisie": bool(piste.get("selected")), "codec": str(piste.get("codec") or "")})
+                          "choisie": choisie and not seconde, "seconde": seconde,
+                          "langue": str(piste.get("lang") or "").lower(), "codec": str(piste.get("codec") or "")})
         self._pistes_son, self._sous_titres = son, sous_titres
         self.pistesChanged.emit()
 
@@ -274,6 +284,7 @@ class LecteurMpv(QQuickFramebufferObject):
         pistes = self.mpv.track_list or []
         self._pistes_son_a_essayer = [p["id"] for p in pistes if p["type"] == "audio" and not p.get("selected")]
         self._choisir_sous_titres(pistes)
+        self._appliquer_pistes_voulues(pistes)
         self._minuterie_verification.start()
 
     def _choisir_sous_titres(self, pistes: list[dict]) -> None:
@@ -284,6 +295,22 @@ class LecteurMpv(QQuickFramebufferObject):
             langue_son = next((p.get("lang") or "" for p in pistes if p["type"] == "audio" and p.get("selected")), "")
             regle = "jamais" if langue_son.lower().startswith("fr") else "toujours"
         self.mpv["sid"] = "no" if regle == "jamais" else "auto"
+
+    def _appliquer_pistes_voulues(self, pistes: list[dict]) -> None:
+        """Reprend les langues retenues pour la série. Une langue absente du fichier laisse le choix ordinaire."""
+        def piste_en(genre: str, langue: str):
+            return next((p["id"] for p in pistes if p["type"] == genre and str(p.get("lang") or "").lower() == langue), None)
+
+        voulues = self._pistes_voulues
+        if (son := piste_en("audio", voulues.get("son", ""))) is not None:
+            self.mpv["aid"] = son
+        if voulues.get("st") == SANS_PISTE:
+            self.mpv["sid"] = "no"
+        elif (st := piste_en("sub", voulues.get("st", ""))) is not None:
+            self.mpv["sid"] = st
+        # Le deuxième sous-titre ne se devine jamais : sans choix retenu, il est éteint à chaque titre.
+        second = piste_en("sub", voulues.get("st2", ""))
+        self.mpv["secondary-sid"] = second if second is not None else "no"
 
     # --- Réglages d'image, de son et de sous-titres ---
 
@@ -465,6 +492,9 @@ class LecteurMpv(QQuickFramebufferObject):
             self._ouvrir_maintenant()
 
     def _ouvrir_maintenant(self) -> None:
+        # La vitesse ne vaut que pour le titre où elle a été choisie.
+        self.mpv.speed = VITESSE_NORMALE
+        self.vitesseChanged.emit()
         self.mpv["start"] = f"{self._reprise_s:.1f}" if self._reprise_s > 0 else "none"
         self.mpv.pause = False
         self.mpv.play(self._chemin)
@@ -520,13 +550,58 @@ class LecteurMpv(QQuickFramebufferObject):
         self.mpv.mute = not self.mpv.mute
         self.sonChanged.emit()
 
+    def _annoncer_piste(self, genre: str, propriete: str) -> None:
+        """Dit quelle langue vient d'être choisie à la main, pour que l'interface la retienne (voir Reglages.pistesDeSerie)."""
+        numero = self.mpv[propriete]
+        if not numero or numero == "no":
+            self.pisteChoisie.emit(genre, SANS_PISTE)
+            return
+        # Une piste sans langue ne se retrouverait pas dans l'épisode suivant : rien n'est annoncé.
+        langue = next((str(p.get("lang") or "").lower() for p in self.mpv.track_list or [] if p["id"] == numero and p["type"] == ("audio" if genre == "son" else "sub")), "")
+        if langue:
+            self.pisteChoisie.emit(genre, langue)
+
     @Slot()
     def pisteSonSuivante(self) -> None:
         self.mpv.command("cycle", "aid")
+        self._annoncer_piste("son", "aid")
 
     @Slot()
     def sousTitresSuivants(self) -> None:
         self.mpv.command("cycle", "sid")
+        self._annoncer_piste("st", "sid")
+
+    @Slot(int)
+    def choisirPisteSon(self, numero: int) -> None:
+        self.mpv["aid"] = numero
+        self._annoncer_piste("son", "aid")
+
+    @Slot(int)
+    def choisirSousTitres(self, numero: int) -> None:
+        """Affiche cette piste de sous-titres ; 0 les éteint."""
+        # La même piste en haut et en bas n'aurait pas de sens : le deuxième sous-titre lui cède la place.
+        if numero and self.mpv["secondary-sid"] == numero:
+            self.choisirSecondSousTitre(0)
+        self.mpv["sid"] = numero or "no"
+        self._annoncer_piste("st", "sid")
+
+    @Slot(int)
+    def choisirSecondSousTitre(self, numero: int) -> None:
+        """Affiche une deuxième piste de sous-titres en haut de l'image ; 0 l'éteint."""
+        if numero and self.mpv["sid"] == numero:
+            return
+        self.mpv["secondary-sid"] = numero or "no"
+        self._annoncer_piste("st2", "secondary-sid")
+
+    @Slot("QVariantMap")
+    def vouloirPistes(self, langues: dict) -> None:
+        """Langues à reprendre au prochain titre ouvert : {son, st, st2}. Vide : le choix ordinaire."""
+        self._pistes_voulues = dict(langues or {})
+
+    @Slot(float)
+    def reglerVitesse(self, vitesse: float) -> None:
+        self.mpv.speed = vitesse
+        self.vitesseChanged.emit()
 
     # --- État exposé à l'interface ---
 
@@ -534,6 +609,7 @@ class LecteurMpv(QQuickFramebufferObject):
     volume = Property(int, lambda self: round(self.mpv.volume or 0), notify=sonChanged)
     muet = Property(bool, lambda self: bool(self.mpv.mute), notify=sonChanged)
     duree = Property(float, lambda self: self._duree, notify=dureeChanged)
+    vitesse = Property(float, lambda self: float(self.mpv.speed or VITESSE_NORMALE), notify=vitesseChanged)
     enPause = Property(bool, lambda self: self._en_pause, notify=enPauseChanged)
     chemin = Property(str, lambda self: self._chemin, notify=cheminChanged)
     pistesSon = Property("QVariantList", lambda self: self._pistes_son, notify=pistesChanged)

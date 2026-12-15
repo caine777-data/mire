@@ -59,9 +59,24 @@ def essayer_niveaux() -> None:
     effectifs = r.effectifs(film, "casque")
     controler(effectifs["decalage_son_ms"] == 150 and effectifs["decalage_st_ms"] == -200, "décalages")
     controler(r.effectifs(film, "enceintes")["decalage_son_ms"] == 0, "décalage du son propre à la sortie")
+    # Le décalage du son propre au titre s'ajoute à celui de la sortie, et ne déborde pas sur le voisin.
+    r.reglerDecalageSonTitre(film, 100)
+    controler(r.effectifs(film, "casque")["decalage_son_ms"] == 250 and r.effectifs(voisin, "casque")["decalage_son_ms"] == 150,
+              "décalage du son propre au titre")
+    r.reglerDecalageSonTitre(film, 0)
+    controler(r.effectifs(film, "casque")["decalage_son_ms"] == 150 and "decalage_son" not in r._donnees["titres"].get(film, {}),
+              "décalage du titre remis à zéro : plus de trace")
+    # Pistes retenues par série : une langue par genre, rien pour une série inconnue, rien sans nom de série.
+    r.reglerPisteDeSerie("Code Quantum", "son", "eng")
+    r.reglerPisteDeSerie("Code Quantum", "st", "fre")
+    r.reglerPisteDeSerie("", "son", "eng")
+    r.reglerPisteDeSerie("Code Quantum", "image", "eng")
+    controler(r.pistesDeSerie("Code Quantum") == {"son": "eng", "st": "fre"} and r.pistesDeSerie("Maigret") == {}
+              and "" not in r._donnees["series"], "pistes retenues par série")
     # Relu depuis le disque, tout doit y être.
     relu = Reglages(dossier / "reglages.json", lambda _chemin: "Films")
     controler(relu.valeur("image@Films") == "cinema" and relu.decalageSon("casque") == 150, "relecture du fichier")
+    controler(relu.pistesDeSerie("Code Quantum") == {"son": "eng", "st": "fre"}, "pistes de série relues du fichier")
 
 
 def essayer_regards() -> None:

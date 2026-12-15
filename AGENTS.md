@@ -1378,3 +1378,20 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - `build.yml` : en publication, un job `brouillon` ouvre une release en brouillon sur `mire-releases` ; Windows et Mac y attachent leur fichier (`gh release upload`), puis `release` la rend visible et écrit `version.json`. Plus aucun paquet en publication. En compilation d'essai, rien ne change (paquets à 3 jours).
 - Décision de Cédric : le `.dmg` Mac est publié sur le dépôt public à côté de l'installeur Windows et y reste. Linux reste en essai seulement. Conséquence : une compilation Mac en échec bloque désormais la publication.
 - NON VÉRIFIÉ : ce chemin ne peut s'essayer qu'en publiant. Seule la structure du fichier a été contrôlée (YAML lu, dépendances des jobs). Points à surveiller à la première publication : `gh release upload` et `download` sur un brouillon, droits de `RELEASES_TOKEN`. Un brouillon laissé par une tentative échouée est repris à la suivante.
+
+## 0.51.0 publiée (2026-12-15)
+
+- Publication lancée par Cédric, réussie du premier coup par le nouveau chemin (brouillon de release) : `mire-releases` porte la v0.51.0 avec `Mire-Windows-Setup.exe` (64 Mo) et `Mire-macOS.dmg` (85 Mo), `version.json` annonce 0.51.0. Mise à jour en un clic : toujours pas vue de bout en bout sur un poste.
+
+## 0.52.0 (2026-12-15) : lot « lecture » (étude `etudes/PETITES_CHOSES.md`, maquette validée)
+
+- Le volet du lecteur a deux onglets : « Image et son » (inchangé) et « Pistes et vitesse » (`VoletImageSon.qml`). Les décalages ont changé d'onglet.
+- Pistes retenues par série : une piste son ou de sous-titres choisie à la main dans un épisode (volet ou boutons de la barre) est retenue par langue pour la série (`Reglages.pistesDeSerie`, clé `series` de `reglages.json`), et reprise à l'ouverture de chaque épisode (`LecteurMpv.vouloirPistes`, `_appliquer_pistes_voulues`). « Aucun sous-titre » se retient aussi. Une piste sans langue n'est pas retenue. Pour un film, le choix ne vaut que pour la lecture en cours.
+- Deuxième sous-titre, en haut de l'image (`secondary-sid` de mpv), proposé dès qu'un fichier a deux pistes de sous-titres ; retenu par série comme les autres. Sans choix retenu, il est éteint à chaque titre.
+- Vitesse de lecture : 0,75 à 2, revient à 1 à chaque titre, cachée sur une chaîne.
+- Décalage du son par titre (`decalageSonTitre`) : il s'ajoute à celui de la sortie audio.
+- Essai d'écran : `MIRE_LIRE=1` dans le rayon Séries ouvre maintenant la première série et lit son premier épisode (avant : « Pas de signal », la carte n'étant pas un fichier).
+- Vérifié : sur deux épisodes d'essai à deux pistes son et deux sous-titres, clics dans le volet (son anglais, sous-titres français, deuxième anglais, vitesse 1,25), les deux sous-titres à l'image, `reglages.json` relu ; à la réouverture, pistes reprises, vitesse à 1, décalage du titre retenu (capture `etudes/lot_lecture_0.52.0.jpg`). `test_reglages.py` complété, 24 essais conformes.
+- Écarts avec la maquette : les deux onglets ne prennent pas toute la largeur du volet ; libellés des pistes en minuscules avec les canaux (« anglais, mono »), comme dans la barre.
+- NON VÉRIFIÉ : passage automatique à l'épisode suivant (seule la réouverture du même épisode a été vue), sous-titres en image (PGS, DVD) comme deuxième sous-titre, mode Canapé et navigation à la télécommande dans le nouvel onglet, vitesse avec la minuterie « fin à » (l'heure de fin affichée ne tient pas compte de la vitesse).
+- Demandé par Cédric, à maquetter : donner aux radios un emplacement à elles, hors du rayon Musique (pistes : entrée « Radios » dans le menu, rangée dans la page Chaînes, filtre dans Musique).

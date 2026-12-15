@@ -207,6 +207,8 @@ ApplicationWindow {
         extraitArme = false
         const extrait = extraitEnCours()
         appliquerReglages()
+        // Les pistes choisies à la main dans un épisode valent pour toute la série.
+        lecteur.vouloirPistes(enCours.serie ? reglages.pistesDeSerie(enCours.serie) : ({}))
         lecteur.ouvrir(enCours.chemin, extrait ? extrait.debut : position !== undefined ? position : reglages.valeur("reprise") === "debut" ? 0 : enCours.reprise)
         // Un titre pris en cours de route sur une chaîne ne laisse pas de trace : zapper ne doit ni
         // remplir « Reprendre » ni marquer des films comme vus. Posé après l'ouverture, car celle-ci
@@ -261,6 +263,10 @@ ApplicationWindow {
     readonly property bool aUnRepere: repereEpisode.fin !== undefined || repereSaison.fin !== undefined
     property real debutMarque: -1        // début du générique en cours de marquage, en secondes ; négatif hors marquage
     readonly property bool estEpisode: !!enCours.serie
+    Connections {
+        target: lecteur
+        function onPisteChoisie(genre, langue) { if (fenetre.enCours.serie) reglages.reglerPisteDeSerie(fenetre.enCours.serie, genre, langue) }
+    }
     readonly property var generique: repereEpisode.fin !== undefined ? repereEpisode : lecteur.generiqueDuFichier.fin !== undefined ? lecteur.generiqueDuFichier : repereSaison
     // La dernière seconde est exclue : le bouton ne doit pas clignoter au moment où l'on arrive à la fin.
     readonly property bool dansGenerique: videoOuverte && generique.fin !== undefined && lecteur.position >= generique.debut && lecteur.position < generique.fin - 1
@@ -1197,6 +1203,8 @@ ApplicationWindow {
         visible: false
         chemin: fenetre.enCours.chemin || ""
         sortie: lecteur.sortieSon
+        serie: fenetre.enCours.serie || ""
+        enChaine: fenetre.enChaine
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom; rightMargin: fenetre.marge; topMargin: fenetre.margeV; bottomMargin: habillage.barreLecture.height + 0.8 * Jetons.u }
         onComparer: actif => { lecteur.comparer(actif); fenetre.compare = actif }
     }
@@ -1602,7 +1610,11 @@ ApplicationWindow {
     Timer { interval: 3500; running: essai.fiche > 0; onTriggered: {
         if (essai.fiche === 3) { fenetre.sansFicheOuverte = true; return }      // 3 : la page « Sans fiche »
         fenetre.ouvrirCarte(bibliotheque.cheminsRayon()[essai.rang], essai.rang); if (essai.fiche > 1) ficheTitre.ouvrirChoix() } }
-    Timer { interval: 3500; running: essai.lire; onTriggered: fenetre.lire(bibliotheque.cheminsRayon(), 0) }
+    Timer { interval: 3500; running: essai.lire; onTriggered: {
+        const chemins = bibliotheque.cheminsRayon()
+        // Dans le rayon Séries, la première carte est une série, pas un fichier : on l'ouvre, puis on lit son premier épisode.
+        if (chemins.length > 0 && chemins[0].startsWith("serie:")) { fenetre.ouvrirCarte(chemins[0], 0); fenetre.lire(bibliotheque.cheminsRayon(), 0) }
+        else fenetre.lire(chemins, 0) } }
     Timer {
         interval: essai.delaiCapture || (essai.lire ? 5500 : 8000)
         running: essai.capture !== ""
