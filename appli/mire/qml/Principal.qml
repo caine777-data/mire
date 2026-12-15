@@ -332,7 +332,11 @@ ApplicationWindow {
         file = description.chemins
         rangFile = description.rang
         lancer(description.position)
+        if (zappe && neigeAuZapping && videoOuverte) neigeZapping.partir()
     }
+    // Vrai le temps d'un changement de chaîne aux touches : une chaîne ouverte depuis la grille arrive sans neige.
+    property bool zappe: false
+    readonly property bool neigeAuZapping: { reglages.version; return reglages.valeur("neige_zapping") === "oui" && !application.mouvementReduit }
     // Attente du rendez-vous du soir : la description rendue par chaines.lecture (chaîne, titre du film, début et fin
     // de l'attente en minutes, heure dite). Vide hors attente.
     property var attente: ({})
@@ -344,12 +348,12 @@ ApplicationWindow {
     }
     function zapperDepuisAttente(pas) {
         const numero = chaines.voisine(attente.chaine, pas)
-        if (numero > 0 && numero !== attente.chaine) ouvrirChaine(numero, -1)
+        if (numero > 0 && numero !== attente.chaine) { zappe = true; ouvrirChaine(numero, -1); zappe = false }
     }
     // Haut et bas changent de chaîne, comme sur une télécommande.
     function zapper(pas) {
         const numero = chaines.voisine(chaineSuivie.numero, pas)
-        if (numero > 0 && numero !== chaineSuivie.numero) ouvrirChaine(numero, -1)
+        if (numero > 0 && numero !== chaineSuivie.numero) { zappe = true; ouvrirChaine(numero, -1); zappe = false }
         habillage.montrer()
     }
     // --- Réglages : posés avant l'ouverture, puis à chaque changement pendant la lecture ---
@@ -844,8 +848,18 @@ ApplicationWindow {
         anchors.fill: parent
         onFini: fenetre.finDeTitre()
         onAlerte: function (message) { fenetre.messageAlerte = message; effacerAlerte.restart() }
-        onEchec: fenetre.panneLecture = true
-        onCheminChanged: fenetre.panneLecture = false
+        onEchec: { fenetre.panneLecture = true; neigeZapping.couper() }
+        onCheminChanged: { fenetre.panneLecture = false; if (lecteur.chemin === "") neigeZapping.couper() }
+        onTitreCharge: neigeZapping.arriver()
+        // L'image de la nouvelle chaîne roule avant de se caler (voir NeigeZapping.qml).
+        transform: Translate { y: neigeZapping.roulis }
+    }
+    // Au-dessus de la vidéo, sous l'habillage : le synthé de la chaîne reste lisible pendant la neige.
+    NeigeZapping {
+        id: neigeZapping
+        parent: scene
+        z: 1
+        onActiveChanged: active ? lecteur.souffler() : lecteur.taireSouffle()
     }
     Timer { id: effacerAlerte; interval: 9000; onTriggered: fenetre.messageAlerte = "" }
 

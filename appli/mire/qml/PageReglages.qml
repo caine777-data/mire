@@ -309,6 +309,8 @@ Item {
                     options: [{ v: "20:50", t: "20 h 50" }, { v: "21:10", t: "21 h 10" }, { v: "", t: "Aucun" }] }
                 LigneReglage { titre: "Heures d'antenne de la chaîne Jeunesse"; aide: "En dehors, la chaîne annonce la fin des programmes. Ce n'est pas un verrou : les films restent dans la bibliothèque."; cle: "antenne_jeunesse"
                     options: [{ v: "", t: "Toute la journée" }, { v: "07:00-19:00", t: "7 h à 19 h" }, { v: "08:00-19:30", t: "8 h à 19 h 30" }, { v: "08:00-20:30", t: "8 h à 20 h 30" }] }
+                LigneReglage { titre: "Neige au zapping"; aide: "En changeant de chaîne, l'image décroche dans la neige et son souffle, comme sur un poste à tube."; cle: "neige_zapping"
+                    options: [{ v: "oui", t: "Oui" }, { v: "non", t: "Non" }] }
                 Rubrique { text: "Au lancement" }
                 LigneReglage { titre: "Animation d'ouverture"; aide: "Les barres de la mire qui se replient au lancement. Vaut à partir du prochain lancement."; cle: "ouverture"
                     options: [{ v: "complete", t: "Complète" }, { v: "reduite", t: "Logo fixe" }, { v: "aucune", t: "Aucune" }] }

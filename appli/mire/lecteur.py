@@ -48,6 +48,9 @@ VOLUME_MAX = 100    # au-delà, mpv amplifie et sature
 SORTIE_SON_SYSTEME = "auto"     # nom que mpv donne à « la sortie choisie par le système »
 # Note d'essai de la mire de réglage : un la de deux secondes, fabriqué par FFmpeg (aucun fichier à embarquer).
 NOTE_D_ESSAI = "av://lavfi:sine=frequency=440:duration=2"
+# Souffle de la neige au zapping : un bruit blanc sans fin, allégé de ses graves, fabriqué lui aussi par FFmpeg.
+# L'amplitude est basse exprès : le souffle accompagne l'image, il ne doit pas faire sursauter.
+SOUFFLE_DE_NEIGE = "av://lavfi:anoisesrc=color=white:amplitude=0.12,highpass=f=900"
 
 class RenduMpv(QQuickFramebufferObject.Renderer):
     """Dessine l'image mpv dans le tampon de l'élément. Vit dans le fil de rendu."""
@@ -133,6 +136,7 @@ class LecteurMpv(QQuickFramebufferObject):
     sonChanged = Signal()           # volume ou coupure du son, changés par la télécommande
     sortieSonChanged = Signal()     # le son part vers une autre sortie (mire de réglage)
     niveauxChanged = Signal()       # niveau du son par bande, pour les barres qui battent pendant une radio
+    titreCharge = Signal()                        # le fichier demandé est ouvert : son image arrive
     fini = Signal()                               # le fichier est arrivé à sa fin
     alerte = Signal(str)                          # message pour l'utilisateur
     echec = Signal()                              # le titre n'a pas pu être ouvert : l'interface montre « Pas de signal »
@@ -159,6 +163,7 @@ class LecteurMpv(QQuickFramebufferObject):
         )
         couper_ytdl(self.mpv)
         self._mpv_essai: mpv.MPV | None = None      # second mpv, pour la note d'essai (voir essayerSon)
+        self._mpv_souffle: mpv.MPV | None = None    # troisième mpv, pour le souffle de la neige (voir souffler)
         self.contexte_rendu: mpv.MpvRenderContext | None = None
         self._chemin = ""
         self._reprise_s = 0.0
@@ -289,6 +294,7 @@ class LecteurMpv(QQuickFramebufferObject):
         self._choisir_sous_titres(pistes)
         self._appliquer_pistes_voulues(pistes)
         self._minuterie_verification.start()
+        self.titreCharge.emit()
 
     def _choisir_sous_titres(self, pistes: list[dict]) -> None:
         """Applique la règle d'affichage des sous-titres au fichier qui vient de s'ouvrir."""
@@ -435,6 +441,29 @@ class LecteurMpv(QQuickFramebufferObject):
         self._mpv_essai.audio_device = self._get_sortie_son()
         self._mpv_essai.volume = self.mpv.volume or 0
         self._mpv_essai.play(NOTE_D_ESSAI)
+
+    @Slot()
+    def souffler(self) -> None:
+        """Fait entendre le souffle de la neige, au volume en cours ; rien si le son est coupé.
+
+        Le souffle a son propre mpv, gardé en pause entre deux zappings : la sortie son reste ouverte
+        et le souffle part sans retard. Le créer à chaque fois le ferait arriver après la neige.
+        """
+        if self.mpv.mute:
+            return
+        if self._mpv_souffle is None:
+            self._mpv_souffle = mpv.MPV(vid="no", pause=True)
+            self._mpv_souffle.play(SOUFFLE_DE_NEIGE)
+        sortie = self._get_sortie_son()
+        if self._mpv_souffle.audio_device != sortie:
+            self._mpv_souffle.audio_device = sortie
+        self._mpv_souffle.volume = self.mpv.volume or 0
+        self._mpv_souffle.pause = False
+
+    @Slot()
+    def taireSouffle(self) -> None:
+        if self._mpv_souffle is not None:
+            self._mpv_souffle.pause = True
 
     @Slot()
     def _verifier_image_et_son(self) -> None:
@@ -671,6 +700,8 @@ class LecteurMpv(QQuickFramebufferObject):
             return
         if self._mpv_essai is not None:
             self._mpv_essai.terminate()
+        if self._mpv_souffle is not None:
+            self._mpv_souffle.terminate()
         self.mpv.terminate()
         self.arrete_proprement = True
         self.ferme.emit()

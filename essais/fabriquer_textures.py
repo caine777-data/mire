@@ -1,9 +1,9 @@
 """
-Fabrique les deux textures de l'ouverture « L'allumage du poste » : le grain et les
-lignes de balayage d'un téléviseur à tube.
+Fabrique les textures de téléviseur à tube : le grain et les lignes de balayage de
+l'ouverture « L'allumage du poste », et la neige du zapping.
 
-Écrit dans appli/mire/icone : grain.png et balayage.png, deux petits motifs que
-l'interface répète sur tout l'écran (Ouverture.qml).
+Écrit dans appli/mire/icone : grain.png, balayage.png et neige.png, de petits motifs que
+l'interface répète sur tout l'écran (Ouverture.qml, NeigeZapping.qml).
 Lancement : python fabriquer_textures.py
 """
 
@@ -18,6 +18,9 @@ SORTIE = Path(__file__).parent.parent / "appli" / "mire" / "icone"
 COTE_GRAIN = 220
 # Graine fixe : le fichier produit est le même à chaque lancement, donc pas de bruit dans git.
 GRAINE = 1953
+# Neige : opaque, à la différence du grain, parce qu'elle doit cacher l'image et non la voiler.
+COTE_NEIGE = 256
+GRAINE_NEIGE = 1987
 # Balayage : deux lignes vides, deux lignes sombres, comme dans la maquette.
 HAUTEUR_BALAYAGE = 4
 LIGNES_VIDES = 2
@@ -35,6 +38,17 @@ def grain() -> QImage:
     return image
 
 
+def neige() -> QImage:
+    """Bruit gris opaque : la neige d'un poste qui ne reçoit rien."""
+    hasard = random.Random(GRAINE_NEIGE)
+    image = QImage(COTE_NEIGE, COTE_NEIGE, QImage.Format.Format_RGB32)
+    for y in range(COTE_NEIGE):
+        for x in range(COTE_NEIGE):
+            clarte = hasard.randrange(256)
+            image.setPixelColor(x, y, QColor(clarte, clarte, clarte))
+    return image
+
+
 def balayage() -> QImage:
     image = QImage(1, HAUTEUR_BALAYAGE, QImage.Format.Format_ARGB32)
     for y in range(HAUTEUR_BALAYAGE):
@@ -48,6 +62,7 @@ def main() -> int:
     SORTIE.mkdir(parents=True, exist_ok=True)
     grain().save(str(SORTIE / "grain.png"))
     balayage().save(str(SORTIE / "balayage.png"))
+    neige().save(str(SORTIE / "neige.png"))
     print(f"Textures écrites dans {SORTIE}")
     del application
     return 0

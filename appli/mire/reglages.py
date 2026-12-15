@@ -34,6 +34,7 @@ DEFAUTS = {
     "depart": "a_faire",          # a_faire | fait : la mire de réglage du premier lancement (qml/MireReglage.qml)
     "sortie_son": "auto",         # nom mpv de la sortie audio choisie ; « auto » : celle du système
     "rendez_vous": "20:50",       # "" (aucun) ou « 20:50 » : heure du film du soir sur la chaîne Ciné du soir
+    "neige_zapping": "oui",       # oui | non : neige et souffle d'un poste à tube en changeant de chaîne (qml/NeigeZapping.qml)
     "antenne_jeunesse": "",       # "" (toute la journée) ou « 08:00-19:30 » : heures d'antenne de la chaîne Jeunesse
     "ouverture": "complete",      # complete | reduite | aucune : l'animation jouée au lancement (voir lancer.py)
     "langue_son": "fr",            # fr | fichier
