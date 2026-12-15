@@ -1421,3 +1421,15 @@ Trois relectures en lecture seule (lecteur, pages, empaquetage). Empaquetage : r
 - Vérifié : capture en Bureau, radio à l'écoute, barres qui battent (tuile et barre du bas) ; 25 essais conformes.
 - NON VÉRIFIÉ : inchangé (Canapé, télécommande, clic droit « Retirer », ajout réel depuis l'annuaire, profil enfant, rangée plus large que l'écran).
 - Écartées par Cédric au profit de celle-ci : radios en lignes de la grille, onglets « Chaînes / Radios » (ne pas reproposer sans demande).
+
+## Essai du mode Canapé (2026-12-15, sur la 0.53.1, bibliothèques d'essai, fenêtre 1440×900)
+
+- Vérifié aux flèches (gestes `touche` et `photo`, `MIRE_OUVERTURE=aucune`, `"canape": "oui"` dans `reglages.json`) : page Chaînes, colonne → grille → bouton du panneau → radios → « Ajouter une radio » → retour au panneau ; volet du lecteur, onglet « Pistes et vitesse » choisi, son et sous-titres choisis et retenus pour la série, vitesse 0,75 avec temps restant ajusté. Planche `etudes/canape_0.53.1.jpg`.
+- Constat : en Canapé, la rangée des radios et ses deux titres prennent environ 210 px ; à 900 px de haut il ne reste qu'une chaîne et demie visible (environ trois et demie sur un téléviseur 1080p). Proposé à Cédric : en Canapé, « Radios » sur la même ligne que le titre de la page et pas de titre « Chaînes de la maison ». En attente.
+- Constat ancien, non touché : à droite de la dernière option d'une rangée, la flèche droite saute vers le bouton le plus proche ailleurs dans le volet.
+- NON VÉRIFIÉ : clic droit « Retirer cette radio », profil enfant, ajout réel depuis l'annuaire, un vrai téléviseur.
+
+## Lot « bibliothèque » (7, 10, 11 de `etudes/PETITES_CHOSES.md`) : maquette `etudes/maquette_lot_bibliotheque.jpg` envoyée, en attente de validation
+
+- À savoir avant de coder : un épisode n'a pas de résumé à lui (le résumé est celui de la série), donc « résumé caché » n'a pas d'objet aujourd'hui ; rien ne repère encore les bonus (`noms.py` et `bibliotheque.py` ne connaissent ni Extras ni -trailer).
+- 8 (sagas) et 9 (versions d'un film) : ensemble, après la diffusion. 12 (enchaînement sans blanc) : Cédric écoute d'abord un album live dans Mire.
