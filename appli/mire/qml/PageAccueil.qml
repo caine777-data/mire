@@ -71,6 +71,7 @@ Flickable {
         const cible = toutes[toutes.indexOf(rangee) + pas]
         if (cible) entrer(cible)
         else if (pas < 0) monterDepuisLesRangees()
+        else hote.entrerPied()      // sous la dernière rangée : la barre de la musique, s'il y en a une
     }
     // Au-dessus des rangées, de bas en haut : le bandeau de la file, l'annonce du soir, puis la barre d'outils.
     function monterDepuisLesRangees() {

@@ -864,6 +864,36 @@ ApplicationWindow {
         if (meilleur) prendreFocus(meilleur)
         else if (sens[0] === -1 && sortieGauche) sortieGauche()
         else if (sens[1] === -1 && sortieHaut) sortieHaut()
+        else if (sens[1] === 1 && racine !== boutonsPied) entrerPied()
+    }
+
+    // --- Télécommande et barre claire de la musique (audit designer 0.61, B2) : bas depuis le bas du contenu y entre,
+    // haut ou Retour en ressort, là où l'on était. Sans cela, en Canapé, un morceau ne s'arrêtait pas depuis la page. ---
+    property Item focusAvantPied: null
+    property bool piedEnMain: false
+    function entrerPied() {
+        if (!Jetons.canape || !pied.visible || videoOuverte) return false
+        focusAvantPied = fenetre.activeFocusItem
+        piedEnMain = true
+        boutonPausePied.forceActiveFocus()
+        return true
+    }
+    function sortirPied() {
+        piedEnMain = false
+        if (focusAvantPied && focusAvantPied.visible) focusAvantPied.forceActiveFocus()
+        else entrerContenu()
+        focusAvantPied = null
+    }
+    // Le focus parti ailleurs (un clic sur une carte) : la télécommande n'est plus dans la barre.
+    onActiveFocusItemChanged: {
+        if (!piedEnMain || !activeFocusItem) return
+        for (let element = activeFocusItem; element; element = element.parent) if (element === pied) return
+        piedEnMain = false
+    }
+    function touchePied(event) {
+        if (event.key === Qt.Key_Up) { event.accepted = true; sortirPied() }
+        else if (event.key === Qt.Key_Down) event.accepted = true      // rien en dessous : la touche ne s'échappe pas
+        else toucheSpatiale(event, boutonsPied, null)
     }
 
     // Le bouton de l'en-tête d'une série. Hors série, l'en-tête existe encore, replié : son bouton prendrait le focus sans se voir.
@@ -873,6 +903,7 @@ ApplicationWindow {
         return serieOuverte !== "" ? enTete.boutonAutreSerie : sagaOuverte ? enTete.boutonLireSaga : null
     }
     function remonter() {
+        if (piedEnMain) { sortirPied(); return }
         // Un cran à la fois : de la page d'une série à la liste des séries, puis du contenu à la colonne.
         // La grille se recharge : la première carte n'est sélectionnable qu'au tour suivant.
         // On retrouve la série que l'on vient de quitter, pas la première de la liste.
@@ -1285,9 +1316,12 @@ ApplicationWindow {
         Rectangle {
             id: pied
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: lecteur.chemin !== "" ? 4.6 * Jetons.u + (Jetons.canape ? fenetre.margeV : 0) : 0
+            // Serrée (Canapé, fenêtre étroite) : les boutons passent sur une seconde ligne, sous le titre et la durée.
+            height: lecteur.chemin !== "" ? 4.6 * Jetons.u + (piedContenu.serre ? piedContenu.hauteurLigne : 0) + (Jetons.canape ? fenetre.margeV : 0) : 0
             visible: height > 0
             color: Jetons.crete
+            // La musique s'arrête pendant que la télécommande est dans la barre : le focus revient au contenu.
+            onVisibleChanged: if (!visible && fenetre.piedEnMain) fenetre.sortirPied()
 
             Fil {
                 id: filPied
@@ -1299,28 +1333,46 @@ ApplicationWindow {
                 onChercher: part => lecteur.allerA(part * lecteur.duree)
             }
             Item {
+                id: piedContenu
                 anchors { left: filPied.left; right: filPied.right; top: filPied.bottom }
-                height: 3.2 * Jetons.u
+                readonly property real hauteurLigne: 3.2 * Jetons.u
+                readonly property real ecart: 1.2 * Jetons.u
+                // Place laissée aux boutons entre le titre (au moins 12 u) et la durée ; s'ils n'y tiennent pas, seconde ligne
+                // (audit designer 0.61, B1 : centrés sur toute la barre, ils recouvraient titre et durée en Canapé).
+                readonly property real placeBoutons: width - origineEnCours.width - 0.8 * Jetons.u - 12 * Jetons.u - dureePied.implicitWidth - 2 * ecart
+                readonly property bool serre: boutonsPied.implicitWidth > placeBoutons
+                height: serre ? 2 * hauteurLigne : hauteurLigne
                 // Pastille à l'encre du rayon de ce qui joue.
-                Battement { visible: fenetre.radioEnCours; anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                Battement { visible: fenetre.radioEnCours; anchors { left: parent.left; verticalCenter: colonneTitre.verticalCenter }
                     // En canapé, on les voit de loin : presque toute la hauteur de la barre.
                     width: (Jetons.canape ? 7 : 3.5) * Jetons.u; height: (Jetons.canape ? 3 : 2.2) * Jetons.u; niveaux: fenetre.niveauxRadio }
-                Rectangle { id: origineEnCours; visible: !fenetre.radioEnCours; anchors.verticalCenter: parent.verticalCenter; width: fenetre.radioEnCours ? (Jetons.canape ? 7 : 3.5) * Jetons.u : 0.7 * Jetons.u; height: width; color: Jetons.rayon(fenetre.enCours.rayon || "accueil").encre; border.width: 1; border.color: "#66000000" }
+                Rectangle { id: origineEnCours; visible: !fenetre.radioEnCours; anchors.verticalCenter: colonneTitre.verticalCenter; width: fenetre.radioEnCours ? (Jetons.canape ? 7 : 3.5) * Jetons.u : 0.7 * Jetons.u; height: width; color: Jetons.rayon(fenetre.enCours.rayon || "accueil").encre; border.width: 1; border.color: "#66000000" }
                 Column {
-                    anchors { left: origineEnCours.right; leftMargin: 0.8 * Jetons.u; verticalCenter: parent.verticalCenter }
-                    width: parent.width / 3
+                    id: colonneTitre
+                    anchors { left: origineEnCours.right; leftMargin: 0.8 * Jetons.u }
+                    y: (piedContenu.hauteurLigne - height) / 2
+                    // Seul : jusqu'à la durée ; à côté des boutons : jusqu'à eux.
+                    width: (piedContenu.serre ? dureePied.x - piedContenu.ecart : boutonsPied.x - piedContenu.ecart) - x
                     Texte { width: parent.width; text: fenetre.enCours.titre || ""; color: Jetons.fond; graisse: 600 }
                     // Sur une chaîne (la chaîne Musique passe ici, sans image) : son numéro et son nom d'abord, comme sur le bandeau vidéo.
                     Texte { width: parent.width; color: Jetons.fond; opacity: 0.72; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u
                         text: (fenetre.enChaine ? "Chaîne " + fenetre.chaineSuivie.numero + " · " + fenetre.chaineSuivie.nom + " · " : "") + (fenetre.enCours.sousTitre || "") }
                 }
                 Row {
-                    anchors.centerIn: parent
+                    id: boutonsPied
+                    // Au centre de la barre quand la place le permet, sinon au plus près du centre sans toucher le titre
+                    // ni la durée ; serrée, au centre de la seconde ligne.
+                    readonly property real gauche: colonneTitre.x + 12 * Jetons.u + piedContenu.ecart
+                    readonly property real droite: dureePied.x - piedContenu.ecart
+                    x: piedContenu.serre ? (parent.width - width) / 2
+                       : Math.max(gauche, Math.min((parent.width - width) / 2, droite - width))
+                    y: (piedContenu.serre ? piedContenu.hauteurLigne : 0) + (piedContenu.hauteurLigne - height) / 2
                     spacing: 0.4 * Jetons.u
+                    Keys.onPressed: event => fenetre.touchePied(event)
                     // Une chaîne se prend en route : on n'y saute pas de morceau, on change de chaîne.
                     Bouton { clair: true; texte: "Chaîne −"; visible: fenetre.enChaine; onClique: fenetre.zapper(-1) }
                     Bouton { clair: true; texte: "Précédent"; visible: !fenetre.enChaine && fenetre.file.length > 1; onClique: fenetre.precedent() }
-                    Bouton { principal: true; encre: Jetons.fond; surEncre: Jetons.crete; texte: lecteur.enPause ? "Lecture" : "Pause"; onClique: lecteur.basculerPause() }
+                    Bouton { id: boutonPausePied; clair: true; principal: true; encre: Jetons.fond; surEncre: Jetons.crete; texte: lecteur.enPause ? "Lecture" : "Pause"; onClique: lecteur.basculerPause() }
                     Bouton { clair: true; texte: "Suivant"; visible: !fenetre.enChaine && fenetre.file.length > 1; onClique: fenetre.suivant() }
                     Bouton { clair: true; texte: "Chaîne +"; visible: fenetre.enChaine; onClique: fenetre.zapper(1) }
                     Bouton { clair: true; texte: "Arrêter"; onClique: fenetre.arreterLecture() }
@@ -1342,7 +1394,9 @@ ApplicationWindow {
                     }
                 }
                 Texte {
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    id: dureePied
+                    anchors.right: parent.right
+                    y: (piedContenu.hauteurLigne - height) / 2
                     color: Jetons.fond
                     font.features: ({ "tnum": 1 })
                     text: fenetre.enCours.genre === "radio" ? "En direct" : Jetons.minutage(lecteur.position, lecteur.duree) + " / " + Jetons.minutage(lecteur.duree, lecteur.duree) + " · fin à " + fenetre.heureDeFin()

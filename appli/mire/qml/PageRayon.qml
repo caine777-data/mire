@@ -288,6 +288,12 @@ Item {
                 hote.toucheVoisins(event, { haut: [hote.boutonSerie(), boutonDossier, boutonSansFiche, boutonCanape] })
             else event.accepted = false
         }
+        // Télécommande : bas depuis la dernière ligne mène à la barre de la musique, s'il y en a une.
+        Keys.onDownPressed: event => {
+            const parLigne = Math.max(1, Math.floor(width / cellWidth))
+            if (!(Jetons.canape && Math.floor(currentIndex / parLigne) === Math.floor((count - 1) / parLigne) && hote.entrerPied()))
+                event.accepted = false
+        }
         // Télécommande : gauche depuis la première colonne ramène à la colonne des rayons.
         Keys.onLeftPressed: event => {
             if (Jetons.canape && currentIndex % Math.max(1, Math.floor(width / cellWidth)) === 0) hote.focusRail()

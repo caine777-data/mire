@@ -1629,4 +1629,12 @@ Tout se fait, par lots, maquette validée avant chaque lot à écran. Numéros :
 - **Écarté** : arrêter et attendre le fil de sonde avant la sortie (piste du plan) : essayé, 1 plantage sur 25 quand même ; retiré.
 - **Conséquence pour les essais** : depuis les sources sous Windows, plus de `plantage.log` ; un plantage dur se lit dans la console.
 - NON FAIT (attend une compilation, à lancer par Cédric) : D-I7, plantage provoqué sur l'installeur et `plantage.log` constaté. Ce contrôle dira aussi si la libmpv LGPL lève d'autres exceptions que `faulthandler` noterait (le fichier doit rester vide sur un lancement normal).
-- Prochaine étape : lot 6 (0.62.2, musique : barre et télécommande).
+
+## 0.62.2 (2026-12-16) : lot 6 des corrections, barre de la musique (audit designer B1, B2)
+
+- **B1, mise en page** (`Principal.qml`, `piedContenu`) : les boutons ne sont plus centrés sur toute la barre ; ils se calent entre le titre (12 u au moins) et la durée. Quand ils n'y tiennent pas (Canapé, fenêtre étroite : `piedContenu.serre`), ils passent sur une seconde ligne, sous le titre et la durée, et la barre grandit d'autant ; c'est la solution de la barre vidéo (0.17). Pas de pictogrammes : `BoutonPicto` est dessiné pour l'image (carré sombre), il aurait fallu une variante claire, donc un dessin nouveau.
+- **B2, télécommande** : Bas depuis la dernière ligne d'un rayon, la dernière rangée de l'accueil ou le bas d'une page à boutons (`toucheSpatiale`) entre dans la barre, focus sur Pause (`entrerPied`) ; Gauche et Droite la parcourent, Haut ou Retour ramènent là où l'on était (`sortirPied`, `focusAvantPied`). La musique arrêtée pendant ce temps rend le focus au contenu. Le bouton Pause de la barre est `clair` (son contour de focus était blanc sur blanc). Espace mettait déjà en pause au clavier ; Retour ferme le volet « À suivre » depuis le lot 1.
+- Vérifié à l'écran en Canapé (touches simulées) : sept Bas jusqu'à la barre, Droite, Gauche, Entrée (pause), Haut puis Retour vers la carte quittée ; mise en page en Bureau et en Canapé. Planche `etudes/musique_0.62.2.jpg` (non suivie), soumise à Cédric. 35 essais conformes.
+- NON VÉRIFIÉ : Bas depuis l'accueil et depuis une page à boutons (fiche, Réglages) vers la barre ; page Chaînes (sa grille n'y mène pas) ; une radio (pas de Précédent ni Suivant).
+- Constaté, non traité (audit designer C3, lot ultérieur) : en Canapé la barre, plus haute maintenant d'une ligne, cache le bas de la colonne (Recherche, Chaînes, + Catégorie passent sous le fondu).
+- Prochaine étape : lot 7 (0.63.0, sagas partout et accueil).
