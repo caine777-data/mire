@@ -1758,3 +1758,6 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - Compilation d'essai de la 0.65.4 (run 49856436388) : essais Linux en échec sur `test_constats` (chemins Windows écrits en dur,
   jamais joués sous Linux avant : la dernière compilation datait de la 0.51). Essai corrigé (chemins construits selon le système),
   pas le code de Mire. Le Linux de ce run n'a donc pas d'archive ; Windows et Mac ne dépendent pas de lui en essai.
+- D-I7, première moitié (constatée par Cédric le 2026-12-16 sur l'installeur de ce run) : après un lancement normal,
+  `mire.log` écrit (13 Ko) et `plantage.log` vide. Seconde moitié (plantage provoqué) : aucun moyen de la faire, l'appli
+  compilée n'a pas de levier pour planter ; proposé `MIRE_PLANTER=1`, en attente de Cédric.
