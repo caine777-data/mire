@@ -125,31 +125,40 @@ Item {
     PageAVerifier { anchors.fill: parent; visible: page.aVerifierOuvert; marge: page.marge; onFermer: page.aVerifierOuvert = false }
 
     // --- Sommaire ---
-    Column {
+    // Défile quand il manque de hauteur (Canapé avec la barre de la musique, petite fenêtre) : la télécommande
+    // ramène alors l'entrée choisie dans la partie visible (montrerEntier).
+    Flickable {
         id: sommaire
         visible: !page.aVerifierOuvert
-        anchors { left: parent.left; top: titre.bottom; topMargin: 1.4 * Jetons.u }
+        anchors { left: parent.left; top: titre.bottom; topMargin: 1.4 * Jetons.u; bottom: parent.bottom }
         width: 13 * Jetons.u
-        spacing: 0.2 * Jetons.u
-        Repeater {
-            model: page.sections
-            Rectangle {
-                id: entree
-                required property var modelData
-                readonly property bool actif: page.section === modelData.cle
-                Accessible.role: Accessible.PageTab
-                Accessible.name: modelData.nom
-                Accessible.selected: actif
-                width: sommaire.width; height: 2.9 * Jetons.u
-                activeFocusOnTab: true
-                color: actif || survolEntree.hovered ? Jetons.surface2 : "transparent"
-                border.width: activeFocus ? 0.2 * Jetons.u : 0
-                border.color: Jetons.crete
-                Texte { anchors { left: parent.left; leftMargin: 0.9 * Jetons.u; verticalCenter: parent.verticalCenter }
-                    text: entree.modelData.nom; graisse: entree.actif ? 700 : 500; color: entree.actif ? Jetons.texte : Jetons.texte2 }
-                HoverHandler { id: survolEntree; cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: page.section = entree.modelData.cle }
-                Keys.onReturnPressed: page.section = modelData.cle
+        contentHeight: colonneSommaire.height
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        Column {
+            id: colonneSommaire
+            width: sommaire.width
+            spacing: 0.2 * Jetons.u
+            Repeater {
+                model: page.sections
+                Rectangle {
+                    id: entree
+                    required property var modelData
+                    readonly property bool actif: page.section === modelData.cle
+                    Accessible.role: Accessible.PageTab
+                    Accessible.name: modelData.nom
+                    Accessible.selected: actif
+                    width: sommaire.width; height: 2.9 * Jetons.u
+                    activeFocusOnTab: true
+                    color: actif || survolEntree.hovered ? Jetons.surface2 : "transparent"
+                    border.width: activeFocus ? 0.2 * Jetons.u : 0
+                    border.color: Jetons.crete
+                    Texte { anchors { left: parent.left; leftMargin: 0.9 * Jetons.u; verticalCenter: parent.verticalCenter }
+                        text: entree.modelData.nom; graisse: entree.actif ? 700 : 500; color: entree.actif ? Jetons.texte : Jetons.texte2 }
+                    HoverHandler { id: survolEntree; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: page.section = entree.modelData.cle }
+                    Keys.onReturnPressed: page.section = modelData.cle
+                }
             }
         }
     }

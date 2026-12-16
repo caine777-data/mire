@@ -1637,4 +1637,11 @@ Tout se fait, par lots, maquette validée avant chaque lot à écran. Numéros :
 - Vérifié à l'écran en Canapé (touches simulées) : sept Bas jusqu'à la barre, Droite, Gauche, Entrée (pause), Haut puis Retour vers la carte quittée ; mise en page en Bureau et en Canapé. Planche `etudes/musique_0.62.2.jpg` (non suivie), soumise à Cédric. 35 essais conformes.
 - NON VÉRIFIÉ : Bas depuis l'accueil et depuis une page à boutons (fiche, Réglages) vers la barre ; page Chaînes (sa grille n'y mène pas) ; une radio (pas de Précédent ni Suivant).
 - Constaté, non traité (audit designer C3, lot ultérieur) : en Canapé la barre, plus haute maintenant d'une ligne, cache le bas de la colonne (Recherche, Chaînes, + Catégorie passent sous le fondu).
+
+## 0.62.3 (2026-12-16) : contrôles du lot 6, deux corrections
+
+- Vu à l'écran en Canapé : Bas depuis la dernière rangée de l'accueil et depuis Réglages entre dans la barre de la musique.
+- **Corrigé** : au retour par Haut, une rangée de l'accueil rechargée pendant le morceau (« Reprendre ») avait perdu sa sélection ; le focus revenait sur une liste sans rien de montré. `sortirPied` lui rend une sélection valable.
+- **Corrigé** : avec la barre plus haute d'une ligne, en Canapé dans une fenêtre de 900 px, le bas du sommaire des Réglages passait sous la barre sans défiler. Le sommaire est maintenant un `Flickable` (`PageReglages.qml`) : l'entrée choisie est ramenée à l'écran.
+- NON VÉRIFIÉ : la barre pendant une radio (pas de réseau dans les essais). 35 essais conformes.
 - Prochaine étape : lot 7 (0.63.0, sagas partout et accueil).

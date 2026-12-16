@@ -880,8 +880,13 @@ ApplicationWindow {
     }
     function sortirPied() {
         piedEnMain = false
-        if (focusAvantPied && focusAvantPied.visible) focusAvantPied.forceActiveFocus()
-        else entrerContenu()
+        // Une rangée de l'accueil se recharge pendant que le morceau avance (« Reprendre ») et perd sa sélection :
+        // on lui en rend une, sinon le focus revient sur une liste sans rien de montré.
+        const retour = focusAvantPied
+        if (retour && retour.visible) {
+            if (retour.count !== undefined && (retour.currentIndex < 0 || retour.currentIndex >= retour.count)) retour.currentIndex = 0
+            prendreFocus(retour)
+        } else entrerContenu()
         focusAvantPied = null
     }
     // Le focus parti ailleurs (un clic sur une carte) : la télécommande n'est plus dans la barre.
