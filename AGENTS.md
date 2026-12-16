@@ -1755,3 +1755,6 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - Vérifié : 37 essais conformes ; à l'écran, carton de l'épisode suivant en fin d'épisode, lignée et volet « À suivre »,
   zapping (Bas depuis la chaîne 1 ouvre le Guide).
 - **Lot 10 terminé, plan des corrections 0.61 terminé** (reste D-I7, qui attend une compilation lancée par Cédric).
+- Compilation d'essai de la 0.65.4 (run 49856436388) : essais Linux en échec sur `test_constats` (chemins Windows écrits en dur,
+  jamais joués sous Linux avant : la dernière compilation datait de la 0.51). Essai corrigé (chemins construits selon le système),
+  pas le code de Mire. Le Linux de ce run n'a donc pas d'archive ; Windows et Mac ne dépendent pas de lui en essai.

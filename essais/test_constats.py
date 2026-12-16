@@ -27,7 +27,12 @@ from mire.bibliotheque import EXTENSIONS_AUDIO, RAYON_FILMS, Bibliotheque  # noq
 
 HEURE_S = 3600
 GO = 1024 ** 3
-A, B, C, D = "D:\\Films\\A.mkv", "D:\\Films\\B.mkv", "D:\\Films\\C.mkv", "E:\\Vrac\\A.mkv"
+# Chemins écrits à la façon du système qui joue l'essai : Mire découpe un chemin avec les règles du poste
+# (des chemins Windows écrits en dur échouaient sous Linux, dans la CI).
+RACINE = Path("D:/") if os.name == "nt" else Path("/media/disque")
+FILMS = str(RACINE / "Films")
+A, B, C = (str(RACINE / "Films" / nom) for nom in ("A.mkv", "B.mkv", "C.mkv"))
+D = str(RACINE / "Vrac" / "A.mkv")
 echecs: list[str] = []
 
 
@@ -92,8 +97,8 @@ def essais_de_la_bibliotheque(dossier: Path) -> None:
     changements: list[int] = []
     biblio.constatsChanged.connect(lambda: changements.append(1))
 
-    controler("liste : A est aussi dans E:\\Vrac, c'est le seul fichier signalé",
-              [(f["chemin"], f["code"]) for f in biblio.fichiersAVerifier()] == [(D, constats.DOUBLE)] and "D:\\Films" in biblio.fichiersAVerifier()[0]["phrase"])
+    controler("liste : A est aussi dans Vrac, c'est le seul fichier signalé",
+              [(f["chemin"], f["code"]) for f in biblio.fichiersAVerifier()] == [(D, constats.DOUBLE)] and FILMS in biblio.fichiersAVerifier()[0]["phrase"])
     controler("compte : quatre fichiers suivis", biblio.nombreDeFichiers() == 4)
 
     biblio._noter_sonde(B, "", 0.0, constats.SANS_SON)
@@ -105,7 +110,7 @@ def essais_de_la_bibliotheque(dossier: Path) -> None:
     controler("liste : rangée du plus gênant au moins gênant",
               [f["code"] for f in biblio.fichiersAVerifier()] == [constats.ILLISIBLE, constats.SANS_SON, constats.DOUBLE])
     controler("liste : nom, dossier et groupe de chaque ligne",
-              (lambda f: f["nom"] == "C.mkv" and f["dossier"] == "D:\\Films" and f["groupe"] == "Ne s'ouvre pas")(biblio.fichiersAVerifier()[0]))
+              (lambda f: f["nom"] == "C.mkv" and f["dossier"] == FILMS and f["groupe"] == "Ne s'ouvre pas")(biblio.fichiersAVerifier()[0]))
 
     biblio.noterCoupure(B, 141 * 60, 142 * 60)
     controler("coupure : une minute avant la fin, rien n'est noté", len(biblio.fichiersAVerifier()) == 3)
@@ -113,7 +118,7 @@ def essais_de_la_bibliotheque(dossier: Path) -> None:
     coupes = [f for f in biblio.fichiersAVerifier() if f["code"] == constats.COUPE]
     controler("coupure : arrêt à 1 h 12 sur 2 h, le fichier est signalé", len(coupes) == 1 and coupes[0]["phrase"] == "S'est arrêté à 1 h 12 sur 2 h 00 annoncées")
     # Un MP3 sans en-tête Xing annonce une durée fausse : un morceau n'est jamais noté coupé (audit 0.61, C1).
-    morceau = "D:\\Musique\\Album\\01.mp3"
+    morceau = str(RACINE / "Musique" / "Album" / "01.mp3")
     biblio.base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, sonde, duree, taille, constat) "
                         "VALUES (?, '01', '', 'Musique', 'audio', 100, 1, 1269, 5000000, '')", (morceau,))
     biblio.noterCoupure(morceau, 330, 1269)
