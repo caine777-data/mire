@@ -163,6 +163,9 @@ def essais_des_sagas(biblio: Bibliotheque) -> None:
     titres = [biblio._carte_de_saga(SAGA_ALIEN)["titre"] if c == carte_saga else biblio.fiche(c)["titre"] for c in cartes]
     controler("le rayon reste dans l'ordre alphabétique", titres == sorted(titres, key=str.upper))
     controler("la recherche trouve toujours chaque film", [r["chemin"] for r in biblio.trouver("aliens", 9)] == [ALIENS])
+    biblio.chercher("alien")
+    places = {ligne["chemin"]: ligne["sousTitre"] for ligne in biblio.modele_rayon._lignes}
+    controler("recherche : un film de saga dit sa place", places.get(ALIENS) == "Saga · 2 sur 3" and places.get(ALIEN_3) == "Saga · 3 sur 3")
 
     biblio.montrerSaga(SAGA_ALIEN)
     controler("page de la saga : ses films dans l'ordre de sortie", biblio.cheminsRayon() == [ALIEN, ALIENS, ALIEN_3])
@@ -175,6 +178,12 @@ def essais_des_sagas(biblio: Bibliotheque) -> None:
     decrite = biblio.ficheSaga(SAGA_ALIEN)
     controler("Alien vu : la suite est Aliens", (decrite["vus"], decrite["rangSuivant"], decrite["titreSuivant"], decrite["commencee"]) == (1, 1, "Aliens, le retour", True))
     controler("... et l'accueil le propose", ALIENS in [ligne["chemin"] for ligne in biblio._a_reprendre()])
+    recents = [carte["chemin"] for carte in biblio._recents()]
+    controler("accueil, « Ajoutés récemment » : une carte de saga, pas ses films", carte_saga in recents and not {ALIEN, ALIENS, ALIEN_3} & set(recents))
+    films = [carte["chemin"] for carte in biblio._apercu(RAYON_FILMS)]
+    controler("accueil, rangée Films : la saga en une carte", carte_saga in films and not {ALIENS, ALIEN_3} & set(films))
+    controler("accueil, rangée Films : sans ce que « Ajoutés récemment » montre déjà",
+              carte_saga not in [carte["chemin"] for carte in biblio._apercu(RAYON_FILMS, set(recents))])
     controler("la carte de la saga dit « 1 vu »", biblio._carte_de_saga(SAGA_ALIEN)["sous_titre"] == "3 films · 1 vu")
     biblio.montrerRayon(RAYON_FILMS)
     biblio.filtrer("", 0, True)

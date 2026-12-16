@@ -16,12 +16,19 @@ Item {
     readonly property real ecoule: estGuide ? 0 : Math.max(0, Math.min(1, (minute - programme.debut) / Math.max(1, programme.fin - programme.debut)))
     signal ouvrir()
     signal menu()
+    // La phrase de la tuile du Guide suit l'heure d'antenne et ne pose pas de question : « Que regarder ce soir ? »
+    // s'affichait à 7 h du matin (audit designer 0.61, C2).
+    function phraseDuGuide() {
+        if (minute >= 18 * 60) return "Toutes les chaînes, ce soir"
+        if (minute < 5 * 60) return "Toutes les chaînes, cette nuit"
+        return "Toutes les chaînes, maintenant"
+    }
     width: 16 * Jetons.u
     height: 9 * Jetons.u
     scale: enFocus || survol.hovered ? 1.04 : 1
     Behavior on scale { enabled: !application.mouvementReduit; NumberAnimation { duration: 120 } }
     Accessible.role: Accessible.ListItem
-    Accessible.name: estGuide ? "Chaîne 0, le Guide : que regarder ce soir ?"
+    Accessible.name: estGuide ? "Chaîne 0, le Guide : " + phraseDuGuide().toLowerCase()
         : "Chaîne " + programme.numero + ", " + programme.nom + " : " + programme.titre + ", fin à " + Jetons.heureDite(programme.fin)
 
 
@@ -57,7 +64,7 @@ Item {
                 spacing: 0.25 * Jetons.u
                 Titre { width: parent.width; text: "Chaîne 0"; taille: 0.75 * Jetons.u; graisse: 600; color: Jetons.texte2; font.capitalization: Font.AllUppercase }
                 Titre { width: parent.width; text: "Le Guide"; taille: 1.5 * Jetons.u; color: Jetons.crete }
-                Texte { width: parent.width; text: "Que regarder ce soir ?"; color: Jetons.texte2; taille: 0.9 * Jetons.u }
+                Texte { width: parent.width; text: tuile.phraseDuGuide(); color: Jetons.texte2; taille: 0.9 * Jetons.u }
             }
         }
         Rectangle {

@@ -691,6 +691,8 @@ ApplicationWindow {
     function ouvrirRecent(chemin) {
         // Une saison arrivée d'un coup tient en une carte : elle mène à la série, dans son rayon.
         if (chemin.startsWith("serie:")) { aller("Séries"); ouvrirCarte(chemin, 0) }
+        // Une saga mène à sa page, dans le rayon Films (sa carte remplace ses films sur l'accueil comme dans le rayon).
+        else if (chemin.startsWith("saga:")) { aller("Films"); ouvrirCarte(chemin, 0) }
         else lire([chemin], 0)
     }
     function ouvrirCarte(chemin, rang) {

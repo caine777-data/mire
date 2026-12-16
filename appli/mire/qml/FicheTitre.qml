@@ -332,14 +332,21 @@ Item {
                 spacing: 0.8 * Jetons.u
                 Titre { text: page.lies.titre; taille: 1.1 * Jetons.u }
                 Flow {
+                    id: rangeeLiee
                     width: parent.width
                     spacing: 1.1 * Jetons.u
+                    readonly property real largeurCarte: (Jetons.canape ? 8 : 7) * Jetons.u
+                    // Des lignes pleines seulement : une carte seule sur la dernière ligne a l'air d'un oubli (audit designer 0.61, C1).
+                    // Une seule ligne incomplète reste montrée telle quelle, il n'y a rien d'autre.
+                    readonly property int parLigne: Math.max(1, Math.floor((width + spacing) / (largeurCarte + spacing)))
+                    readonly property int montrees: page.lies.cartes.length <= parLigne ? page.lies.cartes.length
+                                                    : Math.floor(page.lies.cartes.length / parLigne) * parLigne
                     Repeater {
-                        model: page.lies.cartes
+                        model: page.lies.cartes.slice(0, rangeeLiee.montrees)
                         Item {
                             id: lie
                             required property var modelData
-                            width: (Jetons.canape ? 8 : 7) * Jetons.u
+                            width: rangeeLiee.largeurCarte
                             height: width * 1.5 + 3.2 * Jetons.u
                             activeFocusOnTab: true
                             Accessible.role: Accessible.Button

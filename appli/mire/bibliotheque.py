@@ -1452,6 +1452,29 @@ class Bibliotheque(QObject):
         # (COLLATE NOCASE : seules les lettres sans accent sont rapprochées de leur majuscule).
         return sorted(cartes, key=lambda carte: carte["titre"].translate(MAJUSCULES_ASCII))
 
+    def _avec_rang_de_saga(self, lignes: list) -> list:
+        """Résultats d'une recherche : un film de saga dit sa place, « Saga · 2 sur 4 », le titre dit déjà laquelle (audit designer 0.61, C8).
+
+        La recherche montre les films un par un, hors de leur carte de saga : sans cela on ne sait pas qu'il y en a d'autres.
+        """
+        montrees = self._sagas_montrees()
+        if not montrees:
+            return lignes
+        sagas_de = {ligne["chemin"]: ligne["saga_id"] for ligne in self._base.execute(
+            f"SELECT chemin, saga_id FROM presents WHERE saga_id > 0 AND {A_FICHES_DE_FILM}")}
+        ordres: dict[int, list] = {}
+        resultat = []
+        for ligne in lignes:
+            saga_id = sagas_de.get(ligne["chemin"])
+            if saga_id not in montrees:
+                resultat.append(ligne)
+                continue
+            films = ordres.setdefault(saga_id, self._films_de_saga(saga_id))
+            rang = next((i for i, film in enumerate(films, start=1) if film["chemin"] == ligne["chemin"]), 0)
+            place = f"Saga · {rang} sur {len(films)}"
+            resultat.append({**{colonne: ligne[colonne] for colonne in COLONNES}, "sous_titre": place})
+        return resultat
+
     def _cartes_de_saga(self) -> list[dict]:
         """Les films de la saga ouverte, numérotés dans l'ordre de sortie : « 2 · 1986 »."""
         cartes = []
@@ -2011,6 +2034,7 @@ class Bibliotheque(QObject):
                 f"SELECT {colonnes} FROM presents WHERE titre LIKE ? OR sous_titre LIKE ?{PAR_ETIQUETTE} ORDER BY titre COLLATE NOCASE",
                 (f"%{self._recherche}%",) * 3,
             ).fetchall()
+            lignes = self._avec_rang_de_saga(lignes)
         elif self._saga_ouverte:
             lignes = self._cartes_de_saga()
         elif self._rayon_affiche == RAYON_SERIES and self._serie_ouverte:
@@ -2038,10 +2062,15 @@ class Bibliotheque(QObject):
 
     def _charger_accueil(self) -> None:
         self.modele_reprendre.charger(self._a_reprendre())
-        self.modele_recents.charger(self._recents())
-        self.modele_films.charger(self._apercu(RAYON_FILMS))
-        self.modele_series.charger(self._apercu(RAYON_SERIES))
-        self.modele_perso.charger(self._apercu(RAYON_PERSO))
+        recents = self._recents()
+        self.modele_recents.charger(recents)
+        # Les rangées d'un rayon écartent ce que « Ajoutés récemment » montre déjà : sur une bibliothèque neuve,
+        # les deux rangées étaient identiques (audit designer 0.61, I4).
+        deja = {carte["chemin"] for carte in recents}
+        deja |= {PREFIXE_SERIE + carte["serie"] for carte in recents if "serie" in carte.keys() and carte["serie"]}
+        self.modele_films.charger(self._apercu(RAYON_FILMS, deja))
+        self.modele_series.charger(self._apercu(RAYON_SERIES, deja))
+        self.modele_perso.charger(self._apercu(RAYON_PERSO, deja))
 
     def _a_reprendre(self) -> list:
         """La rangée « Reprendre » : les titres commencés, et l'épisode qui suit le dernier qu'on a fini.
@@ -2099,13 +2128,20 @@ class Bibliotheque(QObject):
     def _recents(self) -> list:
         """La rangée « Ajoutés récemment ». Une saison copiée d'un coup tient en une carte : « 8 nouveaux épisodes »."""
         colonnes = ", ".join(COLONNES)
-        cartes, series_vues = [], set()
+        cartes, series_vues, sagas_vues = [], set(), set()
+        montrees = self._sagas_montrees()
         # Sans LIMIT : on s'arrête dès que la rangée est pleine, et une saison entière ne compte que pour une carte.
-        for ligne in self._base.execute(f"SELECT {colonnes}, serie, ajoute FROM presents ORDER BY ajoute DESC, titre"):
+        for ligne in self._base.execute(f"SELECT {colonnes}, serie, ajoute, saga_id FROM presents ORDER BY ajoute DESC, titre"):
             if len(cartes) >= RECENTS_MAX:
                 break
             # Réglage « cacher ce qui est déjà vu » : un épisode vu ne retire pas pour autant la carte de sa série.
             if self.accueil_sans_vus and ligne["vu"] and not (ligne["rayon"] == RAYON_SERIES and ligne["serie"]):
+                continue
+            # Un film de saga arrive sous la carte de sa saga, comme dans le rayon (audit designer 0.61, I3).
+            if ligne["saga_id"] in montrees:
+                if ligne["saga_id"] not in sagas_vues:
+                    sagas_vues.add(ligne["saga_id"])
+                    cartes.append(self._carte_de_saga(ligne["saga_id"]))
                 continue
             if ligne["rayon"] != RAYON_SERIES or not ligne["serie"]:
                 cartes.append(ligne)
@@ -2125,24 +2161,42 @@ class Bibliotheque(QObject):
                            "vignette": self._image_de_serie(ligne["serie"])})
         return cartes
 
-    def _apercu(self, rayon: str) -> list:
+    def _apercu(self, rayon: str, deja: set[str] = frozenset()) -> list:
         """La rangée d'un rayon sur l'accueil : de quoi donner envie d'y entrer, pas son contenu entier.
 
-        Films : ceux qu'on n'a pas vus, les derniers arrivés d'abord. Séries : une carte par série, celles qui ont
-        reçu des épisodes le plus récemment d'abord. Vidéos perso : les dernières tournées.
+        Films : ceux qu'on n'a pas vus, les derniers arrivés d'abord, une carte par saga. Séries : une carte par
+        série, celles qui ont reçu des épisodes le plus récemment d'abord. Vidéos perso : les dernières tournées.
+        « deja » : les cartes (chemins, « serie:… », « saga:… ») qu'une autre rangée montre déjà ; elles sont écartées.
         """
         colonnes = ", ".join(COLONNES)
         if rayon == RAYON_FILMS:
-            return self._base.execute(f"SELECT {colonnes} FROM presents WHERE rayon = ? AND vu = 0 ORDER BY ajoute DESC, titre LIMIT ?",
-                                      (rayon, APERCU_MAX)).fetchall()
+            montrees = self._sagas_montrees()
+            cartes, sagas_vues = [], set()
+            for ligne in self._base.execute(f"SELECT {colonnes}, saga_id FROM presents WHERE rayon = ? AND vu = 0 ORDER BY ajoute DESC, titre",
+                                            (rayon,)):
+                if len(cartes) >= APERCU_MAX:
+                    break
+                if ligne["saga_id"] in montrees:
+                    if ligne["saga_id"] in sagas_vues or f"{sagas.PREFIXE}{ligne['saga_id']}" in deja:
+                        continue
+                    sagas_vues.add(ligne["saga_id"])
+                    cartes.append(self._carte_de_saga(ligne["saga_id"]))
+                elif ligne["chemin"] not in deja:
+                    cartes.append(ligne)
+            return cartes
         if rayon == RAYON_PERSO:
             sans_vus = " AND vu = 0" if self.accueil_sans_vus else ""
-            return self._base.execute(f"SELECT {colonnes} FROM presents WHERE rayon = ? AND genre = 'video'{sans_vus} ORDER BY tournage DESC, titre LIMIT ?",
-                                      (rayon, APERCU_MAX)).fetchall()
+            lignes = self._base.execute(f"SELECT {colonnes} FROM presents WHERE rayon = ? AND genre = 'video'{sans_vus} ORDER BY tournage DESC, titre",
+                                        (rayon,))
+            return [ligne for ligne in lignes if ligne["chemin"] not in deja][:APERCU_MAX]
         cartes = []
         for serie in self._base.execute(
                 "SELECT serie, COUNT(*) AS episodes, MIN(vu) AS toute_vue FROM presents WHERE rayon = ? AND serie != '' "
-                "GROUP BY serie COLLATE NOCASE ORDER BY MAX(ajoute) DESC, serie LIMIT ?", (RAYON_SERIES, APERCU_MAX)).fetchall():
+                "GROUP BY serie COLLATE NOCASE ORDER BY MAX(ajoute) DESC, serie", (RAYON_SERIES,)).fetchall():
+            if len(cartes) >= APERCU_MAX:
+                break
+            if PREFIXE_SERIE + serie["serie"] in deja:
+                continue
             episodes = serie["episodes"]
             cartes.append({"chemin": PREFIXE_SERIE + serie["serie"], "titre": serie["serie"],
                            "sous_titre": f"{episodes} épisodes" if episodes > 1 else "1 épisode",
@@ -2158,6 +2212,8 @@ class Bibliotheque(QObject):
         if self._saga_ouverte and not self._recherche:
             # Dans la page d'une saga, la carte porte son numéro d'ordre : on la refait telle quelle.
             carte_rayon = next((carte for carte in self._cartes_de_saga() if carte["chemin"] == chemin), e)
+        elif self._recherche:
+            carte_rayon = self._avec_rang_de_saga([e])[0]
         for modele in self._modeles:
             modele.rafraichir(carte_rayon if modele is self.modele_rayon else e)
 

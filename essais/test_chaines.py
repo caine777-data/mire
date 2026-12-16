@@ -156,6 +156,25 @@ def controler_film_du_soir_tenu() -> None:
     controler("le lendemain, un film à voir prend la place", film_du_soir() != soir)
 
 
+def controler_ordre_des_sagas() -> None:
+    """Ciné du soir ne tire que « la suite » d'une saga, jamais un film plus ancien (audit designer 0.61, I3)."""
+    print("Ciné du soir et sagas")
+    def film(numero: int, vu: int = 0, saga: int = 7) -> dict:
+        return media(f"Films/Marées {numero}.mkv", "Films", 110, vu=vu, saga_id=saga, sortie=f"20{10 + numero}-01-01")
+    seul = media("Films/Seul.mkv", "Films", 100)
+    pas_commencee = [film(1), film(2), film(3), film(4), seul]
+    controler("saga pas commencée : seul le n° 1 peut passer",
+              chaines.hors_ordre_de_saga(pas_commencee) == {f["chemin"] for f in pas_commencee[1:4]})
+    commencee = [film(1, vu=1), film(2), film(3, vu=1), film(4), film(5), seul]
+    controler("saga commencée : seule la suite du dernier vu (n° 4), jamais le n° 2 plus ancien",
+              chaines.hors_ordre_de_saga(commencee) == {commencee[1]["chemin"], commencee[4]["chemin"]})
+    finie = [film(1, vu=1), film(2, vu=1), seul]
+    controler("saga finie : rien d'écarté", chaines.hors_ordre_de_saga(finie) == set())
+    cine = next(c for c in chaines.composer(commencee * 1 + [media(f"Films/Autre {i}.mkv", "Films", 100) for i in range(6)], [], SAMEDI) if c.numero == 1)
+    titres = {e.titre for e in cine.emissions}
+    controler("la chaîne n'a ni le n° 2 ni le n° 5", "Marées 2" not in titres and "Marées 5" not in titres and "Marées 4" in titres)
+
+
 def main() -> int:
     appli = QCoreApplication.instance() or QCoreApplication(sys.argv)  # noqa: F841 (les minuteries du service en ont besoin)
     medias = bibliotheque_fictive()
@@ -262,6 +281,7 @@ def main() -> int:
 
     controler_chaines_a_fiches()
     controler_film_du_soir_tenu()
+    controler_ordre_des_sagas()
 
     print()
     print("Chaînes : tout est conforme." if not echecs else f"Chaînes : {len(echecs)} contrôle(s) en échec.")

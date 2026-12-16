@@ -1644,4 +1644,15 @@ Tout se fait, par lots, maquette validée avant chaque lot à écran. Numéros :
 - **Corrigé** : au retour par Haut, une rangée de l'accueil rechargée pendant le morceau (« Reprendre ») avait perdu sa sélection ; le focus revenait sur une liste sans rien de montré. `sortirPied` lui rend une sélection valable.
 - **Corrigé** : avec la barre plus haute d'une ligne, en Canapé dans une fenêtre de 900 px, le bas du sommaire des Réglages passait sous la barre sans défiler. Le sommaire est maintenant un `Flickable` (`PageReglages.qml`) : l'entrée choisie est ramenée à l'écran.
 - NON VÉRIFIÉ : la barre pendant une radio (pas de réseau dans les essais). 35 essais conformes.
-- Prochaine étape : lot 7 (0.63.0, sagas partout et accueil).
+
+## 0.63.0 (2026-12-16) : lot 7 des corrections, sagas partout et accueil
+
+- **Ciné du soir respecte l'ordre d'une saga** (audit designer I3) : `chaines.hors_ordre_de_saga` écarte les films pas encore vus qui ne sont pas « la suite » (après le dernier vu, ou le premier d'une saga pas commencée). Les films vus restent tirables. Essais dans `test_chaines.py`.
+- **Sagas sur l'accueil** (décision 4) : « Ajoutés récemment » et la rangée Films montrent la carte de la saga au lieu de ses films ; « Reprendre » proposait déjà la suite. Une carte de saga de l'accueil ouvre sa page dans le rayon Films (`ouvrirRecent`), sans menu de carte.
+- **Rangées sans doublon** (I4) : `_apercu(rayon, deja)` écarte les titres, séries (« serie:… ») et sagas que « Ajoutés récemment » montre déjà. Sur une petite bibliothèque, la rangée Films peut donc disparaître (vu sur la base d'essai des sagas).
+- **Recherche** (C8) : un film de saga y porte « Saga · 2 sur 4 » en sous-titre (`_avec_rang_de_saga`, aussi au rafraîchissement d'une carte). Le nom de la saga n'y est pas : la carte est trop étroite, et le titre du film le dit le plus souvent.
+- **Tuile du Guide** (C2) : « Toutes les chaînes, maintenant », « ce soir » dès 18 h, « cette nuit » avant 5 h (`TuileAntenne.phraseDuGuide`, heure d'antenne).
+- **« Dans le même dossier »** (C1) : la rangée de la fiche est coupée à des lignes pleines (`FicheTitre.qml`, `rangeeLiee`) ; une seule ligne incomplète reste telle quelle.
+- Essais : `test_sagas.py` (recherche, accueil), `test_accueil.py` (rangées sans doublon ; l'ancien contrôle attendait le doublon), 35 conformes sur 35. Vu à l'écran en Bureau : accueil à 7 h 13, recherche « mar », fiche d'un film (planche `etudes/sagas_accueil_0.63.0.jpg`, non suivie, soumise à Cédric).
+- NON VÉRIFIÉ : Canapé et télécommande sur la carte de saga de l'accueil ; Ciné du soir à l'antenne avec une vraie saga commencée (essai seulement) ; l'ancien avertissement « Cannot operate on a closed database » de `test_accueil` (sonde de fond après fermeture, présent avant ce lot, sans effet sur le résultat).
+- Prochaine étape : lot 8 du plan.

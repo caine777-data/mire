@@ -25,7 +25,7 @@ from PySide6.QtCore import QCoreApplication  # noqa: E402
 
 from mire import sauvegarde  # noqa: E402
 from mire.reglages import VOLUME_D_USINE, Reglages  # noqa: E402
-from mire.bibliotheque import PREFIXE_SERIE, Bibliotheque  # noqa: E402
+from mire.bibliotheque import PREFIXE_SERIE, RECENTS_MAX, Bibliotheque  # noqa: E402
 
 JOUR_S = 24 * 3600
 
@@ -86,13 +86,20 @@ def main() -> int:
         carte = biblio.modele_recents._lignes[2]
         assert carte["sousTitre"] == "8 nouveaux épisodes", carte["sousTitre"]
         # --- Une rangée par rayon : les films pas encore vus, et une carte par série ---
-        films = chemins(biblio.modele_films)
-        assert films[0] == "F:\\Film neuf.mkv", films
-        vus = {ligne[0] for ligne in base.execute("SELECT chemin FROM medias WHERE rayon = 'Films' AND vu = 1")}
-        assert not vus & set(films), "un film déjà vu n'est pas proposé sur l'accueil"
+        # Sans doublon avec « Ajoutés récemment » (audit designer 0.61, I4) : ici tout y est déjà, les rangées sont vides.
+        assert chemins(biblio.modele_films) == [] and chemins(biblio.modele_series) == [], (chemins(biblio.modele_films), chemins(biblio.modele_series))
+        # Une bibliothèque plus fournie : la rangée Films montre ce que « Ajoutés récemment » n'a pas pu prendre.
+        for numero in range(RECENTS_MAX + 3):
+            poser(base, f"F:\\Ancien {numero:02d}.mkv", "Films", ajoute=maintenant - (300 + numero) * JOUR_S)
+        poser(base, "F:\\Ancien vu.mkv", "Films", ajoute=maintenant - 400 * JOUR_S)
+        base.execute("UPDATE medias SET vu = 1 WHERE chemin = 'F:\\Ancien vu.mkv'")
+        base.commit()
+        biblio.relire_tout()
+        recents, films = chemins(biblio.modele_recents), chemins(biblio.modele_films)
+        assert films and not set(films) & set(recents), (recents, films)
+        assert "F:\\Ancien vu.mkv" not in films, "un film déjà vu n'est pas proposé sur l'accueil"
         series = chemins(biblio.modele_series)
-        assert series[:2] == [PREFIXE_SERIE + "Columbo", PREFIXE_SERIE + "Maigret"] and len(series) == len(set(series)), series
-        assert biblio.modele_series._lignes[1]["sousTitre"] == "9 épisodes", biblio.modele_series._lignes[1]
+        assert len(series) == len(set(series)) and not set(series) & set(recents), series
 
         # --- Index : posés, et suivis par les requêtes qu'ils visent ---
         noms = {ligne["name"] for ligne in base.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}

@@ -232,6 +232,22 @@ def _saisons(episodes: list[dict]) -> dict[tuple[str, int], list[dict]]:
     return saisons
 
 
+def hors_ordre_de_saga(films: list[dict]) -> set[str]:
+    """Les films pas encore vus d'une saga qui ne sont pas « la suite » : à ne pas tirer pour un soir.
+
+    Dans une saga commencée, seul passe le premier film non vu après le dernier vu ; dans une saga pas commencée,
+    son premier film. Sans cela Ciné du soir passait le n° 3 ce soir et annonçait le n° 2 pour demain
+    (audit designer 0.61, I3). Les films déjà vus ne sont pas concernés : on revoit ce qu'on veut.
+    """
+    ecartes: set[str] = set()
+    for saga in _sagas(films):
+        derniers_vus = [rang for rang, film in enumerate(saga) if film["vu"]]
+        depuis = derniers_vus[-1] + 1 if derniers_vus else 0
+        suite = next((film for film in saga[depuis:] if not film["vu"]), None)
+        ecartes |= {film["chemin"] for film in saga if not film["vu"] and film is not suite}
+    return ecartes
+
+
 def _sagas(films: list[dict]) -> list[list[dict]]:
     """Les sagas dont on possède au moins deux films, chacune dans l'ordre de sortie de ses films."""
     par_saga: dict[int, list[dict]] = {}
@@ -277,7 +293,8 @@ def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: d
 
     # 1. Ciné du soir : les longs métrages, ceux qu'on n'a pas vus passent d'abord.
     hasard = tirage(NUMERO_CINE)
-    longs = [f for f in films if f["duree"] > FILM_LONG_S]
+    hors_ordre = hors_ordre_de_saga(films)
+    longs = [f for f in films if f["duree"] > FILM_LONG_S and f["chemin"] not in hors_ordre]
     ordre = melange([f for f in longs if not f["vu"]], hasard) + melange([f for f in longs if f["vu"]], hasard)
     cine = Chaine(NUMERO_CINE, "Ciné du soir", "Films de plus de 1 h 20, jamais vus d'abord", RAYON_FILMS, [_emission(f) for f in ordre])
     # Le film du soir : le premier de l'ordre du jour, s'il n'a pas été vu. Tout est vu : pas de rendez-vous.
