@@ -934,7 +934,7 @@ ApplicationWindow {
         if (meilleur) prendreFocus(meilleur)
         else if (sens[0] === -1 && sortieGauche) sortieGauche()
         else if (sens[1] === -1 && sortieHaut) sortieHaut()
-        else if (sens[1] === 1 && racine !== boutonsPied) entrerPied()
+        else if (sens[1] === 1 && racine !== pied.boutons) entrerPied()
     }
 
     // --- Télécommande et barre claire de la musique (audit designer 0.61, B2) : bas depuis le bas du contenu y entre,
@@ -981,7 +981,7 @@ ApplicationWindow {
     function touchePied(event) {
         if (event.key === Qt.Key_Up) { event.accepted = true; sortirPied() }
         else if (event.key === Qt.Key_Down) event.accepted = true      // rien en dessous : la touche ne s'échappe pas
-        else toucheSpatiale(event, boutonsPied, null)
+        else toucheSpatiale(event, pied.boutons, null)
     }
 
     // Le bouton de l'en-tête d'une série. Hors série, l'en-tête existe encore, replié : son bouton prendrait le focus sans se voir.
@@ -1106,16 +1106,9 @@ ApplicationWindow {
     }
     Timer { id: effacerAlerte; interval: 9000; onTriggered: fenetre.messageAlerte = "" }
 
-    // --- Raccourcis --- (toute touche ajoutée ici s'ajoute aussi à la liste de FicheRaccourcis.qml)
-    // Ceux du lecteur et le Retour de la bibliothèque se taisent pendant « Pas de signal » (panneLecture) :
-    // un raccourci passe avant la touche d'un bouton, et la mire n'aurait jamais reçu OK, Retour ni les flèches.
-    Shortcut { sequence: "F1"; onActivated: fenetre.aideOuverte = !fenetre.aideOuverte }
-    // « ? » reste une lettre dans un champ de saisie.
-    Shortcut { sequence: "?"; enabled: !(fenetre.activeFocusItem && fenetre.activeFocusItem.cursorPosition !== undefined); onActivated: fenetre.aideOuverte = !fenetre.aideOuverte }
-    // Fiche ouverte, Échap et Retour ne font que la fermer : les autres raccourcis de ces touches se taisent (voir leur « enabled »).
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.aideOuverte; onActivated: fenetre.aideOuverte = false }
-    // En Bureau, Entrée lance l'épisode annoncé. En Canapé, c'est le bouton du carton qui a le focus qui répond (cartonEnMain).
-    Shortcut { sequences: ["Return", "Enter"]; enabled: fenetre.episodePropose !== "" && !fenetre.aideOuverte && !fenetre.cartonEnMain; onActivated: fenetre.lancerEpisodePropose() }
+    // --- Raccourcis : voir Raccourcis.qml (toute touche ajoutée là s'ajoute aussi à la liste de FicheRaccourcis.qml) ---
+    Raccourcis { hote: fenetre; lecteurHabille: habillage; voletImage: voletReglages; champRecherche: saisie; reglagesPage: pageReglages
+                 rayonPage: pageRayon; menuDeCarte: menuCarte; etiquettesVolet: voletEtiquettes; playlistsPage: vuePlaylists }
     // Carton de fin d'épisode en Canapé : les quatre flèches passent d'un bouton à l'autre (ils tiennent sur une ou deux
     // lignes selon la largeur, d'où un simple parcours dans l'ordre). Les sauts et la barre se taisent pendant ce temps.
     readonly property bool cartonEnMain: Jetons.canape && episodePropose !== "" && videoOuverte
@@ -1126,52 +1119,16 @@ ApplicationWindow {
         liste[i].forceActiveFocus()
     }
     onCartonEnMainChanged: if (cartonEnMain) Qt.callLater(() => habillage.boutonsCarton[0].forceActiveFocus())
-    Shortcut { sequences: ["Left", "Up"]; enabled: fenetre.cartonEnMain && !fenetre.aideOuverte; onActivated: fenetre.focusCarton(-1) }
-    Shortcut { sequences: ["Right", "Down"]; enabled: fenetre.cartonEnMain && !fenetre.aideOuverte; onActivated: fenetre.focusCarton(1) }
-    Shortcut { sequence: "Space"; enabled: lecteur.chemin !== "" && !saisie.activeFocus && !fenetre.panneLecture; onActivated: lecteur.basculerPause() }
-    Shortcut { sequence: "Left"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && !fenetre.telecommandeSurBarre && !fenetre.cartonEnMain && !(Jetons.canape && voletReglages.visible); onActivated: { lecteur.sauter(-fenetre.sautArriere); habillage.montrer() } }
-    Shortcut { sequence: "Right"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && !fenetre.telecommandeSurBarre && !fenetre.cartonEnMain && !(Jetons.canape && voletReglages.visible); onActivated: { lecteur.sauter(fenetre.sautAvant); habillage.montrer() } }
-    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && !fenetre.panneLecture && (fenetre.videoOuverte && !Jetons.canape)
-        // En plein écran, Échap en sort d'abord et la vidéo continue ; un second appui arrête la lecture.
-        // Le panneau « fin après N épisodes » ouvert, Échap le referme seulement (audit 0.61, C5).
-        onActivated: fenetre.choixFinOuvert ? fenetre.choixFinOuvert = false
-                   : fenetre.visibility === Window.FullScreen ? fenetre.basculerPleinEcran() : fenetre.arreterLecture() }
     // Télécommande, dans le lecteur (mode canapé). La règle est dans AGENTS.md ; les fonctions sont plus haut.
     readonly property bool telecommandeSurBarre: Jetons.canape && habillage.barreEnMain && habillage.montre
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && !fenetre.panneLecture && (fenetre.videoOuverte && Jetons.canape); onActivated: fenetre.retourLecteur() }
-    Shortcut { sequence: "Left"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.focusBarre(-1) }
-    Shortcut { sequence: "Right"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.focusBarre(1) }
-    Shortcut { sequence: "Up"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.prendreBarre(habillage.retour) }
-    Shortcut { sequence: "Down"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.prendreBarre(null) }
-    // Barre rangée, hors chaîne (où haut et bas zappent) : haut ou bas l'appellent, Entrée met en pause ou relance.
-    Shortcut { sequences: ["Up", "Down"]; enabled: !fenetre.panneLecture && fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.cartonEnMain && !fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.prendreBarre(null) }
-    Shortcut { sequences: ["Return", "Enter"]; enabled: !fenetre.panneLecture && fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.dansGenerique && !voletReglages.visible && fenetre.episodePropose === ""
-        onActivated: { lecteur.basculerPause(); habillage.montrer() } }
     // Volet « À suivre » posé sur la page (pendant un morceau) : Échap et Retour arrière le ferment (audit 0.61, I9).
     // Les autres raccourcis de la page portent !suiteSurPage : deux raccourcis actifs sur une même touche s'annulent.
     readonly property bool suiteSurPage: voletSuite.visible && !videoOuverte
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.suiteSurPage && !fenetre.aideOuverte && !fenetre.voileOuvert && !saisie.activeFocus
-        onActivated: fenetre.fermerSuiteSurPage() }
     // En Canapé, le focus était dans le volet : il revient au contenu de la page, sinon plus rien ne l'a.
     function fermerSuiteSurPage() {
         voletSuite.ouvert = false
         if (Jetons.canape) Qt.callLater(fenetre.entrerContenu)
     }
-    // « Fichiers à vérifier » : Échap (et Retour arrière en Canapé) rend la page des réglages.
-    Shortcut { sequences: Jetons.canape ? ["Escape", "Backspace"] : ["Escape"]
-        enabled: pageReglages.visible && pageReglages.aVerifierOuvert && !fenetre.suiteSurPage && !fenetre.aideOuverte && !fenetre.voileOuvert
-        onActivated: pageReglages.aVerifierOuvert = false }
-    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && !fenetre.suiteSurPage && (!fenetre.videoOuverte && fenetre.ficheOuverte !== ""); onActivated: fenetre.fermerFiche() }
-    Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && !fenetre.suiteSurPage && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte !== ""); onActivated: fenetre.fermerFiche() }
-    Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && !fenetre.suiteSurPage && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && fenetre.sansFicheOuverte)
-        onActivated: { fenetre.sansFicheOuverte = false; Qt.callLater(fenetre.entrerContenu) } }
-    // Touche Menu (ou M) : le menu de la carte qui a le focus, pour l'ajouter à une playlist sans souris.
-    Shortcut { sequences: ["Menu", "M"]; enabled: Jetons.canape && pageRayon.grille.activeFocus && pageRayon.grille.currentItem !== null
-        onActivated: { menuCarte.chemin = pageRayon.grille.currentItem.model.chemin; menuCarte.popup(pageRayon.grille.currentItem, Jetons.u, Jetons.u) } }
-    // Télécommande : Retour remonte d'un cran dans la bibliothèque (voir retour()). Un champ de saisie garde son Retour arrière.
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && !fenetre.voileOuvert && !fenetre.panneLecture && !fenetre.suiteSurPage && !(pageReglages.visible && pageReglages.aVerifierOuvert) && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible && !vuePlaylists.menuRegle.visible); onActivated: fenetre.remonter() }
-    // Un menu ouvert se referme à Retour, comme à Échap.
-    Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && (Jetons.canape && vuePlaylists.menuRegle.visible); onActivated: vuePlaylists.menuRegle.close() }
     // En passant en mode canapé, et au démarrage dans ce mode, le focus se pose sur la colonne : sans lui, aucune flèche ne mène nulle part.
     // Le mode est gardé d'un lancement à l'autre : une télécommande ne peut pas cliquer sur « Canapé ».
     Connections {
@@ -1185,23 +1142,6 @@ ApplicationWindow {
     Timer { interval: 0; running: true; onTriggered: { if (reglages.valeur("canape") === "oui") Jetons.canape = true
         Jetons.episodesFlous = reglages.valeur("episodes_flous") === "oui" } }
     Connections { target: reglages; function onRegle(cle) { if (cle === "episodes_flous" || cle === "") Jetons.episodesFlous = reglages.valeur("episodes_flous") === "oui" } }
-    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && !fenetre.suiteSurPage && (!fenetre.videoOuverte && fenetre.sansFicheOuverte); onActivated: fenetre.sansFicheOuverte = false }
-    // Au bureau, Échap referme la page d'une saga et rend le rayon (en Canapé, c'est « remonter » qui s'en charge).
-    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && !fenetre.voileOuvert && !fenetre.suiteSurPage && !Jetons.canape && !fenetre.videoOuverte && fenetre.sagaOuverte !== 0
-                   && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible; onActivated: fenetre.fermerSaga() }
-    // De même pour un album ouvert.
-    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && !fenetre.voileOuvert && !fenetre.suiteSurPage && !Jetons.canape && !fenetre.videoOuverte && fenetre.albumOuvert !== ""
-                   && !saisie.activeFocus && !voletEtiquettes.visible; onActivated: fenetre.fermerAlbum() }
-    // Volet ouvert, les flèches gardent leur rôle habituel : on doit pouvoir parcourir ses réglages.
-    Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible && !fenetre.telecommandeSurBarre; onActivated: fenetre.zapper(1) }
-    // Page précédente et page suivante : les touches « chaîne + / − » des télécommandes. Elles valent aussi pour la
-    // chaîne Musique, qui joue pendant qu'on parcourt la bibliothèque : là, haut et bas servent à se déplacer.
-    Shortcut { sequence: "PgUp"; enabled: fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.zapper(1) }
-    Shortcut { sequence: "PgDown"; enabled: fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.zapper(-1) }
-    Shortcut { sequence: "Down"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible && !fenetre.telecommandeSurBarre; onActivated: fenetre.zapper(-1) }
-    // Entrée (OK de la télécommande) passe le générique tant que le bouton est à l'écran.
-    Shortcut { sequences: ["Return", "Enter"]; enabled: fenetre.dansGenerique && !voletReglages.visible && !fenetre.telecommandeSurBarre; onActivated: fenetre.passerGenerique() }
-    Shortcut { sequence: "F11"; onActivated: fenetre.basculerPleinEcran() }
 
     FolderDialog {
         id: choixDossier
@@ -1424,182 +1364,14 @@ ApplicationWindow {
         }
 
         // --- Barre de lecture : la seule grande surface claire, pour ce qui joue ---
-        Rectangle {
-            id: pied
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            // Serrée (Canapé, fenêtre étroite) : les boutons passent sur une seconde ligne, sous le titre et la durée.
-            height: lecteur.chemin !== "" ? 4.6 * Jetons.u + (piedContenu.serre ? piedContenu.hauteurLigne : 0) + (Jetons.canape ? fenetre.margeV : 0) : 0
-            visible: height > 0
-            color: Jetons.crete
-            // La musique s'arrête pendant que la télécommande est dans la barre : le focus revient au contenu.
-            onVisibleChanged: {
-                if (!visible && fenetre.piedEnMain) fenetre.sortirPied()
-                if (!visible) fenetre.fermerEnEcoute()
-            }
-
-            Fil {
-                id: filPied
-                clair: true
-                // Une radio n'a pas de fil à parcourir : on ne revient pas en arrière dans un direct.
-                visible: fenetre.enCours.genre !== "radio"
-                anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Jetons.canape ? fenetre.marge : 1.2 * Jetons.u; rightMargin: Jetons.canape ? fenetre.marge : 1.2 * Jetons.u }
-                part: lecteur.duree > 0 ? lecteur.position / lecteur.duree : 0
-                onChercher: part => lecteur.allerA(part * lecteur.duree)
-            }
-            Item {
-                id: piedContenu
-                anchors { left: filPied.left; right: filPied.right; top: filPied.bottom }
-                readonly property real hauteurLigne: 3.2 * Jetons.u
-                readonly property real ecart: 1.2 * Jetons.u
-                // Place laissée aux boutons entre le titre (au moins 12 u) et la durée ; s'ils n'y tiennent pas, seconde ligne
-                // (audit designer 0.61, B1 : centrés sur toute la barre, ils recouvraient titre et durée en Canapé).
-                readonly property real placeBoutons: width - origineEnCours.width - 0.8 * Jetons.u - 12 * Jetons.u - dureePied.implicitWidth - 2 * ecart
-                readonly property bool serre: boutonsPied.implicitWidth > placeBoutons
-                height: serre ? 2 * hauteurLigne : hauteurLigne
-                // Pastille à l'encre du rayon de ce qui joue.
-                Battement { visible: fenetre.radioEnCours; anchors { left: parent.left; verticalCenter: colonneTitre.verticalCenter }
-                    // En canapé, on les voit de loin : presque toute la hauteur de la barre.
-                    width: (Jetons.canape ? 7 : 3.5) * Jetons.u; height: (Jetons.canape ? 3 : 2.2) * Jetons.u; niveaux: fenetre.niveauxRadio }
-                Rectangle { id: origineEnCours; visible: !fenetre.radioEnCours; anchors.verticalCenter: colonneTitre.verticalCenter; width: fenetre.radioEnCours ? (Jetons.canape ? 7 : 3.5) * Jetons.u : 0.7 * Jetons.u; height: width; color: Jetons.rayon(fenetre.enCours.rayon || "accueil").encre; border.width: 1; border.color: "#66000000" }
-                Column {
-                    id: colonneTitre
-                    anchors { left: origineEnCours.right; leftMargin: 0.8 * Jetons.u }
-                    y: (piedContenu.hauteurLigne - height) / 2
-                    // Seul : jusqu'à la durée ; à côté des boutons : jusqu'à eux.
-                    width: (piedContenu.serre ? dureePied.x - piedContenu.ecart : boutonsPied.x - piedContenu.ecart) - x
-                    Texte { width: parent.width; text: fenetre.enCours.titre || ""; color: Jetons.fond; graisse: 600 }
-                    // Sur une chaîne (la chaîne Musique passe ici, sans image) : son numéro et son nom d'abord, comme sur le bandeau vidéo.
-                    Texte { width: parent.width; color: Jetons.fond; opacity: 0.72; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u
-                        text: (fenetre.enChaine ? "Chaîne " + fenetre.chaineSuivie.numero + " · " + fenetre.chaineSuivie.nom + " · " : "") + (fenetre.enCours.sousTitre || "") }
-                }
-                Row {
-                    id: boutonsPied
-                    // Au centre de la barre quand la place le permet, sinon au plus près du centre sans toucher le titre
-                    // ni la durée ; serrée, au centre de la seconde ligne.
-                    readonly property real gauche: colonneTitre.x + 12 * Jetons.u + piedContenu.ecart
-                    readonly property real droite: dureePied.x - piedContenu.ecart
-                    x: piedContenu.serre ? (parent.width - width) / 2
-                       : Math.max(gauche, Math.min((parent.width - width) / 2, droite - width))
-                    y: (piedContenu.serre ? piedContenu.hauteurLigne : 0) + (piedContenu.hauteurLigne - height) / 2
-                    spacing: 0.4 * Jetons.u
-                    Keys.onPressed: event => fenetre.touchePied(event)
-                    // Une chaîne se prend en route : on n'y saute pas de morceau, on change de chaîne.
-                    Bouton { clair: true; texte: "Chaîne −"; visible: fenetre.enChaine; onClique: fenetre.zapper(-1) }
-                    Bouton { clair: true; texte: "Précédent"; visible: !fenetre.enChaine && fenetre.file.length > 1; onClique: fenetre.precedent() }
-                    Bouton { id: boutonPausePied; clair: true; principal: true; encre: Jetons.fond; surEncre: Jetons.crete; texte: lecteur.enPause ? "Lecture" : "Pause"; onClique: lecteur.basculerPause() }
-                    Bouton { clair: true; texte: "Suivant"; visible: !fenetre.enChaine && fenetre.file.length > 1; onClique: fenetre.suivant() }
-                    Bouton { clair: true; texte: "Chaîne +"; visible: fenetre.enChaine; onClique: fenetre.zapper(1) }
-                    Bouton { clair: true; texte: "Arrêter"; onClique: fenetre.arreterLecture() }
-                    // La lignée part d'un morceau : pas d'une radio, ni d'une chaîne (on n'y choisit pas ce qui passe), ni d'un extrait.
-                    Bouton {
-                        clair: true
-                        visible: fenetre.enCours.genre === "audio" && !fenetre.enChaine && fenetre.extraitsLus.length === 0
-                        // Estompé quand rien ne peut partir de ce morceau ; un clic dit alors pourquoi.
-                        opacity: fenetre.refusDeLignee !== "" ? 0.45 : 1
-                        texte: fenetre.refusMontre ? fenetre.refusDeLignee : "Dans la lignée"
-                        onClique: fenetre.lancerLignee()
-                    }
-                    // Sans image, la file n'avait pas de volet : elle en a un ici, comme dans le lecteur vidéo.
-                    Bouton {
-                        clair: true
-                        visible: !fenetre.videoOuverte && fenetre.aSuivre.length > 0
-                        texte: "À suivre (" + fenetre.aSuivre.length + ")"
-                        onClique: voletSuite.ouvert = !voletSuite.ouvert
-                    }
-                }
-                Texte {
-                    id: dureePied
-                    anchors.right: parent.right
-                    y: (piedContenu.hauteurLigne - height) / 2
-                    color: Jetons.fond
-                    font.features: ({ "tnum": 1 })
-                    text: fenetre.enCours.genre === "radio" ? "En direct" : Jetons.minutage(lecteur.position, lecteur.duree) + " / " + Jetons.minutage(lecteur.duree, lecteur.duree) + " · fin à " + fenetre.heureDeFin()
-                }
-            }
-        }
+        BarreMusique { id: pied; hote: fenetre; volet: voletSuite }
     }
 
     // ================= Lecteur vidéo : habillage par-dessus l'image =================
     HabillageLecteur { id: habillage; hote: fenetre; parent: scene; voletReglages: voletReglages; voletSuite: voletSuite; ficheTitre: ficheTitre }
 
     // Volet « À suivre » : la file, à droite de l'image comme le volet Image et son (l'un ferme l'autre).
-    Rectangle {
-        id: voletSuite
-        property bool ouvert: false
-        // Au-delà, le volet dit combien il en reste : une lignée en apporte vingt-cinq d'un coup, plus que la hauteur de l'écran.
-        readonly property int lignesMax: 8
-        // Pendant un film, dans l'habillage du lecteur ; pendant un morceau, sur la page, au-dessus de la barre claire.
-        parent: fenetre.videoOuverte ? habillage : scene
-        // Sur la page, il passe devant l'interface (z 1) ; les voiles (mire de réglage, profils, aide) restent devant lui.
-        z: fenetre.videoOuverte ? 0 : 4
-        // Une file vidée (dernier titre retiré ou lu) referme le volet : il n'aurait plus rien à montrer.
-        visible: ouvert && fenetre.aSuivre.length > 0
-        onVisibleChanged: {
-            if (!visible) ouvert = false
-            else if (Jetons.canape) Qt.callLater(() => fenetre.premierFocus(voletSuite))
-        }
-        Keys.onPressed: event => fenetre.toucheSpatiale(event, voletSuite, null)
-        anchors { right: parent.right; top: parent.top; rightMargin: fenetre.marge; topMargin: fenetre.margeV }
-        width: 26 * Jetons.u
-        height: Math.min(contenuSuite.implicitHeight + 2 * Jetons.u, parent.height - fenetre.margeV - (fenetre.videoOuverte ? habillage.barreLecture.height : pied.height) - 0.8 * Jetons.u)
-        color: Jetons.fond; border.width: 1; border.color: Jetons.trait
-        clip: true
-        MouseArea { anchors.fill: parent }      // un clic entre deux lignes ne traverse pas jusqu'à la page ou à l'image
-        Column {
-            id: contenuSuite
-            anchors { fill: parent; margins: Jetons.u }
-            spacing: 0.5 * Jetons.u
-            Item {
-                width: contenuSuite.width; height: Math.max(titreSuite.height, fermerSuite.height)
-                Titre { id: titreSuite; anchors.verticalCenter: parent.verticalCenter; text: "À suivre"; bottomPadding: 0.2 * Jetons.u }
-                // Sur la page, rien d'autre ne referme le volet que ce bouton, Échap ou un second appui sur « À suivre ».
-                Bouton { id: fermerSuite; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                         texte: "Fermer"
-                         onClique: fenetre.videoOuverte ? voletSuite.ouvert = false : fenetre.fermerSuiteSurPage() }
-            }
-            Row {
-                visible: fenetre.ligneeEnRoute
-                spacing: 0.5 * Jetons.u
-                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 0.25 * Jetons.u; height: Jetons.u; color: Jetons.rayon(fenetre.ligneeRayon).encre }
-                Texte { width: contenuSuite.width - 0.75 * Jetons.u; elide: Text.ElideRight; graisse: 700; text: "Dans la lignée de " + fenetre.ligneeTitre }
-            }
-            Repeater {
-                model: fenetre.aSuivre.slice(0, voletSuite.lignesMax)
-                Row {
-                    id: ligneSuite
-                    required property string modelData
-                    required property int index
-                    readonly property var infos: bibliotheque.infos(modelData)
-                    // Un titre de la lignée dit pourquoi il est là ; un titre mis de côté à la main n'a rien à justifier.
-                    readonly property string raison: fenetre.ligneeEnRoute ? (fenetre.ligneeRaisons[modelData] || "") : ""
-                    spacing: 0.4 * Jetons.u
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: contenuSuite.width - commandesSuite.width - ligneSuite.spacing
-                        Texte { width: parent.width; elide: Text.ElideRight; text: (ligneSuite.index + 1) + ". " + (ligneSuite.infos.titre || "") }
-                        Texte {
-                            visible: ligneSuite.raison !== ""
-                            width: parent.width; elide: Text.ElideRight
-                            color: Jetons.texte2; taille: 0.8 * Jetons.u
-                            text: ligneSuite.raison + (ligneSuite.infos.sousTitre ? " · " + ligneSuite.infos.sousTitre : "")
-                        }
-                    }
-                    Row {
-                        id: commandesSuite
-                        spacing: 0.4 * Jetons.u
-                        Bouton { texte: "Monter"; enabled: ligneSuite.index > 0; opacity: enabled ? 1 : 0.35; onClique: fenetre.monterDansLaSuite(ligneSuite.index) }
-                        Bouton { texte: "Retirer"; onClique: fenetre.retirerDeLaSuite(ligneSuite.index) }
-                    }
-                }
-            }
-            Texte {
-                visible: fenetre.aSuivre.length > voletSuite.lignesMax
-                color: Jetons.texte2
-                text: "et " + (fenetre.aSuivre.length - voletSuite.lignesMax) + (fenetre.aSuivre.length - voletSuite.lignesMax > 1 ? " autres" : " autre")
-            }
-            Bouton { visible: fenetre.ligneeEnRoute; texte: "Arrêter la lignée"; onClique: fenetre.arreterLignee() }
-        }
-    }
+    VoletSuite { id: voletSuite; hote: fenetre; lecteurHabille: habillage; couche: scene; barreClaire: pied }
     // Volet Image et son : à droite de l'image, au-dessus de la barre de commandes.
     VoletImageSon {
         id: voletReglages
@@ -1722,223 +1494,11 @@ ApplicationWindow {
     }
 
     // Fin des programmes : la mire ronde couvre tout, le temps de se raviser ; puis l'écran s'éteint.
-    MireRonde {
-        id: mireDeFin
-        parent: scene
-        z: 9
-        anchors.fill: parent
-        visible: fenetre.finAffichee
-        titre: "Fin des programmes"
-        eclat: 0.35         // l'heure du coucher : des barres pleines éclaireraient la pièce
-        property int reste: fenetre.delaiExtinctionS
-        phrase: "L'écran s'éteint dans " + reste + (reste > 1 ? " secondes" : " seconde") + ". Bonne nuit."
-        onVisibleChanged: if (visible) { reste = fenetre.delaiExtinctionS; boutonRester.forceActiveFocus() }
-        Timer {
-            interval: 1000; repeat: true; running: mireDeFin.visible
-            onTriggered: { mireDeFin.reste--; if (mireDeFin.reste <= 0) fenetre.eteindre() }
-        }
-        function toucheRetour(event) { return event.key === Qt.Key_Escape || event.key === Qt.Key_Back || event.key === Qt.Key_Backspace }
-        // La mire couvre la page : un clic à côté du cartouche ne doit pas atteindre ce qui est dessous.
-        MouseArea { parent: mireDeFin; anchors.fill: parent; z: -1; acceptedButtons: Qt.AllButtons }
-        // Un fond plein sous le dessin atténué : sans lui la page se verrait au travers.
-        Rectangle { parent: mireDeFin; anchors.fill: parent; z: -2; color: Jetons.fond }
-        Bouton {
-            id: boutonRester
-            texte: "Rester encore"; principal: true
-            onClique: fenetre.resterEncore()
-            Keys.onPressed: event => { if (mireDeFin.toucheRetour(event)) { fenetre.resterEncore(); event.accepted = true }
-                                       else fenetre.toucheVoisins(event, { droite: boutonEteindre }) }
-        }
-        Bouton {
-            id: boutonEteindre
-            texte: "Éteindre maintenant"
-            onClique: fenetre.eteindre()
-            Keys.onPressed: event => { if (mireDeFin.toucheRetour(event)) { fenetre.resterEncore(); event.accepted = true }
-                                       else fenetre.toucheVoisins(event, { gauche: boutonRester }) }
-        }
-    }
-    // Éteint : du noir, sans pointeur. Une touche ou un clic rallume sur l'accueil.
-    Rectangle {
-        id: ecranEteint
-        parent: scene
-        z: 20
-        anchors.fill: parent
-        visible: fenetre.eteint
-        color: "black"
-        onVisibleChanged: if (visible) forceActiveFocus()
-        Accessible.role: Accessible.Pane
-        Accessible.name: "Fin des programmes. L'écran est éteint. Une touche pour rallumer."
-        Keys.onPressed: event => { fenetre.rallumer(); event.accepted = true }
-        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; cursorShape: Qt.BlankCursor; onPressed: fenetre.rallumer() }
-        Texte {
-            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 2 * Jetons.u }
-            // À peine lisible, exprès : il ne doit pas éclairer la pièce.
-            color: Jetons.trait
-            text: "Une touche pour rallumer"
-        }
-    }
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.finAffichee && !fenetre.aideOuverte; onActivated: fenetre.resterEncore() }
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.eteint; onActivated: fenetre.rallumer() }
+    FinDesProgrammes { hote: fenetre; couche: scene }
 
     // Attente du rendez-vous du soir : entre la fin du programme et l'heure du film, la chaîne n'a rien à lire.
     // Les barres de la mire, l'horloge et le titre tiennent l'antenne ; à l'heure dite, le film du soir part tout seul.
-    Rectangle {
-        id: ecranAttente
-        parent: scene
-        z: 8
-        anchors.fill: parent
-        visible: fenetre.enAttente
-        color: Jetons.fond
-        readonly property real opaciteBarres: 0.22      // un fond, pas une mire : le cartouche doit rester seul lisible
-        readonly property real tailleHorloge: 5 * Jetons.u
-        readonly property real partAfficheMax: 0.34     // largeur de l'affiche, en part de la hauteur de l'écran
-        readonly property int lignesResumeMax: 5         // au-delà, le résumé pousserait l'horloge hors du cartouche
-        // La fiche du film du soir (affiche, résumé), lue dans la bibliothèque : aucun appel en ligne pendant l'attente.
-        readonly property var fiche: fenetre.enAttente && fenetre.attente.chemin ? bibliotheque.fiche(fenetre.attente.chemin) : ({})
-        readonly property bool aFiche: (fiche.vignette || "") !== "" || (fiche.resume || "") !== ""
-        readonly property var demain: fenetre.attente.demain || ({})
-        property real minute: chaines.minute()
-        readonly property real reste: Math.max(0, (fenetre.attente.fin || 0) - minute)
-        readonly property real part: Math.max(0, Math.min(1, (minute - (fenetre.attente.debut || 0)) / Math.max(0.01, (fenetre.attente.fin || 0) - (fenetre.attente.debut || 0))))
-        onVisibleChanged: if (visible) { minute = chaines.minute(); forceActiveFocus() }
-        // Les mêmes gestes que les raccourcis posés plus bas, pour les touches qui n'y passent pas : celles de la
-        // télécommande sur téléphone arrivent comme des événements ordinaires, que les raccourcis ne voient pas.
-        Keys.onPressed: event => {
-            if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back || event.key === Qt.Key_Backspace) fenetre.fermerAttente()
-            else if (event.key === Qt.Key_Up || event.key === Qt.Key_PageUp) fenetre.zapperDepuisAttente(1)
-            else if (event.key === Qt.Key_Down || event.key === Qt.Key_PageDown) fenetre.zapperDepuisAttente(-1)
-            event.accepted = true
-        }
-        Accessible.role: Accessible.Pane
-        Accessible.name: "Chaîne " + (fenetre.attente.chaine || "") + ", " + (fenetre.attente.nom || "") + ". " + (fenetre.attente.titre || "") + ", le film du soir, commence à " + (fenetre.attente.heure || "")
-            + (aFiche ? ". " + (fenetre.attente.detail || "") + ". " + (fiche.resume || "") : "")
-            + (demain.titre !== undefined ? " Demain à " + demain.heure + " : " + demain.titre + "." : "")
-        Timer {
-            interval: 1000; repeat: true; running: ecranAttente.visible
-            onTriggered: {
-                ecranAttente.minute = chaines.minute()
-                // L'heure est venue (ou le jour a changé) : on reprend l'antenne, qui lance le film du soir.
-                if (ecranAttente.minute >= fenetre.attente.fin || ecranAttente.minute < fenetre.attente.debut) fenetre.ouvrirChaine(fenetre.attente.chaine, -1)
-            }
-        }
-        // L'écran couvre la page : un clic ne doit pas atteindre ce qui est dessous.
-        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
-        Row {
-            anchors.fill: parent
-            opacity: ecranAttente.opaciteBarres
-            Repeater {
-                model: Jetons.rayons
-                Rectangle { required property var modelData; width: ecranAttente.width / Jetons.rayons.length; height: ecranAttente.height; color: modelData.encre }
-            }
-        }
-        Titre {
-            id: nomChaineAttente
-            x: fenetre.marge; y: fenetre.marge
-            text: (fenetre.attente.chaine || "") + " · " + (fenetre.attente.nom || "")
-            color: Jetons.crete
-        }
-        Column {
-            anchors { right: parent.right; top: parent.top; margins: fenetre.marge }
-            Titre { anchors.right: parent.right; taille: 2.2 * Jetons.u; graisse: 800; color: Jetons.crete; font.features: ({ "tnum": 1 })
-                text: Jetons.heureCourte(ecranAttente.minute); Accessible.ignored: true }
-        }
-        Rectangle {
-            id: cartoucheAttente
-            anchors.horizontalCenter: parent.horizontalCenter
-            // Centré avec le bandeau « Demain » rangé dessous ; dans une petite fenêtre, il reste sous le nom de la chaîne.
-            readonly property real hauteurEnsemble: height + (bandeauDemain.visible ? bandeauDemain.height + bandeauDemain.ecart : 0)
-            y: Math.max(nomChaineAttente.y + nomChaineAttente.height + Jetons.u, (parent.height - hauteurEnsemble) / 2)
-            width: Math.min((ecranAttente.aFiche ? 62 : 46) * Jetons.u, parent.width * 0.86)
-            height: Math.max(affiche.visible ? affiche.height : 0, textesAttente.height) + 4 * Jetons.u
-            color: Jetons.fond
-            border.width: 1
-            border.color: Jetons.trait
-            // L'affiche du film, au format des cartes du rayon Films (2/3) et sous le même filet.
-            Image {
-                id: affiche
-                visible: source.toString() !== ""
-                x: 2 * Jetons.u
-                anchors.verticalCenter: parent.verticalCenter
-                // Bornée par la hauteur de l'écran : dans une petite fenêtre, le cartouche ne doit pas couvrir le nom de la chaîne.
-                width: Math.min(13 * Jetons.u, ecranAttente.height * ecranAttente.partAfficheMax); height: 1.5 * width
-                source: ecranAttente.fiche.vignette || ""
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                sourceSize.width: 480
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 0.25 * Jetons.u; color: Jetons.rayon("Films").encre }
-            }
-            Column {
-                id: textesAttente
-                // Avec une fiche, les textes se lisent à gauche, comme une page ; sans elle, l'horloge reste au centre.
-                readonly property int cote: ecranAttente.aFiche ? Text.AlignLeft : Text.AlignHCenter
-                anchors { left: affiche.visible ? affiche.right : parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 2 * Jetons.u }
-                spacing: 0.7 * Jetons.u
-                // En grand, l'heure du film et non l'heure qu'il est : « 20:47 » se lisait comme l'heure de début
-                // (audit designer 0.61, I8). L'heure courante est en petit, en haut à droite.
-                Titre {
-                    width: parent.width; horizontalAlignment: textesAttente.cote
-                    taille: (ecranAttente.aFiche ? 0.8 : 1) * ecranAttente.tailleHorloge; graisse: 800; color: Jetons.crete; font.features: ({ "tnum": 1 })
-                    text: Jetons.heureDite(fenetre.attente.fin || 0)
-                    Accessible.ignored: true
-                }
-                Titre {
-                    width: parent.width; horizontalAlignment: textesAttente.cote
-                    taille: 1.1 * Jetons.u; graisse: 600; color: Jetons.texte2
-                    text: ecranAttente.reste < 1 ? "Dans moins d'une minute" : "Dans " + Math.ceil(ecranAttente.reste) + (Math.ceil(ecranAttente.reste) > 1 ? " minutes" : " minute")
-                }
-                Titre { width: parent.width; horizontalAlignment: textesAttente.cote; elide: Text.ElideRight; taille: 1.6 * Jetons.u; color: Jetons.crete; text: fenetre.attente.titre || "" }
-                Texte {
-                    width: parent.width; horizontalAlignment: textesAttente.cote
-                    text: ecranAttente.aFiche ? fenetre.attente.detail || "" : "Le film du soir commence à " + (fenetre.attente.heure || "")
-                }
-                Texte {
-                    visible: text !== ""
-                    width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideRight; maximumLineCount: ecranAttente.lignesResumeMax
-                    color: Jetons.texte2
-                    text: ecranAttente.fiche.resume || ""
-                }
-                Item { width: 1; height: 0.6 * Jetons.u }
-                // Le filet avance jusqu'à l'heure du film, à l'encre des Films.
-                Rectangle {
-                    width: parent.width * (ecranAttente.aFiche ? 1 : 0.8); height: 0.2 * Jetons.u; color: Jetons.surface2
-                    x: (parent.width - width) / 2
-                    Rectangle { width: parent.width * ecranAttente.part; height: parent.height; color: Jetons.rayon("Films").encre }
-                }
-                Item { width: 1; height: 0.3 * Jetons.u }
-                Texte {
-                    width: parent.width; horizontalAlignment: textesAttente.cote; color: Jetons.texte2
-                    wrapMode: Text.WordWrap; elide: Text.ElideNone
-                    taille: (Jetons.canape ? 1 : 0.85) * Jetons.u
-                    text: "Flèches haut et bas : changer de chaîne · " + (Jetons.canape ? "Retour" : "Échap") + " : quitter"
-                }
-            }
-        }
-        // Le film de demain : une prévision (voir chaines._film_de_demain), absente quand il ne reste rien à voir.
-        Rectangle {
-            id: bandeauDemain
-            readonly property real ecart: 1.5 * Jetons.u
-            visible: ecranAttente.demain.titre !== undefined
-            anchors { top: cartoucheAttente.bottom; topMargin: ecart; horizontalCenter: cartoucheAttente.horizontalCenter }
-            width: cartoucheAttente.width
-            height: 2.8 * Jetons.u
-            color: Jetons.fond
-            Rectangle { width: 0.3 * Jetons.u; height: parent.height; color: Jetons.rayon("Films").encre }
-            Titre {
-                id: surtitreDemain
-                x: 1.3 * Jetons.u
-                anchors.verticalCenter: parent.verticalCenter
-                taille: 0.72 * Jetons.u; graisse: 600; color: Jetons.texte2
-                text: "DEMAIN À " + (ecranAttente.demain.heure || "").toUpperCase()
-            }
-            Texte {
-                anchors { left: surtitreDemain.right; leftMargin: 1.5 * Jetons.u; right: parent.right; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
-                text: (ecranAttente.demain.titre || "") + " · " + (ecranAttente.demain.detail || "")
-            }
-        }
-    }
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.enAttente && !fenetre.aideOuverte; onActivated: fenetre.fermerAttente() }
-    Shortcut { sequences: ["Up", "PgUp"]; enabled: fenetre.enAttente && !fenetre.aideOuverte; onActivated: fenetre.zapperDepuisAttente(1) }
-    Shortcut { sequences: ["Down", "PgDown"]; enabled: fenetre.enAttente && !fenetre.aideOuverte; onActivated: fenetre.zapperDepuisAttente(-1) }
+    EcranAttente { hote: fenetre; parent: scene; z: 8; anchors.fill: parent }
 
     // Le Guide, chaîne 0 : par-dessus la page et le lecteur, sous la mire de fin des programmes.
     EnEcoute {

@@ -1722,3 +1722,22 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
   `from mire.…`, réexports réduits à ce qui sert. `ruff --select F` : un seul signalement, antérieur (variable `identifiant` inutilisée).
 - Vérifié : 36 essais conformes ; accueil et rayon Films (jeu des sagas), rayon Musique (jeu de la lignée) à l'écran.
 - Suite : 10b (composants sortis de `Principal.qml`), puis 10c (`logique.js` et son essai).
+
+## 0.65.3 (2026-12-16) : lot 10b, cinq composants sortis de Principal.qml (plan `etudes/PLAN_LOT10.md`)
+
+- Aucun changement de comportement. `Principal.qml` : 2 069 → 1 629 lignes. Nouveaux fichiers dans `appli/mire/qml` :
+  `BarreMusique.qml` (barre claire du bas ; alias `boutons`, que la télécommande parcourt), `VoletSuite.qml` (volet « À suivre »),
+  `FinDesProgrammes.qml` (mire ronde de fin et écran éteint, avec leurs raccourcis), `EcranAttente.qml` (attente du film du soir,
+  avec ses raccourcis), `Raccourcis.qml` (les Shortcut du lecteur et de la bibliothèque).
+- **Restent dans `Principal.qml`** : l'état que lisent les raccourcis (`cartonEnMain`, `telecommandeSurBarre`, `suiteSurPage`) et les
+  fonctions de télécommande. **Toute touche nouvelle s'ajoute dans `Raccourcis.qml` et dans `FicheRaccourcis.qml`.**
+- `FinDesProgrammes` n'est qu'un porteur sans taille : ses deux écrans se posent sur la scène (`couche`) à leurs hauteurs d'origine
+  (mire 9, écran éteint 20), sinon l'écran éteint passerait sous les voiles.
+- Les éléments de la page sont passés sous un autre nom que leur id (`lecteurHabille: habillage`, `voletImage: voletReglages`,
+  `champRecherche: saisie`, `barreClaire: pied`, `couche: scene`...). Comme `HabillageLecteur`, les composants lisent `lecteur` directement.
+- Vérifié : 36 essais conformes ; à l'écran, barre de la musique (morceau lancé par `telecommande:lire=`), lignée et volet « À suivre »
+  sur la page, Échap qui le ferme, barre d'une série en Canapé (Bas puis Droite), attente du film du soir, mire de fin, « Éteindre
+  maintenant » puis rallumage par une touche ; aucun avertissement QML.
+- Vu en passant, antérieur : `MIRE_LIRE=1` ne lit plus rien dans le rayon Musique depuis la 0.65.0 (la grille porte des albums) ;
+  pour un essai, passer par le geste `telecommande:lire=<chemin d'un morceau>`.
+- Suite : 10c (`logique.js` et son essai).
