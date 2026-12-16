@@ -39,6 +39,12 @@ INDEX = (
     "CREATE INDEX IF NOT EXISTS medias_par_rayon ON medias (rayon, serie COLLATE NOCASE, saison, episode)",
     "CREATE INDEX IF NOT EXISTS medias_par_serie ON medias (serie COLLATE NOCASE, saison, episode)",
     "CREATE INDEX IF NOT EXISTS medias_par_ajout ON medias (ajoute)",
+    # Lus une fois par saga et une fois par série pour faire leurs cartes (films_de_saga, _image_de_serie) : sans eux,
+    # chacune de ces lectures parcourait toute la table, et le rayon Films mettait 3,8 s à 90 000 titres (audit de
+    # rapidité 0.65, B2). « serie » en respectant la casse : c'est ainsi que ces requêtes comparent (medias_par_serie, sans la casse, ne leur sert pas). Un index de plus ne gêne
+    # pas une Mire plus ancienne : pas de numéro de révision.
+    "CREATE INDEX IF NOT EXISTS medias_par_saga ON medias (saga_id)",
+    "CREATE INDEX IF NOT EXISTS medias_par_nom_de_serie ON medias (serie)",
     "CREATE INDEX IF NOT EXISTS elements_par_playlist ON elements (playlist, rang)",
     "CREATE INDEX IF NOT EXISTS extraits_par_chemin ON extraits (chemin)",
 )

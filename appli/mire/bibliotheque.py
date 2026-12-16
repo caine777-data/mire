@@ -961,7 +961,16 @@ class Bibliotheque(QObject):
             self._base.execute("UPDATE medias SET vu = 1 WHERE version_de = ? OR chemin = ?", (principale, principale))
         self._base.commit()
         self._rafraichir_media(chemin)
-        accueil.charger_accueil(self)
+        # La position est notée toutes les cinq secondes pendant une lecture : relire tout l'accueil à chaque fois
+        # figeait l'image 0,6 s à 90 000 titres (audit de rapidité 0.65, B1). La carte affichée vient d'être
+        # rafraîchie ; l'accueil n'est relu que si ses rangées changent : titre vu, titre qui entre dans
+        # « Reprendre » ou en sort, ou titre qui n'y est pas déjà en tête (l'ordre suit la dernière lecture).
+        commence = position > SEUIL_REPRISE_S
+        commencait = avant is not None and avant["position"] > SEUIL_REPRISE_S
+        reprise = self.modele_reprendre.chemins()
+        deja_en_tete = bool(reprise) and reprise[0] == chemin
+        if vu or commence != commencait or (commence and not deja_en_tete):
+            accueil.charger_accueil(self)
 
     @Slot(str, result="QVariant")
     def frisePerso(self, filtre: str) -> dict:
@@ -1186,7 +1195,7 @@ class Bibliotheque(QObject):
         if rayon != self._rayon_affiche:
             self._filtres = dict(SANS_FILTRE)       # un filtre ne suit pas d'un rayon à l'autre : il y surprendrait
         self._rayon_affiche, self._recherche, self._serie_ouverte, self._saga_ouverte, self._album_ouvert = rayon, "", "", 0, ""
-        self._recharger()
+        self._recharger_grille()
 
     # --- Filtres du rayon affiché : genre, décennie, pas encore vus ---
 
@@ -1202,7 +1211,7 @@ class Bibliotheque(QObject):
     def filtrer(self, genre: str, decennie: int, non_vus: bool) -> None:
         """Ne garde dans le rayon affiché que ce genre, cette décennie, les titres pas encore vus ("" et 0 : tout)."""
         self._filtres = {"genre": genre, "decennie": decennie, "non_vus": non_vus}
-        self._recharger()
+        self._recharger_grille()
 
     def _conditions_filtres(self) -> tuple[str, list]:
         """Le bout de WHERE des filtres en cours (commence par « AND », ou vide) et ses valeurs."""
@@ -1271,7 +1280,6 @@ class Bibliotheque(QObject):
         schema.refaire_vues(self)
         self._base.commit()
         self._recharger()
-        accueil.charger_accueil(self)
         self._charger_playlists()
         self.profilsChanged.emit()
         # Les chaînes se composent avec les titres visibles : elles sont à refaire.
@@ -1360,7 +1368,7 @@ class Bibliotheque(QObject):
     def montrerSerie(self, serie: str) -> None:
         """Ouvre une série : ses épisodes, dans l'ordre des saisons."""
         self._rayon_affiche, self._recherche, self._serie_ouverte, self._saga_ouverte, self._album_ouvert = RAYON_SERIES, "", serie, 0, ""
-        self._recharger()
+        self._recharger_grille()
 
     def _image_de_serie(self, serie: str) -> str:
         """L'image d'une série : l'affiche posée dans son dossier, sinon la jaquette en ligne, sinon l'image d'un épisode."""
@@ -1430,9 +1438,16 @@ class Bibliotheque(QObject):
     @Slot(str)
     def chercher(self, texte: str) -> None:
         self._rayon_affiche, self._recherche, self._saga_ouverte, self._album_ouvert = "", texte.strip(), 0, ""
-        self._recharger()
+        self._recharger_grille()
 
     def _recharger(self) -> None:
+        """La grille affichée et l'accueil, après un changement des données (parcours, fiche, version, profil)."""
+        self._recharger_grille()
+        accueil.charger_accueil(self)
+
+    def _recharger_grille(self) -> None:
+        """La grille affichée seule : changer de page ne change rien à l'accueil, inutile de le relire
+        (jusqu'à 0,6 s à 90 000 titres, audit de rapidité 0.65, I1)."""
         colonnes = ", ".join(COLONNES)
         if self._recherche:
             lignes = self._base.execute(
@@ -1465,7 +1480,6 @@ class Bibliotheque(QObject):
             if self._rayon_affiche not in RAYONS_SANS_FILM:
                 lignes = versions.avec_sagas(self, lignes)
         self.modele_rayon.charger(lignes)
-        accueil.charger_accueil(self)
 
     def _a_reprendre(self) -> list:
         """Voir accueil.a_reprendre : gardée ici parce que les essais l'appellent."""
@@ -1677,7 +1691,7 @@ class Bibliotheque(QObject):
         """Ouvre un album (carte « album:<dossier> ») : ses pistes, dans l'ordre du disque."""
         self._rayon_affiche, self._recherche, self._saga_ouverte = RAYON_MUSIQUE, "", 0
         self._album_ouvert = carte.removeprefix(albums.PREFIXE)
-        self._recharger()
+        self._recharger_grille()
 
     @Slot(str, result="QVariantMap")
     def ficheAlbum(self, carte: str) -> dict:

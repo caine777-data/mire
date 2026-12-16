@@ -1761,3 +1761,13 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - D-I7, première moitié (constatée par Cédric le 2026-12-16 sur l'installeur de ce run) : après un lancement normal,
   `mire.log` écrit (13 Ko) et `plantage.log` vide. Seconde moitié (plantage provoqué) : aucun moyen de la faire, l'appli
   compilée n'a pas de levier pour planter ; proposé `MIRE_PLANTER=1`, en attente de Cédric.
+
+## 0.65.5 (2026-12-16) : audit de rapidité, actions 1 à 3 (`etudes/AUDIT_RAPIDITE_0.65.md`, non suivi)
+
+- Audit mené sur des bases factices (4 600, 23 000 et 92 000 titres ; scripts dans le scratchpad de la session, à ranger dans `essais/` : action 10). Verdict : rien à gagner sur une petite bibliothèque, gels de 1 à 18 s sur une grande. Dix actions dans l'ordre du rapport ; Cédric a dit « vas-y ».
+- **Index** `medias_par_saga (saga_id)` et `medias_par_nom_de_serie (serie)` (`schema.INDEX`, posés au lancement). `films_de_saga` (une fois par saga) et `_image_de_serie` (une fois par série) lisaient toute la table. Sans `ANALYZE` : avec lui, `etiquettesPerso` et `frisePerso` ralentissaient (vu sur une copie). Pas de numéro de révision : un index de plus ne gêne pas une Mire plus ancienne.
+- **Note de position** (`noterPosition`, toutes les 5 s en lecture) : l'accueil n'est relu que si ses rangées changent (titre vu, entrée ou sortie de « Reprendre », titre pas encore en tête).
+- **Changer de page ne relit plus l'accueil** : `_recharger_grille` (rayon, filtre, série, saga, album, recherche) ; `_recharger` (grille + accueil) reste pour les changements de données.
+- Mesuré, grande base (92 000 titres), slots : Films 3 808 → 58 ms, Séries 3 846 → 72 ms, accueil 592 → 37 ms, note de position 598 → 44 ms. Dans l'appli (`MIRE_CHRONO=1`) : plus aucun gel pendant 50 s de lecture (avant : 0,6 s toutes les 5 s) ; ouvrir un rayon en Canapé 0,4 à 0,5 s (avant 1 à 4 s), Musique 1 s ; première image 5,0 s (avant 5,4 à 6,2).
+- Reste, actions 4 à 10 du rapport : lancement avec plusieurs sources (14,7 s avant la première image avec quatre sources), composition des chaînes sur le fil d'interface (2 s avant la première image), rafales de fiches, recherche à chaque lettre, musique en albums, cache des morceaux, réunion des versions au lancement, banc de rapidité dans le dépôt.
+- 37 essais conformes. NON vérifié : un vrai disque ou NAS (bases factices sans fichiers), la vidéo à l'œil pendant la lecture.

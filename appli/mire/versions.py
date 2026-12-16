@@ -182,7 +182,7 @@ def cartes_de_saga(biblio: "Bibliotheque") -> list[dict]:
 def montrer_saga(biblio: "Bibliotheque", saga_id: int) -> None:
     """Ouvre une saga : ses films, dans l'ordre de sortie. Le rayon affiché reste le même."""
     biblio._recherche, biblio._saga_ouverte = "", saga_id
-    biblio._recharger()
+    biblio._recharger_grille()
 
 
 def fiche_saga(biblio: "Bibliotheque", saga_id: int) -> dict:
