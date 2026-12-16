@@ -1749,7 +1749,7 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
   rend une action que `Principal.finDeTitre` applique), `ligneeRestante`, `ligneeACompleter`, `avecFournee`, `sansLignee`,
   `neigeAuDepart`, `neigeAccrocheALArrivee` (branchées dans `Principal.qml` et `NeigeZapping.qml` par `import "logique.js" as Logique`).
 - L'épisode suivant n'est demandé à la base que quand la décision en a besoin (`episodeApres`, fonction passée en paramètre).
-- Essai `essais/test_logique_qml.py` (49 contrôles) : charge `logique.js` dans un `QJSEngine`, ligne `.pragma library` retirée.
+- Essai `essais/test_logique_qml.py` (44 contrôles) : charge `logique.js` dans un `QJSEngine`, ligne `.pragma library` retirée.
   Piège : sans `QCoreApplication`, `QJSEngine` fait tomber le processus (code 127, aucun message).
   Vérifié qu'il échoue sur une règle volontairement cassée.
 - Vérifié : 37 essais conformes ; à l'écran, carton de l'épisode suivant en fin d'épisode, lignée et volet « À suivre »,
