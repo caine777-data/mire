@@ -41,7 +41,8 @@ Item {
     readonly property var regards: [{ v: "naturelle", t: "Naturelle" }, { v: "cinema", t: "Cinéma" }, { v: "vive", t: "Vive" }, { v: "vieux", t: "Vieux film" }]
 
     property var etats: ({})              // chemin d'une source -> { joignable, hote, mac }, rempli en fil de fond
-    property string messageBibliotheque: ""
+    property string messageBibliotheque: ""   // export et import des playlists : écrit sous leurs boutons
+    property string messageSauvegarde: ""     // sauvegarde et restauration : écrit sous la liste des sauvegardes, en vue du bouton
     // Relue après chaque restauration : la base d'avant y est mise de côté et doit paraître en tête de liste,
     // pour revenir sur une restauration malheureuse sans quitter la page.
     property var sauvegardesAuto: bibliotheque.sauvegardesAuto()
@@ -669,13 +670,14 @@ Item {
                             texte: ligneSauvegarde.aConfirmer ? "Confirmer le retour au " + ligneSauvegarde.modelData.jour : "Revenir au " + ligneSauvegarde.modelData.jour
                             onClique: {
                                 if (!ligneSauvegarde.aConfirmer) { ligneSauvegarde.aConfirmer = true; return }
-                                page.messageBibliotheque = bibliotheque.revenirASauvegarde(ligneSauvegarde.modelData.fichier)
+                                page.messageSauvegarde = bibliotheque.revenirASauvegarde(ligneSauvegarde.modelData.fichier)
                                 ligneSauvegarde.aConfirmer = false
                             }
                         }
                         Bouton { visible: ligneSauvegarde.aConfirmer; texte: "Annuler"; onClique: ligneSauvegarde.aConfirmer = false }
                     }
                 }
+                Note { visible: page.messageSauvegarde !== ""; width: parent.width; color: Jetons.texte; text: page.messageSauvegarde; topPadding: 0.6 * Jetons.u }
                 Rubrique { text: "Plusieurs postes" }
                 Note { width: parent.width; text: "Choisissez un dossier commun (sur votre NAS, par exemple), le même sur chaque poste. Mire y dépose ses positions de lecture et ses playlists à l'ouverture et à la fermeture, et reprend celles des autres postes : un film commencé au salon se reprend au bureau. Chaque poste garde sa propre bibliothèque." }
                 Texte { visible: synchro.dossier !== ""; width: parent.width; color: Jetons.texte2; text: Jetons.cheminNatif(synchro.dossier); elide: Text.ElideMiddle; topPadding: 0.6 * Jetons.u }
@@ -701,8 +703,10 @@ Item {
                     id: choixDossierBibliotheque
                     property string action
                     title: action === "restaurer" ? "Dossier où se trouve la sauvegarde" : action === "exporter" ? "Dossier où écrire les listes" : "Dossier où ranger la sauvegarde"
-                    onAccepted: page.messageBibliotheque = action === "sauvegarder" ? bibliotheque.sauvegarder(selectedFolder)
-                        : action === "restaurer" ? bibliotheque.restaurer(selectedFolder) : bibliotheque.exporterPlaylists(selectedFolder)
+                    onAccepted: {
+                        if (action === "exporter") page.messageBibliotheque = bibliotheque.exporterPlaylists(selectedFolder)
+                        else page.messageSauvegarde = action === "sauvegarder" ? bibliotheque.sauvegarder(selectedFolder) : bibliotheque.restaurer(selectedFolder)
+                    }
                 }
                 FileDialog {
                     id: choixListe

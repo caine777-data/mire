@@ -1594,4 +1594,8 @@ Tout se fait, par lots, maquette validée avant chaque lot à écran. Numéros :
 - **À proposer (conception)** : dans Réglages, Bibliothèque, le message d'une restauration s'écrit tout en bas de la section, sous « Playlists en fichiers » ; on ne le voit pas sans défiler.
 - **Outil d'essai** : dans `MIRE_GESTES`, chaque délai compte depuis le lancement, pas depuis le geste précédent.
 - NON VÉRIFIÉ : le souffle à l'oreille après son arrêt.
-- Prochaine étape : lot 3 (0.61.5, versions et fiches).
+
+## 0.61.5 (2026-12-16) : message de restauration sous la liste des sauvegardes (accord de Cédric)
+
+- Réglages, Bibliothèque : le message d'une sauvegarde, d'une restauration ou d'un retour à une copie du jour s'écrit sous la liste des sauvegardes (`messageSauvegarde`), là où l'on vient de cliquer. Export et import des playlists gardent le leur sous leurs boutons (`messageBibliotheque`). Vu à l'écran après un retour à une copie du jour.
+- Prochaine étape : lot 3 (0.61.6, versions et fiches).
