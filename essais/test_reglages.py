@@ -91,7 +91,10 @@ def essayer_regards() -> None:
 
 def essayer_mpv() -> None:
     refus = []
-    lecteur = mpv.MPV(vo="null", ao="null", log_handler=lambda niveau, _source, texte: refus.append(texte.strip()) if niveau in ("error", "fatal") else None)
+    # Les plaintes du décodeur vidéo (« h264: mmco: unref short failure », vues une fois sur une série complète,
+    # machine chargée) disent un accroc de l'échantillon pendant que mpv relance sa chaîne, pas un réglage refusé.
+    lecteur = mpv.MPV(vo="null", ao="null", log_handler=lambda niveau, source, texte: refus.append(texte.strip())
+                      if niveau in ("error", "fatal") and not str(source).startswith("ffmpeg/video") else None)
     lecteur.loop_file = "inf"
     lecteur.play(str(ECHANTILLON))
     lecteur.wait_until_playing(timeout=15)

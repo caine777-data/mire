@@ -593,8 +593,11 @@ class LecteurMpv(QQuickFramebufferObject):
         self.mpv.speed = VITESSE_NORMALE
         self.vitesseChanged.emit()
         self.mpv["start"] = f"{self._reprise_s:.1f}" if self._reprise_s > 0 else "none"
-        self.mpv.pause = False
         self.mpv.play(self._chemin)
+        # Après le chargement demandé, pas avant : avec keep-open, un titre arrivé au bout laisse mpv en pause
+        # interne (la propriété « pause » se lit pourtant « non ») et le titre suivant démarrait figé à 0:00.
+        # Remettre la pause à non avant le chargement ne suffit pas (vérifié sur mpv seul le 2026-12-16).
+        self.mpv.pause = False
 
     @Slot()
     def basculerPause(self) -> None:

@@ -784,8 +784,9 @@ ApplicationWindow {
         else boutons[Math.max(0, Math.min(boutons.length - 1, rang + pas))].forceActiveFocus()
     }
     function retourLecteur() {
-        if (episodePropose !== "") { arreterLecture(); return }
+        // Le panneau « fin après N épisodes » se ferme d'abord, même pendant l'annonce de l'épisode suivant.
         if (choixFinOuvert) { choixFinOuvert = false; prendreBarre(habillage.boutonFin); return }
+        if (episodePropose !== "") { arreterLecture(); return }
         if (voletReglages.visible) { voletReglages.visible = false; prendreBarre(habillage.boutonImageSon); return }
         if (voletSuite.visible) { voletSuite.ouvert = false; prendreBarre(habillage.boutonSoiree); return }
         // Premier appui : la barre vient, focus sur « Retour ». Un second appui, focus resté là, arrête la lecture.
@@ -1002,7 +1003,12 @@ ApplicationWindow {
     // Les autres raccourcis de la page portent !suiteSurPage : deux raccourcis actifs sur une même touche s'annulent.
     readonly property bool suiteSurPage: voletSuite.visible && !videoOuverte
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.suiteSurPage && !fenetre.aideOuverte && !fenetre.voileOuvert && !saisie.activeFocus
-        onActivated: voletSuite.ouvert = false }
+        onActivated: fenetre.fermerSuiteSurPage() }
+    // En Canapé, le focus était dans le volet : il revient au contenu de la page, sinon plus rien ne l'a.
+    function fermerSuiteSurPage() {
+        voletSuite.ouvert = false
+        if (Jetons.canape) Qt.callLater(fenetre.entrerContenu)
+    }
     // « Fichiers à vérifier » : Échap (et Retour arrière en Canapé) rend la page des réglages.
     Shortcut { sequences: Jetons.canape ? ["Escape", "Backspace"] : ["Escape"]
         enabled: pageReglages.visible && pageReglages.aVerifierOuvert && !fenetre.suiteSurPage && !fenetre.aideOuverte && !fenetre.voileOuvert
@@ -1371,7 +1377,8 @@ ApplicationWindow {
                 Titre { id: titreSuite; anchors.verticalCenter: parent.verticalCenter; text: "À suivre"; bottomPadding: 0.2 * Jetons.u }
                 // Sur la page, rien d'autre ne referme le volet que ce bouton, Échap ou un second appui sur « À suivre ».
                 Bouton { id: fermerSuite; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                         texte: "Fermer"; onClique: voletSuite.ouvert = false }
+                         texte: "Fermer"
+                         onClique: fenetre.videoOuverte ? voletSuite.ouvert = false : fenetre.fermerSuiteSurPage() }
             }
             Row {
                 visible: fenetre.ligneeEnRoute

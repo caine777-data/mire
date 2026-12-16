@@ -1557,6 +1557,16 @@ Tout se fait, par lots, maquette validée avant chaque lot à écran. Numéros :
 - **Fin d'épisode** : pas de cartouche « En pause » ni d'horloge pendant l'annonce de l'épisode suivant, la mire de fin ou l'écran éteint (`HabillageLecteur.pauseLongue`). Vu à l'écran en Bureau.
 - **Fermer les volets** : volet « À suivre » posé sur la page (pendant un morceau) : bouton « Fermer », Échap et Retour arrière (`suiteSurPage`, les raccourcis de la page se taisent pendant ce temps). « Fichiers à vérifier » : Échap rend les Réglages. Panneau « fin après N épisodes » : Échap (Bureau) ou Retour (Canapé) le ferme sans arrêter la lecture. Vus à l'écran : Fermer et Échap du volet, Échap de « Fichiers à vérifier ». NON vu : le panneau de fin, le mode Canapé.
 - **Vérifié** : 33 essais conformes sur 33.
-- **Défaut trouvé, déjà présent en 0.61.0, non corrigé** : l'épisode lancé par l'annonce (décompte fini) reste en pause à 0:00 (vu deux fois sur une série de deux épisodes fabriqués, en Bureau). Cause pas cherchée.
-- **Outil d'essai** : le premier clic simulé après le lancement se perd (il faut cliquer deux fois) ; pas de `photo` pendant une vidéo, prendre `MIRE_CAPTURE` avec `MIRE_DELAI_CAPTURE`.
-- Prochaine étape : lot 2 (0.61.2, la base et les grandes bibliothèques).
+- **Défaut trouvé, déjà présent en 0.61.0** : l'épisode lancé par l'annonce reste en pause à 0:00. Corrigé en 0.61.2.
+- **Outil d'essai** : pas de `photo` pendant une vidéo, prendre `MIRE_CAPTURE` avec `MIRE_DELAI_CAPTURE`.
+
+## 0.61.2 (2026-12-16) : épisode suivant figé, contrôles du lot 1
+
+- **Épisode suivant qui restait en pause à 0:00** (présent en 0.61.0) : avec `keep-open`, mpv garde une pause interne quand un titre est au bout, alors que la propriété `pause` se lit « non ». Remettre la pause à non avant `play` ne suffit pas ; `lecteur._ouvrir_maintenant` la remet APRÈS. Reproduit sur mpv seul, puis dans Mire. Nouvel essai `essais/test_enchainement.py` (sons fabriqués par mpv, sans échantillon) : échoue sans le correctif, passe avec. Vu à l'écran : l'épisode 2 joue après le décompte.
+- **Volet « À suivre » en Canapé** : fermé par Retour, le focus revient au contenu de la page (`fermerSuiteSurPage`), il se perdait.
+- **Panneau « fin après N épisodes »** : Retour le ferme avant d'arrêter la lecture, même pendant l'annonce de l'épisode suivant.
+- **`test_reglages.py`** : n'échoue plus sur une plainte du décodeur vidéo de l'échantillon (source `ffmpeg/video`, « mmco: unref short failure », vue une fois) ; seuls les refus de réglages comptent.
+- **Vu à l'écran** (gestes simulés) : Bureau, panneau de fin ouvert puis fermé par Échap sans arrêter l'épisode ; Canapé, Retour arrière ferme « Fichiers à vérifier » et le volet « À suivre » (focus sur la première carte), panneau de fin ouvert à la télécommande et fermé par Retour (focus rendu au bouton). 34 essais conformes sur 34.
+- **Vu en passant, déjà connu** : en Canapé, la barre claire de la musique se chevauche (titre sous « Précédent », temps sous « À suivre ») : c'est G-B1/G-B2, lot 6. Le premier « clic perdu » des essais d'écran était un clic tombé sur l'image (il met en pause ou referme le volet) : pas un défaut.
+- Numéros du plan décalés d'un cran : lot 2 = 0.61.3, lot 3 = 0.61.4.
+- Prochaine étape : lot 2 (0.61.3, la base et les grandes bibliothèques).
