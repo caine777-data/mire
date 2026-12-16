@@ -162,7 +162,9 @@ Item {
             color: Jetons.texte2
             taille: (Jetons.canape ? 1 : 0.87) * Jetons.u
             text: carte.avance > 0 ? "reste " + Jetons.duree(carte.duree * (1 - carte.avance))
-                : carte.duree > 0 ? [carte.sousTitre, Jetons.duree(carte.duree)].filter(Boolean).join(" · ") : carte.sousTitre
+                // Un film à versions dit « 3 versions » sans durée : chaque version a la sienne, et la ligne se coupait.
+                : carte.duree > 0 && !/ \d+ versions$/.test(carte.sousTitre) ? [carte.sousTitre, Jetons.duree(carte.duree)].filter(Boolean).join(" · ")
+                : carte.sousTitre
         }
     }
     Rectangle {

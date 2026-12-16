@@ -84,6 +84,13 @@ _ILLISIBLE = re.compile(r"^(?:film|movie|video|sample|(?:vts|title|cd|part|disc|
 MOT_COMMUN_MIN = 3          # lettres : en dessous, deux noms qui partagent un mot ne se ressemblent pas pour autant
 
 
+def normaliser(titre: str) -> str:
+    """Titre réduit à ses lettres et chiffres, sans accents ni majuscules, pour comparer deux écritures."""
+    # « & » vaut « et » : TMDB écrit « Astérix & Obélix », les fichiers « Asterix et Obelix ».
+    sans_accents = "".join(c for c in unicodedata.normalize("NFD", titre.replace("&", " et ")) if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", sans_accents.casefold()).split())
+
+
 @dataclass
 class Identite:
     """Ce qu'on a compris d'un nom de fichier."""

@@ -62,12 +62,14 @@ SANS_FILTRE = {"genre": "", "decennie": 0, "non_vus": False}
 # 3 : aucune reprise de données. Le numéro marque une base qui a reçu les colonnes et la table arrivées de la 0.52 à
 #     la 0.61 (bonus, sagas, versions, constats, journal des lectures) : une Mire d'avant la 0.61.3 la refuse,
 #     au lieu de l'ouvrir sans les comprendre.
+# 4 : colonne « version_a_part » (0.61.6), aucune reprise de données.
 # Tout changement à venir du schéma ou des données doit prendre le numéro suivant : c'est aussi ce numéro qui
 # empêche une Mire plus ancienne d'ouvrir une base qu'elle ne comprend pas.
 REVISION_ANNEE_DES_SERIES = 1
 REVISION_DATES_DES_VIDEOS_PERSO = 2
 REVISION_SCHEMA_0_61 = 3
-REVISION_COURANTE = REVISION_SCHEMA_0_61
+REVISION_VERSIONS_A_PART = 4
+REVISION_COURANTE = REVISION_VERSIONS_A_PART
 # Les résultats des travaux de fond (sondes, écoute, fiches) arrivent un par un, parfois par centaines. Valider la base
 # à chacun, c'est une écriture forcée sur le disque à chaque fois, sur le fil d'interface : on les valide par paquets.
 # En cas de plantage, on perd au plus ce délai de résultats, que le lancement suivant refait.
@@ -173,8 +175,10 @@ COLONNES_AJOUTEES = {
     "sortie": "TEXT NOT NULL DEFAULT ''",
     # Versions d'un film (voir sagas.py). « version_de » : chemin de la version principale, vide pour elle et pour un
     # film ordinaire. « version_choisie » : 1 sur celle que l'utilisateur a choisie. « versions » : sur la principale,
-    # le nombre de versions (0 pour un film ordinaire).
+    # le nombre de versions (0 pour un film ordinaire). « version_a_part » : 1 sur un fichier que l'utilisateur a sorti
+    # du groupe (« Ce n'est pas le même film ») ; il garde sa carte, même s'il partage la fiche d'un autre.
     "version_de": "TEXT NOT NULL DEFAULT ''", "version_choisie": "INTEGER NOT NULL DEFAULT 0", "versions": "INTEGER NOT NULL DEFAULT 0",
+    "version_a_part": "INTEGER NOT NULL DEFAULT 0",
     # Ce qui cloche dans le fichier (voir constats.py). « constat » : NULL tant que la sonde ne l'a pas relevé, vide
     # quand il n'y a rien à dire. « coupe_a » : position où une lecture s'est arrêtée avant la fin annoncée.
     # « constats_ignores » : ceux que l'utilisateur a écartés, tant que le fichier garde sa taille.
@@ -541,7 +545,8 @@ class Bibliotheque(QObject):
         """
         reprises = ((REVISION_ANNEE_DES_SERIES, self._redemander_annee_des_series),
                     (REVISION_DATES_DES_VIDEOS_PERSO, self._dater_videos_perso),
-                    (REVISION_SCHEMA_0_61, lambda: None))
+                    (REVISION_SCHEMA_0_61, lambda: None),
+                    (REVISION_VERSIONS_A_PART, lambda: None))
         revision = self._base.execute("PRAGMA user_version").fetchone()[0]
         for numero, reprise in reprises:
             if revision >= numero:
@@ -1326,7 +1331,9 @@ class Bibliotheque(QObject):
     # --- Versions d'un film et sagas (voir sagas.py) ---
 
     def _reunir_versions(self, fiches_tmdb: tuple[int, ...] = ()) -> bool:
-        """Réunit les fichiers d'un même film (même fiche TMDB, même rayon) : un seul garde sa carte.
+        """Réunit les fichiers d'un même film (même fiche TMDB, même rayon, noms qui concordent) : un seul garde sa carte.
+
+        La fiche seule ne suffit pas : une fiche fausse cacherait un film derrière un autre (voir sagas.regrouper).
 
         Refait à chaque passage, pour ces fiches ou pour toutes : un fichier disparu, une fiche corrigée ou une
         version choisie changent la donne. « Vu » vaut pour le film entier. Une playlist qui tenait une version
@@ -1337,13 +1344,13 @@ class Bibliotheque(QObject):
             f"SELECT chemin, version_de, versions FROM medias WHERE (version_de != '' OR versions > 0){cible}", fiches_tmdb)}
         groupes: dict[tuple[int, str], list[dict]] = {}
         for film in self._base.execute(
-                f"SELECT chemin, fiche_id, rayon, taille, vu, version_choisie AS choisie FROM medias WHERE {A_FICHES_DE_FILM} "
+                f"SELECT chemin, fiche_id, rayon, taille, vu, version_choisie AS choisie, version_a_part AS a_part FROM medias WHERE {A_FICHES_DE_FILM} "
                 f"AND fiche_id > 0 AND fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND absent_depuis = 0 AND bonus_de = ''{cible}",
                 fiches_tmdb):
             if sagas.peut_etre_une_version(film["chemin"]):
                 groupes.setdefault((film["fiche_id"], film["rayon"]), []).append(dict(film))
         apres: dict[str, tuple[str, int]] = {}
-        for versions in groupes.values():
+        for versions in (groupe for fiche in groupes.values() for groupe in sagas.regrouper(fiche)):
             if len(versions) < 2:
                 continue
             principale = sagas.principale(versions)
@@ -1380,12 +1387,26 @@ class Bibliotheque(QObject):
     @Slot(str)
     def choisirVersion(self, chemin: str) -> None:
         """Retient cette version du film : c'est elle que « Lire » lance désormais, et sa carte qui se montre."""
-        film = self._base.execute("SELECT fiche_id, rayon FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        film = self._base.execute("SELECT fiche_id, version_de FROM medias WHERE chemin = ?", (chemin,)).fetchone()
         if film is None or not film["fiche_id"]:
             return
-        self._base.execute("UPDATE medias SET version_choisie = (chemin = ?) WHERE fiche_id = ? AND rayon = ?",
-                           (chemin, film["fiche_id"], film["rayon"]))
-        self._reunir_versions((film["fiche_id"],))
+        # Seulement dans son groupe : deux films séparés qui partagent une fiche gardent chacun leur choix.
+        principale = film["version_de"] or chemin
+        self._base.execute("UPDATE medias SET version_choisie = (chemin = ?) WHERE chemin = ? OR version_de = ?",
+                           (chemin, principale, principale))
+        self._apres_versions(film["fiche_id"])
+
+    @Slot(str)
+    def separerVersion(self, chemin: str) -> None:
+        """« Ce n'est pas le même film » : ce fichier quitte le groupe de versions et retrouve sa propre carte."""
+        film = self._base.execute("SELECT fiche_id FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        if film is None or not film["fiche_id"]:
+            return
+        self._base.execute("UPDATE medias SET version_a_part = 1, version_choisie = 0 WHERE chemin = ?", (chemin,))
+        self._apres_versions(film["fiche_id"])
+
+    def _apres_versions(self, fiche_tmdb: int) -> None:
+        self._reunir_versions((fiche_tmdb,))
         self._base.commit()
         self._recharger()
         self._charger_playlists()

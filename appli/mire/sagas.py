@@ -9,7 +9,7 @@ base ; ce module décide seulement qui va avec qui, dans quel ordre, et comment 
 
 from pathlib import Path
 
-from mire.noms import definition_de, edition_de, est_une_partie
+from mire.noms import analyser, definition_de, edition_de, est_une_partie, normaliser
 
 PREFIXE = "saga:"             # « chemin » d'une carte qui représente une saga entière
 FILMS_MIN = 2                 # en dessous, un film reste une carte ordinaire : une saga d'un seul film n'apprend rien
@@ -44,6 +44,45 @@ def cle_de_sortie(film: dict) -> tuple:
 def peut_etre_une_version(chemin: str) -> bool:
     """Faux pour un morceau de film (« Partie 1 », « CD2 ») : il garde sa carte."""
     return not est_une_partie(Path(chemin).stem)
+
+
+def identite_du_fichier(chemin: str) -> tuple[str, int]:
+    """Titre normalisé et année (0 si absente) lus dans le nom du fichier, à défaut dans son dossier."""
+    fichier = Path(chemin)
+    identite = analyser(fichier.stem, tuple(dossier.name for dossier in fichier.parents if dossier.name)[:2])
+    return normaliser(identite.titre), identite.annee or 0
+
+
+def meme_film(a: tuple[str, int], b: tuple[str, int]) -> bool:
+    """Deux fichiers rapprochés de la même fiche TMDB sont-ils vraiment le même film ? D'après leurs noms seulement.
+
+    Une fiche fausse (environ un rapprochement sur cinquante) ne doit pas cacher un film derrière un autre (audit 0.61, I6).
+    Même année annoncée par les deux noms : oui. Années différentes : non (« King Kong 1933 » et « King Kong 2005 »).
+    Une année manque : le titre doit être le même (« atlantide » et « Atlantis 2001 » restent deux films).
+    """
+    (titre_a, annee_a), (titre_b, annee_b) = a, b
+    if annee_a and annee_b:
+        return annee_a == annee_b
+    return bool(titre_a) and titre_a == titre_b
+
+
+def regrouper(fichiers: list[dict]) -> list[list[dict]]:
+    """Partage les fichiers d'une même fiche en groupes de versions (chacun : chemin, a_part).
+
+    Un fichier relie un groupe dès qu'il est le même film qu'un de ses membres. Un fichier mis « à part » par
+    l'utilisateur (« Ce n'est pas le même film ») reste seul. Les groupes d'un seul fichier sont rendus aussi.
+    """
+    groupes: list[list[dict]] = []
+    identites: dict[str, tuple[str, int]] = {}
+    for fichier in sorted(fichiers, key=lambda f: f["chemin"]):
+        if fichier["a_part"]:
+            groupes.append([fichier])
+            continue
+        identite = identites[fichier["chemin"]] = identite_du_fichier(fichier["chemin"])
+        lies = [g for g in groupes if not g[0]["a_part"] and any(meme_film(identite, identites[f["chemin"]]) for f in g)]
+        nouveau = [fichier] + [f for g in lies for f in g]
+        groupes = [g for g in groupes if all(g is not lie for lie in lies)] + [nouveau]
+    return groupes
 
 
 def principale(versions: list[dict]) -> str:

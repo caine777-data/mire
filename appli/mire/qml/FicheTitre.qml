@@ -27,6 +27,7 @@ Item {
     property var f: ({})                 // ce que rend bibliotheque.fiche
     property bool enLigne: false         // la fiche de ce titre peut venir de TMDB
     property bool choix: false           // panneau « Ce n'est pas le bon film » ouvert
+    property bool separation: false      // « Ce n'est pas le même film » : on désigne la version qui n'est pas ce film
     readonly property var rayon: Jetons.rayon(f.rayon || "Films")
     readonly property bool aUneFiche: f.ficheEtat === etatTrouvee || f.ficheEtat === etatChoisie
     readonly property string meta: [f.annee > 0 ? String(f.annee) : "", f.duree > 0 ? Jetons.duree(f.duree) : "", f.genres || "",
@@ -46,6 +47,7 @@ Item {
     }
     onCheminChanged: {
         choix = false
+        separation = false
         relire()
         if (chemin) boutonLire.forceActiveFocus()
     }
@@ -155,22 +157,90 @@ Item {
                         // --- Versions du film : celle qui est lue, et de quoi en retenir une autre ---
                         Texte { visible: page.versions.length > 0; color: Jetons.texte2; text: "Version"; height: 2.9 * Jetons.u; verticalAlignment: Text.AlignVCenter }
                         Flow {
+                            id: listeVersions
                             visible: page.versions.length > 0
                             width: parent.width - 11 * Jetons.u
                             spacing: 0.6 * Jetons.u
+                            // La version lue au style des Choix (fond, filet blanc, « lue » en gras) : le blanc plein reste au focus.
+                            // Le détail tient sur deux lignes : montage, puis durée, définition et poids, qui servent à choisir.
                             Repeater {
                                 model: page.versions
-                                Bouton {
+                                Rectangle {
+                                    id: caseVersion
                                     required property var modelData
-                                    // Montage, durée, définition, poids : ce qui permet de choisir. Sans rien de tout cela, le nom du fichier.
-                                    readonly property string detail: [modelData.edition, modelData.duree > 0 ? Jetons.duree(modelData.duree) : "",
-                                                                      modelData.definition, modelData.poids].filter(Boolean).join(" · ") || modelData.fichier
-                                    principal: modelData.choisie
-                                    largeurMax: parent.width
-                                    texte: detail
-                                    Accessible.name: detail + (modelData.choisie ? ", version lue" : "")
-                                    onClique: if (!modelData.choisie) page.versionChoisie(modelData.chemin)
+                                    readonly property bool lue: modelData.choisie
+                                    readonly property string ligne1: (modelData.edition || modelData.fichier) + (lue ? " · lue" : "")
+                                    readonly property string ligne2: [modelData.duree > 0 ? Jetons.duree(modelData.duree) : "",
+                                                                      modelData.definition, modelData.poids].filter(Boolean).join(" · ")
+                                    // En séparation, la version lue n'est pas à désigner : c'est elle, ce film.
+                                    readonly property bool actionnable: !lue
+                                    width: Math.min(listeVersions.width, Math.max(texte1.implicitWidth, texte2.implicitWidth) + 1.6 * Jetons.u)
+                                    height: colonne.implicitHeight + 0.9 * Jetons.u
+                                    activeFocusOnTab: actionnable
+                                    color: activeFocus ? Jetons.crete : lue || (actionnable && survolVersion.hovered) ? Jetons.surface2 : "transparent"
+                                    border.width: 1
+                                    border.color: activeFocus || lue ? Jetons.crete : page.separation && actionnable ? Jetons.texte2 : Jetons.trait
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: ligne1 + ", " + ligne2 + (page.separation && actionnable ? ", n'est pas ce film" : "")
+                                    Accessible.onPressAction: caseVersion.activer()
+                                    function activer() {
+                                        if (!actionnable) return
+                                        if (page.separation) {
+                                            bibliotheque.separerVersion(modelData.chemin)
+                                            page.separation = false
+                                            page.relire()
+                                            page.reprendreFocus()
+                                        } else {
+                                            page.versionChoisie(modelData.chemin)
+                                        }
+                                    }
+                                    Column {
+                                        id: colonne
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        x: 0.8 * Jetons.u
+                                        width: parent.width - 1.6 * Jetons.u
+                                        Texte {
+                                            id: texte1
+                                            width: parent.width
+                                            elide: Text.ElideRight
+                                            text: caseVersion.ligne1
+                                            graisse: caseVersion.lue ? 700 : 500
+                                            color: caseVersion.activeFocus ? Jetons.fond : Jetons.texte
+                                        }
+                                        Texte {
+                                            id: texte2
+                                            visible: text !== ""
+                                            width: parent.width
+                                            elide: Text.ElideRight
+                                            text: caseVersion.ligne2
+                                            taille: 0.87 * Jetons.u
+                                            color: caseVersion.activeFocus ? Jetons.fond : Jetons.texte2
+                                        }
+                                    }
+                                    HoverHandler { id: survolVersion; cursorShape: caseVersion.actionnable ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                                    TapHandler { onTapped: caseVersion.activer() }
+                                    Keys.onReturnPressed: activer()
+                                    Keys.onEnterPressed: activer()
+                                    Keys.onSpacePressed: activer()
                                 }
+                            }
+                        }
+                        // Une fiche en ligne fausse peut réunir deux films différents : on sort le mauvais fichier du groupe.
+                        Item { visible: page.versions.length > 0; width: 1; height: 1 }
+                        Flow {
+                            visible: page.versions.length > 0
+                            width: parent.width - 11 * Jetons.u
+                            spacing: 0.6 * Jetons.u
+                            Texte {
+                                visible: page.separation
+                                height: 2.9 * Jetons.u
+                                verticalAlignment: Text.AlignVCenter
+                                color: Jetons.texte2
+                                text: "Choisissez le fichier qui n'est pas ce film."
+                            }
+                            Bouton {
+                                texte: page.separation ? "Annuler" : "Ce n'est pas le même film"
+                                onClique: page.separation = !page.separation
                             }
                         }
                         Texte { color: Jetons.texte2; text: "Emplacement" }

@@ -1598,4 +1598,16 @@ Tout se fait, par lots, maquette validée avant chaque lot à écran. Numéros :
 ## 0.61.5 (2026-12-16) : message de restauration sous la liste des sauvegardes (accord de Cédric)
 
 - Réglages, Bibliothèque : le message d'une sauvegarde, d'une restauration ou d'un retour à une copie du jour s'écrit sous la liste des sauvegardes (`messageSauvegarde`), là où l'on vient de cliquer. Export et import des playlists gardent le leur sous leurs boutons (`messageBibliotheque`). Vu à l'écran après un retour à une copie du jour.
-- Prochaine étape : lot 3 (0.61.6, versions et fiches).
+
+## 0.61.6 (2026-12-16) : lot 3 des corrections, versions et fiches
+
+- **Versions réunies seulement si les noms concordent** (audit développeur I6, décision 1 de Cédric). `sagas.identite_du_fichier` (titre normalisé et année lus dans le nom, à défaut dans les deux dossiers au-dessus), `sagas.meme_film` (même année : oui ; années différentes : non ; une année manque : même titre exigé), `sagas.regrouper` (groupes par fiche, puis par concordance). Deux films rapprochés à tort de la même fiche gardent chacun leur carte (« King Kong 1933 » et « 2005 », « atlantide » et « Atlantis 2001 »).
+- **« Ce n'est pas le même film »** sous la ligne Version de la page d'un film : un appui passe en mode désignation (« Choisissez le fichier qui n'est pas ce film. », « Annuler »), un appui sur une version non lue la sort du groupe (`Bibliotheque.separerVersion`, colonne `version_a_part`, qui la garde à part aux passages suivants). Choisir une version ne touche plus que son groupe (`choisirVersion`).
+- **Révision 4** de la base (`REVISION_VERSIONS_A_PART`, sans reprise de données) : la colonne `version_a_part`. Une Mire d'avant la 0.61.6 refuse désormais la base. Prochain changement de schéma : numéro 5.
+- **`normaliser` déplacée de `fiches.py` dans `noms.py`** (fiches la réexporte) : `sagas.py` en a besoin, et l'importer de `fiches.py` faisait un import circulaire.
+- **Ligne Version au style des `Choix`** (audit designer I1) : version lue sur fond `surface2`, filet blanc, « · lue » en gras ; blanc plein au focus seulement ; détail sur deux lignes (montage, puis durée, définition, poids), entier en Canapé. Planche : `etudes/versions_0.61.6.jpg` (non suivie), **soumise à Cédric**.
+- **Carte d'un film à versions** : « 1982 · 3 versions », sans la durée (audit designer C4).
+- Essais : `test_sagas.py` (règle de concordance, King Kong, Atlantide, séparation tenue après un nouveau passage). 35 conformes sur 35. Vu à l'écran : carte, page en Bureau, mode « Ce n'est pas le même film » et séparation par clics, page en Canapé aux flèches.
+- NON FAIT : la mesure sur une copie des noms du NAS prévue au plan (les NAS restent hors d'atteinte pour ces corrections) ; le mouvement inverse (remettre un fichier séparé dans le groupe) n'existe pas, sauf à corriger sa fiche.
+- Limite : deux fichiers d'un même film nommés sans année et sous deux titres différents (« Blade Runner » et « Blade Runner Final Cut » sans année ni édition reconnue) ne sont plus réunis ; ils gardent deux cartes.
+- Prochaine étape : lot 4 (0.62.0, la langue de Mire).

@@ -25,7 +25,6 @@ import queue
 import re
 import threading
 import time
-import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -33,6 +32,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal, Slot
 
+from .noms import normaliser  # noqa: F401  (déplacée dans noms.py : sagas.py s'en sert sans dépendre d'ici)
 from .bibliotheque import FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE, PREFIXE_SERIE, Bibliotheque
 from .reseau_tls import contexte_tls
 from .reglages import Reglages
@@ -95,13 +95,6 @@ def lire_cle() -> str:
         return fichier.read_text(encoding="utf-8-sig").strip()      # « -sig » : tolère la marque que PowerShell pose parfois en tête
     except OSError:
         return ""
-
-
-def normaliser(titre: str) -> str:
-    """Titre réduit à ses lettres et chiffres, sans accents ni majuscules, pour comparer deux écritures."""
-    # « & » vaut « et » : TMDB écrit « Astérix & Obélix », les fichiers « Asterix et Obelix ».
-    sans_accents = "".join(c for c in unicodedata.normalize("NFD", titre.replace("&", " et ")) if not unicodedata.combining(c))
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", sans_accents.casefold()).split())
 
 
 def _proche(cherche: str, trouve: str) -> bool:

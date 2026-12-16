@@ -33,6 +33,12 @@ BLADE_FINAL = "D:\\Films\\Blade.Runner.1982.Final.Cut.2160p.mkv"
 BLADE_DC = "D:\\Films\\Blade.Runner.1982.DC.720p.mkv"
 VENT_1 = "D:\\Films\\Autant en emporte le vent Partie 1 1939.mkv"
 VENT_2 = "D:\\Films\\Autant en emporte le vent Partie 2 1939.mkv"
+# Fiches fausses (audit 0.61, I6) : deux films différents rapprochés de la même fiche TMDB.
+KONG_1933 = "D:\\Films\\King.Kong.1933.mkv"
+KONG_2005 = "D:\\Films\\King.Kong.2005.1080p.mkv"
+ATLANTIDE = "D:\\Films\\atlantide.avi"
+ATLANTIS = "D:\\Films\\Atlantis.2001.mkv"
+ATLANTIS_HD = "D:\\Films\\Atlantis (2001) 1080p.mkv"
 SAMEDI = date(2026, 12, 19)
 HEURE_S = 3600
 echecs: list[str] = []
@@ -112,6 +118,28 @@ def essais_des_versions(biblio: Bibliotheque) -> None:
     controler("... et il n'en reste que deux", len(biblio.versionsDe(BLADE_FINAL)) == 2)
 
 
+def essais_des_fiches_fausses(biblio: Bibliotheque) -> None:
+    controler("noms : même année, même film ; années différentes, deux films",
+              sagas.meme_film(("blade runner", 1982), ("blade runner", 1982)) and not sagas.meme_film(("king kong", 1933), ("king kong", 2005)))
+    controler("noms : sans année, le titre doit être le même",
+              sagas.meme_film(("alien", 0), ("alien", 1979)) and not sagas.meme_film(("atlantide", 0), ("atlantis", 2001)))
+    ranger(biblio, KONG_1933, "King Kong", 244)
+    ranger(biblio, KONG_2005, "King Kong", 244)
+    ranger(biblio, ATLANTIDE, "Atlantide", 10865)
+    ranger(biblio, ATLANTIS, "Atlantide, l'empire perdu", 10865, taille=3000)
+    ranger(biblio, ATLANTIS_HD, "Atlantide, l'empire perdu", 10865, taille=5000)
+    biblio.montrerRayon(RAYON_FILMS)
+    rayon = biblio.cheminsRayon()
+    controler("même fiche, années différentes dans le nom : deux cartes", KONG_1933 in rayon and KONG_2005 in rayon)
+    controler("« atlantide » sans année garde sa carte, les deux « Atlantis 2001 » n'en font qu'une",
+              ATLANTIDE in rayon and [c for c in rayon if "Atlantis" in c] == [ATLANTIS_HD] and len(biblio.versionsDe(ATLANTIS_HD)) == 2)
+    biblio.separerVersion(ATLANTIS)
+    rayon = biblio.cheminsRayon()
+    controler("« Ce n'est pas le même film » : le fichier retrouve sa carte", ATLANTIS in rayon and ATLANTIS_HD in rayon and biblio.versionsDe(ATLANTIS_HD) == [])
+    biblio._reunir_versions()
+    controler("... et le reste après un nouveau passage", ATLANTIS in biblio.cheminsRayon())
+
+
 def essais_des_sagas(biblio: Bibliotheque) -> None:
     ranger(biblio, ALIEN_3, "Alien³", 8077)
     ranger(biblio, ALIEN, "Alien", 348)
@@ -176,6 +204,7 @@ def main() -> int:
     biblio = Bibliotheque(racine / "donnees")
     essais_des_noms()
     essais_des_versions(biblio)
+    essais_des_fiches_fausses(biblio)
     essais_des_sagas(biblio)
     essais_du_marathon()
     biblio.fermer()
