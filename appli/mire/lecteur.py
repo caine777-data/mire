@@ -21,6 +21,7 @@ from PySide6.QtOpenGL import QOpenGLFramebufferObject
 from PySide6.QtQuick import QQuickFramebufferObject
 
 from mire import constats, generiques, niveaux
+from mire.guide import FOND_MORCEAUX_MAX
 from mire.reglages_mpv import a_besoin_d_ombrage, couper_ytdl, options_mpv, regard_effectif, texte_ombrage
 
 # Ombrages écrits à la demande (un petit fichier par regard). Dossier temporaire : rien à sauvegarder.
@@ -53,9 +54,6 @@ NOTE_D_ESSAI = "av://lavfi:sine=frequency=440:duration=2"
 SOUFFLE_DE_NEIGE = "av://lavfi:anoisesrc=color=white:amplitude=0.12,highpass=f=900"
 # Fond sonore du Guide (chaîne 0) : une part du volume de Mire, pour qu'on puisse parler par-dessus en lisant la grille.
 PART_VOLUME_FOND = 0.35
-# Au-delà, la liste du fond ne gagne rien (le Guide ne reste pas ouvert des heures) et chaque morceau ajouté
-# est une commande de plus envoyée à mpv depuis le fil d'interface.
-FOND_MORCEAUX_MAX = 40
 
 class RenduMpv(QQuickFramebufferObject.Renderer):
     """Dessine l'image mpv dans le tampon de l'élément. Vit dans le fil de rendu."""

@@ -28,6 +28,10 @@ DUREE_SOIREE_MIN = 150
 # Fond sonore : la station d'ambiance « Détente » (jazz, blues, classique, folk, reggae).
 # Une station qui n'a pas assez de morceaux n'existe pas (stations.MORCEAUX_MIN) : le Guide est alors muet.
 CLE_FOND = "ambiance:Détente"
+# Au-delà, la liste du fond ne gagne rien (le Guide ne reste pas ouvert des heures) : chaque morceau de plus est
+# une commande envoyée à mpv depuis le fil d'interface, et une variable de plus dans la requête de fondDuGuide,
+# qui dépassait la limite de SQLite (32 766) vers 70 000 morceaux (audit 0.61, I3).
+FOND_MORCEAUX_MAX = 40
 
 
 def voisine(numeros: list[int], numero: int, pas: int) -> int:
@@ -88,7 +92,8 @@ def chemins_du_fond(morceaux: list[dict], maintenant: float, hasard: random.Rand
     morceaux : ceux que bibliotheque.py passe aux stations (chemin, genres, annee, vu, lectures, lu_le).
     `stations.chemins_de` rend les morceaux d'une station même trop maigre pour exister : on vérifie d'abord
     qu'elle figure parmi les stations composées, sans quoi le Guide jouerait deux morceaux en boucle.
+    Coupée à FOND_MORCEAUX_MAX, après le mélange : chaque ouverture du Guide tire d'autres morceaux.
     """
     if not any(station["cle"] == CLE_FOND for station in stations.composer(morceaux, maintenant)):
         return []
-    return stations.chemins_de(CLE_FOND, morceaux, maintenant, hasard)
+    return stations.chemins_de(CLE_FOND, morceaux, maintenant, hasard)[:FOND_MORCEAUX_MAX]

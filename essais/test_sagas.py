@@ -67,6 +67,11 @@ def essais_des_noms() -> None:
               fiches.saga_de({"belongs_to_collection": {"id": 8091, "name": "Alien - Saga"}, "release_date": "1979-05-25"})
               == {"saga_id": 8091, "saga": "Alien - Saga", "sortie": "1979-05-25"})
     controler("TMDB : un film seul n'a pas de saga", fiches.saga_de({"belongs_to_collection": None, "release_date": "1982-06-25"})["saga_id"] == 0)
+    tordues = [{"belongs_to_collection": "Alien"}, {"belongs_to_collection": [8091]},
+               {"belongs_to_collection": {"id": "huit", "name": "Alien"}}, {"belongs_to_collection": {"id": 8091, "name": 5}, "release_date": 1979}]
+    controler("TMDB : une réponse tordue ne lève rien et ne donne pas de fausse saga",
+              [fiches.saga_de(f)["saga_id"] for f in tordues] == [0, 0, 0, 8091]
+              and fiches.saga_de(tordues[3])["saga"] == "" and fiches.saga_de(tordues[3])["sortie"] == "")
 
 
 def essais_des_versions(biblio: Bibliotheque) -> None:

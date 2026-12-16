@@ -1541,3 +1541,22 @@ Tout se fait, par lots, maquette validée avant chaque lot à écran. Numéros :
 - **Limites** : la touche 0 ne marche pas pendant la chaîne Musique (pas d'image : on reste sur les pages, où un 0 peut se taper dans un champ) ; le téléphone ne voit pas la chaîne 0 (ni dans sa liste de chaînes, ni dans l'état) ; ouvrir le Guide pendant un film l'arrête (position de reprise notée comme pour un arrêt) ; la liste du fond est tirée une fois à l'ouverture du Guide, 40 morceaux en boucle ; la présentation passe toutes les 10 s même si l'on lit la grille.
 - **Vu en passant, non corrigé** : `test_accueil` a échoué une fois sur la série complète pendant que ffmpeg chargeait le poste (la sonde de fond écrit dans la base que l'essai vient de fermer, comme `test_actualisation` avant la 0.49.1) ; 5 sur 5 conformes rejoué seul, et conforme à la passe suivante.
 - **Programme de Cédric (six lots) : terminé.** Rien de publié depuis la 0.51.0.
+
+## Audits 0.61 et plan des corrections (2026-12-16)
+
+- Rapports : `etudes/AUDIT_DEVELOPPEUR_0.61.md`, `etudes/AUDIT_DESIGNER_0.61.md` (non suivis par git). Plan en dix lots : `etudes/PLAN_CORRECTIONS_0.61.md`, qui fait foi pour l'ordre.
+- Décisions de Cédric (2026-12-16), toutes les propositions retenues : versions réunies seulement si le nom de fichier concorde, plus un bouton « Ce n'est pas le même film » ; durées « 1 h 57 » / « 52 min », position « 0:42:10 », heures « 20 h 50 » partout ; « Saison 1 · Épisode 2 » pour un épisode sans titre ; sagas : « la suite » dans « Reprendre », carte de saga dans « Films » et « Ajoutés récemment » ; rangées d'un rayon sans les titres déjà dans « Ajoutés récemment » ; section « Antenne » dans les Réglages.
+- Prochaine étape : lot 1 (0.61.1, correctifs sans choix).
+
+## 0.61.1 (2026-12-16) : lot 1 des corrections (`etudes/PLAN_CORRECTIONS_0.61.md`), sans choix de conception
+- **Textes en clair** : `Texte.qml` et `Titre.qml` en `Text.PlainText`. Un titre ou un artiste contenant `<img src="http://…">` faisait partir une requête. Essai `essais/test_texte_brut.py` (échouait avant, passe après).
+- **Publication** : le job `brouillon` de `build.yml` refuse une release déjà publiée du même numéro (`isDraft`), au lieu de remplacer son installeur par `--clobber`. Vu seulement à la lecture du YAML ; se verra à la prochaine publication.
+- **Fond du Guide** : `FOND_MORCEAUX_MAX` (40) vit dans `guide.py` et coupe la liste avant la requête de `fondDuGuide` (au-delà d'environ 70 000 morceaux, SQLite refusait la requête). Contrôle à 40 000 morceaux dans `test_guide.py`.
+- **Leviers d'essai** : dans l'appli compilée, toute variable `MIRE_*` est retirée au chargement de `lancer.py` (`ecarter_leviers_d_essai`), sauf `MIRE_CHRONO`, `MIRE_TRACE_FIGE`, `MIRE_CLE_TMDB`. Les leviers numériques passent par `entier_d_environnement` (« abc » vaut 0 au lieu d'arrêter Mire). Vu depuis les sources avec `MIRE_SAGA=abc`, pas dans une appli compilée.
+- **`fiches.saga_de`** : une réponse TMDB de forme inattendue vaut « pas de saga ». Quatre réponses tordues dans `test_sagas.py`.
+- **Fin d'épisode** : pas de cartouche « En pause » ni d'horloge pendant l'annonce de l'épisode suivant, la mire de fin ou l'écran éteint (`HabillageLecteur.pauseLongue`). Vu à l'écran en Bureau.
+- **Fermer les volets** : volet « À suivre » posé sur la page (pendant un morceau) : bouton « Fermer », Échap et Retour arrière (`suiteSurPage`, les raccourcis de la page se taisent pendant ce temps). « Fichiers à vérifier » : Échap rend les Réglages. Panneau « fin après N épisodes » : Échap (Bureau) ou Retour (Canapé) le ferme sans arrêter la lecture. Vus à l'écran : Fermer et Échap du volet, Échap de « Fichiers à vérifier ». NON vu : le panneau de fin, le mode Canapé.
+- **Vérifié** : 33 essais conformes sur 33.
+- **Défaut trouvé, déjà présent en 0.61.0, non corrigé** : l'épisode lancé par l'annonce (décompte fini) reste en pause à 0:00 (vu deux fois sur une série de deux épisodes fabriqués, en Bureau). Cause pas cherchée.
+- **Outil d'essai** : le premier clic simulé après le lancement se perd (il faut cliquer deux fois) ; pas de `photo` pendant une vidéo, prendre `MIRE_CAPTURE` avec `MIRE_DELAI_CAPTURE`.
+- Prochaine étape : lot 2 (0.61.2, la base et les grandes bibliothèques).

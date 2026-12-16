@@ -19,6 +19,7 @@ Item {
     property alias barreLecture: barreLecture
     property alias boutonSoiree: boutonSoiree
     property alias boutonImageSon: boutonImageSon
+    property alias boutonFin: boutonFin
     id: habillage
     z: 2
     anchors.fill: parent
@@ -41,7 +42,10 @@ Item {
         interval: habillage.barreEnMain ? 8000 : habillage.delaiVeillePauseMs
         onTriggered: if (lecteur.enPause && !voletReglages.visible && !voletSuite.visible && hote.episodePropose === "") habillage.montre = false
     }
+    // Pas pendant l'annonce de l'épisode suivant ni la mire de fin : en fin de titre, le lecteur reste en pause
+    // sur la dernière image, et « En pause » se superposait à ce qui se passe vraiment (audit 0.61, B3).
     readonly property bool pauseLongue: visible && lecteur.enPause && !montre
+                                        && hote.episodePropose === "" && !hote.finAffichee && !hote.eteint
     property real minute: 0             // l'heure de l'horloge de pause, en minutes depuis minuit
     // Fin des programmes mise en service ou retirée : la synthé le confirme, avec l'heure où l'écran s'éteindra.
     Connections {

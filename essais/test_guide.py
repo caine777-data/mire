@@ -83,6 +83,12 @@ def essais_des_regles() -> None:
     controler("fond : les morceaux de la station Détente, eux seuls", sorted(fond) == sorted(m["chemin"] for m in jazz))
     controler("fond : sans assez de morceaux doux, le Guide est muet", guide.chemins_du_fond(jazz[:4] + rock, 0) == [])
     controler("fond : sans musique, le Guide est muet", guide.chemins_du_fond([], 0) == [])
+    # Grande discothèque : la liste est coupée avant d'aller en base (fondDuGuide passe un « ? » par morceau,
+    # SQLite refuse au-delà de 32 766 variables).
+    grande = [morceau(f"/m/doux{i}.mp3", "Jazz") for i in range(40_000)]
+    fond = guide.chemins_du_fond(grande, 0, random.Random(GRAINE))
+    controler("fond : 40 000 morceaux doux, la liste reste bornée",
+              0 < len(fond) <= guide.FOND_MORCEAUX_MAX)
 
 
 def essais_du_service() -> None:

@@ -785,6 +785,7 @@ ApplicationWindow {
     }
     function retourLecteur() {
         if (episodePropose !== "") { arreterLecture(); return }
+        if (choixFinOuvert) { choixFinOuvert = false; prendreBarre(habillage.boutonFin); return }
         if (voletReglages.visible) { voletReglages.visible = false; prendreBarre(habillage.boutonImageSon); return }
         if (voletSuite.visible) { voletSuite.ouvert = false; prendreBarre(habillage.boutonSoiree); return }
         // Premier appui : la barre vient, focus sur « Retour ». Un second appui, focus resté là, arrête la lecture.
@@ -983,7 +984,9 @@ ApplicationWindow {
     Shortcut { sequence: "Right"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && !fenetre.telecommandeSurBarre && !(Jetons.canape && voletReglages.visible); onActivated: { lecteur.sauter(fenetre.sautAvant); habillage.montrer() } }
     Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && !fenetre.panneLecture && (fenetre.videoOuverte && !Jetons.canape)
         // En plein écran, Échap en sort d'abord et la vidéo continue ; un second appui arrête la lecture.
-        onActivated: fenetre.visibility === Window.FullScreen ? fenetre.basculerPleinEcran() : fenetre.arreterLecture() }
+        // Le panneau « fin après N épisodes » ouvert, Échap le referme seulement (audit 0.61, C5).
+        onActivated: fenetre.choixFinOuvert ? fenetre.choixFinOuvert = false
+                   : fenetre.visibility === Window.FullScreen ? fenetre.basculerPleinEcran() : fenetre.arreterLecture() }
     // Télécommande, dans le lecteur (mode canapé). La règle est dans AGENTS.md ; les fonctions sont plus haut.
     readonly property bool telecommandeSurBarre: Jetons.canape && habillage.barreEnMain && habillage.montre
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && !fenetre.panneLecture && (fenetre.videoOuverte && Jetons.canape); onActivated: fenetre.retourLecteur() }
@@ -995,15 +998,24 @@ ApplicationWindow {
     Shortcut { sequences: ["Up", "Down"]; enabled: !fenetre.panneLecture && fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.prendreBarre(null) }
     Shortcut { sequences: ["Return", "Enter"]; enabled: !fenetre.panneLecture && fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.dansGenerique && !voletReglages.visible && fenetre.episodePropose === ""
         onActivated: { lecteur.basculerPause(); habillage.montrer() } }
-    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && (!fenetre.videoOuverte && fenetre.ficheOuverte !== ""); onActivated: fenetre.fermerFiche() }
-    Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte !== ""); onActivated: fenetre.fermerFiche() }
-    Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && fenetre.sansFicheOuverte)
+    // Volet « À suivre » posé sur la page (pendant un morceau) : Échap et Retour arrière le ferment (audit 0.61, I9).
+    // Les autres raccourcis de la page portent !suiteSurPage : deux raccourcis actifs sur une même touche s'annulent.
+    readonly property bool suiteSurPage: voletSuite.visible && !videoOuverte
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.suiteSurPage && !fenetre.aideOuverte && !fenetre.voileOuvert && !saisie.activeFocus
+        onActivated: voletSuite.ouvert = false }
+    // « Fichiers à vérifier » : Échap (et Retour arrière en Canapé) rend la page des réglages.
+    Shortcut { sequences: Jetons.canape ? ["Escape", "Backspace"] : ["Escape"]
+        enabled: pageReglages.visible && pageReglages.aVerifierOuvert && !fenetre.suiteSurPage && !fenetre.aideOuverte && !fenetre.voileOuvert
+        onActivated: pageReglages.aVerifierOuvert = false }
+    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && !fenetre.suiteSurPage && (!fenetre.videoOuverte && fenetre.ficheOuverte !== ""); onActivated: fenetre.fermerFiche() }
+    Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && !fenetre.suiteSurPage && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte !== ""); onActivated: fenetre.fermerFiche() }
+    Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && !fenetre.suiteSurPage && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && fenetre.sansFicheOuverte)
         onActivated: { fenetre.sansFicheOuverte = false; Qt.callLater(fenetre.entrerContenu) } }
     // Touche Menu (ou M) : le menu de la carte qui a le focus, pour l'ajouter à une playlist sans souris.
     Shortcut { sequences: ["Menu", "M"]; enabled: Jetons.canape && pageRayon.grille.activeFocus && pageRayon.grille.currentItem !== null
         onActivated: { menuCarte.chemin = pageRayon.grille.currentItem.model.chemin; menuCarte.popup(pageRayon.grille.currentItem, Jetons.u, Jetons.u) } }
     // Télécommande : Retour remonte d'un cran dans la bibliothèque (voir retour()). Un champ de saisie garde son Retour arrière.
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && !fenetre.voileOuvert && !fenetre.panneLecture && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible && !vuePlaylists.menuRegle.visible); onActivated: fenetre.remonter() }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !fenetre.aideOuverte && !fenetre.voileOuvert && !fenetre.panneLecture && !fenetre.suiteSurPage && !(pageReglages.visible && pageReglages.aVerifierOuvert) && (Jetons.canape && !fenetre.videoOuverte && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible && !vuePlaylists.menuRegle.visible); onActivated: fenetre.remonter() }
     // Un menu ouvert se referme à Retour, comme à Échap.
     Shortcut { sequence: "Backspace"; enabled: !fenetre.aideOuverte && (Jetons.canape && vuePlaylists.menuRegle.visible); onActivated: vuePlaylists.menuRegle.close() }
     // En passant en mode canapé, et au démarrage dans ce mode, le focus se pose sur la colonne : sans lui, aucune flèche ne mène nulle part.
@@ -1019,9 +1031,9 @@ ApplicationWindow {
     Timer { interval: 0; running: true; onTriggered: { if (reglages.valeur("canape") === "oui") Jetons.canape = true
         Jetons.episodesFlous = reglages.valeur("episodes_flous") === "oui" } }
     Connections { target: reglages; function onRegle(cle) { if (cle === "episodes_flous" || cle === "") Jetons.episodesFlous = reglages.valeur("episodes_flous") === "oui" } }
-    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && (!fenetre.videoOuverte && fenetre.sansFicheOuverte); onActivated: fenetre.sansFicheOuverte = false }
+    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && !fenetre.suiteSurPage && (!fenetre.videoOuverte && fenetre.sansFicheOuverte); onActivated: fenetre.sansFicheOuverte = false }
     // Au bureau, Échap referme la page d'une saga et rend le rayon (en Canapé, c'est « remonter » qui s'en charge).
-    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && !fenetre.voileOuvert && !Jetons.canape && !fenetre.videoOuverte && fenetre.sagaOuverte !== 0
+    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && !fenetre.voileOuvert && !fenetre.suiteSurPage && !Jetons.canape && !fenetre.videoOuverte && fenetre.sagaOuverte !== 0
                    && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible; onActivated: fenetre.fermerSaga() }
     // Volet ouvert, les flèches gardent leur rôle habituel : on doit pouvoir parcourir ses réglages.
     Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible && !fenetre.telecommandeSurBarre; onActivated: fenetre.zapper(1) }
@@ -1354,7 +1366,13 @@ ApplicationWindow {
             id: contenuSuite
             anchors { fill: parent; margins: Jetons.u }
             spacing: 0.5 * Jetons.u
-            Titre { text: "À suivre"; bottomPadding: 0.2 * Jetons.u }
+            Item {
+                width: contenuSuite.width; height: Math.max(titreSuite.height, fermerSuite.height)
+                Titre { id: titreSuite; anchors.verticalCenter: parent.verticalCenter; text: "À suivre"; bottomPadding: 0.2 * Jetons.u }
+                // Sur la page, rien d'autre ne referme le volet que ce bouton, Échap ou un second appui sur « À suivre ».
+                Bouton { id: fermerSuite; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                         texte: "Fermer"; onClique: voletSuite.ouvert = false }
+            }
             Row {
                 visible: fenetre.ligneeEnRoute
                 spacing: 0.5 * Jetons.u

@@ -36,6 +36,34 @@ DOSSIER = Path(__file__).parent
 # Appli compilée (PyInstaller) : la bibliothèque de mpv est rangée avec les autres, dans le dossier de l'appli.
 # Depuis les sources, elle reste dans le dossier du banc d'essai (elle n'est pas dans le dépôt : 118 Mo).
 EST_COMPILEE = getattr(sys, "frozen", False)
+
+
+# Dans l'appli compilée, les leviers d'essai MIRE_* n'ont pas cours : un utilisateur qui en aurait un dans son
+# environnement (copié d'un tuto, laissé par un essai) ouvrirait Mire sur une vue d'essai, sur un autre dossier de
+# données, ou la ferait quitter seule (audit 0.61, C5). Restent permis les diagnostics, qui ne changent rien à
+# l'usage, et la clé TMDB.
+LEVIERS_PERMIS_COMPILEE = {"MIRE_CHRONO", "MIRE_TRACE_FIGE", "MIRE_CLE_TMDB"}
+
+
+def ecarter_leviers_d_essai() -> None:
+    """Retire de l'environnement les variables MIRE_* d'essai quand Mire tourne compilée. Sans effet depuis les sources."""
+    if not EST_COMPILEE:
+        return
+    for nom in [n for n in os.environ if n.upper().startswith("MIRE_") and n.upper() not in LEVIERS_PERMIS_COMPILEE]:
+        del os.environ[nom]
+
+
+def entier_d_environnement(nom: str) -> int:
+    """La variable `nom` lue comme un entier ; 0 si elle est absente ou n'est pas un nombre (un levier mal tapé
+    ne doit pas empêcher Mire de démarrer)."""
+    try:
+        return int(os.environ.get(nom) or 0)
+    except ValueError:
+        return 0
+
+
+# Tout de suite, au chargement du module : le dossier des données (MIRE_DONNEES) est lu plus bas, à l'import.
+ecarter_leviers_d_essai()
 # MIRE_LIBMPV : pour essayer depuis les sources une autre bibliothèque (la compilation LGPL de la CI).
 DOSSIER_LIBMPV = Path(sys._MEIPASS) if EST_COMPILEE else Path(os.environ.get("MIRE_LIBMPV") or DOSSIER.parent / "banc_qml" / "libmpv")
 # python-mpv cherche libmpv au moment de l'import : dans le PATH sous Windows (libmpv-2.dll), par les
@@ -201,7 +229,7 @@ def main() -> int:
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_UseDesktopOpenGL)
     # Diagnostic : MIRE_TRACE_FIGE=<secondes> écrit dans la console ce que fait chaque fil au bout de ce délai,
     # pour savoir où l'appli s'est figée. Sans effet sur une appli qui s'est fermée avant.
-    delai_trace = int(os.environ.get("MIRE_TRACE_FIGE") or 0)
+    delai_trace = entier_d_environnement("MIRE_TRACE_FIGE")
     if delai_trace and sys.stderr is not None:
         faulthandler.dump_traceback_later(delai_trace, file=sys.stderr)
     QQuickWindow.setGraphicsApi(QSGRendererInterface.GraphicsApi.OpenGL)
@@ -285,15 +313,15 @@ def main() -> int:
         "vue": os.environ.get("MIRE_VUE", ""),
         "lire": os.environ.get("MIRE_LIRE", "") == "1",
         "section": os.environ.get("MIRE_SECTION", ""),
-        "depart": int(os.environ.get("MIRE_DEPART") or 0),
+        "depart": entier_d_environnement("MIRE_DEPART"),
         "volet": os.environ.get("MIRE_VOLET", "") == "1",
-        "chaine": int(os.environ.get("MIRE_CHAINE") or 0),
-        "fiche": int(os.environ.get("MIRE_FICHE") or 0),
-        "rang": int(os.environ.get("MIRE_RANG") or 0),
-        "saga": int(os.environ.get("MIRE_SAGA") or 0),
+        "chaine": entier_d_environnement("MIRE_CHAINE"),
+        "fiche": entier_d_environnement("MIRE_FICHE"),
+        "rang": entier_d_environnement("MIRE_RANG"),
+        "saga": entier_d_environnement("MIRE_SAGA"),
         "aVerifier": os.environ.get("MIRE_A_VERIFIER") == "1",
         "lignee": os.environ.get("MIRE_LIGNEE") == "1",
-        "delaiCapture": int(os.environ.get("MIRE_DELAI_CAPTURE") or 0),
+        "delaiCapture": entier_d_environnement("MIRE_DELAI_CAPTURE"),
     })
     chrono("bibliothèque et services prêts")
     moteur.load(QUrl.fromLocalFile(str(DOSSIER / "mire" / "qml" / "Principal.qml")))

@@ -251,9 +251,19 @@ def saga_de(film: dict) -> dict:
     """La saga et la date de sortie lues dans la fiche complète d'un film (/movie/{id}) : saga_id, saga, sortie.
 
     « belongs_to_collection » y est absent ou nul pour un film seul : saga_id vaut alors 0, « demandé, pas de saga ».
+    Une réponse de forme inattendue (collection qui n'est pas un objet, identifiant qui n'est pas un nombre) vaut
+    « pas de saga » : elle ne doit pas arrêter le fil des fiches (audit 0.61, C6).
     """
-    collection = film.get("belongs_to_collection") or {}
-    return {"saga_id": int(collection.get("id") or 0), "saga": collection.get("name") or "", "sortie": film.get("release_date") or ""}
+    collection = film.get("belongs_to_collection")
+    if not isinstance(collection, dict):
+        collection = {}
+    try:
+        saga_id = int(collection.get("id") or 0)
+    except (TypeError, ValueError):
+        saga_id = 0
+    nom = collection.get("name") if saga_id else ""
+    sortie = film.get("release_date")
+    return {"saga_id": saga_id, "saga": nom if isinstance(nom, str) else "", "sortie": sortie if isinstance(sortie, str) else ""}
 
 
 def realisateur_de(identifiant: int, cle: str, appel=demander) -> str:

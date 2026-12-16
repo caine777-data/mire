@@ -101,10 +101,17 @@ jobs:
             echo "::error::Secret RELEASES_TOKEN absent : rien n'a été publié (voir MISE_A_JOUR.md)."
             exit 1
           fi
-          # Une release de ce numéro existe déjà (brouillon d'une tentative échouée, ou version republiée) :
-          # on la garde, les fichiers attachés ensuite remplacent les siens.
+          # Un brouillon de ce numéro existe déjà (tentative échouée) : on le reprend, les fichiers attachés
+          # ensuite remplacent les siens. Une release DÉJÀ PUBLIÉE de ce numéro, en revanche, est refusée :
+          # « gh release upload --clobber » remplacerait l'installeur que les postes téléchargent, sans que
+          # l'empreinte de version.json suive (audit 0.61, I2). Il faut monter le numéro de version.
           if gh release view "$ETIQUETTE" --repo "$DEPOT" > /dev/null 2>&1; then
-            echo "La release $ETIQUETTE existe déjà : elle est reprise."
+            BROUILLON=$(gh release view "$ETIQUETTE" --repo "$DEPOT" --json isDraft --jq '.isDraft')
+            if [ "$BROUILLON" != "true" ]; then
+              echo "::error::La release $ETIQUETTE est déjà publiée : montez le numéro dans appli/mire/version.py."
+              exit 1
+            fi
+            echo "Le brouillon $ETIQUETTE existe déjà : il est repris."
           else
             gh release create "$ETIQUETTE" --repo "$DEPOT" --draft --title "Mire $ETIQUETTE" --notes "$NOTES"
           fi
