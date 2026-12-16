@@ -4,6 +4,7 @@ Sonde : ouvre chaque fichier de la bibliothèque avec libmpv pour en tirer une i
 Une vidéo rend une vignette (prise à 10 % du film), sa durée et, pour une caméra ou un téléphone, sa date de
 tournage. Un morceau rend sa pochette, sa durée et ses étiquettes (artiste, album...). Sans Qt : la fonction tourne
 dans un fil de fond et rend ses résultats par les fonctions qu'on lui donne (bibliotheque.py y branche ses signaux).
+Elle dit aussi ce qui cloche dans le fichier (rien de lisible, pas de son, pas d'image : voir constats.py).
 """
 
 import hashlib
@@ -15,7 +16,7 @@ from pathlib import Path
 
 import mpv
 
-from mire import morceaux
+from mire import constats, morceaux
 from mire.dates import date_dans_metadonnees
 
 LARGEUR_VIGNETTE = 480
@@ -28,13 +29,13 @@ DOSSIER_EN_COURS = "_en_cours"   # sous le dossier des vignettes : là où mpv �
 def sonder(
     file: queue.Queue, dossier_vignettes: Path, extensions_audio: set[str], *,
     au_debut: Callable[[], None], sur_morceau: Callable[[str, dict], None],
-    sur_tournage: Callable[[str, float], None], sur_fin: Callable[[str, str, float], None],
+    sur_tournage: Callable[[str, float], None], sur_fin: Callable[[str, str, float, str], None],
 ) -> None:
     """Ouvre un à un les fichiers de la file, jusqu'à y lire None.
 
     Pour chacun : au_debut(), puis sur_morceau(chemin, étiquettes) ou sur_tournage(chemin, date) selon le cas, et
-    toujours sur_fin(chemin, vignette, durée) en dernier ; la vignette est vide et la durée nulle si rien n'a pu
-    être lu. Écrit les vignettes dans dossier_vignettes.
+    toujours sur_fin(chemin, vignette, durée, constat) en dernier ; la vignette est vide et la durée nulle si rien
+    n'a pu être lu, et le constat dit alors pourquoi. Écrit les vignettes dans dossier_vignettes.
     """
     dossier_sortie = dossier_vignettes / DOSSIER_EN_COURS
     dossier_sortie.mkdir(exist_ok=True)
@@ -49,6 +50,19 @@ def sonder(
     # Les métadonnées du conteneur portent la date de tournage des caméras et des téléphones (voir dates.py).
     metadonnees: dict[str, dict] = {}
     sonde.observe_property("metadata", lambda _nom, valeur: valeur and metadonnees.__setitem__("valeur", valeur))
+    # Les pistes du fichier, connues dès son ouverture même si on n'en joue aucune : elles disent s'il lui manque
+    # le son ou l'image.
+    pistes: dict[str, list] = {}
+    sonde.observe_property("track-list", lambda _nom, valeur: valeur and pistes.__setitem__("valeur", valeur))
+
+    def constater(chemin: str, est_audio: bool, vignette: str) -> str:
+        """Ce qui cloche dans le fichier qu'on vient d'ouvrir (voir constats.py) ; rien, le plus souvent."""
+        try:
+            taille = Path(chemin).stat().st_size
+        except OSError:
+            # Disque éteint ou NAS endormi : le fichier n'est pas en cause, on ne conclut rien.
+            taille = None
+        return constats.constat_de_sonde(est_audio, pistes["valeur"], durees["valeur"], bool(vignette), taille)
 
     def garder_image(chemin: str) -> str:
         """Range la dernière image écrite par mpv sous le nom du média ; rend son chemin, ou rien."""
@@ -65,6 +79,7 @@ def sonder(
         au_debut()
         durees["valeur"] = 0.0
         metadonnees["valeur"] = {}
+        pistes["valeur"] = []
         vignette = ""
         if Path(chemin).suffix.lower() in extensions_audio:
             # Pochette rangée dans le morceau : sans piste son, mpv ne la choisit pas de lui-même, on la désigne.
@@ -89,7 +104,7 @@ def sonder(
                 sonde.command("stop")
                 sonde["aid"] = "no"
             sur_morceau(chemin, morceaux.lire_etiquettes(metadonnees["valeur"]))
-            sur_fin(chemin, vignette, durees["valeur"])
+            sur_fin(chemin, vignette, durees["valeur"], constater(chemin, True, vignette))
             continue
         # Image prise à 10 % du film ; certains conteneurs (TS, M2TS) ne savent pas s'y
         # rendre sans durée connue : on retente alors depuis le début.
@@ -106,4 +121,4 @@ def sonder(
         tournage = date_dans_metadonnees(metadonnees["valeur"])
         if tournage:
             sur_tournage(chemin, tournage)
-        sur_fin(chemin, vignette, durees["valeur"])
+        sur_fin(chemin, vignette, durees["valeur"], constater(chemin, False, vignette))

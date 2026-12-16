@@ -23,8 +23,9 @@ from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices
 
-from mire import bonus, categories, ecoute_fond, etiquettes, generiques, morceaux, profils, regles, sagas, sauvegarde, sonde, stations
+from mire import bonus, categories, constats, ecoute_fond, etiquettes, generiques, morceaux, profils, regles, sagas, sauvegarde, sonde, stations
 from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
@@ -169,6 +170,10 @@ COLONNES_AJOUTEES = {
     # film ordinaire. « version_choisie » : 1 sur celle que l'utilisateur a choisie. « versions » : sur la principale,
     # le nombre de versions (0 pour un film ordinaire).
     "version_de": "TEXT NOT NULL DEFAULT ''", "version_choisie": "INTEGER NOT NULL DEFAULT 0", "versions": "INTEGER NOT NULL DEFAULT 0",
+    # Ce qui cloche dans le fichier (voir constats.py). « constat » : NULL tant que la sonde ne l'a pas relevé, vide
+    # quand il n'y a rien à dire. « coupe_a » : position où une lecture s'est arrêtée avant la fin annoncée.
+    # « constats_ignores » : ceux que l'utilisateur a écartés, tant que le fichier garde sa taille.
+    "constat": "TEXT", "coupe_a": "REAL NOT NULL DEFAULT 0", "constats_ignores": "TEXT NOT NULL DEFAULT ''",
 }
 # Les titres dont le fichier est là : c'est ce que montrent les rayons, la recherche, les chaînes et les playlists.
 # La recherche trouve aussi par étiquette : « mamie » ramène les vidéos qui portent ce mot.
@@ -391,7 +396,8 @@ class Bibliotheque(QObject):
     dossiersChanged = Signal()
     restauree = Signal()                            # une sauvegarde vient d'être relue : les réglages sont à relire
     _fichiers_trouves = Signal(str, str, list, bool, object)    # dossier, rayon, fichiers décrits, parcours léger (nouveautés seules), relevé (vus, complet)
-    _sonde_finie = Signal(str, str, float)          # chemin, vignette, durée
+    _sonde_finie = Signal(str, str, float, str)     # chemin, vignette, durée, constat (voir constats.py)
+    constatsChanged = Signal()                      # un fichier entre dans la page « Fichiers à vérifier », ou en sort
     _tournage_lu = Signal(str, float)               # chemin, date de tournage inscrite dans le fichier
     _morceau_lu = Signal(str, dict)                 # chemin, étiquettes du morceau (voir morceaux.py)
     _saison_ecoutee = Signal(list, list)            # empreintes nouvelles (chemin, octets), génériques (chemin, début, fin) de la saison
@@ -480,6 +486,11 @@ class Bibliotheque(QObject):
         # Les morceaux sans durée sont repris aussi : les versions d'avant la 0.6.0 ne savaient pas la mesurer.
         for ligne in self._base.execute(
                 f"SELECT chemin FROM presents WHERE sonde = 0 OR (genre = 'audio' AND (duree = 0 OR sonde < {SONDE_MORCEAU_LU}))"):
+            self._file_sondes.put(ligne["chemin"])
+        # Les fichiers rangés avant la colonne « constat » repassent une fois à la sonde, qui dira ce qui leur manque.
+        # Un fichier resté hors d'atteinte garde NULL : il sera repris au lancement suivant.
+        for ligne in self._base.execute(
+                f"SELECT chemin FROM medias WHERE constat IS NULL AND sonde != 0 AND absent_depuis = 0 AND genre != '{GENRE_RADIO}'").fetchall():
             self._file_sondes.put(ligne["chemin"])
         # Au lancement, on repasse sur les dossiers connus : des fichiers ont pu arriver depuis.
         for dossier in self._base.execute("SELECT chemin, rayon FROM dossiers").fetchall():
@@ -912,6 +923,82 @@ class Bibliotheque(QObject):
         self._charger_playlists()
         self.dossiersChanged.emit()
 
+    # --- Fichiers à vérifier (voir constats.py) ---
+
+    @Slot(result="QVariantList")
+    def fichiersAVerifier(self) -> list[dict]:
+        """Les fichiers qui clochent, pour la page des Réglages : rangés par raison, la plus gênante en tête.
+
+        Chaque ligne : chemin, nom et dossier du fichier, code du constat, nom de son groupe, phrase à montrer.
+        Un fichier absent (disque éteint) n'y paraît pas, un constat ignoré non plus.
+        """
+        lignes = self._base.execute(
+            "SELECT chemin, taille, duree, constat, coupe_a, constats_ignores FROM medias "
+            f"WHERE absent_depuis = 0 AND genre != '{GENRE_RADIO}'").fetchall()
+        en_double = constats.doubles((ligne["chemin"], ligne["taille"], ligne["duree"]) for ligne in lignes)
+        trouves = []
+        for ligne in lignes:
+            chemin = ligne["chemin"]
+            codes = [ligne["constat"]] if ligne["constat"] else []
+            if ligne["coupe_a"]:
+                codes.append(constats.COUPE)
+            if chemin in en_double:
+                codes.append(constats.DOUBLE)
+            for code in codes:
+                if constats.est_ignore(ligne["constats_ignores"], code, ligne["taille"]):
+                    continue
+                autre = str(Path(en_double[chemin]).parent) if code == constats.DOUBLE else ""
+                trouves.append({
+                    "chemin": chemin, "nom": Path(chemin).name, "dossier": str(Path(chemin).parent), "code": code,
+                    "groupe": constats.GROUPES[code],
+                    "phrase": constats.phrase(code, coupe_a=ligne["coupe_a"], duree=ligne["duree"], autre_dossier=autre),
+                })
+        return sorted(trouves, key=lambda f: (constats.ORDRE.index(f["code"]), f["chemin"].lower()))
+
+    @Slot(result=int)
+    def nombreDeFichiers(self) -> int:
+        """Combien de fichiers la bibliothèque suit en ce moment (les radios n'en sont pas)."""
+        return self._base.execute(f"SELECT COUNT(*) FROM medias WHERE absent_depuis = 0 AND genre != '{GENRE_RADIO}'").fetchone()[0]
+
+    @Slot(str)
+    def reverifier(self, chemin: str) -> None:
+        """Oublie ce qu'on savait du fichier et le repasse à la sonde : il a pu être réparé ou recopié."""
+        self._base.execute("UPDATE medias SET constat = NULL, coupe_a = 0 WHERE chemin = ?", (chemin,))
+        self._base.commit()
+        self._file_sondes.put(chemin)
+        self.activiteChanged.emit()
+        self.constatsChanged.emit()
+
+    @Slot()
+    def toutReverifier(self) -> None:
+        for chemin in {fichier["chemin"] for fichier in self.fichiersAVerifier()}:
+            self.reverifier(chemin)
+
+    @Slot(str, str)
+    def ignorerConstat(self, chemin: str, code: str) -> None:
+        """L'utilisateur sait, et ne veut plus voir cette ligne : elle reviendra seulement si le fichier change."""
+        ligne = self._base.execute("SELECT taille, constats_ignores FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        if ligne is None:
+            return
+        self._base.execute("UPDATE medias SET constats_ignores = ? WHERE chemin = ?",
+                           (constats.avec_ignore(ligne["constats_ignores"], code, ligne["taille"]), chemin))
+        self._base.commit()
+        self.constatsChanged.emit()
+
+    @Slot(str, float, float)
+    def noterCoupure(self, chemin: str, position: float, duree: float) -> None:
+        """Le lecteur est arrivé au bout du fichier bien avant sa durée annoncée : on retient où."""
+        if not constats.est_coupe(position, duree):
+            return
+        self._base.execute(f"UPDATE medias SET coupe_a = ? WHERE chemin = ? AND genre != '{GENRE_RADIO}'", (position, chemin))
+        self._base.commit()
+        self.constatsChanged.emit()
+
+    @Slot(str)
+    def ouvrirDossierDe(self, chemin: str) -> None:
+        """Montre le dossier du fichier dans l'explorateur du poste. Mire ne supprime ni ne déplace rien elle-même."""
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(chemin).parent)))
+
     @Slot()
     def relireDossiers(self) -> None:
         for d in self._base.execute("SELECT chemin, rayon FROM dossiers").fetchall():
@@ -959,8 +1046,8 @@ class Bibliotheque(QObject):
             "album = :album, genres = :genre, annee = :annee, piste = :piste WHERE chemin = :chemin AND genre = 'audio'",
             {**lues, "chemin": chemin, "sous_titre": morceaux.sous_titre(lues, Path(chemin).parent.name)})
 
-    @Slot(str, str, float)
-    def _noter_sonde(self, chemin: str, vignette: str, duree: float) -> None:
+    @Slot(str, str, float, str)
+    def _noter_sonde(self, chemin: str, vignette: str, duree: float, constat: str) -> None:
         # La sonde suivante, s'il y en a une, relève le drapeau aussitôt : le compte de activite() reste juste à un fichier près.
         self._sonde_occupee = False
         self.activiteChanged.emit()
@@ -971,6 +1058,11 @@ class Bibliotheque(QObject):
             f"duree = MAX(duree, ?), sonde = CASE WHEN genre = 'audio' THEN {SONDE_MORCEAU_LU} ELSE {SONDE_FAITE} END WHERE chemin = ?",
             (vignette, vignette, duree, chemin),
         )
+        if constat != constats.INCONNU:
+            avant = self._base.execute("SELECT constat FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+            self._base.execute("UPDATE medias SET constat = ? WHERE chemin = ?", (constat, chemin))
+            if avant is not None and (avant["constat"] or "") != constat:
+                self.constatsChanged.emit()
         # La sonde vient peut-être de lire la vraie date de tournage : le titre daté la suit.
         self._titrer_videos_perso(chemin)
         for voisin in self._partager_pochette(chemin):

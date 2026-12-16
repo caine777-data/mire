@@ -48,7 +48,7 @@ Item {
     property int fichesRestantes: fiches.restant()
     property string etatFiches: fiches.etat()
     property bool fichesActives: fiches.actives()
-    function relireSources() { sources = bibliotheque.dossiers(); verifierSources() }
+    function relireSources() { sources = bibliotheque.dossiers(); verifierSources(); compterAVerifier() }
     // Mire garde ses chemins avec des barres obliques ; sous Windows, on les montre comme l'Explorateur.
     function verifierSources() { reseau.verifierSources(sources.map(s => s.chemin)) }
     // Adresse matérielle retenue quand le poste répondait : c'est elle qui permet de le réveiller plus tard.
@@ -57,8 +57,19 @@ Item {
     function macConnue(hote) { reglages.version; return hote ? reglages.valeur("mac@" + hote.toLowerCase()) || "" : "" }
     Timer { id: recontrole; interval: 20000; onTriggered: page.verifierSources() }
     Component.onCompleted: relireSources()
-    onVisibleChanged: if (visible) relireSources()
+    onVisibleChanged: { if (visible) relireSources(); else aVerifierOuvert = false }
     Connections { target: bibliotheque; function onDossiersChanged() { page.relireSources() } }
+    // Fichiers qui clochent (voir PageAVerifier.qml) : la section Sources en donne le compte, la page les détaille.
+    property bool aVerifierOuvert: false
+    // Essai d'écran (MIRE_A_VERIFIER=1) : ouvre la page une fois les Réglages affichés.
+    Timer { interval: 2500; running: essai.aVerifier; onTriggered: page.aVerifierOuvert = true }
+    property int fichiersAVerifier: 0
+    property int fichiersSuivis: 0
+    function compterAVerifier() {
+        fichiersAVerifier = new Set(bibliotheque.fichiersAVerifier().map(f => f.chemin)).size
+        fichiersSuivis = bibliotheque.nombreDeFichiers()
+    }
+    Connections { target: bibliotheque; enabled: page.visible; function onConstatsChanged() { page.compterAVerifier() } }
     // Section « Famille » : les profils, relus à chaque changement (voir profils.py).
     property var profils: bibliotheque.profils()
     property bool aUnCode: bibliotheque.aUnCodeParental()
@@ -107,11 +118,13 @@ Item {
     component Rubrique: Titre { taille: 0.95 * Jetons.u; graisse: 600; topPadding: 2 * Jetons.u; bottomPadding: 0.5 * Jetons.u }
     component Note: Texte { color: Jetons.texte2; taille: 0.9 * Jetons.u; wrapMode: Text.WordWrap; elide: Text.ElideNone; topPadding: 0.8 * Jetons.u }
 
-    Titre { id: titre; text: "Réglages"; taille: 2.6 * Jetons.u }
+    Titre { id: titre; text: "Réglages"; taille: 2.6 * Jetons.u; visible: !page.aVerifierOuvert }
+    PageAVerifier { anchors.fill: parent; visible: page.aVerifierOuvert; marge: page.marge; onFermer: page.aVerifierOuvert = false }
 
     // --- Sommaire ---
     Column {
         id: sommaire
+        visible: !page.aVerifierOuvert
         anchors { left: parent.left; top: titre.bottom; topMargin: 1.4 * Jetons.u }
         width: 13 * Jetons.u
         spacing: 0.2 * Jetons.u
@@ -143,6 +156,7 @@ Item {
         anchors { left: sommaire.right; leftMargin: 2.4 * Jetons.u; right: parent.right; top: sommaire.top; bottom: parent.bottom }
         contentHeight: corps.height + 3 * Jetons.u
         clip: true
+        visible: !page.aVerifierOuvert
         Column {
             id: corps
             width: Math.min(48 * Jetons.u, parent.width - page.marge)
@@ -225,6 +239,22 @@ Item {
                     }
                 }
                 Note { visible: page.sources.length > 0; width: parent.width; text: "Retirer une source l'enlève de Mire, avec les positions de lecture de ses titres. Les fichiers ne sont pas touchés. Un titre dont le fichier a disparu est masqué, puis oublié au bout de 30 jours s'il ne revient pas ; un fichier déplacé ou renommé garde son historique." }
+
+                // Les fichiers qui clochent : le compte ici, le détail dans sa page.
+                Item {
+                    visible: page.sources.length > 0
+                    width: corps.width; height: 3.9 * Jetons.u
+                    Texte { id: nomAVerifier; anchors.verticalCenter: parent.verticalCenter; text: "Fichiers à vérifier"; graisse: 600 }
+                    Texte {
+                        anchors { left: nomAVerifier.right; leftMargin: 1.4 * Jetons.u; right: voirAVerifier.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
+                        color: page.fichiersAVerifier > 0 ? Jetons.texte : Jetons.texte2
+                        text: page.fichiersAVerifier === 0 ? "Rien à signaler"
+                            : page.fichiersAVerifier + (page.fichiersAVerifier > 1 ? " fichiers sur " : " fichier sur ") + page.fichiersSuivis
+                    }
+                    Bouton { id: voirAVerifier; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        visible: page.fichiersAVerifier > 0; texte: "Voir"; onClique: page.aVerifierOuvert = true }
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
+                }
 
                 Rubrique { text: "Ajouter une source" }
                 Row {

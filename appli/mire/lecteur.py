@@ -20,7 +20,7 @@ from PySide6.QtGui import QOpenGLContext
 from PySide6.QtOpenGL import QOpenGLFramebufferObject
 from PySide6.QtQuick import QQuickFramebufferObject
 
-from mire import generiques, niveaux
+from mire import constats, generiques, niveaux
 from mire.reglages_mpv import a_besoin_d_ombrage, couper_ytdl, options_mpv, regard_effectif, texte_ombrage
 
 # Ombrages écrits à la demande (un petit fichier par regard). Dossier temporaire : rien à sauvegarder.
@@ -141,6 +141,7 @@ class LecteurMpv(QQuickFramebufferObject):
     alerte = Signal(str)                          # message pour l'utilisateur
     echec = Signal()                              # le titre n'a pas pu être ouvert : l'interface montre « Pas de signal »
     a_enregistrer = Signal(str, float, float)     # chemin, position, durée
+    coupe = Signal(str, float, float)             # chemin, position, durée : le fichier a fini bien avant sa durée annoncée
     ferme = Signal()                              # mpv est arrêté proprement : l'appli peut quitter
     _fichier_charge = Signal()
     _echec_ouverture = Signal()
@@ -272,6 +273,9 @@ class LecteurMpv(QQuickFramebufferObject):
             # Arrivé au bout, le titre est vu : on le note ici. La note périodique s'arrête dès que mpv se met en
             # pause sur la dernière image, et un titre court finirait sans jamais avoir été noté.
             if self._charge and self._garde_trace and self._chemin and self._duree > 0:
+                # Un fichier tronqué arrive « au bout » loin de sa durée : la bibliothèque le retient (voir constats.py).
+                if constats.est_coupe(self._position, self._duree):
+                    self.coupe.emit(self._chemin, self._position, self._duree)
                 self.a_enregistrer.emit(self._chemin, self._duree, self._duree)
             self.fini.emit()
 
