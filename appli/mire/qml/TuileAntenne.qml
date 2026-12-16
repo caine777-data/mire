@@ -22,9 +22,8 @@ Item {
     Behavior on scale { enabled: !application.mouvementReduit; NumberAnimation { duration: 120 } }
     Accessible.role: Accessible.ListItem
     Accessible.name: estGuide ? "Chaîne 0, le Guide : que regarder ce soir ?"
-        : "Chaîne " + programme.numero + ", " + programme.nom + " : " + programme.titre + ", fin à " + heureDite(programme.fin)
+        : "Chaîne " + programme.numero + ", " + programme.nom + " : " + programme.titre + ", fin à " + Jetons.heureDite(programme.fin)
 
-    function heureDite(m) { return (Math.floor(m / 60) % 24) + " h " + String(Math.floor(m % 60)).padStart(2, "0") }
 
     Rectangle {
         anchors.fill: parent
@@ -83,7 +82,7 @@ Item {
                         text: tuile.programme.titre
                         color: Jetons.crete
                     }
-                    Texte { id: fin; anchors.right: parent.right; anchors.baseline: titre.baseline; text: "fin à " + tuile.heureDite(tuile.programme.fin); color: Jetons.texte2; taille: 0.85 * Jetons.u }
+                    Texte { id: fin; anchors.right: parent.right; anchors.baseline: titre.baseline; text: "fin à " + Jetons.heureDite(tuile.programme.fin); color: Jetons.texte2; taille: 0.85 * Jetons.u }
                 }
             }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width * tuile.ecoule; height: 0.28 * Jetons.u; color: Jetons.crete }

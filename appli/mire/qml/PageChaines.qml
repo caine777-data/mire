@@ -53,10 +53,6 @@ Item {
     readonly property var programmeChoisi: ligneChoisie ? ligneChoisie.programmes.find(p => p.debut === choix.debut) || null : null
 
     function part(minute) { return (Math.min(debut + fenetreMin, Math.max(debut, minute)) - debut) / fenetreMin }
-    function deux(n) { return String(n).padStart(2, "0") }
-    function heureCourte(m) { return deux(Math.floor(m / 60) % 24) + ":" + deux(Math.floor(m % 60)) }
-    function heureDite(m) { return (Math.floor(m / 60) % 24) + " h " + deux(Math.floor(m % 60)) }
-    function dureeDite(m) { m = Math.max(1, Math.round(m)); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + deux(m % 60) }
     // Télécommande : depuis les boutons du panneau, la flèche bas pose le focus sur le programme montré.
     function entrerGrille() {
         // Sans chaîne à l'antenne, il reste les radios à atteindre.
@@ -258,10 +254,10 @@ Item {
             // Un programme en cours se prend en cours de route, comme à la télévision, avec le début
             // en second choix ; un programme à venir s'annonce et peut se lancer tout de suite.
             readonly property string annonce: enCours
-                ? "En cours depuis " + page.heureDite(p.debut) + " · reste " + page.dureeDite(p.fin - page.maintenant) + " · fin à " + page.heureDite(p.fin)
+                ? "En cours depuis " + Jetons.heureDite(p.debut) + " · reste " + Jetons.dureeDite(Math.max(1, p.fin - page.maintenant) * 60) + " · fin à " + Jetons.heureDite(p.fin)
                 : p.debut > page.maintenant
-                    ? "Commence à " + page.heureDite(p.debut) + ", dans " + page.dureeDite(p.debut - page.maintenant) + " · durée " + page.dureeDite(p.fin - p.debut)
-                    : "Terminé à " + page.heureDite(p.fin) + " · durée " + page.dureeDite(p.fin - p.debut)
+                    ? "Commence à " + Jetons.heureDite(p.debut) + ", dans " + Jetons.dureeDite(Math.max(1, p.debut - page.maintenant) * 60) + " · durée " + Jetons.dureeDite(Math.max(1, p.fin - p.debut) * 60)
+                    : "Terminé à " + Jetons.heureDite(p.fin) + " · durée " + Jetons.dureeDite(Math.max(1, p.fin - p.debut) * 60)
 
             Column {
                 id: description
@@ -349,7 +345,7 @@ Item {
                         height: echelle.height
                         Rectangle { width: 1; height: parent.height; color: Jetons.trait }
                         Texte { x: 0.5 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; visible: !parent.masquee
-                            color: Jetons.texte2; taille: 0.85 * Jetons.u; font.features: ({ "tnum": 1 }); text: page.heureCourte(parent.minute) }
+                            color: Jetons.texte2; taille: 0.85 * Jetons.u; font.features: ({ "tnum": 1 }); text: Jetons.heureCourte(parent.minute) }
                     }
                 }
                 // Cartouche de l'heure courante : le blanc de crête, réservé au présent.
@@ -359,7 +355,7 @@ Item {
                     width: heureCourante.implicitWidth + 0.8 * Jetons.u
                     height: parent.height - 0.7 * Jetons.u
                     color: Jetons.crete
-                    Texte { id: heureCourante; anchors.centerIn: parent; color: Jetons.fond; graisse: 700; taille: 0.8 * Jetons.u; font.features: ({ "tnum": 1 }); text: page.heureCourte(page.maintenant) }
+                    Texte { id: heureCourante; anchors.centerIn: parent; color: Jetons.fond; graisse: 700; taille: 0.8 * Jetons.u; font.features: ({ "tnum": 1 }); text: Jetons.heureCourte(page.maintenant) }
                 }
             }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
@@ -500,7 +496,7 @@ Item {
                             function choisir() { page.choix = { numero: ligne.modelData.numero, debut: modelData.debut } }
                             // Pour les lecteurs d'écran : la chaîne, le programme, ses heures, et s'il passe en ce moment.
                             Accessible.role: Accessible.Button
-                            Accessible.name: ligne.modelData.nom + " : " + modelData.titre + ", de " + page.heureDite(modelData.debut) + " à " + page.heureDite(modelData.fin) + (enCours ? ", en ce moment" : "")
+                            Accessible.name: ligne.modelData.nom + " : " + modelData.titre + ", de " + Jetons.heureDite(modelData.debut) + " à " + Jetons.heureDite(modelData.fin) + (enCours ? ", en ce moment" : "")
                             Accessible.onPressAction: choisir()
                             // Vers la ligne voisine : le bloc qui passe au même moment (au milieu de la partie visible de celui-ci).
                             function allerLigne(pas) {
@@ -542,7 +538,7 @@ Item {
                                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: (ligne.melee ? 0.9 : 0.6) * Jetons.u; rightMargin: 0.4 * Jetons.u }
                                 Texte { width: parent.width; taille: (Jetons.canape ? 1 : 0.9) * Jetons.u; graisse: bloc.enCours ? 700 : 400; text: bloc.modelData.titre }
                                 Texte { width: parent.width; visible: bloc.width > 4.4 * Jetons.u; color: Jetons.texte2; taille: 0.8 * Jetons.u
-                                    font.features: ({ "tnum": 1 }); text: page.heureCourte(bloc.modelData.debut) }
+                                    font.features: ({ "tnum": 1 }); text: Jetons.heureCourte(bloc.modelData.debut) }
                             }
                             // Temps écoulé du programme en cours : la jauge s'arrête sous le trait « maintenant ».
                             Rectangle {

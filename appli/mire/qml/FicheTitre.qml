@@ -30,7 +30,7 @@ Item {
     property bool separation: false      // « Ce n'est pas le même film » : on désigne la version qui n'est pas ce film
     readonly property var rayon: Jetons.rayon(f.rayon || "Films")
     readonly property bool aUneFiche: f.ficheEtat === etatTrouvee || f.ficheEtat === etatChoisie
-    readonly property string meta: [f.annee > 0 ? String(f.annee) : "", f.duree > 0 ? Jetons.duree(f.duree) : "", f.genres || "",
+    readonly property string meta: [f.annee > 0 ? String(f.annee) : "", f.duree > 0 ? Jetons.dureeDite(f.duree) : "", f.genres || "",
                                     f.reprise > 0 ? "Vu à " + Math.round(f.avance * 100) + " %" : f.vu ? "Vu" : ""].filter(Boolean).join(" · ")
 
     function reprendreFocus() { boutonLire.forceActiveFocus() }     // après une lecture lancée d'ici
@@ -143,7 +143,7 @@ Item {
                             id: boutonLire
                             principal: true
                             encre: page.rayon.encre; surEncre: page.rayon.surEncre
-                            texte: page.f.reprise > 0 ? "Reprendre à " + Jetons.duree(page.f.reprise) : page.f.vu ? "Revoir" : "Lire"
+                            texte: page.f.reprise > 0 ? "Reprendre à " + Jetons.minutage(page.f.reprise, page.f.duree) : page.f.vu ? "Revoir" : "Lire"
                             onClique: page.lire()
                         }
                         Bouton { visible: !Jetons.lectureSeule; texte: "Ajouter à une playlist"; onClique: page.menu() }
@@ -170,7 +170,7 @@ Item {
                                     required property var modelData
                                     readonly property bool lue: modelData.choisie
                                     readonly property string ligne1: (modelData.edition || modelData.fichier) + (lue ? " · lue" : "")
-                                    readonly property string ligne2: [modelData.duree > 0 ? Jetons.duree(modelData.duree) : "",
+                                    readonly property string ligne2: [modelData.duree > 0 ? Jetons.dureeDite(modelData.duree) : "",
                                                                       modelData.definition, modelData.poids].filter(Boolean).join(" · ")
                                     // En séparation, la version lue n'est pas à désigner : c'est elle, ce film.
                                     readonly property bool actionnable: !lue
@@ -311,13 +311,13 @@ Item {
                             border.width: activeFocus ? 0.2 * Jetons.u : 1
                             border.color: activeFocus ? Jetons.crete : Jetons.trait
                             Accessible.role: Accessible.Button
-                            Accessible.name: "Bonus : " + modelData.titre + (modelData.duree > 0 ? ", " + Jetons.duree(modelData.duree) : "")
+                            Accessible.name: "Bonus : " + modelData.titre + (modelData.duree > 0 ? ", " + Jetons.dureeDite(modelData.duree) : "")
                             Accessible.onPressAction: page.lireBonus(modelData.chemin)
                             Keys.onReturnPressed: page.lireBonus(modelData.chemin)
                             Keys.onEnterPressed: page.lireBonus(modelData.chemin)
                             Texte { x: 0.9 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.8 * Jetons.u; graisse: 600; text: unBonus.modelData.titre }
                             Texte { x: 0.9 * Jetons.u; y: 1.8 * Jetons.u; width: parent.width - 1.8 * Jetons.u; visible: unBonus.modelData.duree > 0
-                                color: Jetons.texte2; taille: 0.87 * Jetons.u; text: Jetons.duree(unBonus.modelData.duree) }
+                                color: Jetons.texte2; taille: 0.87 * Jetons.u; text: Jetons.dureeDite(unBonus.modelData.duree) }
                             HoverHandler { id: survolBonus; cursorShape: Qt.PointingHandCursor }
                             TapHandler { onTapped: page.lireBonus(unBonus.modelData.chemin) }
                         }

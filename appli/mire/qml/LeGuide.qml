@@ -34,10 +34,6 @@ Rectangle {
     readonly property var morceau: lecteur.fondRang >= 0 && lecteur.fondRang < morceaux.length ? morceaux[lecteur.fondRang] : null
     readonly property string affiche: presentee && presentee.chemin ? bibliotheque.fiche(presentee.chemin).vignette || "" : ""
 
-    function deux(n) { return String(Math.floor(n)).padStart(2, "0") }
-    function heureCourte(m) { return deux(m / 60 % 24) + ":" + deux(m % 60) }
-    function heureDite(m) { return (Math.floor(m / 60) % 24) + " h " + deux(m % 60) }
-    function resteDit(m) { m = Math.max(1, Math.round(m)); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + deux(m % 60) }
     function part(m) { return Math.max(0, Math.min(1, (m - donnees.debut) / Math.max(1, donnees.duree))) }
 
     // Relue toutes les trente secondes et quand la grille change : on garde la chaîne présentée,
@@ -85,7 +81,7 @@ Rectangle {
         event.accepted = true
     }
     Accessible.role: Accessible.Pane
-    Accessible.name: "Chaîne 0, le Guide. " + (presentee ? "À l'antenne sur la " + presentee.numero + ", " + presentee.nom + " : " + presentee.titre + ", fin à " + heureDite(presentee.fin) + ". Entrée pour regarder." : "Aucune chaîne à l'antenne.")
+    Accessible.name: "Chaîne 0, le Guide. " + (presentee ? "À l'antenne sur la " + presentee.numero + ", " + presentee.nom + " : " + presentee.titre + ", fin à " + Jetons.heureDite(presentee.fin) + ". Entrée pour regarder." : "Aucune chaîne à l'antenne.")
     // L'écran couvre la page : un clic ne doit pas atteindre ce qui est dessous.
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
 
@@ -112,7 +108,7 @@ Rectangle {
         }
         Titre { id: nomGuide; anchors { left: pastille.right; leftMargin: Jetons.u; verticalCenter: parent.verticalCenter } text: "Le Guide"; taille: 2 * Jetons.u; color: Jetons.crete }
         Titre { id: horloge; anchors { right: parent.right; top: parent.top } taille: 2.6 * Jetons.u; graisse: 800; color: Jetons.crete
-            font.features: ({ "tnum": 1 }); text: guide.heureCourte(guide.minute) }
+            font.features: ({ "tnum": 1 }); text: Jetons.heureCourte(guide.minute) }
         Texte { id: jour; anchors { right: parent.right; top: horloge.bottom } color: Jetons.texte2; text: { guide.minute; return chaines.jourDit() } }
     }
 
@@ -151,7 +147,7 @@ Rectangle {
                 width: parent.width
                 visible: guide.presentee !== null
                 text: !guide.presentee ? "" : guide.presentee.rayon === "attente" ? guide.presentee.precision
-                    : guide.presentee.precision + " · commencé à " + guide.heureDite(guide.presentee.debut) + " · fin à " + guide.heureDite(guide.presentee.fin)
+                    : guide.presentee.precision + " · commencé à " + Jetons.heureDite(guide.presentee.debut) + " · fin à " + Jetons.heureDite(guide.presentee.fin)
             }
             Item {
                 width: parent.width; height: Math.max(reste.height, cases.height)
@@ -165,7 +161,7 @@ Rectangle {
                         width: !guide.presentee ? 0 : parent.width * Math.max(0, Math.min(1, (guide.minute - guide.presentee.debut) / Math.max(1, guide.presentee.fin - guide.presentee.debut))) }
                 }
                 Texte { id: reste; anchors { left: jauge.right; leftMargin: Jetons.u } color: Jetons.texte2; taille: 0.85 * Jetons.u
-                    text: guide.presentee ? "reste " + guide.resteDit(guide.presentee.fin - guide.minute) : "" }
+                    text: guide.presentee ? "reste " + Jetons.dureeDite(Math.max(1, guide.presentee.fin - guide.minute) * 60) : "" }
                 // Une case par chaîne présentée : la pleine est celle qu'on voit.
                 Row {
                     id: cases
@@ -207,7 +203,7 @@ Rectangle {
                     x: guide.colonne + index * 30 / Math.max(1, guide.donnees.duree) * grille.largeurPiste + 0.4 * Jetons.u
                     anchors.verticalCenter: parent.verticalCenter
                     color: Jetons.texte2; taille: 0.85 * Jetons.u; font.features: ({ "tnum": 1 })
-                    text: guide.heureCourte(guide.donnees.debut + index * 30) }
+                    text: Jetons.heureCourte(guide.donnees.debut + index * 30) }
             }
             // Cartouche de l'heure : le blanc de crête, réservé au présent.
             Rectangle {
@@ -215,7 +211,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 width: heureCartouche.implicitWidth + 0.8 * Jetons.u; height: parent.height - 0.6 * Jetons.u
                 color: Jetons.crete
-                Texte { id: heureCartouche; anchors.centerIn: parent; color: Jetons.fond; graisse: 700; taille: 0.8 * Jetons.u; font.features: ({ "tnum": 1 }); text: guide.heureCourte(guide.minute) }
+                Texte { id: heureCartouche; anchors.centerIn: parent; color: Jetons.fond; graisse: 700; taille: 0.8 * Jetons.u; font.features: ({ "tnum": 1 }); text: Jetons.heureCourte(guide.minute) }
             }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
         }

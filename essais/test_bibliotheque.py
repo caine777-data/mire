@@ -159,7 +159,8 @@ def main() -> int:
             echecs.append(f"Carte Engrenages : {series['Engrenages']}")
         biblio.montrerSerie("Engrenages")
         episodes = [l["titre"] for l in biblio.modele_rayon._lignes]
-        if episodes != ["S01E01", "S01E02", "S02E01"]:
+        # Sans titre d'épisode dans le nom du fichier, la saison et l'épisode en toutes lettres (audit designer 0.61, I5).
+        if episodes != ["Saison 1 · Épisode 1", "Saison 1 · Épisode 2", "Saison 2 · Épisode 1"]:
             echecs.append(f"Épisodes : {episodes}")
         sources = biblio.dossiers()
         if [s["nombre"] for s in sources] != [3, 3]:

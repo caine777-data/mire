@@ -254,11 +254,11 @@ ApplicationWindow {
     function marquerExtrait() {
         if (debutExtrait < 0) {
             debutExtrait = lecteur.position
-            dire("Début de l'extrait noté à " + Jetons.duree(debutExtrait) + ". Avancez jusqu'à sa fin, puis marquez-la.")
+            dire("Début de l'extrait noté à " + Jetons.minutage(debutExtrait, lecteur.duree) + ". Avancez jusqu'à sa fin, puis marquez-la.")
             return
         }
         if (bibliotheque.noterExtrait(enCours.chemin, debutExtrait, lecteur.position))
-            dire("Extrait noté de " + Jetons.duree(debutExtrait) + " à " + Jetons.duree(lecteur.position) + ". Vous le retrouvez dans Playlists, sous « Extraits ».")
+            dire("Extrait noté de " + Jetons.minutage(debutExtrait, lecteur.duree) + " à " + Jetons.minutage(lecteur.position, lecteur.duree) + ". Vous le retrouvez dans Playlists, sous « Extraits ».")
         else dire("Extrait refusé : la fin doit venir après le début. Recommencez par le début.")
         debutExtrait = -1
     }
@@ -301,12 +301,12 @@ ApplicationWindow {
             dire(trouveParLeSon ? "Générique oublié pour cet épisode." : "Repère du générique oublié pour cette saison.")
         } else if (debutMarque < 0) {
             debutMarque = lecteur.position
-            dire("Début du générique noté à " + Jetons.duree(debutMarque) + ". Avancez jusqu'à sa fin, puis marquez-la.")
+            dire("Début du générique noté à " + Jetons.minutage(debutMarque, lecteur.duree) + ". Avancez jusqu'à sa fin, puis marquez-la.")
         } else {
             if (bibliotheque.marquerGenerique(enCours.chemin, debutMarque, lecteur.position)) {
                 repereSaison = bibliotheque.generique(enCours.chemin)
                 repereEpisode = bibliotheque.generiqueEpisode(enCours.chemin)
-                dire("Générique noté de " + Jetons.duree(repereSaison.debut) + " à " + Jetons.duree(repereSaison.fin) + ", pour toute la saison " + enCours.saison + ".")
+                dire("Générique noté de " + Jetons.minutage(repereSaison.debut, lecteur.duree) + " à " + Jetons.minutage(repereSaison.fin, lecteur.duree) + ", pour toute la saison " + enCours.saison + ".")
             } else dire("Repère refusé : un générique dure entre 15 secondes et 4 minutes. Recommencez par le début.")
             debutMarque = -1
         }
@@ -931,7 +931,7 @@ ApplicationWindow {
     function heureDeFin() {
         // Avec plusieurs épisodes encore à voir, on compte les suivants à la durée de celui-ci : une estimation (« vers »).
         const fin = new Date(Date.now() + (resteReel() + Math.max(0, titresAvantFin - 1) * lecteur.duree / lecteur.vitesse) * 1000)
-        return String(fin.getHours()).padStart(2, "0") + ":" + String(fin.getMinutes()).padStart(2, "0")
+        return Jetons.heureDiteDe(fin)
     }
 
     // Note la position de reprise, puis laisse Qt défaire sa scène en se cachant : c'est le signal
@@ -1345,7 +1345,7 @@ ApplicationWindow {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     color: Jetons.fond
                     font.features: ({ "tnum": 1 })
-                    text: fenetre.enCours.genre === "radio" ? "En direct" : Jetons.duree(lecteur.position) + " / " + Jetons.duree(lecteur.duree) + " · fin à " + fenetre.heureDeFin()
+                    text: fenetre.enCours.genre === "radio" ? "En direct" : Jetons.minutage(lecteur.position, lecteur.duree) + " / " + Jetons.minutage(lecteur.duree, lecteur.duree) + " · fin à " + fenetre.heureDeFin()
                 }
             }
         }
@@ -1631,7 +1631,6 @@ ApplicationWindow {
         property real minute: chaines.minute()
         readonly property real reste: Math.max(0, (fenetre.attente.fin || 0) - minute)
         readonly property real part: Math.max(0, Math.min(1, (minute - (fenetre.attente.debut || 0)) / Math.max(0.01, (fenetre.attente.fin || 0) - (fenetre.attente.debut || 0))))
-        function deuxChiffres(nombre) { return String(Math.floor(nombre)).padStart(2, "0") }
         onVisibleChanged: if (visible) { minute = chaines.minute(); forceActiveFocus() }
         // Les mêmes gestes que les raccourcis posés plus bas, pour les touches qui n'y passent pas : celles de la
         // télécommande sur téléphone arrivent comme des événements ordinaires, que les raccourcis ne voient pas.
@@ -1708,7 +1707,7 @@ ApplicationWindow {
                 Titre {
                     width: parent.width; horizontalAlignment: textesAttente.cote
                     taille: (ecranAttente.aFiche ? 0.8 : 1) * ecranAttente.tailleHorloge; graisse: 800; color: Jetons.crete; font.features: ({ "tnum": 1 })
-                    text: ecranAttente.deuxChiffres(ecranAttente.minute / 60 % 24) + ":" + ecranAttente.deuxChiffres(ecranAttente.minute % 60)
+                    text: Jetons.heureCourte(ecranAttente.minute)
                     Accessible.ignored: true
                 }
                 Titre { width: parent.width; horizontalAlignment: textesAttente.cote; elide: Text.ElideRight; taille: 1.6 * Jetons.u; color: Jetons.crete; text: fenetre.attente.titre || "" }

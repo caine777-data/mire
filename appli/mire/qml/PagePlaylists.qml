@@ -208,7 +208,7 @@ Item {
                 Texte {
                     anchors { left: origineExtrait.right; leftMargin: 0.9 * Jetons.u; right: boutonsExtrait.left; rightMargin: Jetons.u }
                     y: 1.8 * Jetons.u; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u; font.features: ({ "tnum": 1 })
-                    text: "de " + Jetons.duree(extrait.modelData.debut) + " à " + Jetons.duree(extrait.modelData.fin) + " · dure " + Jetons.duree(extrait.modelData.fin - extrait.modelData.debut)
+                    text: "de " + Jetons.minutage(extrait.modelData.debut) + " à " + Jetons.minutage(extrait.modelData.fin) + " · dure " + Jetons.dureeDite(extrait.modelData.fin - extrait.modelData.debut)
                 }
                 Row {
                     id: boutonsExtrait
@@ -251,7 +251,7 @@ Item {
                 Texte {
                     anchors { left: origine.right; leftMargin: 0.9 * Jetons.u; right: boutonsElement.left; rightMargin: Jetons.u }
                     y: 1.8 * Jetons.u; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u
-                    text: element.rayon + (element.duree > 0 ? " · " + Jetons.duree(element.duree) : "")
+                    text: element.rayon + (element.duree > 0 ? " · " + Jetons.dureeDite(element.duree) : "")
                 }
                 Row {
                     id: boutonsElement

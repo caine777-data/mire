@@ -78,7 +78,7 @@ Item {
             // Sur une chaîne, le bandeau de la chaîne dit déjà ce qui passe, au même endroit.
             if (hote.enChaine) return
             synthe.titre = (hote.extraitsLus.length > 0 ? "Extrait · " : "") + (hote.enCours.titre || "")
-            synthe.ligne = [hote.enCours.sousTitre, Jetons.duree(lecteur.duree), "fin à " + hote.heureDeFin()].filter(Boolean).join(" · ")
+            synthe.ligne = [hote.enCours.sousTitre, Jetons.dureeDite(lecteur.duree), "fin à " + hote.heureDeFin()].filter(Boolean).join(" · ")
             synthe.encre = Jetons.rayon(hote.enCours.rayon || "accueil").encre
             synthe.annoncer()
         }
@@ -121,7 +121,7 @@ Item {
         spacing: 0.3 * Jetons.u
         Titre {
             taille: 3 * Jetons.u; color: Jetons.crete; font.features: ({ "tnum": 1 }); style: Text.Raised; styleColor: "#cc000000"
-            text: Math.floor(habillage.minute / 60) + ":" + String(Math.floor(habillage.minute % 60)).padStart(2, "0")
+            text: Jetons.heureCourte(habillage.minute)
         }
         Texte { color: Jetons.crete; style: Text.Raised; styleColor: "#cc000000"; text: habillage.pauseLongue ? chaines.jourDit() : "" }
     }
@@ -140,7 +140,7 @@ Item {
             anchors.centerIn: parent
             Accessible.ignored: true
             graisse: 600; color: Jetons.crete; font.features: ({ "tnum": 1 })
-            text: "En pause · " + Jetons.duree(lecteur.position) + " sur " + Jetons.duree(lecteur.duree) + " · reprise par " + (Jetons.canape ? "OK" : "Espace")
+            text: "En pause · " + Jetons.minutage(lecteur.position, lecteur.duree) + " sur " + Jetons.minutage(lecteur.duree, lecteur.duree) + " · reprise par " + (Jetons.canape ? "OK" : "Espace")
         }
     }
 
@@ -156,7 +156,6 @@ Item {
         border.width: 1
         border.color: Jetons.trait
         readonly property var c: hote.chaineSuivie
-        function heureDite(m) { return (Math.floor(m / 60) % 24) + " h " + String(Math.floor(m % 60)).padStart(2, "0") }
         MouseArea { anchors.fill: parent }      // un clic sur le bandeau ne met pas en pause
         Rectangle { width: 0.5 * Jetons.u; height: parent.height; color: Jetons.rayon(bandeauChaine.c.encre || "accueil").encre }
         Column {
@@ -165,12 +164,12 @@ Item {
             spacing: 0.2 * Jetons.u
             Texte { width: parent.width; font.features: ({ "tnum": 1 }); text: (bandeauChaine.c.numero || "") + "  " + (bandeauChaine.c.nom || "") }
             Texte { width: parent.width; taille: 1.3 * Jetons.u; graisse: 700; color: Jetons.crete; text: bandeauChaine.c.titre || "" }
-            Texte { width: parent.width; text: bandeauChaine.c.enDirect ? "Pris en cours de route · fin à " + bandeauChaine.heureDite(bandeauChaine.c.fin || 0) : "Depuis le début" }
+            Texte { width: parent.width; text: bandeauChaine.c.enDirect ? "Pris en cours de route · fin à " + Jetons.heureDite(bandeauChaine.c.fin || 0) : "Depuis le début" }
             // Hors direct, on a quitté l'horaire de la chaîne : la suite annoncée est le retour à l'antenne.
             Texte {
                 width: parent.width
                 readonly property var ensuite: bandeauChaine.c.ensuite || ({})
-                text: ensuite.titre !== undefined ? "Ensuite : " + ensuite.titre + ", à " + bandeauChaine.heureDite(ensuite.debut) : "Ensuite : retour sur la chaîne"
+                text: ensuite.titre !== undefined ? "Ensuite : " + ensuite.titre + ", à " + Jetons.heureDite(ensuite.debut) : "Ensuite : retour sur la chaîne"
             }
             Item { width: 1; height: 0.3 * Jetons.u }
             Texte { width: parent.width; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u; text: "Flèches haut et bas : changer de chaîne" }
@@ -231,14 +230,14 @@ Item {
         Texte { anchors { left: filVideo.left; top: filVideo.bottom; topMargin: 0.2 * Jetons.u }
             // Dit en clair au lecteur d'écran : « 1:42 » seul ne dit pas de quoi il s'agit.
             Accessible.role: Accessible.StaticText
-            Accessible.name: "Position : " + text + " sur " + Jetons.duree(lecteur.duree)
-            text: Jetons.duree(lecteur.position); font.features: ({ "tnum": 1 }) }
+            Accessible.name: "Position : " + text + " sur " + Jetons.minutage(lecteur.duree, lecteur.duree)
+            text: Jetons.minutage(lecteur.position, lecteur.duree); font.features: ({ "tnum": 1 }) }
         Texte {
             anchors { right: filVideo.right; top: filVideo.bottom; topMargin: 0.2 * Jetons.u }
             font.features: ({ "tnum": 1 })
             Accessible.role: Accessible.StaticText
-            Accessible.name: "Il reste " + Jetons.duree(hote.resteReel()) + ", " + hote.motDeFin + " " + hote.heureDeFin()
-            text: "reste " + Jetons.duree(hote.resteReel()) + " · " + hote.motDeFin + " " + hote.heureDeFin()
+            Accessible.name: "Il reste " + Jetons.dureeDite(hote.resteReel()) + ", " + hote.motDeFin + " " + hote.heureDeFin()
+            text: "reste " + Jetons.dureeDite(hote.resteReel()) + " · " + hote.motDeFin + " " + hote.heureDeFin()
         }
         Row {
             id: commandesGauche

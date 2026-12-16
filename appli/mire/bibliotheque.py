@@ -190,7 +190,11 @@ PAR_ETIQUETTE = " OR chemin IN (SELECT chemin FROM etiquettes WHERE retiree = 0 
 # « lisibles » : les titres tels qu'on les montre. Un film qui a sa fiche en ligne porte le titre de la fiche
 # (« 20 000 lieues sous les mers ») ; le titre lu dans le nom du fichier reste dans la table, sous « titre_fichier » ici.
 # La liste des colonnes est écrite au lancement (voir _refaire_vues) : la vue doit connaître celles ajoutées depuis.
-VUE_LISIBLES = ("CREATE VIEW lisibles AS SELECT {colonnes}, CASE WHEN titre_fiche != '' THEN titre_fiche ELSE titre END AS titre, "
+# Un épisode dont le fichier ne donne pas de titre (« S01E02 ») se montre « Saison 1 · Épisode 2 » : le code
+# technique ne fait pas un titre (audit designer 0.61, I5). La table garde « S01E02 » : le suivi des renommages s'en sert.
+VUE_LISIBLES = ("CREATE VIEW lisibles AS SELECT {colonnes}, CASE WHEN titre_fiche != '' THEN titre_fiche "
+                "WHEN episode > 0 AND titre = printf('S%02dE%02d', saison, episode) "
+                "THEN 'Saison ' || saison || ' · Épisode ' || episode ELSE titre END AS titre, "
                 "titre AS titre_fichier, "
                 # Un film en plusieurs versions le dit sous son titre, partout où sa carte se montre.
                 "CASE WHEN versions > 1 THEN sous_titre || ' · ' || versions || ' versions' ELSE sous_titre END AS sous_titre FROM medias")

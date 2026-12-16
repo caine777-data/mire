@@ -63,9 +63,30 @@ QtObject {
 
     // Un chemin écrit comme le système l'écrit : des barres obliques inversées sous Windows, partout dans l'appli.
     function cheminNatif(chemin) { return Qt.platform.os === "windows" ? String(chemin || "").replace(/\//g, "\\") : String(chemin || "") }
-    function duree(secondes) {
-        const s = Math.max(0, Math.round(secondes)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60)
-        const deux = n => String(n).padStart(2, "0")
-        return h > 0 ? h + ":" + deux(m) + ":" + deux(s % 60) : m + ":" + deux(s % 60)
+    // --- Grammaire du temps (audit designer 0.61, I2), la même que chaines.duree_dite et chaines.heure_dite :
+    // une durée se dit « 1 h 57 » ou « 52 min » ; une position de lecture se lit en minutage « 0:42:10 » ;
+    // une heure se dit « 20 h 50 » (« 20 h » pile). Les cadrans (horloge d'antenne, graduations de la grille)
+    // gardent « 21:07 » : ce sont des affichages d'horloge, pas des phrases. ---
+    function deux(n) { return String(Math.floor(n)).padStart(2, "0") }
+    // Durée d'un titre, d'un reste, d'un écart. Arrondie à la minute avant de choisir l'unité : 3 590 s font « 1 h 00 », pas « 60 min ».
+    function dureeDite(secondes) {
+        const s = Math.max(0, Math.round(secondes)), min = Math.round(s / 60)
+        if (s < 60) return s + " s"
+        if (min < 60) return min + " min"
+        return Math.floor(min / 60) + " h " + deux(min % 60)
     }
+    // Position dans un titre. Les heures paraissent dès que le titre (reference, en secondes) dure une heure :
+    // « 0:42:10 » dans un film, « 3:12 » dans un morceau.
+    function minutage(secondes, reference) {
+        const s = Math.max(0, Math.round(secondes)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60)
+        return h > 0 || (reference || 0) >= 3600 ? h + ":" + deux(m) + ":" + deux(s % 60) : m + ":" + deux(s % 60)
+    }
+    // Heure en minutes depuis minuit (celles des chaînes) : « 20 h 50 », « 21 h ».
+    function heureDite(minutes) {
+        const h = Math.floor(minutes / 60) % 24, m = Math.floor(minutes % 60)
+        return h + " h" + (m ? " " + deux(m) : "")
+    }
+    function heureDiteDe(date) { return heureDite(date.getHours() * 60 + date.getMinutes()) }
+    // Cadran : « 21:07 ».
+    function heureCourte(minutes) { return deux(minutes / 60 % 24) + ":" + deux(minutes % 60) }
 }

@@ -31,11 +31,6 @@ Item {
 
     function chemins(moment) { return moment.clips.map(c => c.chemin) }
     function nombreDit(n) { return n + (n > 1 ? " vidéos" : " vidéo") }
-    // On arrondit à la minute avant de choisir l'unité : 3 590 s se dit « 1 h 00 », pas « 60 min ».
-    function dureeDite(secondes) {
-        const s = Math.round(secondes), min = Math.round(s / 60)
-        return s < 60 ? s + " s" : min < 60 ? min + " min" : Math.floor(min / 60) + " h " + String(min % 60).padStart(2, "0")
-    }
     // Nouvelles données : la liste repart de zéro, on la remet donc où elle était (en haut, bandeau compris, la première fois).
     function charger(nouvelles) {
         const descente = liste.contentY - liste.originY
@@ -148,7 +143,7 @@ Item {
                     Texte {
                         width: parent.width; color: Jetons.texte2; taille: frise.petit
                         text: bandeau.parent.present ? bandeau.parent.moment.jour + " " + bandeau.parent.moment.annee + " · " + frise.nombreDit(bandeau.parent.moment.clips.length)
-                                                       + " · " + frise.dureeDite(bandeau.parent.moment.duree) : ""
+                                                       + " · " + Jetons.dureeDite(bandeau.parent.moment.duree) : ""
                     }
                 }
                 Bouton {
@@ -179,7 +174,7 @@ Item {
                 Titre { id: titreAnnee; text: ligne.estAnnee ? ligne.modelData.titre : ""; taille: 1.6 * Jetons.u }
                 Texte {
                     anchors.baseline: titreAnnee.baseline; color: Jetons.texte2; taille: frise.petit
-                    text: ligne.estAnnee ? frise.nombreDit(ligne.modelData.nombre) + " · " + frise.dureeDite(ligne.modelData.duree) : ""
+                    text: ligne.estAnnee ? frise.nombreDit(ligne.modelData.nombre) + " · " + Jetons.dureeDite(ligne.modelData.duree) : ""
                 }
             }
 
@@ -258,7 +253,7 @@ Item {
                                     anchors { top: mosaique.bottom; topMargin: 0.5 * Jetons.u }
                                     width: parent.width
                                     Texte { width: parent.width; text: carte.modelData.jour; graisse: 600 }
-                                    Texte { width: parent.width; color: Jetons.texte2; taille: frise.petit; text: frise.dureeDite(carte.modelData.duree) + (carte.modelData.etiquettes.length ? " · " + carte.modelData.etiquettes.join(", ") : "") }
+                                    Texte { width: parent.width; color: Jetons.texte2; taille: frise.petit; text: Jetons.dureeDite(carte.modelData.duree) + (carte.modelData.etiquettes.length ? " · " + carte.modelData.etiquettes.join(", ") : "") }
                                 }
                                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                                 TapHandler { onTapped: frise.activer(carte.modelData) }
@@ -304,7 +299,7 @@ Item {
                                     id: boutonTraite
                                     anchors.right: parent.right
                                     principal: true; encre: frise.encre
-                                    texte: detail.visible ? "Lire d'une traite · " + frise.dureeDite(mois.momentOuvert.duree) : ""
+                                    texte: detail.visible ? "Lire d'une traite · " + Jetons.dureeDite(mois.momentOuvert.duree) : ""
                                     onClique: frise.lire(frise.chemins(mois.momentOuvert), 0)
                                     onActiveFocusChanged: if (activeFocus) frise.dernierFocus = boutonTraite
                                 }
@@ -339,7 +334,7 @@ Item {
                                             anchors { top: imageClip.bottom; topMargin: 0.4 * Jetons.u }
                                             width: parent.width
                                             Texte { width: parent.width; text: clip.modelData.heure || clip.modelData.titre; graisse: 600 }
-                                            Texte { width: parent.width; color: Jetons.texte2; taille: frise.petit; text: frise.dureeDite(clip.modelData.duree) + (clip.modelData.etiquettes.length ? " · " + clip.modelData.etiquettes.join(", ") : "") }
+                                            Texte { width: parent.width; color: Jetons.texte2; taille: frise.petit; text: Jetons.dureeDite(clip.modelData.duree) + (clip.modelData.etiquettes.length ? " · " + clip.modelData.etiquettes.join(", ") : "") }
                                         }
                                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                                         TapHandler { onTapped: clip.lancer() }
