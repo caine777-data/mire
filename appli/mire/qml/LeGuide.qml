@@ -1,0 +1,329 @@
+// Le Guide, chaîne 0, en plein écran. En haut : le numéro et le nom, l'heure, puis le bloc « À l'antenne » qui
+// présente une chaîne à la fois et passe à la suivante toutes les dix secondes. En bas : la grille de la soirée,
+// une rangée par chaîne, qui monte lentement et reprend au début (par pages si le mouvement est réduit).
+// Tout vient de chaines.leGuide() : les mêmes horaires que la page Chaînes, rien n'est recalculé ici.
+// Fond sonore : la station « Détente » (bibliotheque.fondDuGuide), jouée par un mpv à part (lecteur.jouerFond).
+// La fenêtre principale décide de ce que font les gestes : regarder, zapper, quitter.
+import QtQuick
+import Mire
+
+Rectangle {
+    id: guide
+
+    signal regarder(int numero)     // OK : la chaîne présentée, prise en cours de route
+    signal zapper(int pas)          // Chaîne + (1) ou Chaîne − (-1)
+    signal quitter()                // Retour
+
+    readonly property int periodePresentationMs: 10000     // chaque chaîne reste présentée dix secondes
+    readonly property int rafraichirMs: 30000              // l'heure avance : rangées et présentations se relisent
+    readonly property real vitesseDefilement: 0.8 * Jetons.u   // pixels par seconde : une rangée toutes les quatre secondes environ
+    readonly property int pauseAuxBoutsMs: 3000            // la grille marque un temps en haut et en bas avant de repartir
+    readonly property int periodePageMs: 10000             // mouvement réduit : une page de rangées toutes les dix secondes
+    readonly property real hauteurRangee: (Jetons.canape ? 3.4 : 3) * Jetons.u
+    readonly property real colonne: (Jetons.canape ? 12 : 13) * Jetons.u
+    readonly property real marge: 2.2 * Jetons.u
+
+    color: Jetons.fond
+    property var donnees: ({ maintenant: 0, debut: 0, duree: 150, rangees: [], presentees: [] })
+    property real minute: chaines.minute()
+    property int rang: 0             // la chaîne présentée, dans « presentees »
+    property int page: 0             // mouvement réduit : la page de rangées affichée
+    property var morceaux: []           // le fond sonore : [{ chemin, titre, artiste }], vide si le Guide est muet
+    readonly property var presentees: donnees.presentees || []
+    readonly property var presentee: presentees.length > 0 ? presentees[Math.min(rang, presentees.length - 1)] : null
+    readonly property var morceau: lecteur.fondRang >= 0 && lecteur.fondRang < morceaux.length ? morceaux[lecteur.fondRang] : null
+    readonly property string affiche: presentee && presentee.chemin ? bibliotheque.fiche(presentee.chemin).vignette || "" : ""
+
+    function deux(n) { return String(Math.floor(n)).padStart(2, "0") }
+    function heureCourte(m) { return deux(m / 60 % 24) + ":" + deux(m % 60) }
+    function heureDite(m) { return (Math.floor(m / 60) % 24) + " h " + deux(m % 60) }
+    function resteDit(m) { m = Math.max(1, Math.round(m)); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + deux(m % 60) }
+    function part(m) { return Math.max(0, Math.min(1, (m - donnees.debut) / Math.max(1, donnees.duree))) }
+
+    // Relue toutes les trente secondes et quand la grille change : on garde la chaîne présentée,
+    // sinon l'écran sauterait à la première chaîne au milieu de sa lecture.
+    function relire() {
+        const numero = presentee ? presentee.numero : -1
+        minute = chaines.minute()
+        donnees = chaines.leGuide()
+        const retrouve = presentees.findIndex(p => p.numero === numero)
+        rang = retrouve >= 0 ? retrouve : 0
+    }
+    function presenter(pas) {
+        if (presentees.length === 0) return
+        rang = (rang + pas + presentees.length) % presentees.length
+        minuteurPresentation.restart()
+    }
+    function ouvrirPresentee() { if (presentee) guide.regarder(presentee.numero) }
+
+    onVisibleChanged: {
+        if (!visible) { lecteur.taireFond(); return }
+        rang = 0
+        relire()
+        liste.contentY = 0
+        page = 0
+        morceaux = bibliotheque.fondDuGuide()
+        lecteur.jouerFond(morceaux.map(m => m.chemin))
+        forceActiveFocus()
+    }
+    Connections { target: chaines; function onChange() { if (guide.visible) guide.relire() } }
+    Timer { interval: 1000; repeat: true; running: guide.visible; onTriggered: guide.minute = chaines.minute() }
+    Timer { interval: guide.rafraichirMs; repeat: true; running: guide.visible; onTriggered: guide.relire() }
+    Timer { id: minuteurPresentation; interval: guide.periodePresentationMs; repeat: true; running: guide.visible; onTriggered: guide.presenter(1) }
+
+    // Les gestes de la télécommande et du clavier. Gauche et droite font passer la présentation à la main.
+    Keys.onPressed: event => {
+        switch (event.key) {
+        case Qt.Key_Escape: case Qt.Key_Back: case Qt.Key_Backspace: guide.quitter(); break
+        case Qt.Key_Return: case Qt.Key_Enter: case Qt.Key_Select: guide.ouvrirPresentee(); break
+        case Qt.Key_Up: case Qt.Key_PageUp: guide.zapper(1); break
+        case Qt.Key_Down: case Qt.Key_PageDown: guide.zapper(-1); break
+        case Qt.Key_Left: guide.presenter(-1); break
+        case Qt.Key_Right: guide.presenter(1); break
+        default: return
+        }
+        event.accepted = true
+    }
+    Accessible.role: Accessible.Pane
+    Accessible.name: "Chaîne 0, le Guide. " + (presentee ? "À l'antenne sur la " + presentee.numero + ", " + presentee.nom + " : " + presentee.titre + ", fin à " + heureDite(presentee.fin) + ". Entrée pour regarder." : "Aucune chaîne à l'antenne.")
+    // L'écran couvre la page : un clic ne doit pas atteindre ce qui est dessous.
+    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
+
+    // Les sept encres de la mire, en filet sur toute la largeur.
+    Row {
+        id: filet
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        Repeater {
+            model: Jetons.rayons
+            Rectangle { required property var modelData; width: filet.width / Jetons.rayons.length; height: 0.35 * Jetons.u; color: modelData.encre }
+        }
+    }
+
+    // --- En-tête : numéro, nom, heure ---
+    Item {
+        id: entete
+        anchors { left: parent.left; right: parent.right; top: filet.bottom; margins: guide.marge }
+        height: Math.max(nomGuide.height, horloge.height + jour.height)
+        Rectangle {
+            id: pastille
+            anchors.verticalCenter: nomGuide.verticalCenter
+            width: 3 * Jetons.u; height: width; color: Jetons.crete
+            Titre { anchors.centerIn: parent; text: "0"; color: Jetons.fond; taille: 1.8 * Jetons.u; graisse: 800 }
+        }
+        Titre { id: nomGuide; anchors { left: pastille.right; leftMargin: Jetons.u; verticalCenter: parent.verticalCenter } text: "Le Guide"; taille: 2 * Jetons.u; color: Jetons.crete }
+        Titre { id: horloge; anchors { right: parent.right; top: parent.top } taille: 2.6 * Jetons.u; graisse: 800; color: Jetons.crete
+            font.features: ({ "tnum": 1 }); text: guide.heureCourte(guide.minute) }
+        Texte { id: jour; anchors { right: parent.right; top: horloge.bottom } color: Jetons.texte2; text: { guide.minute; return chaines.jourDit() } }
+    }
+
+    // --- À l'antenne : une chaîne à la fois ---
+    Rectangle {
+        id: blocAntenne
+        anchors { left: parent.left; right: parent.right; top: entete.bottom; leftMargin: guide.marge; rightMargin: guide.marge; topMargin: 1.2 * Jetons.u }
+        height: Math.max(affiche.height, textesAntenne.height) + 2 * Jetons.u
+        color: Jetons.surface
+        border.width: 1
+        border.color: Jetons.trait
+        // Filet à l'encre de la chaîne présentée : il dit de quelle chaîne il s'agit sans un mot.
+        Rectangle { width: 0.3 * Jetons.u; height: parent.height; color: guide.presentee ? Jetons.rayon(guide.presentee.encre).encre : Jetons.trait }
+        Rectangle {
+            id: affiche
+            x: 1.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter
+            width: (Jetons.canape ? 5 : 6) * Jetons.u; height: 1.5 * width
+            color: Jetons.surface2
+            clip: true
+            Image { anchors.fill: parent; source: guide.affiche; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 320; visible: status === Image.Ready }
+        }
+        Column {
+            id: textesAntenne
+            anchors { left: affiche.right; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 1.6 * Jetons.u; rightMargin: 1.6 * Jetons.u }
+            spacing: 0.5 * Jetons.u
+            Item {
+                width: parent.width; height: surtitre.height
+                Titre { id: surtitre; anchors { left: parent.left; right: rappelOk.left; rightMargin: Jetons.u } taille: 0.8 * Jetons.u; graisse: 600; color: Jetons.texte2
+                    font.capitalization: Font.AllUppercase
+                    text: guide.presentee ? "À l'antenne · chaîne " + guide.presentee.numero + " · " + guide.presentee.nom : "À l'antenne" }
+                Texte { id: rappelOk; anchors.right: parent.right; visible: guide.presentee !== null; graisse: 600; color: Jetons.crete; text: "OK : regarder cette chaîne" }
+            }
+            Titre { width: parent.width; taille: 2.1 * Jetons.u; color: Jetons.crete
+                text: guide.presentee ? guide.presentee.titre : "Aucune chaîne à l'antenne en ce moment" }
+            Texte {
+                width: parent.width
+                visible: guide.presentee !== null
+                text: !guide.presentee ? "" : guide.presentee.rayon === "attente" ? guide.presentee.precision
+                    : guide.presentee.precision + " · commencé à " + guide.heureDite(guide.presentee.debut) + " · fin à " + guide.heureDite(guide.presentee.fin)
+            }
+            Item {
+                width: parent.width; height: Math.max(reste.height, cases.height)
+                visible: guide.presentee !== null
+                Rectangle {
+                    id: jauge
+                    anchors { left: parent.left; verticalCenter: reste.verticalCenter }
+                    width: parent.width * 0.55; height: 0.28 * Jetons.u; color: Jetons.surface2
+                    // L'avancement suit l'horloge du Guide, pas seulement la relecture des données.
+                    Rectangle { height: parent.height; color: Jetons.crete
+                        width: !guide.presentee ? 0 : parent.width * Math.max(0, Math.min(1, (guide.minute - guide.presentee.debut) / Math.max(1, guide.presentee.fin - guide.presentee.debut))) }
+                }
+                Texte { id: reste; anchors { left: jauge.right; leftMargin: Jetons.u } color: Jetons.texte2; taille: 0.85 * Jetons.u
+                    text: guide.presentee ? "reste " + guide.resteDit(guide.presentee.fin - guide.minute) : "" }
+                // Une case par chaîne présentée : la pleine est celle qu'on voit.
+                Row {
+                    id: cases
+                    anchors { right: parent.right; verticalCenter: reste.verticalCenter }
+                    spacing: 0.3 * Jetons.u
+                    Repeater {
+                        model: guide.presentees.length
+                        Rectangle { required property int index; width: 0.7 * Jetons.u; height: width
+                            color: index === guide.rang ? Jetons.crete : "transparent"; border.width: 1; border.color: Jetons.texte2 }
+                    }
+                }
+            }
+        }
+        HoverHandler { cursorShape: guide.presentee ? Qt.PointingHandCursor : Qt.ArrowCursor }
+        TapHandler { onTapped: guide.ouvrirPresentee() }
+    }
+
+    // --- La grille de la soirée ---
+    Rectangle {
+        id: grille
+        anchors { left: parent.left; right: parent.right; top: blocAntenne.bottom; bottom: pied.top; leftMargin: guide.marge; rightMargin: guide.marge; topMargin: 1.2 * Jetons.u; bottomMargin: 0.6 * Jetons.u }
+        color: "transparent"
+        border.width: 1
+        border.color: Jetons.trait
+        clip: true
+        readonly property real largeurPiste: width - guide.colonne - 2
+
+        // Échelle du temps, au-dessus des rangées qui défilent.
+        Rectangle {
+            id: heures
+            z: 2
+            x: 1; y: 1
+            width: parent.width - 2
+            height: 2.2 * Jetons.u
+            color: Jetons.fond
+            Repeater {
+                model: Math.floor(guide.donnees.duree / 30)
+                Texte { required property int index
+                    x: guide.colonne + index * 30 / Math.max(1, guide.donnees.duree) * grille.largeurPiste + 0.4 * Jetons.u
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: Jetons.texte2; taille: 0.85 * Jetons.u; font.features: ({ "tnum": 1 })
+                    text: guide.heureCourte(guide.donnees.debut + index * 30) }
+            }
+            // Cartouche de l'heure : le blanc de crête, réservé au présent.
+            Rectangle {
+                x: guide.colonne + guide.part(guide.minute) * grille.largeurPiste - width / 2
+                anchors.verticalCenter: parent.verticalCenter
+                width: heureCartouche.implicitWidth + 0.8 * Jetons.u; height: parent.height - 0.6 * Jetons.u
+                color: Jetons.crete
+                Texte { id: heureCartouche; anchors.centerIn: parent; color: Jetons.fond; graisse: 700; taille: 0.8 * Jetons.u; font.features: ({ "tnum": 1 }); text: guide.heureCourte(guide.minute) }
+            }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
+        }
+
+        ListView {
+            id: liste
+            anchors { left: parent.left; right: parent.right; top: heures.bottom; bottom: parent.bottom; margins: 1; topMargin: 0 }
+            clip: true
+            interactive: false
+            model: guide.donnees.rangees
+            readonly property real course: Math.max(0, contentHeight - height)
+            delegate: Item {
+                id: rangee
+                required property var modelData
+                width: liste.width
+                height: guide.hauteurRangee
+                Item {
+                    width: guide.colonne; height: parent.height
+                    Texte { id: numero; x: 0.9 * Jetons.u; width: 1.8 * Jetons.u; anchors.verticalCenter: parent.verticalCenter
+                        horizontalAlignment: Text.AlignRight; color: Jetons.texte2; font.features: ({ "tnum": 1 }); text: rangee.modelData.numero }
+                    Rectangle { id: encre; anchors { left: numero.right; leftMargin: 0.6 * Jetons.u; verticalCenter: parent.verticalCenter }
+                        width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(rangee.modelData.encre).encre }
+                    Texte { anchors { left: encre.right; right: parent.right; leftMargin: 0.7 * Jetons.u; rightMargin: 0.5 * Jetons.u; verticalCenter: parent.verticalCenter }
+                        graisse: 600; color: Jetons.crete; text: rangee.modelData.nom }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: guide.regarder(rangee.modelData.numero) }
+                }
+                Item {
+                    x: guide.colonne
+                    width: grille.largeurPiste
+                    height: parent.height
+                    clip: true
+                    Repeater {
+                        model: rangee.modelData.programmes
+                        Rectangle {
+                            id: bloc
+                            required property var modelData
+                            readonly property real gauche: guide.part(modelData.debut)
+                            readonly property real droite: guide.part(modelData.fin)
+                            visible: droite > gauche
+                            x: gauche * parent.width
+                            y: 0.25 * Jetons.u
+                            width: Math.max(0, (droite - gauche) * parent.width - 3)
+                            height: parent.height - 0.5 * Jetons.u
+                            clip: true
+                            opacity: modelData.passe ? 0.5 : 1
+                            // L'émission en cours de chaque rangée : fond plus clair, filet et titre en gras.
+                            color: modelData.enCours ? Jetons.surface2 : Jetons.surface
+                            border.width: 1
+                            border.color: modelData.enCours ? Jetons.texte2 : Jetons.trait
+                            Texte { anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 0.6 * Jetons.u; rightMargin: 0.4 * Jetons.u }
+                                visible: bloc.width > 2.4 * Jetons.u
+                                taille: (Jetons.canape ? 1 : 0.9) * Jetons.u; graisse: bloc.modelData.enCours ? 700 : 400
+                                color: bloc.modelData.enCours ? Jetons.crete : Jetons.texte
+                                text: bloc.modelData.titre }
+                        }
+                    }
+                }
+            }
+
+            // La grille monte lentement, marque un temps en bas, puis reprend au début.
+            SequentialAnimation {
+                id: defilement
+                loops: Animation.Infinite
+                running: guide.visible && !application.mouvementReduit && liste.course > 0
+                onRunningChanged: if (!running) liste.contentY = 0
+                PauseAnimation { duration: guide.pauseAuxBoutsMs }
+                NumberAnimation { target: liste; property: "contentY"; from: 0; to: liste.course
+                    duration: Math.max(1, liste.course / guide.vitesseDefilement * 1000) }
+                PauseAnimation { duration: guide.pauseAuxBoutsMs }
+                PropertyAction { target: liste; property: "contentY"; value: 0 }
+            }
+        }
+        // Mouvement réduit : la grille change par pages entières, sans glisser.
+        Timer {
+            interval: guide.periodePageMs; repeat: true
+            running: guide.visible && application.mouvementReduit && liste.course > 0
+            onTriggered: {
+                const parPage = Math.max(1, Math.floor(liste.height / guide.hauteurRangee))
+                const pages = Math.ceil(liste.count / parPage)
+                guide.page = (guide.page + 1) % Math.max(1, pages)
+                liste.contentY = Math.min(liste.course, guide.page * parPage * guide.hauteurRangee)
+            }
+        }
+        // Le trait de l'heure, par-dessus les rangées.
+        Rectangle {
+            z: 3
+            x: guide.colonne + guide.part(guide.minute) * grille.largeurPiste
+            y: heures.y + heures.height / 2
+            width: 2
+            height: parent.height - y
+            color: Jetons.crete
+        }
+        // Rien à l'antenne dans la fenêtre : la grille le dit plutôt que de rester vide.
+        Texte { anchors.centerIn: parent; visible: liste.count === 0; color: Jetons.texte2; text: "Aucune chaîne n'émet ce soir." }
+    }
+    // --- Pied : le morceau qu'on entend, et les commandes ---
+    Item {
+        id: pied
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: guide.marge; rightMargin: guide.marge; bottomMargin: 1.2 * Jetons.u }
+        height: commandes.height
+        Texte {
+            anchors { left: parent.left; right: commandes.left; rightMargin: 2 * Jetons.u }
+            visible: guide.morceau !== null
+            color: Jetons.texte2; taille: 0.9 * Jetons.u
+            text: guide.morceau ? "Musique · " + guide.morceau.titre + (guide.morceau.artiste ? " · " + guide.morceau.artiste : "") : ""
+        }
+        Texte { id: commandes; anchors.right: parent.right; color: Jetons.texte2; taille: 0.9 * Jetons.u
+            text: "OK : regarder · Chaîne + / − : zapper · Retour : quitter" }
+    }
+}

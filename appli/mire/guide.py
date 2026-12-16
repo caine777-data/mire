@@ -1,0 +1,94 @@
+"""
+Le Guide, chaîne 0 : ce qui passe en ce moment sur chaque chaîne, puis la soirée qui défile.
+
+Ce module ne calcule aucune grille : il met en forme celle de chaines.py (lignes de `Chaines.antenne`,
+programmes en cours de `Chaines.enCeMoment`), pour que le Guide et la page Chaînes disent les mêmes horaires.
+Il ne touche ni à la base, ni au lecteur, ni à Qt : chaines.py et bibliotheque.py lui passent leurs données,
+ce qui le rend testable seul (essais/test_guide.py).
+
+Contient :
+  - l'anneau du zapping, où la chaîne 0 se place avant la première chaîne ;
+  - la fenêtre de la soirée montrée par la grille, et ses rangées ;
+  - les chaînes que le haut de l'écran présente, une à une ;
+  - les morceaux du fond sonore, tirés de la station « Détente » (stations.py).
+"""
+
+import random
+
+from . import stations
+
+NUMERO_GUIDE = 0
+NOM_GUIDE = "Le Guide"
+
+# La grille commence à la demi-heure qui précède, comme celle de la page Chaînes : le repère de l'heure
+# reste près du bord gauche. Deux heures et demie couvrent une soirée sans rendre les blocs illisibles.
+PAS_GRADUATION_MIN = 30
+DUREE_SOIREE_MIN = 150
+
+# Fond sonore : la station d'ambiance « Détente » (jazz, blues, classique, folk, reggae).
+# Une station qui n'a pas assez de morceaux n'existe pas (stations.MORCEAUX_MIN) : le Guide est alors muet.
+CLE_FOND = "ambiance:Détente"
+
+
+def voisine(numeros: list[int], numero: int, pas: int) -> int:
+    """La chaîne où mène un zapping (pas = 1 : Chaîne +, pas = -1 : Chaîne −), Guide compris.
+
+    numeros : les chaînes à l'antenne, dans l'ordre. Le Guide se place avant la première : Chaîne − depuis la
+    première y mène, Chaîne + depuis le Guide ouvre la première. Une chaîne absente de la liste (fermée entre-temps)
+    mène à la première chaîne à l'antenne, comme le zapping d'avant le Guide.
+    """
+    anneau = [NUMERO_GUIDE] + [n for n in numeros if n != NUMERO_GUIDE]
+    if numero not in anneau:
+        return anneau[1] if len(anneau) > 1 else NUMERO_GUIDE
+    return anneau[(anneau.index(numero) + pas) % len(anneau)]
+
+
+def fenetre_soiree(maintenant_min: float) -> tuple[float, float]:
+    """Début et durée de la fenêtre de la grille, en minutes depuis minuit."""
+    debut = maintenant_min // PAS_GRADUATION_MIN * PAS_GRADUATION_MIN
+    return debut, float(DUREE_SOIREE_MIN)
+
+
+def rangees(lignes: list[dict], maintenant_min: float) -> list[dict]:
+    """Les rangées de la grille : une par chaîne qui a quelque chose à montrer dans la fenêtre.
+
+    lignes : celles de `Chaines.antenne`. Une chaîne en relâche ou fermée sur toute la fenêtre n'a pas de rangée :
+    le Guide dit ce qui passe, la page Chaînes dit le reste. Chaque programme reçoit « enCours », vrai pour celui
+    qui est à l'antenne à cet instant, et « passe », vrai pour ceux qui sont finis.
+    """
+    retenues = []
+    for ligne in lignes:
+        if ligne.get("relache") or not ligne.get("programmes"):
+            continue
+        programmes = [{**p, "enCours": p["debut"] <= maintenant_min < p["fin"], "passe": p["fin"] <= maintenant_min}
+                      for p in ligne["programmes"]]
+        retenues.append({**ligne, "programmes": programmes})
+    return retenues
+
+
+def a_presenter(en_cours: list[dict], maintenant_min: float) -> list[dict]:
+    """Les chaînes que le haut de l'écran présente tour à tour, dans l'ordre des numéros.
+
+    en_cours : les entrées de `Chaines.enCeMoment` (une par chaîne à l'antenne). Chacune reçoit « part »,
+    la part déjà passée du programme (0 à 1), et « reste », les minutes qu'il lui reste.
+    """
+    presentees = []
+    for programme in sorted(en_cours, key=lambda p: p["numero"]):
+        if programme["numero"] == NUMERO_GUIDE:
+            continue
+        duree = max(programme["fin"] - programme["debut"], 1e-6)
+        part = min(1.0, max(0.0, (maintenant_min - programme["debut"]) / duree))
+        presentees.append({**programme, "part": part, "reste": max(0.0, programme["fin"] - maintenant_min)})
+    return presentees
+
+
+def chemins_du_fond(morceaux: list[dict], maintenant: float, hasard: random.Random | None = None) -> list[str]:
+    """Les morceaux du fond sonore, mêlés ; liste vide si la station « Détente » n'existe pas.
+
+    morceaux : ceux que bibliotheque.py passe aux stations (chemin, genres, annee, vu, lectures, lu_le).
+    `stations.chemins_de` rend les morceaux d'une station même trop maigre pour exister : on vérifie d'abord
+    qu'elle figure parmi les stations composées, sans quoi le Guide jouerait deux morceaux en boucle.
+    """
+    if not any(station["cle"] == CLE_FOND for station in stations.composer(morceaux, maintenant)):
+        return []
+    return stations.chemins_de(CLE_FOND, morceaux, maintenant, hasard)

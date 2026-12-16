@@ -11,6 +11,7 @@ Item {
     // debut négatif : prendre l'antenne en cours de route ; sinon le programme qui commence à cette minute.
     signal regarder(int numero, real debut)
     signal sortirAGauche()      // télécommande : gauche depuis le bord, la fenêtre rend le focus à la colonne
+    signal ouvrirGuide()        // la rangée « 0 · Le Guide », en tête de la grille
     signal ecouter(string chemin)       // une radio de la rangée
     signal ajouterRadio()
     signal menuRadio(string chemin)     // clic droit ou touche Menu sur une radio
@@ -66,6 +67,11 @@ Item {
         const ligne = liste.itemAtIndex(rang)
         const bloc = ligne ? ligne.blocA(choix.debut) : null
         if (bloc) bloc.forceActiveFocus()
+    }
+    // Depuis le panneau, la flèche bas rencontre d'abord la rangée du Guide, en tête de la grille.
+    function entrerParLeHaut() {
+        if (liste.headerItem && liste.headerItem.visible) { liste.positionViewAtBeginning(); liste.headerItem.forceActiveFocus() }
+        else entrerGrille()
     }
     function minuscule(t) { return t.charAt(0).toLowerCase() + t.slice(1) }
 
@@ -287,7 +293,7 @@ Item {
                     encre: Jetons.rayon(panneau.ligne.encre).encre
                     texte: panneau.enCours ? "Prendre en cours de route" : "Regarder maintenant"
                     onClique: page.regarder(page.choix.numero, panneau.enCours ? -1 : page.choix.debut)
-                    Keys.onDownPressed: page.entrerGrille()
+                    Keys.onDownPressed: page.entrerParLeHaut()
                     Keys.onUpPressed: if (page.rangeeVisible) page.focusRadio(0)
                     Keys.onRightPressed: if (boutonDebut.visible) boutonDebut.forceActiveFocus()
                     Keys.onLeftPressed: page.sortirAGauche()
@@ -295,7 +301,7 @@ Item {
                 Bouton {
                     id: boutonDebut
                     visible: panneau.enCours; texte: "Depuis le début"; onClique: page.regarder(page.choix.numero, page.choix.debut)
-                    Keys.onDownPressed: page.entrerGrille()
+                    Keys.onDownPressed: page.entrerParLeHaut()
                     Keys.onUpPressed: if (page.rangeeVisible) page.focusRadio(0)
                     Keys.onLeftPressed: boutonPrincipal.forceActiveFocus()
                 }
@@ -365,6 +371,37 @@ Item {
             clip: true
             model: page.lignes
             boundsBehavior: Flickable.StopAtBounds
+
+            // Chaîne 0, le Guide : toute la soirée, chaîne par chaîne. Elle n'a pas de programme, seulement un accès.
+            header: Rectangle {
+                id: rangeeGuide
+                z: 2        // au-dessus du trait « maintenant », qui ne concerne que les vraies chaînes
+                width: liste.width
+                height: 3.9 * Jetons.u
+                color: activeFocus || survolGuide.hovered ? Jetons.surface2 : Jetons.fond
+                border.width: activeFocus ? 0.2 * Jetons.u : 0
+                border.color: Jetons.crete
+                activeFocusOnTab: true
+                Accessible.role: Accessible.Button
+                Accessible.name: "Chaîne 0, le Guide : toute la soirée, chaîne par chaîne"
+                Accessible.onPressAction: page.ouvrirGuide()
+                Texte { id: numeroGuide; x: 0.9 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 1.7 * Jetons.u
+                    color: Jetons.texte2; font.features: ({ "tnum": 1 }); text: "0" }
+                Rectangle { id: carreGuide; anchors { left: numeroGuide.right; leftMargin: 0.5 * Jetons.u; verticalCenter: parent.verticalCenter }
+                    width: 0.7 * Jetons.u; height: width; color: Jetons.crete }
+                Texte { anchors { left: carreGuide.right; leftMargin: 0.7 * Jetons.u; verticalCenter: parent.verticalCenter }
+                    width: page.colonne - x - 0.6 * Jetons.u; graisse: 700; color: Jetons.crete; text: "Le Guide" }
+                Texte { x: page.colonne + 0.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - Jetons.u
+                    color: Jetons.texte2; taille: 0.9 * Jetons.u; text: "Toute la soirée, chaîne par chaîne" }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
+                HoverHandler { id: survolGuide; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: page.ouvrirGuide() }
+                Keys.onReturnPressed: page.ouvrirGuide()
+                Keys.onEnterPressed: page.ouvrirGuide()
+                Keys.onUpPressed: { if (boutonPrincipal.visible) boutonPrincipal.forceActiveFocus(); else if (page.rangeeVisible) page.focusRadio(0) }
+                Keys.onDownPressed: page.entrerGrille()
+                Keys.onLeftPressed: page.sortirAGauche()
+            }
 
             // Trait « maintenant » : derrière les blocs, pour ne pas barrer leur titre ; dans le programme
             // en cours, c'est la fin de la jauge qui marque l'instant.
@@ -481,8 +518,9 @@ Item {
                                     if (cible) cible.forceActiveFocus()
                                     return
                                 }
-                                // Rien au-dessus : on remonte aux boutons du panneau, d'où l'on est entré dans la grille.
-                                if (pas < 0) boutonPrincipal.forceActiveFocus()
+                                // Rien au-dessus : la rangée du Guide, puis les boutons du panneau, d'où l'on est entré dans la grille.
+                                if (pas < 0 && liste.headerItem && liste.headerItem.visible) { liste.positionViewAtBeginning(); liste.headerItem.forceActiveFocus() }
+                                else if (pas < 0) boutonPrincipal.forceActiveFocus()
                             }
 
                             visible: droite > gauche

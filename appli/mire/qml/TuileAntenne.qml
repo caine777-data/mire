@@ -10,8 +10,10 @@ Item {
     required property var programme
     required property real minute
     property bool enFocus: activeFocus
-    readonly property string image: bibliotheque.fiche(programme.chemin).vignette || ""
-    readonly property real ecoule: Math.max(0, Math.min(1, (minute - programme.debut) / Math.max(1, programme.fin - programme.debut)))
+    // La tuile du Guide (chaîne 0) n'a pas de programme : ni image, ni jauge, seulement de quoi y entrer.
+    readonly property bool estGuide: programme.guide === true
+    readonly property string image: estGuide ? "" : bibliotheque.fiche(programme.chemin).vignette || ""
+    readonly property real ecoule: estGuide ? 0 : Math.max(0, Math.min(1, (minute - programme.debut) / Math.max(1, programme.fin - programme.debut)))
     signal ouvrir()
     signal menu()
     width: 16 * Jetons.u
@@ -19,7 +21,8 @@ Item {
     scale: enFocus || survol.hovered ? 1.04 : 1
     Behavior on scale { enabled: !application.mouvementReduit; NumberAnimation { duration: 120 } }
     Accessible.role: Accessible.ListItem
-    Accessible.name: "Chaîne " + programme.numero + ", " + programme.nom + " : " + programme.titre + ", fin à " + heureDite(programme.fin)
+    Accessible.name: estGuide ? "Chaîne 0, le Guide : que regarder ce soir ?"
+        : "Chaîne " + programme.numero + ", " + programme.nom + " : " + programme.titre + ", fin à " + heureDite(programme.fin)
 
     function heureDite(m) { return (Math.floor(m / 60) % 24) + " h " + String(Math.floor(m % 60)).padStart(2, "0") }
 
@@ -35,8 +38,32 @@ Item {
             sourceSize.width: 640
             visible: status === Image.Ready
         }
+        // Le Guide : les sept encres en filet, puis son nom ; c'est la seule tuile sans image.
+        Rectangle {
+            visible: tuile.estGuide
+            anchors.fill: parent
+            color: Jetons.surface
+            border.width: 1
+            border.color: Jetons.trait
+            Row {
+                id: filetGuide
+                anchors { left: parent.left; right: parent.right; top: parent.top }
+                Repeater {
+                    model: Jetons.rayons
+                    Rectangle { required property var modelData; width: filetGuide.width / Jetons.rayons.length; height: 0.35 * Jetons.u; color: modelData.encre }
+                }
+            }
+            Column {
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 0.9 * Jetons.u; rightMargin: 0.6 * Jetons.u }
+                spacing: 0.25 * Jetons.u
+                Titre { width: parent.width; text: "Chaîne 0"; taille: 0.75 * Jetons.u; graisse: 600; color: Jetons.texte2; font.capitalization: Font.AllUppercase }
+                Titre { width: parent.width; text: "Le Guide"; taille: 1.5 * Jetons.u; color: Jetons.crete }
+                Texte { width: parent.width; text: "Que regarder ce soir ?"; color: Jetons.texte2; taille: 0.9 * Jetons.u }
+            }
+        }
         Rectangle {
             id: cartouche
+            visible: !tuile.estGuide
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
             height: textes.height + 1.1 * Jetons.u
             color: Jetons.fond

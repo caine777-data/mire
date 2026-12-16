@@ -51,6 +51,11 @@ NOTE_D_ESSAI = "av://lavfi:sine=frequency=440:duration=2"
 # Souffle de la neige au zapping : un bruit blanc sans fin, allégé de ses graves, fabriqué lui aussi par FFmpeg.
 # L'amplitude est basse exprès : le souffle accompagne l'image, il ne doit pas faire sursauter.
 SOUFFLE_DE_NEIGE = "av://lavfi:anoisesrc=color=white:amplitude=0.12,highpass=f=900"
+# Fond sonore du Guide (chaîne 0) : une part du volume de Mire, pour qu'on puisse parler par-dessus en lisant la grille.
+PART_VOLUME_FOND = 0.35
+# Au-delà, la liste du fond ne gagne rien (le Guide ne reste pas ouvert des heures) et chaque morceau ajouté
+# est une commande de plus envoyée à mpv depuis le fil d'interface.
+FOND_MORCEAUX_MAX = 40
 
 class RenduMpv(QQuickFramebufferObject.Renderer):
     """Dessine l'image mpv dans le tampon de l'élément. Vit dans le fil de rendu."""
@@ -136,6 +141,8 @@ class LecteurMpv(QQuickFramebufferObject):
     sonChanged = Signal()           # volume ou coupure du son, changés par la télécommande
     sortieSonChanged = Signal()     # le son part vers une autre sortie (mire de réglage)
     niveauxChanged = Signal()       # niveau du son par bande, pour les barres qui battent pendant une radio
+    fondRangChanged = Signal()      # le fond sonore du Guide passe à un autre morceau (ou s'arrête)
+    _fond_rang_recu = Signal(int)   # rang du morceau du fond, reçu dans le fil de mpv
     titreCharge = Signal()                        # le fichier demandé est ouvert : son image arrive
     fini = Signal()                               # le fichier est arrivé à sa fin
     alerte = Signal(str)                          # message pour l'utilisateur
@@ -165,6 +172,8 @@ class LecteurMpv(QQuickFramebufferObject):
         couper_ytdl(self.mpv)
         self._mpv_essai: mpv.MPV | None = None      # second mpv, pour la note d'essai (voir essayerSon)
         self._mpv_souffle: mpv.MPV | None = None    # troisième mpv, pour le souffle de la neige (voir souffler)
+        self._mpv_fond: mpv.MPV | None = None       # quatrième mpv, pour le fond sonore du Guide (voir jouerFond)
+        self._fond_rang = -1
         self.contexte_rendu: mpv.MpvRenderContext | None = None
         self._chemin = ""
         self._reprise_s = 0.0
@@ -203,6 +212,9 @@ class LecteurMpv(QQuickFramebufferObject):
         self._fichier_charge.connect(self._apres_chargement)
         self._echec_ouverture.connect(self._signaler_echec)
         self._rendu_libere.connect(self._finir)
+        self._fond_rang_recu.connect(self._noter_fond_rang)
+        # Le volume se règle aussi pendant le Guide (télécommande, téléphone) : le fond suit, à sa part.
+        self.sonChanged.connect(self._accorder_fond)
 
         self._minuterie_verification = QTimer(self, singleShot=True, interval=DELAI_VERIFICATION_MS)
         self._minuterie_verification.timeout.connect(self._verifier_image_et_son)
@@ -469,6 +481,49 @@ class LecteurMpv(QQuickFramebufferObject):
         if self._mpv_souffle is not None:
             self._mpv_souffle.pause = True
 
+    # --- Fond sonore du Guide ---
+    # Un mpv à part, sans image : le lecteur principal garde son état (titre, reprise, journal des lectures),
+    # et ouvrir une chaîne depuis le Guide n'a rien à défaire. Rien n'est noté pour la reprise ni compté comme écouté.
+
+    @Slot("QStringList")
+    def jouerFond(self, chemins: list[str]) -> None:
+        """Joue ces morceaux en boucle, à une part du volume de Mire ; rien si la liste est vide."""
+        if not chemins:
+            return
+        if self._mpv_fond is None:
+            self._mpv_fond = mpv.MPV(vid="no", loop_playlist="inf")
+            # Rappel dans le fil de mpv : il ne fait que transmettre le rang au fil d'interface.
+            self._mpv_fond.observe_property("playlist-pos", lambda _nom, rang: self._fond_rang_recu.emit(-1 if rang is None else int(rang)))
+        self._mpv_fond.audio_device = self._get_sortie_son()
+        self._accorder_fond()
+        retenus = chemins[:FOND_MORCEAUX_MAX]
+        self._mpv_fond.command("loadfile", retenus[0], "replace")
+        for chemin in retenus[1:]:
+            self._mpv_fond.command("loadfile", chemin, "append")
+        self._mpv_fond.pause = False
+
+    @Slot()
+    def taireFond(self) -> None:
+        if self._mpv_fond is not None:
+            self._mpv_fond.command("stop")
+        self._noter_fond_rang(-1)
+
+    def _accorder_fond(self) -> None:
+        if self._mpv_fond is None:
+            return
+        self._mpv_fond.volume = (self.mpv.volume or 0) * PART_VOLUME_FOND
+        self._mpv_fond.mute = bool(self.mpv.mute)
+
+    def _noter_fond_rang(self, rang: int) -> None:
+        if rang != self._fond_rang:
+            self._fond_rang = rang
+            self.fondRangChanged.emit()
+
+    @Property(int, notify=fondRangChanged)
+    def fondRang(self) -> int:
+        """Rang, dans la liste passée à jouerFond, du morceau qu'on entend ; -1 quand le fond se tait."""
+        return self._fond_rang
+
     @Slot()
     def _verifier_image_et_son(self) -> None:
         """Vérifie qu'une image et du son sortent vraiment ; essaie les autres pistes son sinon."""
@@ -706,6 +761,8 @@ class LecteurMpv(QQuickFramebufferObject):
             self._mpv_essai.terminate()
         if self._mpv_souffle is not None:
             self._mpv_souffle.terminate()
+        if self._mpv_fond is not None:
+            self._mpv_fond.terminate()
         self.mpv.terminate()
         self.arrete_proprement = True
         self.ferme.emit()

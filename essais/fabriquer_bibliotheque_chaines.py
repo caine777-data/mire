@@ -6,6 +6,7 @@ quelques secondes de calcul et quelques Mo), puis la fait entrer dans une base M
 La mire affiche un compteur de secondes : on lit à l'écran où le titre a été pris en route.
 Lancement : python fabriquer_bibliotheque_chaines.py <dossier de sortie>
 Ensuite : MIRE_DONNEES=<dossier>/donnees MIRE_VUE=chaines python ../appli/lancer.py
+          (MIRE_VUE=guide : le Guide, chaîne 0, avec son fond sonore tiré des deux albums étiquetés)
 Nécessite ffmpeg dans le PATH.
 """
 
@@ -31,12 +32,16 @@ FILMS = [("La Dernière Écluse (2019)", 128), ("Les Marées de fer (2021)", 114
 SERIES = [("Brigade des canaux", 5, 52), ("Hautes Terres", 4, 44)]
 PERSO = [("Noël chez Mamie", 32), ("Anniversaire, les 10 ans", 38), ("Le Marché de Muret", 22), ("Feu d'artifice du 14 juillet", 11),
          ("Balade à vélo, canal du Midi", 19), ("Première neige au jardin", 16), ("Timelapse du jardin", 12)]
-ALBUMS = [("Les Heures bleues", 6), ("Routes du sud", 6)]
+# (album, artiste, genre, titres) : deux genres de la station « Détente », pour le fond sonore du Guide (guide.py).
+ALBUMS = [("Les Heures bleues", "Trio Lambert", "Jazz",
+           ("Septembre à Sète", "Blue Minuit", "Caves de Saint-Germain", "Le Dernier Tram", "Pluie sur le port", "Quai d'Orsay")),
+          ("Routes du sud", "Claire Aubrac", "Folk",
+           ("Garrigue", "Les Chemins de Lodève", "Rivière lente", "Mistral d'avril", "Col de Peyresourde", "Retour à Muret"))]
 MORCEAU_MIN = 4
 
 
-def fabriquer(fichier: Path, minutes: float, avec_image: bool = True) -> None:
-    """Une mire (ou un son seul) de la durée voulue, aussi légère que possible."""
+def fabriquer(fichier: Path, minutes: float, avec_image: bool = True, etiquettes: dict[str, str] | None = None) -> None:
+    """Une mire (ou un son seul) de la durée voulue, aussi légère que possible, avec ses étiquettes (titre, artiste…)."""
     if fichier.exists():
         return
     fichier.parent.mkdir(parents=True, exist_ok=True)
@@ -47,6 +52,8 @@ def fabriquer(fichier: Path, minutes: float, avec_image: bool = True) -> None:
     commande += ["-f", "lavfi", "-i", f"sine=frequency=220:duration={duree}", "-c:a", "aac", "-b:a", "24k"]
     if avec_image:
         commande += ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]
+    for cle, valeur in (etiquettes or {}).items():
+        commande += ["-metadata", f"{cle}={valeur}"]
     subprocess.run(commande + [str(fichier)], check=True)
 
 
@@ -62,9 +69,10 @@ def main() -> int:
             fabriquer(racine / "Séries" / serie / f"{serie} S01E{episode:02d}.mkv", minutes)
     for titre, minutes in PERSO:
         fabriquer(racine / "Perso" / "2024" / f"{titre}.mp4", minutes)
-    for album, morceaux in ALBUMS:
-        for morceau in range(1, morceaux + 1):
-            fabriquer(racine / "Musique" / album / f"{morceau:02d} Piste {morceau}.m4a", MORCEAU_MIN, avec_image=False)
+    for album, artiste, genre, titres in ALBUMS:
+        for rang, titre in enumerate(titres, start=1):
+            fabriquer(racine / "Musique" / album / f"{rang:02d} {titre}.m4a", MORCEAU_MIN, avec_image=False,
+                      etiquettes={"title": titre, "artist": artiste, "album": album, "genre": genre, "track": str(rang)})
 
     appli = QCoreApplication(sys.argv)
     donnees = racine / "donnees"
@@ -72,7 +80,7 @@ def main() -> int:
     biblio = Bibliotheque(donnees)
     for dossier, rayon in (("Films", "Films"), ("Séries", "Séries"), ("Perso", "Vidéos perso"), ("Musique", "Musique")):
         biblio.ajouterDossier(QUrl.fromLocalFile(str(racine / dossier)), rayon)
-    attendu = len(FILMS) + sum(e for _, e, _ in SERIES) + len(PERSO) + sum(m for _, m in ALBUMS)
+    attendu = len(FILMS) + sum(e for _, e, _ in SERIES) + len(PERSO) + sum(len(titres) for *_, titres in ALBUMS)
     # On attend que tous les fichiers soient rangés et mesurés (la durée est lue en fond).
     limite = time.monotonic() + ATTENTE_MAX_S
     mesures = 0

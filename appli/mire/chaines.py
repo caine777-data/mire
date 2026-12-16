@@ -25,6 +25,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
+from . import guide
 from .moments import ECART_CE_JOUR_LA, NOMS_MOIS, ecart_au_jour
 from .bibliotheque import RAYON_MUSIQUE, RAYON_PERSO, RAYON_SERIES, Bibliotheque
 from .synchro import cle_portable, sources_suivies
@@ -666,6 +667,10 @@ class Chaines(QObject):
         Une chaîne en relâche ou fermée à cette heure n'y figure pas : il n'y a rien à y prendre en route.
         « chemin » est le fichier en cours de lecture (celui dont l'accueil montre l'image).
         """
+        return self._a_l_antenne(TUILES_EN_CE_MOMENT_MAX)
+
+    def _a_l_antenne(self, limite: int | None) -> list[dict]:
+        """Les programmes en cours, une entrée par chaîne à l'antenne ; au plus « limite » (None : toutes)."""
         jour = self._horloge().date()
         instant = self.minute() * MINUTE_S
         en_cours = []
@@ -678,9 +683,29 @@ class Chaines(QObject):
             pistes = passage.emission.pistes or chaine.film_du_soir.pistes
             en_cours.append({**self._decrire(passage, 0), "numero": chaine.numero, "nom": chaine.nom, "encre": chaine.encre,
                              "chemin": pistes[rang].chemin})
-            if len(en_cours) == TUILES_EN_CE_MOMENT_MAX:
+            if len(en_cours) == limite:
                 break
         return en_cours
+
+    @Slot(result="QVariantMap")
+    def leGuide(self) -> dict:
+        """De quoi dresser le Guide (chaîne 0) : l'heure, la fenêtre de la soirée et ses rangées, les chaînes à présenter.
+
+        Les rangées viennent de `antenne`, les présentations de `_a_l_antenne` : les mêmes horaires que la page Chaînes.
+        """
+        maintenant = self.minute()
+        debut, duree = guide.fenetre_soiree(maintenant)
+        return {"maintenant": maintenant, "debut": debut, "duree": duree,
+                "rangees": guide.rangees(self.antenne(debut, duree), maintenant),
+                "presentees": guide.a_presenter(self._a_l_antenne(None), maintenant)}
+
+    @Slot(int, int, result=int)
+    def voisineAvecGuide(self, numero: int, pas: int) -> int:
+        """Comme `voisine`, mais le Guide (chaîne 0) prend place avant la première chaîne. Rend 0 pour le Guide."""
+        jour = self._horloge().date()
+        instant = self.minute() * MINUTE_S
+        numeros = [c.numero for c in self.du_jour(jour) if c.emet(jour) and passage_a(c, instant) is not None]
+        return guide.voisine(numeros, numero, pas)
 
     @Slot(result="QVariantMap")
     def rendezVous(self) -> dict:

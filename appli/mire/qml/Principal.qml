@@ -209,6 +209,7 @@ ApplicationWindow {
     function lancer(position) {
         retirerAnnonceEpisode()
         attente = ({})      // tout titre lancé, d'où qu'il vienne, met fin à l'attente du rendez-vous
+        guideOuvert = false     // et au Guide (un titre lancé du téléphone ne joue pas dessous)
         // Et rallume l'écran : un titre lancé du téléphone ne doit pas jouer sous la mire de fin ou dans le noir.
         finAffichee = false
         eteint = false
@@ -325,6 +326,8 @@ ApplicationWindow {
     function ouvrirChaine(numero, debut) {
         const description = chaines.lecture(numero, debut)
         attente = ({})
+        // Ouvrir une chaîne ferme le Guide, et avec lui son fond sonore.
+        guideOuvert = false
         if (description.attente) {
             // Demandée du téléphone pendant la fin des programmes : l'écran d'attente ne reste pas dans le noir.
             finAffichee = false
@@ -362,14 +365,38 @@ ApplicationWindow {
         if (Jetons.canape) Qt.callLater(entrerContenu)
     }
     function zapperDepuisAttente(pas) {
-        const numero = chaines.voisine(attente.chaine, pas)
-        if (numero > 0 && numero !== attente.chaine) { zappe = true; ouvrirChaine(numero, -1); zappe = false }
+        const numero = chaines.voisineAvecGuide(attente.chaine, pas)
+        if (numero === 0) ouvrirGuide()
+        else if (numero !== attente.chaine) { zappe = true; ouvrirChaine(numero, -1); zappe = false }
     }
-    // Haut et bas changent de chaîne, comme sur une télécommande.
+    // Haut et bas changent de chaîne, comme sur une télécommande. Le Guide (chaîne 0) se place avant la première.
     function zapper(pas) {
-        const numero = chaines.voisine(chaineSuivie.numero, pas)
-        if (numero > 0 && numero !== chaineSuivie.numero) { zappe = true; ouvrirChaine(numero, -1); zappe = false }
+        const numero = chaines.voisineAvecGuide(chaineSuivie.numero, pas)
+        if (numero === 0) { ouvrirGuide(); return }
+        if (numero !== chaineSuivie.numero) { zappe = true; ouvrirChaine(numero, -1); zappe = false }
         habillage.montrer()
+    }
+
+    // --- Le Guide, chaîne 0 (voir LeGuide.qml et guide.py) : ne s'ouvre que sur un geste, jamais seul ---
+    property bool guideOuvert: false
+    function ouvrirGuide() {
+        // Les chaînes sont fermées à un profil enfant : le Guide aussi.
+        if (profilEnfant) return
+        // Le Guide a son propre fond sonore : ce qui jouait s'arrête, comme en changeant de chaîne.
+        arreterLecture()
+        attente = ({})
+        finAffichee = false
+        eteint = false
+        guideOuvert = true
+    }
+    function fermerGuide() {
+        guideOuvert = false
+        // Le focus était au Guide, qui vient de disparaître : en Canapé il retourne à la page.
+        if (Jetons.canape) Qt.callLater(entrerContenu)
+    }
+    function zapperDepuisGuide(pas) {
+        const numero = chaines.voisineAvecGuide(0, pas)
+        if (numero > 0) { zappe = true; ouvrirChaine(numero, -1); zappe = false }
     }
     // --- Réglages : posés avant l'ouverture, puis à chaque changement pendant la lecture ---
     property bool propositionTraitee: false
@@ -607,7 +634,7 @@ ApplicationWindow {
     readonly property bool profilEnfant: profil.enfant === true
     property bool quiRegardeOuvert: false
     // Un écran plein cadre est ouvert (tour de départ, choix du profil) : l'interface dessous ne prend ni focus ni Retour.
-    readonly property bool voileOuvert: departOuvert || quiRegardeOuvert || enAttente || finAffichee || eteint
+    readonly property bool voileOuvert: departOuvert || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint
     function relireProfils() {
         profils = bibliotheque.profils()
         profil = bibliotheque.profilActif()
@@ -1151,6 +1178,7 @@ ApplicationWindow {
                 anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
                 marge: fenetre.marge
                 onRegarder: (numero, debut) => fenetre.ouvrirChaine(numero, debut)
+                onOuvrirGuide: fenetre.ouvrirGuide()
                 niveaux: fenetre.niveauxRadio
                 onEcouter: chemin => fenetre.lire([chemin], 0)
                 onAjouterRadio: panneauRadio.ouvrir()
@@ -1703,6 +1731,22 @@ ApplicationWindow {
     Shortcut { sequences: ["Up", "PgUp"]; enabled: fenetre.enAttente && !fenetre.aideOuverte; onActivated: fenetre.zapperDepuisAttente(1) }
     Shortcut { sequences: ["Down", "PgDown"]; enabled: fenetre.enAttente && !fenetre.aideOuverte; onActivated: fenetre.zapperDepuisAttente(-1) }
 
+    // Le Guide, chaîne 0 : par-dessus la page et le lecteur, sous la mire de fin des programmes.
+    LeGuide {
+        id: leGuide
+        parent: scene
+        z: 8
+        anchors.fill: parent
+        visible: fenetre.guideOuvert
+        onRegarder: numero => fenetre.ouvrirChaine(numero, -1)
+        onZapper: pas => fenetre.zapperDepuisGuide(pas)
+        onQuitter: fenetre.fermerGuide()
+    }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.guideOuvert && !fenetre.aideOuverte; onActivated: fenetre.fermerGuide() }
+    // La touche 0 pendant une chaîne (ou l'attente du film du soir) mène au Guide, comme sur un téléviseur.
+    // Seulement image à l'écran : pendant la chaîne Musique on reste sur les pages, où un 0 peut se taper dans un champ.
+    Shortcut { sequence: "0"; enabled: ((fenetre.enChaine && fenetre.videoOuverte) || fenetre.enAttente) && !voletReglages.visible && !fenetre.aideOuverte; onActivated: fenetre.ouvrirGuide() }
+
     // Lecture impossible : « Pas de signal », sur l'image pendant une vidéo, sur la page pour un morceau ou une radio.
     MireService {
         id: panne
@@ -1777,6 +1821,7 @@ ApplicationWindow {
         if (profils.length > 1 && !departOuvert) quiRegardeOuvert = true
         // « fin » n'est pas une page : c'est la mire de fin des programmes, montrée telle quelle pour un essai d'écran.
         if (essai.vue === "fin") finAffichee = true
+        else if (essai.vue === "guide") ouvrirGuide()      // « guide » non plus : c'est la chaîne 0, en plein écran
         else if (essai.vue) aller(essai.vue)
         if (essai.section) pageReglages.section = essai.section
     }

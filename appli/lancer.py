@@ -7,7 +7,7 @@ QML et ferme le tout dans l'ordre. Lancement : python lancer.py
 Variables d'essai (facultatives) :
   MIRE_CAPTURE=chemin.png  enregistre une capture de la fenêtre après quelques secondes
   MIRE_QUITTER=1           quitte après la capture
-  MIRE_VUE=Films           ouvre directement un rayon (« fin » : la mire de fin des programmes)
+  MIRE_VUE=Films           ouvre directement un rayon (« fin » : la mire de fin des programmes ; « guide » : le Guide, chaîne 0)
   MIRE_DEPART=3            ouvre la mire de réglage à cette étape (1 à 5), même avec une bibliothèque garnie
   MIRE_LIRE=1              lance le premier titre du rayon ouvert
   MIRE_DOSSIER=chemin      ajoute ce dossier au rayon de MIRE_VUE (ou Films)

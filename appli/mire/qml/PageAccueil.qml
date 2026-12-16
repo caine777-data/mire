@@ -30,7 +30,9 @@ Flickable {
     // au début à chaque minute, et un OK pressé à cet instant ouvrirait une autre chaîne que celle visée.
     function relireAntenne() {
         const rang = listeAntenne.currentIndex, defilement = listeAntenne.contentX
-        enCeMoment = chaines.enCeMoment()
+        // En tête, le Guide (chaîne 0) : il n'a pas de programme, il mène à tous les autres. Sans chaîne à l'antenne, rien.
+        const enCours = chaines.enCeMoment()
+        enCeMoment = enCours.length > 0 ? [{ guide: true, numero: 0, nom: "Le Guide", titre: "", debut: 0, fin: 0, encre: "accueil", chemin: "" }].concat(enCours) : []
         // Le rendez-vous du soir suit la même horloge. S'il s'efface (film fini) alors qu'il tenait le focus,
         // la télécommande retombe sur la première rangée : sans cela plus aucune flèche ne répondrait.
         const tenaitFocus = annonceSoir.activeFocus
@@ -271,8 +273,9 @@ Flickable {
                 programme: modelData
                 minute: pageAccueil.minute
                 enFocus: ListView.isCurrentItem && listeAntenne.activeFocus
-                onOuvrir: hote.ouvrirChaine(programme.numero, -1)
-                onMenu: { menuAntenne.programme = programme; menuAntenne.popup() }
+                onOuvrir: programme.guide ? hote.ouvrirGuide() : hote.ouvrirChaine(programme.numero, -1)
+                // Le Guide n'a ni début ni cours de route : pas de menu.
+                onMenu: if (!programme.guide) { menuAntenne.programme = programme; menuAntenne.popup() }
             }
             activeFocusOnTab: true
             Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()

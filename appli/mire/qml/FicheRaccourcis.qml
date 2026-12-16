@@ -17,7 +17,8 @@ Rectangle {
             ["F11", "Plein écran"]] },
         { titre: "Chaînes", lignes: [
             ["↑  ↓", "Chaîne suivante, chaîne précédente"],
-            ["Page préc.  Page suiv.", "Changer de chaîne, même depuis la bibliothèque"]] },
+            ["Page préc.  Page suiv.", "Changer de chaîne, même depuis la bibliothèque"],
+            ["0", "Le Guide : ce qui passe sur chaque chaîne, et la soirée"]] },
         { titre: "Bibliothèque", lignes: [
             ["Clic droit", "Menu d'une carte"],
             ["Ctrl + ↑  ↓", "Déplacer l'entrée de la colonne qui a le focus"],

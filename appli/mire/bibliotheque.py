@@ -26,7 +26,7 @@ from pathlib import Path
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
-from mire import bonus, categories, constats, ecoute_fond, etiquettes, generiques, lignee, morceaux, profils, regles, sagas, sauvegarde, sonde, stations
+from mire import bonus, categories, constats, ecoute_fond, etiquettes, generiques, guide, lignee, morceaux, profils, regles, sagas, sauvegarde, sonde, stations
 from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
@@ -2293,6 +2293,20 @@ class Bibliotheque(QObject):
     def cheminsStation(self, carte: str) -> list[str]:
         """Les morceaux de la station dont on a ouvert la carte, dans un ordre tiré au sort à chaque ouverture."""
         return stations.chemins_de(carte.removeprefix(stations.PREFIXE), self._morceaux(), time.time())
+
+    @Slot(result="QVariantList")
+    def fondDuGuide(self) -> list[dict]:
+        """Les morceaux du fond sonore du Guide (station « Détente »), mêlés : chemin, titre, artiste.
+
+        Liste vide sans musique rangée, ou si la station n'a pas assez de morceaux : le Guide reste alors muet.
+        """
+        chemins = guide.chemins_du_fond(self._morceaux(), time.time())
+        if not chemins:
+            return []
+        marques = ",".join("?" * len(chemins))
+        noms = {e["chemin"]: (e["titre"], e["artiste"] or "")
+                for e in self._base.execute(f"SELECT chemin, titre, artiste FROM presents WHERE chemin IN ({marques})", chemins)}
+        return [{"chemin": c, "titre": noms[c][0], "artiste": noms[c][1]} for c in chemins if c in noms]
 
     # --- Sauvegarde, restauration, playlists en fichiers ---
 
