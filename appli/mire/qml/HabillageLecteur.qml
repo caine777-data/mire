@@ -20,6 +20,8 @@ Item {
     property alias boutonSoiree: boutonSoiree
     property alias boutonImageSon: boutonImageSon
     property alias boutonFin: boutonFin
+    // Boutons du carton de fin d'épisode, dans l'ordre de l'écran : la télécommande les parcourt (Principal.cartonEnMain).
+    readonly property var boutonsCarton: [boutonLireSuivant, boutonArreterLa, boutonFinApres]
     id: habillage
     z: 2
     anchors.fill: parent
@@ -254,15 +256,16 @@ Item {
                     width: parent.width
                     spacing: 0.6 * Jetons.u
                     Bouton { id: boutonLireSuivant; principal: true; texte: "Lire maintenant"; onClique: hote.lancerEpisodePropose() }
-                    Bouton { texte: "Arrêter là"; onClique: hote.arreterLecture() }
+                    Bouton { id: boutonArreterLa; texte: "Arrêter là"; onClique: hote.arreterLecture() }
                     // Posée, la fin des programmes vaut après l'épisode qui s'annonce : un appui la pose, un autre la retire.
                     Bouton {
+                        id: boutonFinApres
                         principal: hote.titresAvantFin === 1
                         texte: hote.titresAvantFin === 1 ? "Fin des programmes : après celui-ci" : "Fin des programmes après celui-ci"
                         onClique: hote.titresAvantFin = hote.titresAvantFin === 1 ? 0 : 1
                     }
                 }
-                Texte { color: Jetons.texte2; taille: 0.8 * Jetons.u; text: Jetons.canape ? "OK : lire maintenant · Retour : arrêter" : "Entrée : lire maintenant · Échap : arrêter" }
+                Texte { color: Jetons.texte2; taille: 0.8 * Jetons.u; text: Jetons.canape ? "Flèches : choisir · OK : valider · Retour : arrêter" : "Entrée : lire maintenant · Échap : arrêter" }
             }
         }
     }

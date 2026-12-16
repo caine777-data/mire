@@ -1694,3 +1694,13 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - NON VÉRIFIÉ : P1 pour une radio ; P3 sur une vraie discothèque à plusieurs dossiers (le jeu d'essai met tout dans un dossier) et au clic réel sur une carte (l'outil d'essai n'ouvre pas les cartes au clic) ; P2 en Canapé et sur un film au format étroit.
 - Corrigé en passant : la grille, portée de focus, montrait sa carte choisie comme sélectionnée pendant que le focus était dans son en-tête (`grille.enTeteAFocus`).
 - Suite : lot 10 du plan (découpage, plan à soumettre avant tout code) ; D-I7 attend une compilation.
+
+## 0.65.1 (2026-12-16) : contrôles du lot 9, carton à la télécommande
+
+- **Carton de fin d'épisode en Canapé** : ses trois boutons s'atteignent aux flèches (`Principal.cartonEnMain`, `focusCarton`, `habillage.boutonsCarton`) ; le focus se pose sur « Lire maintenant », OK active le bouton qui a le focus. Avant, OK lançait toujours l'épisode, Gauche et Droite sautaient dans le film (ce qui retirait le carton) et Haut ou Bas appelaient la barre, cachée pendant le carton. Consigne du carton : « Flèches : choisir · OK : valider · Retour : arrêter ». En Bureau, Entrée lance toujours l'épisode.
+- **Image étroite** : la proposition « remplir l'écran » ne s'affiche plus pendant le carton (elle le recouvrait).
+- **« En écoute » d'une radio** : consigne « OK : pause · Retour : revenir à la page » (il n'y a qu'un bouton).
+- **Jeu d'essai de la lignée** (`essais/fabriquer_bibliotheque_lignee.py`) : un dossier par album, sous celui de l'artiste ; le rayon Musique en montre dix cartes.
+- **Outil d'écran** `essais/capture_ecran.sh` (rangé dans le dépôt, le dossier temporaire ayant été vidé trois fois) : `VAR=... bash essais/capture_ecran.sh <étiquette> <données> <canape oui|non> <délai ms> [sortie]`.
+- Vérifié à l'écran : carton en Canapé sur une série en 4/3 (Droite sur « Arrêter là » ; Bas, Bas, OK pose « Fin des programmes : après celui-ci ») ; rayon Musique à dix albums en Bureau et en Canapé ; « En écoute » pendant une radio servie en local (« En direct », barres au son, Retour rend le focus à la carte quittée). 36 essais conformes.
+- Toujours NON vérifié : le clic réel sur une carte d'album (l'outil d'essai n'ouvre pas les cartes au clic), une vraie radio du web, une vraie discothèque.

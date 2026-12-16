@@ -1114,10 +1114,23 @@ ApplicationWindow {
     Shortcut { sequence: "?"; enabled: !(fenetre.activeFocusItem && fenetre.activeFocusItem.cursorPosition !== undefined); onActivated: fenetre.aideOuverte = !fenetre.aideOuverte }
     // Fiche ouverte, Échap et Retour ne font que la fermer : les autres raccourcis de ces touches se taisent (voir leur « enabled »).
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.aideOuverte; onActivated: fenetre.aideOuverte = false }
-    Shortcut { sequences: ["Return", "Enter"]; enabled: fenetre.episodePropose !== "" && !fenetre.aideOuverte; onActivated: fenetre.lancerEpisodePropose() }
+    // En Bureau, Entrée lance l'épisode annoncé. En Canapé, c'est le bouton du carton qui a le focus qui répond (cartonEnMain).
+    Shortcut { sequences: ["Return", "Enter"]; enabled: fenetre.episodePropose !== "" && !fenetre.aideOuverte && !fenetre.cartonEnMain; onActivated: fenetre.lancerEpisodePropose() }
+    // Carton de fin d'épisode en Canapé : les quatre flèches passent d'un bouton à l'autre (ils tiennent sur une ou deux
+    // lignes selon la largeur, d'où un simple parcours dans l'ordre). Les sauts et la barre se taisent pendant ce temps.
+    readonly property bool cartonEnMain: Jetons.canape && episodePropose !== "" && videoOuverte
+    function focusCarton(pas) {
+        const liste = habillage.boutonsCarton
+        let i = liste.findIndex(b => b.activeFocus)
+        i = i < 0 ? 0 : Math.max(0, Math.min(liste.length - 1, i + pas))
+        liste[i].forceActiveFocus()
+    }
+    onCartonEnMainChanged: if (cartonEnMain) Qt.callLater(() => habillage.boutonsCarton[0].forceActiveFocus())
+    Shortcut { sequences: ["Left", "Up"]; enabled: fenetre.cartonEnMain && !fenetre.aideOuverte; onActivated: fenetre.focusCarton(-1) }
+    Shortcut { sequences: ["Right", "Down"]; enabled: fenetre.cartonEnMain && !fenetre.aideOuverte; onActivated: fenetre.focusCarton(1) }
     Shortcut { sequence: "Space"; enabled: lecteur.chemin !== "" && !saisie.activeFocus && !fenetre.panneLecture; onActivated: lecteur.basculerPause() }
-    Shortcut { sequence: "Left"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && !fenetre.telecommandeSurBarre && !(Jetons.canape && voletReglages.visible); onActivated: { lecteur.sauter(-fenetre.sautArriere); habillage.montrer() } }
-    Shortcut { sequence: "Right"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && !fenetre.telecommandeSurBarre && !(Jetons.canape && voletReglages.visible); onActivated: { lecteur.sauter(fenetre.sautAvant); habillage.montrer() } }
+    Shortcut { sequence: "Left"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && !fenetre.telecommandeSurBarre && !fenetre.cartonEnMain && !(Jetons.canape && voletReglages.visible); onActivated: { lecteur.sauter(-fenetre.sautArriere); habillage.montrer() } }
+    Shortcut { sequence: "Right"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && !fenetre.telecommandeSurBarre && !fenetre.cartonEnMain && !(Jetons.canape && voletReglages.visible); onActivated: { lecteur.sauter(fenetre.sautAvant); habillage.montrer() } }
     Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && !fenetre.panneLecture && (fenetre.videoOuverte && !Jetons.canape)
         // En plein écran, Échap en sort d'abord et la vidéo continue ; un second appui arrête la lecture.
         // Le panneau « fin après N épisodes » ouvert, Échap le referme seulement (audit 0.61, C5).
@@ -1131,7 +1144,7 @@ ApplicationWindow {
     Shortcut { sequence: "Up"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.prendreBarre(habillage.retour) }
     Shortcut { sequence: "Down"; enabled: !fenetre.panneLecture && fenetre.videoOuverte && fenetre.telecommandeSurBarre && !voletReglages.visible; onActivated: fenetre.prendreBarre(null) }
     // Barre rangée, hors chaîne (où haut et bas zappent) : haut ou bas l'appellent, Entrée met en pause ou relance.
-    Shortcut { sequences: ["Up", "Down"]; enabled: !fenetre.panneLecture && fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.prendreBarre(null) }
+    Shortcut { sequences: ["Up", "Down"]; enabled: !fenetre.panneLecture && fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.cartonEnMain && !fenetre.enChaine && !voletReglages.visible; onActivated: fenetre.prendreBarre(null) }
     Shortcut { sequences: ["Return", "Enter"]; enabled: !fenetre.panneLecture && fenetre.videoOuverte && Jetons.canape && !fenetre.telecommandeSurBarre && !fenetre.dansGenerique && !voletReglages.visible && fenetre.episodePropose === ""
         onActivated: { lecteur.basculerPause(); habillage.montrer() } }
     // Volet « À suivre » posé sur la page (pendant un morceau) : Échap et Retour arrière le ferment (audit 0.61, I9).
@@ -1626,7 +1639,8 @@ ApplicationWindow {
         parent: habillage
         readonly property bool utile: {
             reglages.version
-            return fenetre.videoOuverte && lecteur.imageEtroite && !fenetre.propositionTraitee && reglages.valeur("proposer_format") === "proposer"
+            // Pas pendant le carton de fin d'épisode : elle le recouvrirait, et l'image n'y est qu'une vignette.
+            return fenetre.videoOuverte && fenetre.episodePropose === "" && lecteur.imageEtroite && !fenetre.propositionTraitee && reglages.valeur("proposer_format") === "proposer"
                 && reglages.pour(fenetre.enCours.chemin || "", "format").niveau === "general"
         }
         function retenir(format) {

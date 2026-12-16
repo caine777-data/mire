@@ -43,14 +43,19 @@ MORCEAUX = [
 
 
 def chemin_de(racine: Path, titre: str) -> Path:
-    return racine / DOSSIER_MUSIQUE / f"{titre}.flac"
+    """Un dossier par album, sous celui de l'artiste, comme une vraie discothèque : le rayon Musique (un album =
+    un dossier) montre donc plusieurs cartes. Le morceau sans étiquette tombe dans « Divers »."""
+    artiste, album = next((m[1], m[2]) for m in MORCEAUX if m[0] == titre)
+    if not album:
+        return racine / DOSSIER_MUSIQUE / "Divers" / f"{titre}.flac"
+    return racine / DOSSIER_MUSIQUE / artiste / album / f"{titre}.flac"
 
 
 def fabriquer_fichiers(racine: Path) -> None:
     """Écrit un son par morceau, ses étiquettes dedans (une nouvelle sonde lirait donc les mêmes)."""
-    (racine / DOSSIER_MUSIQUE).mkdir(parents=True, exist_ok=True)
     for rang, (titre, artiste, album, genre, annee) in enumerate(MORCEAUX):
         etiquettes = [("title", titre), ("artist", artiste), ("album", album), ("genre", genre), ("date", str(annee) if annee else "")]
+        chemin_de(racine, titre).parent.mkdir(parents=True, exist_ok=True)
         commande = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency={220 + 40 * rang}:duration={DUREE_S}"]
         for cle, valeur in etiquettes:
             if valeur and titre != SANS_ETIQUETTE:

@@ -179,6 +179,8 @@ FocusScope {
     Texte {
         x: hote.marge; anchors { bottom: parent.bottom; bottomMargin: hote.margeV }
         color: Jetons.texte2; taille: 0.95 * Jetons.u
-        text: "OK : choisir · Gauche, Droite : commandes" + (file.count > 0 ? " · Haut : la file" : "") + " · Retour : revenir à la page"
+        // Une radio n'a que Pause : pas de commandes à parcourir.
+        text: ecoute.radio ? "OK : pause · Retour : revenir à la page"
+                           : "OK : choisir · Gauche, Droite : commandes" + (file.count > 0 ? " · Haut : la file" : "") + " · Retour : revenir à la page"
     }
 }
