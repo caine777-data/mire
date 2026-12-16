@@ -1741,3 +1741,17 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - Vu en passant, antérieur : `MIRE_LIRE=1` ne lit plus rien dans le rayon Musique depuis la 0.65.0 (la grille porte des albums) ;
   pour un essai, passer par le geste `telecommande:lire=<chemin d'un morceau>`.
 - Suite : 10c (`logique.js` et son essai).
+
+## 0.65.4 (2026-12-16) : lot 10c, logique QML essayée sans fenêtre (audit développeur D-C4)
+
+- Aucun changement de comportement. `appli/mire/qml/logique.js` (`.pragma library`, fonctions pures, aucun id QML) :
+  `decisionFinDeTitre` (fin des programmes, épisodes encore demandés, file « À suivre », extraits, chaîne, réglage « Enchaîner » ;
+  rend une action que `Principal.finDeTitre` applique), `ligneeRestante`, `ligneeACompleter`, `avecFournee`, `sansLignee`,
+  `neigeAuDepart`, `neigeAccrocheALArrivee` (branchées dans `Principal.qml` et `NeigeZapping.qml` par `import "logique.js" as Logique`).
+- L'épisode suivant n'est demandé à la base que quand la décision en a besoin (`episodeApres`, fonction passée en paramètre).
+- Essai `essais/test_logique_qml.py` (49 contrôles) : charge `logique.js` dans un `QJSEngine`, ligne `.pragma library` retirée.
+  Piège : sans `QCoreApplication`, `QJSEngine` fait tomber le processus (code 127, aucun message).
+  Vérifié qu'il échoue sur une règle volontairement cassée.
+- Vérifié : 37 essais conformes ; à l'écran, carton de l'épisode suivant en fin d'épisode, lignée et volet « À suivre »,
+  zapping (Bas depuis la chaîne 1 ouvre le Guide).
+- **Lot 10 terminé, plan des corrections 0.61 terminé** (reste D-I7, qui attend une compilation lancée par Cédric).

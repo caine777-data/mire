@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import Mire
+import "logique.js" as Logique
 
 ApplicationWindow {
     id: fenetre
@@ -480,7 +481,7 @@ ApplicationWindow {
     property var ligneeDeja: []              // l'origine et tout ce que la lignée a donné : rien n'y passe deux fois
     property bool ligneeEpuisee: false       // plus rien de proche à ajouter : inutile de redemander
     readonly property int ligneeSeuil: 5     // elle se complète quand il lui reste autant de morceaux à passer
-    readonly property int ligneeRestante: ligneeDe === "" ? 0 : aSuivre.filter(chemin => ligneeRaisons[chemin] !== undefined).length
+    readonly property int ligneeRestante: ligneeDe === "" ? 0 : Logique.ligneeRestante(aSuivre, ligneeRaisons)
     // Une file vidée (profil changé, tout retiré, tout lu) arrête la lignée d'elle-même.
     readonly property bool ligneeEnRoute: ligneeRestante > 0
     // Pourquoi aucune lignée ne part du morceau en cours ; "" tant qu'on n'a pas essayé. Calculé au clic seulement :
@@ -488,12 +489,11 @@ ApplicationWindow {
     property string refusDeLignee: ""
     function ajouterALaLignee() { recevoirFournee(bibliotheque.lignee(ligneeDe, ligneeDeja)) }
     function recevoirFournee(fournee) {
-        if (fournee.length === 0) { ligneeEpuisee = true; return }
-        const raisons = Object.assign({}, ligneeRaisons)
-        for (const morceau of fournee) raisons[morceau.chemin] = morceau.raison
-        ligneeRaisons = raisons
-        ligneeDeja = ligneeDeja.concat(fournee.map(morceau => morceau.chemin))
-        aSuivre = aSuivre.concat(fournee.map(morceau => morceau.chemin))
+        const r = Logique.avecFournee(ligneeRaisons, ligneeDeja, aSuivre, fournee)
+        if (r.epuisee) { ligneeEpuisee = true; return }
+        ligneeRaisons = r.raisons
+        ligneeDeja = r.deja
+        aSuivre = r.aSuivre
     }
     property bool refusMontre: false
     onEnCoursChanged: { refusMontre = false; refusDeLignee = "" }
@@ -523,12 +523,12 @@ ApplicationWindow {
     }
     // À appeler avant de retirer un titre de la file : après, une lignée réduite à ce titre serait déjà tenue pour arrêtée.
     function completerLignee() {
-        if (ligneeEnRoute && !ligneeEpuisee && ligneeRestante <= ligneeSeuil) ajouterALaLignee()
+        if (Logique.ligneeACompleter(ligneeEnRoute, ligneeEpuisee, ligneeRestante, ligneeSeuil)) ajouterALaLignee()
     }
     function arreterLignee() {
         const raisons = ligneeRaisons
         ligneeDe = ""
-        aSuivre = aSuivre.filter(chemin => raisons[chemin] === undefined)
+        aSuivre = Logique.sansLignee(aSuivre, raisons)
     }
     // --- Fin des programmes : une minuterie de sommeil. Armée pendant un titre, elle vaut pour celui qui finit ensuite ;
     // à sa fin rien ne s'enchaîne, la mire de fin s'affiche, puis l'écran s'éteint. Mire ne met pas le poste en veille :
@@ -567,53 +567,34 @@ ApplicationWindow {
         aller("accueil")
         if (Jetons.canape) Qt.callLater(entrerContenu)
     }
+    // Ce qu'il faut faire quand un titre finit : la règle est dans logique.js (essayée par essais/test_logique_qml.py),
+    // la fenêtre ne fait qu'appliquer la décision.
     function finDeTitre() {
-        // La fin des programmes passe avant la file et l'enchaînement : on a demandé que tout s'arrête.
-        // Un album sur une chaîne va d'abord jusqu'à son dernier morceau.
-        if (finDesProgrammes && !(enChaine && rangFile + 1 < file.length)) {
-            // Encore des épisodes demandés : le suivant part tout de suite, quel que soit le réglage « Enchaîner »
-            // (on vient de dire combien on en voulait). S'il n'y en a plus, la série est finie : fin des programmes.
-            const apres = titresAvantFin > 1 ? (rangFile + 1 < file.length ? file[rangFile + 1] : bibliotheque.episodeSuivant(enCours.chemin)) : ""
-            if (apres !== "") {
-                titresAvantFin--
-                if (rangFile + 1 < file.length) suivant(); else lire([apres], 0)
-                return
-            }
-            arreterLecture()
-            finAffichee = true
-            return
-        }
-        // La file « À suivre » passe avant tout : on a demandé ces titres exprès, même pendant une chaîne.
-        if (aSuivre.length > 0) {
+        const decision = Logique.decisionFinDeTitre({
+            finDesProgrammes: finDesProgrammes, titresAvantFin: titresAvantFin,
+            enChaine: enChaine, rangFile: rangFile, longueurFile: file.length,
+            aSuivre: aSuivre.length, extraits: extraitsLus.length, dUneTraite: dUneTraite,
+            genre: enCours.genre, rayon: enCours.rayon, regle: reglages.valeur("enchainer"),
+            episodeApres: () => bibliotheque.episodeSuivant(enCours.chemin)
+        })
+        if (decision.decompter) titresAvantFin--
+        switch (decision.action) {
+        case "suivant": suivant(); break
+        case "lire": lire([decision.chemin], 0); break
+        case "finProgrammes": arreterLecture(); finAffichee = true; break
+        case "aSuivre": {
             completerLignee()
             const prochain = aSuivre[0]
             aSuivre = aSuivre.slice(1)
             lire([prochain], 0)
-            return
+            break
         }
-        // Des extraits se lisent l'un après l'autre, puis la lecture s'arrête : le film ne reprend pas derrière.
-        if (extraitsLus.length > 0) {
-            if (rangFile + 1 < file.length) { rangFile++; lancer() }
-            else arreterLecture()
-            return
+        // Un extrait repart de son propre début (lancer sans position) ; un morceau d'album en chaîne, du début du fichier.
+        case "rangSuivant": rangFile++; extraitsLus.length > 0 ? lancer() : lancer(0); break
+        case "antenne": ouvrirChaine(chaineSuivie.numero, -1); break
+        case "annoncer": annoncerEpisode(decision.chemin); break
+        default: arreterLecture()
         }
-        if (enChaine) {
-            // Un album passe morceau après morceau ; après le dernier, ou après un film, on revient à l'antenne.
-            if (rangFile + 1 < file.length) { rangFile++; lancer(0) }
-            else ouvrirChaine(chaineSuivie.numero, -1)
-            return
-        }
-        // La musique s'enchaîne toujours ; pour la vidéo, c'est le réglage « Enchaîner » qui décide.
-        const regle = reglages.valeur("enchainer")
-        // L'épisode d'après, même quand la file ne le contient pas : un épisode lancé depuis « Reprendre » est seul dans la sienne.
-        const episodeApres = enCours.rayon === "Séries" ? bibliotheque.episodeSuivant(enCours.chemin) : ""
-        if (dUneTraite && rangFile + 1 >= file.length) arreterLecture()
-        else if (dUneTraite || enCours.genre !== "video" || regle === "toujours" || (regle === "series" && enCours.rayon === "Séries")) {
-            if (rangFile + 1 >= file.length && episodeApres !== "") lire([episodeApres], 0)
-            else suivant()
-        }
-        else if (regle === "proposer" && episodeApres !== "") annoncerEpisode(episodeApres)
-        else arreterLecture()
     }
     // --- Épisode suivant : annoncé en fin d'épisode, il part seul au bout du décompte. Entrée le lance tout de suite,
     // Échap (ou Retour) arrête tout. La dernière image de l'épisode fini reste à l'écran pendant ce temps. ---

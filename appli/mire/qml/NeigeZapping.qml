@@ -8,6 +8,7 @@
 // Le composant ne joue pas de son et ne touche pas à la vidéo : il publie « active » et « roulis »,
 // et Principal.qml en fait le souffle et le décalage de l'image.
 import QtQuick
+import "logique.js" as Logique
 
 Item {
     id: neige
@@ -44,8 +45,9 @@ Item {
     function partir() {
         imageArrivee = false
         garde.restart()
-        if (phase === "pleine") { tenue.restart(); return }
-        if (phase === "decroche") return
+        const suite = Logique.neigeAuDepart(phase)      // règle essayée par essais/test_logique_qml.py
+        if (suite === "tenir") { tenue.restart(); return }
+        if (suite === "rien") return
         retrait.stop()
         roulis = 0
         phase = "decroche"
@@ -53,7 +55,7 @@ Item {
     }
     function arriver() {
         imageArrivee = true
-        if (phase === "pleine" && !tenue.running) accrocher()
+        if (Logique.neigeAccrocheALArrivee(phase, tenue.running)) accrocher()
     }
     // Arrêt net : la lecture s'arrête ou le titre ne s'ouvre pas, il n'y a plus d'image à attendre.
     function couper() {
