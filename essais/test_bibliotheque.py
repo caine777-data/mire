@@ -20,6 +20,7 @@ os.environ["PATH"] = str(ICI.parent / "banc_qml" / "libmpv") + os.pathsep + os.e
 
 from PySide6.QtCore import QCoreApplication, QTimer, QUrl  # noqa: E402
 
+from mire import seances  # noqa: E402
 from mire.bibliotheque import RAYON_PERSO, REVISION_COURANTE, BaseTropRecente, Bibliotheque  # noqa: E402
 
 ECHANTILLON = ICI / "echantillons" / "cas_01.mkv"
@@ -70,6 +71,58 @@ def controler_revisions(dossier: Path, echecs: list[str]) -> None:
     except BaseTropRecente:
         if revision() != REVISION_COURANTE + 1:
             echecs.append("Le refus d'une base trop récente l'a modifiée")
+
+
+def controler_restaurations(dossier: Path, echecs: list[str]) -> None:
+    """Une sauvegarde d'une version plus ancienne, à qui il manque des tables, est remise au schéma du jour ;
+    une sauvegarde d'une version plus récente est refusée sans rien écraser (audit 0.61, I1)."""
+    biblio = Bibliotheque(dossier / "donnees")
+    biblio._base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute) "
+                         "VALUES ('F:\\temoin.mkv', 'Témoin', '', 'Films', 'video', 1)")
+    biblio._base.commit()
+    # Chaque cas : les tables retirées de la sauvegarde, et la version de Mire qui les a fait arriver.
+    cas = {"sans_seances": ("seances",), "sans_etiquettes": ("etiquettes",),
+           "sans_profils": ("profils", "suivis", "code_parental")}
+    for nom, tables in cas.items():
+        source = dossier / nom
+        source.mkdir()
+        # Une écriture de fond attend sa validation différée (aucune boucle d'événements ici) : la copie l'attendrait.
+        biblio._base.commit()
+        copie = sqlite3.connect(source / "mire.sqlite")
+        biblio._base.backup(copie)
+        for table in tables:
+            copie.execute(f"DROP TABLE {table}")
+        copie.execute("PRAGMA user_version = 2")     # révision d'une Mire 0.44.6 à 0.61.2
+        copie.commit()
+        copie.close()
+        message = biblio.restaurer(QUrl.fromLocalFile(str(source)))
+        if message != "Sauvegarde restaurée.":
+            echecs.append(f"Restauration {nom} : {message}")
+            continue
+        try:
+            seances.ouvrir(biblio._base, "F:\\temoin.mkv", 1.0, "")
+            biblio.etiquettesPerso()
+            biblio.profils()
+        except sqlite3.Error as erreur:
+            echecs.append(f"Restauration {nom} : table manquante après coup ({erreur})")
+        revision = biblio._base.execute("PRAGMA user_version").fetchone()[0]
+        if revision != REVISION_COURANTE:
+            echecs.append(f"Restauration {nom} : révision {revision} au lieu de {REVISION_COURANTE}")
+    # Sauvegarde d'une Mire à venir : refusée, la base en cours garde son contenu.
+    source = dossier / "plus_recente"
+    source.mkdir()
+    biblio._base.commit()
+    copie = sqlite3.connect(source / "mire.sqlite")
+    biblio._base.backup(copie)
+    copie.execute("DELETE FROM medias")
+    copie.execute(f"PRAGMA user_version = {REVISION_COURANTE + 1}")
+    copie.commit()
+    copie.close()
+    message = biblio.restaurer(QUrl.fromLocalFile(str(source)))
+    restants = biblio._base.execute("SELECT COUNT(*) FROM medias").fetchone()[0]
+    if "plus récente" not in message or restants != 1:
+        echecs.append(f"Sauvegarde plus récente : « {message} », {restants} titre(s) en base")
+    biblio.fermer()
 
 
 def main() -> int:
@@ -159,6 +212,7 @@ def main() -> int:
     QTimer.singleShot(ATTENTE_MAX_MS, lambda: (echecs.append("Parcours trop long"), appli.quit()))
     appli.exec()
     controler_revisions(racine / "donnees_revisions", echecs)
+    controler_restaurations(racine / "restaurations", echecs)
 
     for echec in echecs:
         print("ÉCHEC ", echec)

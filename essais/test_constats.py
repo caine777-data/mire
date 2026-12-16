@@ -112,6 +112,14 @@ def essais_de_la_bibliotheque(dossier: Path) -> None:
     biblio.noterCoupure(B, 72 * 60, 2 * HEURE_S)
     coupes = [f for f in biblio.fichiersAVerifier() if f["code"] == constats.COUPE]
     controler("coupure : arrêt à 1 h 12 sur 2 h, le fichier est signalé", len(coupes) == 1 and coupes[0]["phrase"] == "S'est arrêté à 1 h 12 sur 2 h 00 annoncées")
+    # Un MP3 sans en-tête Xing annonce une durée fausse : un morceau n'est jamais noté coupé (audit 0.61, C1).
+    morceau = "D:\\Musique\\Album\\01.mp3"
+    biblio.base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, sonde, duree, taille, constat) "
+                        "VALUES (?, '01', '', 'Musique', 'audio', 100, 1, 1269, 5000000, '')", (morceau,))
+    biblio.noterCoupure(morceau, 330, 1269)
+    controler("coupure : un morceau arrivé au bout avant sa durée estimée n'est pas noté",
+              biblio.base.execute("SELECT coupe_a FROM medias WHERE chemin = ?", (morceau,)).fetchone()[0] == 0)
+    biblio.base.execute("DELETE FROM medias WHERE chemin = ?", (morceau,))
     controler("liste : un fichier peut porter deux constats", len([f for f in biblio.fichiersAVerifier() if f["chemin"] == B]) == 2)
 
     biblio.ignorerConstat(B, constats.SANS_SON)

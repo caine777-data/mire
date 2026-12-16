@@ -113,9 +113,11 @@ def garder_avant_restauration(base: sqlite3.Connection, dossier: Path) -> Path:
     return cible
 
 
-def defaut_de(fichier: Path) -> str:
+def defaut_de(fichier: Path, revision_max: int | None = None) -> str:
     """Pourquoi ce fichier ne peut pas être restauré, en clair pour l'utilisateur ; "" s'il est bon.
 
+    revision_max : la révision de base la plus récente que cette version sait lire (PRAGMA user_version).
+    Sans elle, la révision n'est pas contrôlée (copie du jour, faite par cette version même).
     Ouvert en lecture seule : contrôler une sauvegarde ne doit jamais la modifier.
     """
     try:
@@ -125,6 +127,7 @@ def defaut_de(fichier: Path) -> str:
     try:
         etat = source.execute("PRAGMA quick_check").fetchone()
         tables = {ligne[0] for ligne in source.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        revision = source.execute("PRAGMA user_version").fetchone()[0]
     except sqlite3.Error:
         return "Ce fichier n'est pas une base lisible : il est peut-être incomplet."
     finally:
@@ -133,6 +136,8 @@ def defaut_de(fichier: Path) -> str:
         return "Cette sauvegarde est abîmée."
     if not TABLES_ATTENDUES <= tables:
         return "Ce fichier n'est pas une bibliothèque de Mire."
+    if revision_max is not None and revision > revision_max:
+        return "Cette sauvegarde vient d'une version plus récente de Mire : installez-la pour la restaurer."
     return ""
 
 

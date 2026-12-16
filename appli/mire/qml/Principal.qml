@@ -445,9 +445,11 @@ ApplicationWindow {
     readonly property int ligneeRestante: ligneeDe === "" ? 0 : aSuivre.filter(chemin => ligneeRaisons[chemin] !== undefined).length
     // Une file vidée (profil changé, tout retiré, tout lu) arrête la lignée d'elle-même.
     readonly property bool ligneeEnRoute: ligneeRestante > 0
-    readonly property string refusDeLignee: enCours.genre === "audio" && !ligneeEnRoute ? bibliotheque.refusDeLignee(enCours.chemin || "") : ""
-    function ajouterALaLignee() {
-        const fournee = bibliotheque.lignee(ligneeDe, ligneeDeja)
+    // Pourquoi aucune lignée ne part du morceau en cours ; "" tant qu'on n'a pas essayé. Calculé au clic seulement :
+    // composer une fournée lit tout le rayon (250 ms à 80 000 morceaux), à ne pas refaire à chaque morceau (audit 0.61, I4).
+    property string refusDeLignee: ""
+    function ajouterALaLignee() { recevoirFournee(bibliotheque.lignee(ligneeDe, ligneeDeja)) }
+    function recevoirFournee(fournee) {
         if (fournee.length === 0) { ligneeEpuisee = true; return }
         const raisons = Object.assign({}, ligneeRaisons)
         for (const morceau of fournee) raisons[morceau.chemin] = morceau.raison
@@ -456,7 +458,7 @@ ApplicationWindow {
         aSuivre = aSuivre.concat(fournee.map(morceau => morceau.chemin))
     }
     property bool refusMontre: false
-    onEnCoursChanged: refusMontre = false
+    onEnCoursChanged: { refusMontre = false; refusDeLignee = "" }
     Timer { interval: 4000; running: fenetre.refusMontre; onTriggered: fenetre.refusMontre = false }
     function montrerLaSuite() { voletReglages.visible = false; voletSuite.ouvert = true }
     function lancerLignee() {
@@ -465,13 +467,20 @@ ApplicationWindow {
         if (enCours.genre !== "audio") return
         // Rien ne peut partir de ce morceau : le bouton le dit quelques secondes, à la place de son libellé.
         if (refusDeLignee !== "") { refusMontre = true; return }
+        const fournee = bibliotheque.lignee(enCours.chemin, [enCours.chemin])
+        if (fournee.length === 0) {
+            // Morceau inconnu de la base (refus vide) : rien à dire, le bouton reste tel quel.
+            refusDeLignee = bibliotheque.refusDeLignee(enCours.chemin)
+            refusMontre = refusDeLignee !== ""
+            return
+        }
         ligneeDe = enCours.chemin
         ligneeTitre = enCours.titre || ""
         ligneeRayon = enCours.rayon || ""
         ligneeRaisons = ({})
         ligneeDeja = [enCours.chemin]
         ligneeEpuisee = false
-        ajouterALaLignee()
+        recevoirFournee(fournee)
         montrerLaSuite()
     }
     // À appeler avant de retirer un titre de la file : après, une lignée réduite à ce titre serait déjà tenue pour arrêtée.

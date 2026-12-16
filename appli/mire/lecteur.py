@@ -52,6 +52,9 @@ NOTE_D_ESSAI = "av://lavfi:sine=frequency=440:duration=2"
 # Souffle de la neige au zapping : un bruit blanc sans fin, allégé de ses graves, fabriqué lui aussi par FFmpeg.
 # L'amplitude est basse exprès : le souffle accompagne l'image, il ne doit pas faire sursauter.
 SOUFFLE_DE_NEIGE = "av://lavfi:anoisesrc=color=white:amplitude=0.12,highpass=f=900"
+# Une minute sans zapping et le mpv du souffle est arrêté : une sortie son tenue ouverte empêche certains
+# périphériques (HDMI, Bluetooth) de se mettre en veille (audit 0.61, C2). Le zapping suivant le recrée.
+REPOS_DU_SOUFFLE_MS = 60_000
 # Fond sonore du Guide (chaîne 0) : une part du volume de Mire, pour qu'on puisse parler par-dessus en lisant la grille.
 PART_VOLUME_FOND = 0.35
 
@@ -170,6 +173,8 @@ class LecteurMpv(QQuickFramebufferObject):
         couper_ytdl(self.mpv)
         self._mpv_essai: mpv.MPV | None = None      # second mpv, pour la note d'essai (voir essayerSon)
         self._mpv_souffle: mpv.MPV | None = None    # troisième mpv, pour le souffle de la neige (voir souffler)
+        self._repos_du_souffle = QTimer(self, singleShot=True, interval=REPOS_DU_SOUFFLE_MS)
+        self._repos_du_souffle.timeout.connect(self._arreter_souffle)
         self._mpv_fond: mpv.MPV | None = None       # quatrième mpv, pour le fond sonore du Guide (voir jouerFond)
         self._fond_rang = -1
         self.contexte_rendu: mpv.MpvRenderContext | None = None
@@ -460,11 +465,13 @@ class LecteurMpv(QQuickFramebufferObject):
     def souffler(self) -> None:
         """Fait entendre le souffle de la neige, au volume en cours ; rien si le son est coupé.
 
-        Le souffle a son propre mpv, gardé en pause entre deux zappings : la sortie son reste ouverte
-        et le souffle part sans retard. Le créer à chaque fois le ferait arriver après la neige.
+        Le souffle a son propre mpv, gardé en pause entre deux zappings rapprochés : la sortie son reste ouverte
+        et le souffle part sans retard. Le créer à chaque fois le ferait arriver après la neige. Après une minute
+        sans zapping il est arrêté (voir REPOS_DU_SOUFFLE_MS) : seul le premier zapping d'une série attend.
         """
         if self.mpv.mute:
             return
+        self._repos_du_souffle.stop()
         if self._mpv_souffle is None:
             self._mpv_souffle = mpv.MPV(vid="no", pause=True)
             self._mpv_souffle.play(SOUFFLE_DE_NEIGE)
@@ -478,6 +485,13 @@ class LecteurMpv(QQuickFramebufferObject):
     def taireSouffle(self) -> None:
         if self._mpv_souffle is not None:
             self._mpv_souffle.pause = True
+            self._repos_du_souffle.start()
+
+    @Slot()
+    def _arreter_souffle(self) -> None:
+        if self._mpv_souffle is not None and not self.arrete_proprement:
+            self._mpv_souffle.terminate()
+            self._mpv_souffle = None
 
     # --- Fond sonore du Guide ---
     # Un mpv à part, sans image : le lecteur principal garde son état (titre, reprise, journal des lectures),
@@ -760,8 +774,10 @@ class LecteurMpv(QQuickFramebufferObject):
             return
         if self._mpv_essai is not None:
             self._mpv_essai.terminate()
+        self._repos_du_souffle.stop()
         if self._mpv_souffle is not None:
             self._mpv_souffle.terminate()
+            self._mpv_souffle = None
         if self._mpv_fond is not None:
             self._mpv_fond.terminate()
         self.mpv.terminate()

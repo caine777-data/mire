@@ -1569,4 +1569,19 @@ Tout se fait, par lots, maquette validée avant chaque lot à écran. Numéros :
 - **Vu à l'écran** (gestes simulés) : Bureau, panneau de fin ouvert puis fermé par Échap sans arrêter l'épisode ; Canapé, Retour arrière ferme « Fichiers à vérifier » et le volet « À suivre » (focus sur la première carte), panneau de fin ouvert à la télécommande et fermé par Retour (focus rendu au bouton). 34 essais conformes sur 34.
 - **Vu en passant, déjà connu** : en Canapé, la barre claire de la musique se chevauche (titre sous « Précédent », temps sous « À suivre ») : c'est G-B1/G-B2, lot 6. Le premier « clic perdu » des essais d'écran était un clic tombé sur l'image (il met en pause ou referme le volet) : pas un défaut.
 - Numéros du plan décalés d'un cran : lot 2 = 0.61.3, lot 3 = 0.61.4.
-- Prochaine étape : lot 2 (0.61.3, la base et les grandes bibliothèques).
+- Lot 2 fait en 0.61.3 (ci-dessous).
+
+## 0.61.3 (2026-12-16) : lot 2 des corrections, la base et les grandes bibliothèques
+
+- **Schéma préparé à l'ouverture ET après restauration** (`Bibliotheque._preparer_schema` : tous les `SCHEMA`, `seances.creer_table`, colonnes, reprises, vues, index). Une sauvegarde d'avant la 0.56 (sans journal des lectures), la 0.24 (sans étiquettes) ou la 0.44 (sans profils) se restaure sans erreur. Si la mise à niveau échoue après la recopie, un message le dit et renvoie à « Revenir au moment d'avant la restauration ».
+- **Révision 3** (`REVISION_SCHEMA_0_61`, sans reprise de données) : marque une base qui a les colonnes et la table arrivées de la 0.52 à la 0.61 ; une Mire d'avant la 0.61.3 la refuse désormais. `sauvegarde.defaut_de(fichier, revision_max)` refuse une sauvegarde d'une version plus récente, sans rien écraser. **Rappel : tout changement futur de schéma ou de données prend le numéro 4.**
+- **Refus de la lignée calculé au clic** (`Principal.qml`, `refusDeLignee` n'est plus une liaison) : plus aucune requête au changement de morceau (250 ms à 80 000 morceaux avant). Le bouton reste plein jusqu'au premier clic refusé.
+- **Pochette partagée par intervalle** (`_partager_pochette`, clé de la table) : 0,1 ms au lieu de 24 ms à 80 000 morceaux, voisins identiques. `_motif_sous` supprimé (plus d'appelant).
+- **Chaînes recomposées en fin de rafale de sondes** (`chaines._attendre_mesures`) : 3 s après la dernière durée mesurée, au plus tard toutes les 30 s ; avant, toutes les 2 s pendant toute l'indexation. Les fiches gardent leur rythme de 2 s.
+- **Coupure notée pour les vidéos seulement** (`noterCoupure`) : un MP3 à débit variable sans en-tête Xing (fabriqué par ffmpeg, `-write_xing 0`) dure 330 s et s'annonce 1 269 s ; lu au bout dans le lecteur, il était noté « Arrêté avant la fin ». Constaté avant correction, contrôle ajouté dans `test_constats.py`.
+- **Souffle de la neige arrêté après une minute sans zapping** (`REPOS_DU_SOUFFLE_MS`) ; le zapping suivant le recrée (seul le premier d'une série peut avoir un souffle en retard). Essai `essais/test_souffle.py`.
+- **Phrase pour les notes de la prochaine publication** (à coller dans le champ « notes » du lancement) : « Au premier lancement après cette mise à jour, Mire relit une fois toute la bibliothèque pour repérer les fichiers à vérifier : sur un NAS, cela peut prendre du temps, la lecture reste possible pendant ce temps. »
+- Essais : `test_bibliotheque.py` (restaurations de quatre sauvegardes), `test_constats.py`, `test_souffle.py` (nouveau). Piège d'essai : sans boucle d'événements, une écriture de fond attend sa validation différée et `Connection.backup` l'attend sans fin ; valider avant de copier.
+- Mesuré au passage, hors lot : `fondDuGuide` prend 1,4 s à 80 000 morceaux (fil d'interface, à l'ouverture du Guide), `refusDeLignee` / `lignee` 0,6 à 0,7 s au clic sur ce poste chargé. À ranger avec le lot 10 ou à proposer.
+- NON VÉRIFIÉ : premier lancement chronométré sur une copie de base 0.51 ; le souffle à l'oreille après l'arrêt ; une vraie restauration depuis les Réglages à l'écran.
+- Prochaine étape : lot 3 (0.61.4, versions et fiches).

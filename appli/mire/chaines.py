@@ -18,6 +18,7 @@ Limites connues :
 
 import random
 import sqlite3
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -95,6 +96,10 @@ JOURS_PAR_SEMAINE = 7
 # Délai avant de recomposer quand les fiches arrivent en rafale : redessiner la grille à chacune ferait
 # perdre le focus posé sur un bloc.
 DELAI_FICHES_MS = 2000
+# Les durées mesurées par la sonde arrivent une par seconde pendant des heures sur une grande bibliothèque (premier
+# lancement d'une mise à jour qui relit tout) : la grille est refaite après un silence, au plus tard après le plafond.
+SILENCE_MESURES_MS = 3000
+PLAFOND_MESURES_S = 30
 
 NOMS_JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 
@@ -522,13 +527,27 @@ class Chaines(QObject):
         self._attente_fiches = QTimer(self, singleShot=True, interval=DELAI_FICHES_MS)
         self._attente_fiches.timeout.connect(self._oublier)
         bibliotheque.ficheNotee.connect(self._attendre_fiches)
-        bibliotheque.mediaMesure.connect(self._attendre_fiches)
+        self._attente_mesures = QTimer(self, singleShot=True, interval=SILENCE_MESURES_MS)
+        self._attente_mesures.timeout.connect(self._oublier)
+        self._premiere_mesure = 0.0     # instant de la première mesure pas encore prise en compte (0 : aucune)
+        bibliotheque.mediaMesure.connect(self._attendre_mesures)
 
     def _attendre_fiches(self, *_) -> None:
         # Le délai court depuis la première fiche de la rafale : la grille se complète toutes les deux secondes,
         # au lieu d'attendre la fin d'une recherche qui peut durer plusieurs minutes.
         if not self._attente_fiches.isActive():
             self._attente_fiches.start()
+
+    def _attendre_mesures(self) -> None:
+        # Chaque mesure repousse la recomposition (3 s de silence) ; une rafale sans fin la reçoit quand même toutes les 30 s.
+        maintenant = time.monotonic()
+        if not self._premiere_mesure:
+            self._premiere_mesure = maintenant
+        if maintenant - self._premiere_mesure >= PLAFOND_MESURES_S:
+            self._attente_mesures.stop()
+            self._oublier()
+        else:
+            self._attente_mesures.start()
 
     def regler_jeunesse(self, texte: str) -> None:
         """Pose les heures d'antenne de la chaîne Jeunesse, écrites « 08:00-19:30 » (vide : toute la journée)."""
@@ -545,6 +564,7 @@ class Chaines(QObject):
             self._oublier()
 
     def _oublier(self, *_) -> None:
+        self._premiere_mesure = 0.0
         self._retenir_film_du_soir()
         self._composees.clear()
         self.change.emit()

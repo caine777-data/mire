@@ -26,7 +26,7 @@ from pathlib import Path
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
-from mire import bonus, categories, constats, ecoute_fond, etiquettes, generiques, guide, lignee, morceaux, profils, regles, sagas, sauvegarde, sonde, stations
+from mire import bonus, categories, constats, ecoute_fond, etiquettes, generiques, guide, lignee, morceaux, profils, regles, sagas, sauvegarde, seances, sonde, stations
 from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
@@ -59,11 +59,15 @@ SANS_FILTRE = {"genre": "", "decennie": 0, "non_vus": False}
 # 1 : les fiches de séries rangées avant que Mire ne garde leur année sont redemandées une fois (version 0.42.0).
 # 2 : les vidéos perso restées sans date de tournage sont datées (0.44.6). Avant, cette reprise se déclenchait sur
 #     l'absence de la colonne : une Mire tuée en cours de route ne la refaisait jamais.
+# 3 : aucune reprise de données. Le numéro marque une base qui a reçu les colonnes et la table arrivées de la 0.52 à
+#     la 0.61 (bonus, sagas, versions, constats, journal des lectures) : une Mire d'avant la 0.61.3 la refuse,
+#     au lieu de l'ouvrir sans les comprendre.
 # Tout changement à venir du schéma ou des données doit prendre le numéro suivant : c'est aussi ce numéro qui
 # empêche une Mire plus ancienne d'ouvrir une base qu'elle ne comprend pas.
 REVISION_ANNEE_DES_SERIES = 1
 REVISION_DATES_DES_VIDEOS_PERSO = 2
-REVISION_COURANTE = REVISION_DATES_DES_VIDEOS_PERSO
+REVISION_SCHEMA_0_61 = 3
+REVISION_COURANTE = REVISION_SCHEMA_0_61
 # Les résultats des travaux de fond (sondes, écoute, fiches) arrivent un par un, parfois par centaines. Valider la base
 # à chacun, c'est une écriture forcée sur le disque à chaque fois, sur le fil d'interface : on les valide par paquets.
 # En cas de plantage, on perd au plus ce délai de résultats, que le lancement suivant refait.
@@ -431,11 +435,7 @@ class Bibliotheque(QObject):
         if deja_la:
             # Avant toute retouche du schéma : si une mise à jour abîme la base, la copie d'avant existe.
             self._sauvegarder_du_jour()
-        self._base.executescript(SCHEMA)
-        self._base.executescript(etiquettes.SCHEMA)
-        self._base.executescript(categories.SCHEMA)
-        self._base.executescript(profils.SCHEMA)
-        self._ajouter_colonnes_manquantes()
+        self._preparer_schema()
 
         self.modele_rayon = ModeleMedias(self)
         self.modele_reprendre = ModeleMedias(self)
@@ -498,6 +498,18 @@ class Bibliotheque(QObject):
         for dossier in self._base.execute("SELECT chemin, rayon FROM dossiers").fetchall():
             self._lancer_parcours(dossier["chemin"], dossier["rayon"])
 
+    def _preparer_schema(self) -> None:
+        """Met la base ouverte au schéma de cette version : tables, colonnes, reprises de données, vues, index.
+
+        Appelée à l'ouverture ET après une restauration : une sauvegarde faite par une version plus ancienne
+        n'a pas toutes les tables (journal des lectures, étiquettes, profils), et ce qui suit en a besoin.
+        Chaque ordre est sans effet sur une base déjà à jour.
+        """
+        for schema in (SCHEMA, etiquettes.SCHEMA, categories.SCHEMA, profils.SCHEMA):
+            self._base.executescript(schema)
+        seances.creer_table(self._base)
+        self._ajouter_colonnes_manquantes()
+
     def _ajouter_colonnes_manquantes(self) -> None:
         """Une base créée par une version précédente garde ses données : on lui ajoute les colonnes arrivées depuis."""
         for table, colonnes in (("medias", COLONNES_AJOUTEES), ("playlists", COLONNES_PLAYLISTS)):
@@ -528,7 +540,8 @@ class Bibliotheque(QObject):
         et la reprise est refaite en entier au lancement suivant.
         """
         reprises = ((REVISION_ANNEE_DES_SERIES, self._redemander_annee_des_series),
-                    (REVISION_DATES_DES_VIDEOS_PERSO, self._dater_videos_perso))
+                    (REVISION_DATES_DES_VIDEOS_PERSO, self._dater_videos_perso),
+                    (REVISION_SCHEMA_0_61, lambda: None))
         revision = self._base.execute("PRAGMA user_version").fetchone()[0]
         for numero, reprise in reprises:
             if revision >= numero:
@@ -899,11 +912,6 @@ class Bibliotheque(QObject):
         return sources
 
     @staticmethod
-    def _motif_sous(dossier: str) -> str:
-        """Motif LIKE de tout ce qui se trouve sous un dossier (les caractères jokers du chemin sont neutralisés)."""
-        return dossier.replace("|", "||").replace("%", "|%").replace("_", "|_").rstrip("\\/") + "%"
-
-    @staticmethod
     def _bornes_sous(dossier: str) -> tuple[str, str]:
         """Bornes de SOUS_DOSSIER pour un dossier : son chemin sans barre finale, et le même suivi du plus grand caractère."""
         debut = dossier.rstrip("\\/")
@@ -1030,10 +1038,14 @@ class Bibliotheque(QObject):
 
     @Slot(str, float, float)
     def noterCoupure(self, chemin: str, position: float, duree: float) -> None:
-        """Le lecteur est arrivé au bout du fichier bien avant sa durée annoncée : on retient où."""
+        """Le lecteur est arrivé au bout du fichier bien avant sa durée annoncée : on retient où.
+
+        Vidéos seulement : un MP3 à débit variable sans en-tête Xing a une durée annoncée fausse (mpv l'estime
+        d'après le début du fichier) ; un morceau sain y passerait pour coupé (vérifié : 330 s annoncées 1 269 s).
+        """
         if not constats.est_coupe(position, duree):
             return
-        self._base.execute(f"UPDATE medias SET coupe_a = ? WHERE chemin = ? AND genre != '{GENRE_RADIO}'", (position, chemin))
+        self._base.execute("UPDATE medias SET coupe_a = ? WHERE chemin = ? AND genre = 'video'", (position, chemin))
         self._base.commit()
         self.constatsChanged.emit()
 
@@ -1124,10 +1136,14 @@ class Bibliotheque(QObject):
         if ligne is None or ligne["genre"] != "audio":
             return []
         dossier = Path(chemin).parent
-        # Le nom du dossier dégrossit dans la base, Path tranche : les chemins rangés mêlent « / » et « \ »
-        # (ils viennent tels quels du parcours), un motif sur le chemin entier en manquerait.
-        voisins = [dict(v) for v in self._base.execute("SELECT chemin, vignette FROM medias WHERE genre = 'audio' AND chemin LIKE ? ESCAPE '|'",
-                                                        ("%" + self._motif_sous(dossier.name),))
+        # Les voisins sont cherchés par un intervalle sur le texte du chemin jusqu'à son dernier séparateur : la clé
+        # de la table sert d'index (un LIKE '%…' relisait toute la table, 24 ms par morceau à 80 000 : audit 0.61, I5).
+        # Les chemins rangés mêlent « / » et « \ », mais ceux d'un même dossier viennent du même parcours et partagent
+        # ce début ; Path tranche ensuite (un sous-dossier commence pareil).
+        fin_du_dossier = max(chemin.rfind("/"), chemin.rfind("\\")) + 1
+        prefixe = chemin[:fin_du_dossier]
+        voisins = [dict(v) for v in self._base.execute(f"SELECT chemin, vignette FROM medias WHERE genre = 'audio' AND {SOUS_DOSSIER}",
+                                                        (prefixe, prefixe + FIN_DE_PREFIXE))
                    if Path(v["chemin"]).parent == dossier and v["chemin"] != chemin]
         if ligne["vignette"]:
             sans_image = [v["chemin"] for v in voisins if not v["vignette"]]
@@ -2362,7 +2378,7 @@ class Bibliotheque(QObject):
         Rien n'est écrasé avant deux précautions : la source est contrôlée (une base étrangère ou tronquée
         est refusée), et la base en cours est mise de côté, pour pouvoir revenir en arrière.
         """
-        defaut = sauvegarde.defaut_de(fichier_base)
+        defaut = sauvegarde.defaut_de(fichier_base, REVISION_COURANTE)
         if defaut:
             return f"{defaut} Rien n'a été changé."
         dossier_sauvegardes = self._dossier_donnees / sauvegarde.DOSSIER
@@ -2385,7 +2401,13 @@ class Bibliotheque(QObject):
                 shutil.copy2(fichier_reglages, self._dossier_donnees / "reglages.json")
         except (OSError, sqlite3.Error) as erreur:
             return f"La restauration a échoué : {erreur}"
-        self._ajouter_colonnes_manquantes()
+        try:
+            self._preparer_schema()
+        except sqlite3.Error as erreur:
+            # La base est déjà recopiée : on le dit, et la base d'avant reste proposée dans les Réglages.
+            journal.exception("Mise à niveau de la sauvegarde restaurée impossible")
+            return (f"La sauvegarde a été recopiée mais n'a pas pu être mise à niveau ({erreur}). "
+                    "Revenez au moment d'avant la restauration, dans Réglages, Bibliothèque.")
         if autre_poste:
             # Les vignettes de la sauvegarde pointent peut-être vers un autre poste : on les refait.
             self._base.execute("UPDATE medias SET vignette = '', sonde = 0 WHERE affiche = 0")
