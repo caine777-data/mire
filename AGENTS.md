@@ -1584,4 +1584,14 @@ Tout se fait, par lots, maquette validée avant chaque lot à écran. Numéros :
 - Essais : `test_bibliotheque.py` (restaurations de quatre sauvegardes), `test_constats.py`, `test_souffle.py` (nouveau). Piège d'essai : sans boucle d'événements, une écriture de fond attend sa validation différée et `Connection.backup` l'attend sans fin ; valider avant de copier.
 - Mesuré au passage, hors lot : `fondDuGuide` prend 1,4 s à 80 000 morceaux (fil d'interface, à l'ouverture du Guide), `refusDeLignee` / `lignee` 0,6 à 0,7 s au clic sur ce poste chargé. À ranger avec le lot 10 ou à proposer.
 - NON VÉRIFIÉ : premier lancement chronométré sur une copie de base 0.51 ; le souffle à l'oreille après l'arrêt ; une vraie restauration depuis les Réglages à l'écran.
-- Prochaine étape : lot 3 (0.61.4, versions et fiches).
+
+## 0.61.4 (2026-12-16) : contrôles du lot 2, deux corrections
+
+- **Mise à jour depuis la 0.51 vérifiée** : base fabriquée par la 0.51.0 elle-même (extraite de git dans un dossier temporaire, 22 titres), puis ouverte en 0.61.4 : révision 3, toutes les tables, tous les fichiers relus (plus aucun constat à faire), rien au journal, un gel de 266 ms à la première image. La 0.51 refuse ensuite cette base (« ouverte par une version plus récente »).
+- **Restauration depuis les Réglages, à l'écran** : « Revenir au 16 décembre 2026 » (base 0.51, sans journal des lectures), deux appuis : « Sauvegarde restaurée. », table du journal créée. **Corrigé** : la liste des sauvegardes est relue après une restauration (`PageReglages`, `onRestauree`) ; « Revenir au moment d'avant la dernière restauration » n'apparaissait qu'en rouvrant la page (défaut présent depuis la 0.44.5).
+- **Refus de la lignée vu à l'écran** : morceau sans artiste ni genre, le bouton affiche « Ni artiste ni genre dans ce fichier ».
+- **Guide** : `guide.chemins_du_fond` ne compose plus toutes les stations pour vérifier le seuil de la station Détente (calcul fait deux fois). 1 390 ms à 329 ms sur la base factice de 80 000 morceaux (charge du poste différente entre les deux mesures).
+- **À proposer (conception)** : dans Réglages, Bibliothèque, le message d'une restauration s'écrit tout en bas de la section, sous « Playlists en fichiers » ; on ne le voit pas sans défiler.
+- **Outil d'essai** : dans `MIRE_GESTES`, chaque délai compte depuis le lancement, pas depuis le geste précédent.
+- NON VÉRIFIÉ : le souffle à l'oreille après son arrêt.
+- Prochaine étape : lot 3 (0.61.5, versions et fiches).

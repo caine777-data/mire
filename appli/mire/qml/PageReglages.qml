@@ -42,8 +42,10 @@ Item {
 
     property var etats: ({})              // chemin d'une source -> { joignable, hote, mac }, rempli en fil de fond
     property string messageBibliotheque: ""
-    // Relue à chaque message : un retour à une sauvegarde ne change pas la liste, mais l'ouverture de la page la remplit.
+    // Relue après chaque restauration : la base d'avant y est mise de côté et doit paraître en tête de liste,
+    // pour revenir sur une restauration malheureuse sans quitter la page.
     property var sauvegardesAuto: bibliotheque.sauvegardesAuto()
+    Connections { target: bibliotheque; function onRestauree() { page.sauvegardesAuto = bibliotheque.sauvegardesAuto() } }
     // Recherche des fiches en ligne : tenus à jour par le signal « avance » de fiches.py.
     property int fichesRestantes: fiches.restant()
     property string etatFiches: fiches.etat()

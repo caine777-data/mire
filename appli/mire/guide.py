@@ -90,10 +90,12 @@ def chemins_du_fond(morceaux: list[dict], maintenant: float, hasard: random.Rand
     """Les morceaux du fond sonore, mêlés ; liste vide si la station « Détente » n'existe pas.
 
     morceaux : ceux que bibliotheque.py passe aux stations (chemin, genres, annee, vu, lectures, lu_le).
-    `stations.chemins_de` rend les morceaux d'une station même trop maigre pour exister : on vérifie d'abord
-    qu'elle figure parmi les stations composées, sans quoi le Guide jouerait deux morceaux en boucle.
+    `stations.chemins_de` rend les morceaux d'une station même trop maigre pour exister : sous le seuil d'une
+    station (stations.MORCEAUX_MIN), rien, sans quoi le Guide jouerait deux morceaux en boucle. Le seuil est
+    vérifié sur la même liste, sans composer toutes les stations (0,7 s de plus à 80 000 morceaux : audit 0.61).
     Coupée à FOND_MORCEAUX_MAX, après le mélange : chaque ouverture du Guide tire d'autres morceaux.
     """
-    if not any(station["cle"] == CLE_FOND for station in stations.composer(morceaux, maintenant)):
+    chemins = stations.chemins_de(CLE_FOND, morceaux, maintenant, hasard)
+    if len(chemins) < stations.MORCEAUX_MIN:
         return []
-    return stations.chemins_de(CLE_FOND, morceaux, maintenant, hasard)[:FOND_MORCEAUX_MAX]
+    return chemins[:FOND_MORCEAUX_MAX]
