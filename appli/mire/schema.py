@@ -1,0 +1,231 @@
+"""
+Schéma de la base de Mire : tables, colonnes ajoutées, vues, index et reprises de données.
+
+Appliqué à l'ouverture et après une restauration (voir preparer_schema). Tout changement du schéma ou
+des données prend le numéro de révision suivant : c'est lui qui empêche une Mire plus ancienne d'ouvrir
+une base qu'elle ne comprend pas. La bibliothèque est passée en paramètre : pas d'import circulaire.
+"""
+
+import time
+import uuid
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from mire import categories, etiquettes, profils, seances, versions
+from mire.constantes import FICHE_CHOISIE, FICHE_TROUVEE, RAYON_PERSO, RAYON_SERIES
+from mire.dates import date_de_tournage
+
+if TYPE_CHECKING:
+    from mire.bibliotheque import Bibliotheque
+
+# Numéro de révision de la base (PRAGMA user_version) : il dit quelles reprises de données ont déjà été faites.
+# 1 : les fiches de séries rangées avant que Mire ne garde leur année sont redemandées une fois (version 0.42.0).
+# 2 : les vidéos perso restées sans date de tournage sont datées (0.44.6). Avant, cette reprise se déclenchait sur
+#     l'absence de la colonne : une Mire tuée en cours de route ne la refaisait jamais.
+# 3 : aucune reprise de données. Le numéro marque une base qui a reçu les colonnes et la table arrivées de la 0.52 à
+#     la 0.61 (bonus, sagas, versions, constats, journal des lectures) : une Mire d'avant la 0.61.3 la refuse,
+#     au lieu de l'ouvrir sans les comprendre.
+# 4 : colonne « version_a_part » (0.61.6), aucune reprise de données.
+# Tout changement à venir du schéma ou des données doit prendre le numéro suivant : c'est aussi ce numéro qui
+# empêche une Mire plus ancienne d'ouvrir une base qu'elle ne comprend pas.
+REVISION_ANNEE_DES_SERIES = 1
+REVISION_DATES_DES_VIDEOS_PERSO = 2
+REVISION_SCHEMA_0_61 = 3
+REVISION_VERSIONS_A_PART = 4
+REVISION_COURANTE = REVISION_VERSIONS_A_PART
+# Index posés au lancement, sur les bases existantes aussi. Les séries se comparent sans la casse : l'index aussi,
+# sinon SQLite ne s'en sert pas. Les étiquettes n'en ont pas besoin : leur clé (chemin, nom) commence par le chemin.
+INDEX = (
+    "CREATE INDEX IF NOT EXISTS medias_par_rayon ON medias (rayon, serie COLLATE NOCASE, saison, episode)",
+    "CREATE INDEX IF NOT EXISTS medias_par_serie ON medias (serie COLLATE NOCASE, saison, episode)",
+    "CREATE INDEX IF NOT EXISTS medias_par_ajout ON medias (ajoute)",
+    "CREATE INDEX IF NOT EXISTS elements_par_playlist ON elements (playlist, rang)",
+    "CREATE INDEX IF NOT EXISTS extraits_par_chemin ON extraits (chemin)",
+)
+
+
+class BaseTropRecente(Exception):
+    """La base a été écrite par une Mire plus récente que celle-ci (retour à une ancienne version)."""
+
+
+# « cle » : nom universel d'une playlist, le même sur tous les postes synchronisés.
+# « regle » : vide pour une playlist manuelle, sinon la règle (JSON, voir regles.py) d'une playlist qui se compose seule.
+COLONNES_PLAYLISTS = {"cle": "TEXT NOT NULL DEFAULT ''", "modifie": "REAL NOT NULL DEFAULT 0", "regle": "TEXT NOT NULL DEFAULT ''"}
+# Colonnes ajoutées après la première version, posées aussi sur les bases existantes.
+COLONNES_AJOUTEES = {
+    "annee": "INTEGER NOT NULL DEFAULT 0", "serie": "TEXT NOT NULL DEFAULT ''", "saison": "INTEGER NOT NULL DEFAULT 0",
+    "episode": "INTEGER NOT NULL DEFAULT 0", "affiche": "INTEGER NOT NULL DEFAULT 0",
+    # Date du fichier (dernière modification) : pour une vidéo de caméra ou de téléphone, c'est le jour du tournage.
+    "date_fichier": "REAL NOT NULL DEFAULT 0",
+    # Date de tournage d'une vidéo perso et d'où elle vient (voir dates.py) : lue dans le fichier, dans son nom, ou date du fichier.
+    "tournage": "REAL NOT NULL DEFAULT 0", "tournage_origine": "TEXT NOT NULL DEFAULT ''",
+    # Fiche en ligne (voir fiches.py) : identifiant TMDB, état (0 à chercher, 1 trouvée, 2 introuvable), date de la réponse.
+    "fiche_id": "INTEGER NOT NULL DEFAULT 0", "fiche_etat": "INTEGER NOT NULL DEFAULT 0", "fiche_le": "REAL NOT NULL DEFAULT 0",
+    "resume": "TEXT NOT NULL DEFAULT ''", "genres": "TEXT NOT NULL DEFAULT ''",
+    # Titre donné par la fiche en ligne d'un film ; vide tant qu'il n'y a pas de fiche (ou qu'elle date d'avant cette colonne).
+    "titre_fiche": "TEXT NOT NULL DEFAULT ''",
+    # Jaquette en ligne de la série, répétée sur chacun de ses épisodes (leur propre vignette reste l'image de l'épisode).
+    "affiche_serie": "TEXT NOT NULL DEFAULT ''",
+    # Réalisateur du film, pour la chaîne Cycle (plusieurs noms séparés par « , »). NULL : pas encore demandé ;
+    # vide : demandé, TMDB n'en donne pas. Cette différence évite de reposer la question à chaque lancement.
+    "realisateur": "TEXT",
+    # Bonus d'un film (voir bonus.py) : chemin du film qu'il accompagne ; vide pour un titre ordinaire.
+    "bonus_de": "TEXT NOT NULL DEFAULT ''",
+    # Taille du fichier : avec sa date, elle reconnaît un fichier déplacé ou renommé (0 : pas encore relevée).
+    "taille": "INTEGER NOT NULL DEFAULT 0",
+    # Instant où le fichier a été constaté manquant, dossier joignable (0 : présent). Le titre est alors masqué, pas effacé.
+    "absent_depuis": "REAL NOT NULL DEFAULT 0",
+    # Ce qu'un morceau dit de lui-même (voir morceaux.py) ; son genre va dans « genres », son année dans « annee ».
+    "artiste": "TEXT NOT NULL DEFAULT ''", "album": "TEXT NOT NULL DEFAULT ''", "piste": "INTEGER NOT NULL DEFAULT 0",
+    # Nombre de fois où le titre a été lu jusqu'au bout : c'est ce que comptent les stations maison (voir stations.py).
+    "lectures": "INTEGER NOT NULL DEFAULT 0",
+    # Saga du film (collection TMDB, voir sagas.py). NULL : pas encore demandée ; 0 : demandée, le film n'en a pas.
+    "saga_id": "INTEGER", "saga": "TEXT NOT NULL DEFAULT ''",
+    # Date de sortie du film (« 1979-05-25 », donnée par TMDB) : elle range les films d'une saga.
+    "sortie": "TEXT NOT NULL DEFAULT ''",
+    # Versions d'un film (voir sagas.py). « version_de » : chemin de la version principale, vide pour elle et pour un
+    # film ordinaire. « version_choisie » : 1 sur celle que l'utilisateur a choisie. « versions » : sur la principale,
+    # le nombre de versions (0 pour un film ordinaire). « version_a_part » : 1 sur un fichier que l'utilisateur a sorti
+    # du groupe (« Ce n'est pas le même film ») ; il garde sa carte, même s'il partage la fiche d'un autre.
+    "version_de": "TEXT NOT NULL DEFAULT ''", "version_choisie": "INTEGER NOT NULL DEFAULT 0", "versions": "INTEGER NOT NULL DEFAULT 0",
+    "version_a_part": "INTEGER NOT NULL DEFAULT 0",
+    # Ce qui cloche dans le fichier (voir constats.py). « constat » : NULL tant que la sonde ne l'a pas relevé, vide
+    # quand il n'y a rien à dire. « coupe_a » : position où une lecture s'est arrêtée avant la fin annoncée.
+    # « constats_ignores » : ceux que l'utilisateur a écartés, tant que le fichier garde sa taille.
+    "constat": "TEXT", "coupe_a": "REAL NOT NULL DEFAULT 0", "constats_ignores": "TEXT NOT NULL DEFAULT ''",
+}
+# « lisibles » : les titres tels qu'on les montre. Un film qui a sa fiche en ligne porte le titre de la fiche
+# (« 20 000 lieues sous les mers ») ; le titre lu dans le nom du fichier reste dans la table, sous « titre_fichier » ici.
+# La liste des colonnes est écrite au lancement (voir refaire_vues) : la vue doit connaître celles ajoutées depuis.
+# Un épisode dont le fichier ne donne pas de titre (« S01E02 ») se montre « Saison 1 · Épisode 2 » : le code
+# technique ne fait pas un titre (audit designer 0.61, I5). La table garde « S01E02 » : le suivi des renommages s'en sert.
+VUE_LISIBLES = ("CREATE VIEW lisibles AS SELECT {colonnes}, CASE WHEN titre_fiche != '' THEN titre_fiche "
+                "WHEN episode > 0 AND titre = printf('S%02dE%02d', saison, episode) "
+                "THEN 'Saison ' || saison || ' · Épisode ' || episode ELSE titre END AS titre, "
+                "titre AS titre_fichier, "
+                # Un film en plusieurs versions le dit sous son titre, partout où sa carte se montre.
+                "CASE WHEN versions > 1 THEN sous_titre || ' · ' || versions || ' versions' ELSE sous_titre END AS sous_titre FROM medias")
+# Colonnes que la vue « lisibles » réécrit : elles ne sont pas reprises telles quelles de la table.
+COLONNES_REECRITES = ("titre", "sous_titre")
+# Sans les bonus : ils se montrent sur la page de leur film, nulle part ailleurs. Sans les versions non retenues
+# d'un film non plus : une seule carte par film, les autres se choisissent sur sa page.
+VUE_PRESENTS = "CREATE VIEW presents AS SELECT * FROM lisibles WHERE absent_depuis = 0 AND bonus_de = '' AND version_de = ''"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS dossiers (chemin TEXT PRIMARY KEY, rayon TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS medias (
+    chemin TEXT PRIMARY KEY, titre TEXT NOT NULL, sous_titre TEXT NOT NULL, rayon TEXT NOT NULL,
+    genre TEXT NOT NULL, duree REAL NOT NULL DEFAULT 0, position REAL NOT NULL DEFAULT 0,
+    vu INTEGER NOT NULL DEFAULT 0, ajoute REAL NOT NULL, lu_le REAL NOT NULL DEFAULT 0,
+    vignette TEXT NOT NULL DEFAULT '', sonde INTEGER NOT NULL DEFAULT 0,
+    annee INTEGER NOT NULL DEFAULT 0, serie TEXT NOT NULL DEFAULT '', saison INTEGER NOT NULL DEFAULT 0,
+    episode INTEGER NOT NULL DEFAULT 0, affiche INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS playlists (id INTEGER PRIMARY KEY, nom TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS elements (playlist INTEGER NOT NULL, rang INTEGER NOT NULL, chemin TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS generiques (
+    serie TEXT NOT NULL COLLATE NOCASE, saison INTEGER NOT NULL, debut REAL NOT NULL, fin REAL NOT NULL,
+    PRIMARY KEY (serie, saison));
+CREATE TABLE IF NOT EXISTS ecoutes (
+    chemin TEXT PRIMARY KEY, empreinte BLOB NOT NULL DEFAULT x'', debut REAL NOT NULL DEFAULT 0, fin REAL NOT NULL DEFAULT 0,
+    origine TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS extraits (
+    id INTEGER PRIMARY KEY, chemin TEXT NOT NULL, debut REAL NOT NULL, fin REAL NOT NULL, cree REAL NOT NULL);
+"""
+
+
+def preparer_schema(biblio: "Bibliotheque") -> None:
+    """Met la base ouverte au schéma de cette version : tables, colonnes, reprises de données, vues, index.
+
+    Appelée à l'ouverture ET après une restauration : une sauvegarde faite par une version plus ancienne
+    n'a pas toutes les tables (journal des lectures, étiquettes, profils), et ce qui suit en a besoin.
+    Chaque ordre est sans effet sur une base déjà à jour.
+    """
+    for schema in (SCHEMA, etiquettes.SCHEMA, categories.SCHEMA, profils.SCHEMA):
+        biblio._base.executescript(schema)
+    seances.creer_table(biblio._base)
+    ajouter_colonnes_manquantes(biblio)
+
+
+def ajouter_colonnes_manquantes(biblio: "Bibliotheque") -> None:
+    """Une base créée par une version précédente garde ses données : on lui ajoute les colonnes arrivées depuis."""
+    for table, colonnes in (("medias", COLONNES_AJOUTEES), ("playlists", COLONNES_PLAYLISTS)):
+        presentes = {c["name"] for c in biblio._base.execute(f"PRAGMA table_info({table})")}
+        for nom, definition in colonnes.items():
+            if nom not in presentes:
+                biblio._base.execute(f"ALTER TABLE {table} ADD COLUMN {nom} {definition}")
+    # Avant les titres datés des vidéos perso, qui ont besoin des dates de tournage.
+    reprendre_donnees(biblio)
+    # Une bibliothèque rangée avant la colonne « bonus_de » y reçoit ses bonus dès ce lancement.
+    biblio._rattacher_bonus()
+    # Deux fichiers du même film, rangés avant que Mire ne les réunisse, ne font plus qu'une carte dès ce lancement.
+    versions.reunir_versions(biblio)
+    # Une playlist née avant la synchronisation reçoit son nom universel et une date.
+    for ligne in biblio._base.execute("SELECT id FROM playlists WHERE cle = ''").fetchall():
+        biblio._base.execute("UPDATE playlists SET cle = ?, modifie = ? WHERE id = ?", (uuid.uuid4().hex, time.time(), ligne["id"]))
+    refaire_vues(biblio)
+    biblio._titrer_videos_perso()
+    biblio._reunir_series()
+    for ordre in INDEX:
+        biblio._base.execute(ordre)
+    biblio._base.commit()
+
+
+def reprendre_donnees(biblio: "Bibliotheque") -> None:
+    """Reprises à ne faire qu'une fois par base, dans l'ordre de leur numéro de révision.
+
+    Chacune est validée d'un bloc avec son numéro : une Mire tuée au milieu laisse la base comme avant,
+    et la reprise est refaite en entier au lancement suivant.
+    """
+    reprises = ((REVISION_ANNEE_DES_SERIES, lambda: redemander_annee_des_series(biblio)),
+                (REVISION_DATES_DES_VIDEOS_PERSO, lambda: dater_videos_perso(biblio)),
+                (REVISION_SCHEMA_0_61, lambda: None),
+                (REVISION_VERSIONS_A_PART, lambda: None))
+    revision = biblio._base.execute("PRAGMA user_version").fetchone()[0]
+    for numero, reprise in reprises:
+        if revision >= numero:
+            continue
+        biblio._base.commit()
+        # Transaction ouverte à la main : le module sqlite3 n'en ouvre pas de lui-même autour d'un PRAGMA.
+        biblio._base.execute("BEGIN IMMEDIATE")
+        try:
+            reprise()
+            biblio._base.execute(f"PRAGMA user_version = {numero}")
+            biblio._base.commit()
+        except BaseException:
+            biblio._base.rollback()
+            raise
+
+
+def redemander_annee_des_series(biblio: "Bibliotheque") -> None:
+    # Leur fiche est tenue pour périmée : la recherche en ligne la redemande et rapporte l'année de la série.
+    biblio._base.execute(f"UPDATE medias SET fiche_le = 0 WHERE rayon = ? AND serie != '' AND annee = 0 "
+                         f"AND fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE})", (RAYON_SERIES,))
+
+
+def refaire_vues(biblio: "Bibliotheque") -> None:
+    """Les vues sont refaites à chaque lancement : elles doivent connaître les colonnes ajoutées depuis leur création."""
+    biblio._base.execute("DROP VIEW IF EXISTS presents")
+    biblio._base.execute("DROP VIEW IF EXISTS lisibles")
+    colonnes = ", ".join(c["name"] for c in biblio._base.execute("PRAGMA table_info(medias)") if c["name"] not in COLONNES_REECRITES)
+    biblio._base.execute(VUE_LISIBLES.format(colonnes=colonnes))
+    # Un profil enfant ne voit que les rayons cochés (voir profils.py) : c'est ici que cela se décide, pour que
+    # les rayons, la recherche, l'accueil, les chaînes et le téléphone soient tous restreints d'un coup.
+    permis = profils.rayons_permis(biblio._base)
+    if permis is None:
+        biblio._base.execute(VUE_PRESENTS)
+    else:
+        # Une vue n'accepte pas de paramètre : les noms sont écrits dans la requête, apostrophes doublées.
+        noms = ", ".join("'" + rayon.replace("'", "''") + "'" for rayon in permis)
+        biblio._base.execute(f"{VUE_PRESENTS} AND rayon IN ({noms or 'NULL'})")
+
+
+def dater_videos_perso(biblio: "Bibliotheque") -> None:
+    """Une seule fois par base : date chaque vidéo perso rangée sans date de tournage.
+
+    Le nom et la date du fichier donnent une date tout de suite. Les vidéos repassent ensuite à la sonde,
+    qui seule peut lire la date inscrite dans le fichier : compter un fichier ouvert par vidéo perso.
+    """
+    for ligne in biblio._base.execute("SELECT chemin, date_fichier FROM medias WHERE rayon = ? AND genre = 'video' AND tournage = 0",
+                                      (RAYON_PERSO,)).fetchall():
+        tournage, origine = date_de_tournage({}, Path(ligne["chemin"]).name, ligne["date_fichier"])
+        biblio._base.execute("UPDATE medias SET tournage = ?, tournage_origine = ?, sonde = 0 WHERE chemin = ?", (tournage, origine, ligne["chemin"]))

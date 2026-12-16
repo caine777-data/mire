@@ -188,7 +188,7 @@ Item {
                         readonly property bool enLigne: etatConnu !== undefined && etatConnu.joignable
                         readonly property string mac: etatConnu !== undefined && !etatConnu.joignable ? page.macConnue(etatConnu.hote) : ""
                         readonly property string partage: etatConnu !== undefined && !etatConnu.joignable ? page.partageConnu(modelData.chemin) : ""
-                        // Plus de la moitié des titres manquent d'un coup : Mire ne masque rien sans confirmation (voir Bibliotheque._suivre_fichiers).
+                        // Plus de la moitié des titres manquent d'un coup : Mire ne masque rien sans confirmation (voir suivi_fichiers.suivre_fichiers).
                         readonly property int introuvables: modelData.introuvables || 0
                         readonly property string libelle: etatConnu === undefined ? "Vérification…" : enLigne ? "En ligne" : mac ? "Endormi ou éteint" : partage ? "Non monté" : "Injoignable"
                         width: corps.width; height: 3.9 * Jetons.u

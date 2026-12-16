@@ -1,5 +1,5 @@
 """
-Essai du suivi des fichiers disparus, revenus, déplacés ou renommés (Bibliotheque._suivre_fichiers).
+Essai du suivi des fichiers disparus, revenus, déplacés ou renommés (suivi_fichiers.suivre_fichiers).
 
 De petits fichiers de tailles différentes tiennent lieu de vidéos : rien ici ne les ouvre, seuls leur
 chemin, leur taille et leur date comptent. Contrôle qu'un fichier supprimé est masqué puis oublié, qu'un

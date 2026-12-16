@@ -8,7 +8,7 @@ Principe : la table des titres (medias) porte toujours l'état du profil actif d
 position, vu et lu_le. Changer de profil range cet état dans « suivis » et y reprend celui du nouveau
 profil. Tout le reste de Mire (rayons, accueil, chaînes, synchronisation) lit donc ces colonnes sans
 rien savoir des profils. La restriction d'un profil enfant passe par la vue « presents » (voir
-bibliotheque._refaire_vues), pour la même raison.
+schema.refaire_vues), pour la même raison.
 
 Ce module ne connaît que la base SQLite : il se teste sans Qt (voir essais/test_profils.py).
 """

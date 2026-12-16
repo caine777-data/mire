@@ -1,0 +1,190 @@
+"""
+Suivi des fichiers d'une source : disparus, revenus, déplacés ou renommés.
+
+Relève la taille et la date de chaque fichier (fil de fond), puis met la base d'accord avec ce relevé
+sans perdre l'historique d'un titre qui a changé de place. La bibliothèque est passée en paramètre.
+"""
+
+import os
+import sqlite3
+import time
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from mire import profils
+from mire.constantes import EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_INTROUVABLE, FICHE_TROUVEE, SOUS_DOSSIER
+
+if TYPE_CHECKING:
+    from mire.bibliotheque import Bibliotheque
+
+EXTENSIONS_VIDEO = {
+    ".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".asf", ".flv", ".webm", ".ts", ".m2ts", ".mts",
+    ".mpg", ".mpeg", ".vob", ".ogv", ".3gp", ".divx", ".rm", ".rmvb", ".mxf", ".f4v",
+}
+OUBLI_APRES_S = 30 * 24 * 3600   # un titre dont le fichier a disparu reste masqué 30 jours, puis il est oublié
+PART_RETRAIT_MASSIF = 0.5        # au-delà de la moitié d'une source disparue d'un coup, on demande confirmation
+RETRAIT_MASSIF_MIN = 10          # ... sauf pour une poignée de titres : vider un petit dossier est un geste ordinaire
+
+
+def relever(dossier: str) -> tuple[dict[str, tuple[int, float]], bool]:
+    """Fil de fond : taille et date de chaque fichier lisible sous un dossier, et si le relevé est complet.
+
+    Un relevé incomplet (racine injoignable, sous-dossier illisible) ne permet de conclure à aucune
+    disparition : c'est ce qui distingue un NAS éteint d'un fichier vraiment supprimé.
+    """
+    vus: dict[str, tuple[int, float]] = {}
+    complet = True
+    a_voir = [dossier]
+    while a_voir:
+        courant = a_voir.pop()
+        try:
+            with os.scandir(courant) as entrees:
+                for entree in entrees:
+                    try:
+                        if entree.is_dir():
+                            # Comme os.walk : on n'entre pas dans un lien, qui peut mener hors du dossier ou boucler.
+                            if not entree.is_symlink():
+                                a_voir.append(entree.path)
+                            continue
+                        if Path(entree.name).suffix.lower() not in EXTENSIONS_VIDEO | EXTENSIONS_AUDIO:
+                            continue
+                        etat = entree.stat()
+                    except OSError:
+                        complet = False
+                        continue
+                    vus[entree.path] = (etat.st_size, etat.st_mtime)
+        except OSError:
+            complet = False
+    return vus, complet
+
+
+def empreinte(taille: int, date_fichier: float) -> tuple[int, int]:
+    """Ce qui reconnaît un même fichier sous un autre nom : sa taille et sa date, à la seconde (les disques n'ont pas tous la même finesse)."""
+    return taille, int(date_fichier)
+
+
+def suivre_fichiers(biblio: "Bibliotheque", dossier: str, fiches: list[dict], vus: dict[str, tuple[int, float]], complet: bool) -> tuple[bool, list[dict]]:
+    """Met la base d'accord avec ce que le parcours d'une source vient de voir.
+
+    Dans l'ordre : les titres revenus reparaissent ; un nouveau fichier qui a la taille et la date d'un
+    titre sans fichier en reprend la ligne (déplacé ou renommé : l'historique suit) ; les autres titres
+    sans fichier sont masqués, puis oubliés après OUBLI_APRES_S. Rien n'est masqué ni oublié si le relevé
+    est incomplet (NAS éteint), ni, sans confirmation, si plus de la moitié de la source manque d'un coup.
+    Rend (quelque chose a changé à l'écran, fiches qui restent à ranger comme nouveaux titres).
+    """
+    maintenant = time.time()
+    lignes = {ligne["chemin"]: ligne for ligne in biblio._base.execute(
+        f"SELECT chemin, taille, date_fichier, absent_depuis, position, vu, lu_le, ajoute FROM medias WHERE {SOUS_DOSSIER}",
+        biblio._bornes_sous(dossier))}
+    change = False
+
+    # 1. Fichiers vus : taille et date tenues à jour, et retour des titres masqués.
+    for chemin, ligne in lignes.items():
+        if chemin not in vus:
+            continue
+        taille, date_fichier = vus[chemin]
+        if ligne["absent_depuis"] or ligne["taille"] != taille or ligne["date_fichier"] != date_fichier:
+            biblio._base.execute("UPDATE medias SET taille = ?, date_fichier = ?, absent_depuis = 0 WHERE chemin = ?", (taille, date_fichier, chemin))
+            change = change or bool(ligne["absent_depuis"])
+
+    # 2. Déplacés et renommés. « Sans fichier » : les titres déjà masqués, de toute source (un fichier peut
+    # changer de dossier), et ceux que ce relevé, s'il est complet, n'a pas revus.
+    sans_fichier = [(ligne["chemin"], empreinte(ligne["taille"], ligne["date_fichier"])) for ligne in biblio._base.execute(
+        "SELECT chemin, taille, date_fichier FROM medias WHERE absent_depuis > 0 AND taille > 0")]
+    if complet:
+        sans_fichier += [(chemin, empreinte(ligne["taille"], ligne["date_fichier"])) for chemin, ligne in lignes.items()
+                         if chemin not in vus and not ligne["absent_depuis"] and ligne["taille"] > 0]
+    connus = {ligne["chemin"] for ligne in biblio._base.execute("SELECT chemin FROM medias")}
+    nouvelles = [fiche for fiche in fiches if fiche["chemin"] not in connus]
+    orphelins: dict[tuple[int, int], list[str]] = {}
+    for chemin, marque in sans_fichier:
+        orphelins.setdefault(marque, []).append(chemin)
+    arrivees: dict[tuple[int, int], int] = {}
+    for fiche in nouvelles:
+        marque = empreinte(fiche.get("taille", 0), fiche.get("date_fichier", 0.0))
+        arrivees[marque] = arrivees.get(marque, 0) + 1
+    suivis: set[str] = set()
+    restantes = []
+    for fiche in nouvelles:
+        marque = empreinte(fiche.get("taille", 0), fiche.get("date_fichier", 0.0))
+        # Un seul candidat de chaque côté : deux copies de même taille et de même date ne se départagent pas.
+        if marque[0] > 0 and len(orphelins.get(marque, [])) == 1 and arrivees[marque] == 1:
+            faire_suivre(biblio, orphelins[marque][0], fiche)
+            suivis.add(orphelins[marque][0])
+            change = True
+        else:
+            restantes.append(fiche)
+
+    if not complet:
+        return change, restantes
+
+    # 3. Disparus : masqués, sauf disparition massive non confirmée.
+    disparus = [chemin for chemin, ligne in lignes.items() if chemin not in vus and not ligne["absent_depuis"] and chemin not in suivis]
+    presents = sum(1 for ligne in lignes.values() if not ligne["absent_depuis"])
+    massif = len(disparus) >= RETRAIT_MASSIF_MIN and len(disparus) > PART_RETRAIT_MASSIF * presents
+    if massif and dossier not in biblio._retraits_confirmes:
+        biblio._introuvables[dossier] = len(disparus)
+    else:
+        biblio._introuvables.pop(dossier, None)
+        biblio._retraits_confirmes.discard(dossier)
+        for chemin in disparus:
+            if not reporter_historique(biblio, lignes[chemin]):
+                biblio._base.execute("UPDATE medias SET absent_depuis = ? WHERE chemin = ?", (maintenant, chemin))
+        change = change or bool(disparus)
+
+    # 4. Oubli : les titres masqués depuis longtemps, que ce relevé complet n'a toujours pas revus.
+    perimes = [chemin for chemin, ligne in lignes.items()
+               if ligne["absent_depuis"] and chemin not in vus and chemin not in suivis and ligne["absent_depuis"] < maintenant - OUBLI_APRES_S]
+    for chemin in perimes:
+        biblio._base.execute("DELETE FROM medias WHERE chemin = ?", (chemin,))
+        biblio._base.execute("DELETE FROM elements WHERE chemin = ?", (chemin,))
+        biblio._base.execute("DELETE FROM ecoutes WHERE chemin = ?", (chemin,))
+        biblio._base.execute("DELETE FROM extraits WHERE chemin = ?", (chemin,))
+    return change, restantes
+
+
+def faire_suivre(biblio: "Bibliotheque", ancien: str, fiche: dict) -> None:
+    """Le fichier d'un titre a changé de place ou de nom : sa ligne prend le nouveau chemin et garde son historique.
+
+    Titre, série et saison sont relus sur le nouveau nom. Une fiche en ligne trouvée toute seule est
+    redemandée si le nom a changé (un renommage corrige souvent un nom mal reconnu) ; une fiche choisie
+    ou refusée à la main reste.
+    """
+    valeurs = {"date_fichier": 0.0, "taille": 0, **fiche, "ancien": ancien, "affiche": int(bool(fiche["vignette"]))}
+    biblio._base.execute(
+        "UPDATE medias SET chemin = :chemin, titre = :titre, sous_titre = :sous_titre, rayon = :rayon, genre = :genre, annee = :annee, "
+        "serie = :serie, saison = :saison, episode = :episode, taille = :taille, date_fichier = :date_fichier, absent_depuis = 0, "
+        f"fiche_etat = CASE WHEN fiche_etat IN ({FICHE_TROUVEE}, {FICHE_INTROUVABLE}) AND (titre != :titre OR serie != :serie) "
+        f"THEN {FICHE_A_CHERCHER} ELSE fiche_etat END, "
+        # L'image posée près de l'ancien fichier n'a pas forcément suivi : sans image près du nouveau, on en retire une de la vidéo.
+        "sonde = CASE WHEN :vignette = '' AND affiche = 1 THEN 0 ELSE sonde END, "
+        "vignette = CASE WHEN :vignette != '' THEN :vignette WHEN affiche = 1 THEN '' ELSE vignette END, "
+        "affiche = :affiche WHERE chemin = :ancien", valeurs)
+    biblio._base.execute("UPDATE elements SET chemin = ? WHERE chemin = ?", (fiche["chemin"], ancien))
+    biblio._base.execute("UPDATE OR REPLACE ecoutes SET chemin = ? WHERE chemin = ?", (fiche["chemin"], ancien))
+    biblio._base.execute("UPDATE extraits SET chemin = ? WHERE chemin = ?", (fiche["chemin"], ancien))
+    if biblio._base.execute("SELECT sonde FROM medias WHERE chemin = ?", (fiche["chemin"],)).fetchone()["sonde"] == 0:
+        biblio._file_sondes.put(fiche["chemin"])
+
+
+def reporter_historique(biblio: "Bibliotheque", ligne: sqlite3.Row) -> bool:
+    """Cas où le fichier déplacé a été rangé comme nouveau titre avant que l'ancien soit constaté manquant.
+
+    Arrive quand il change de source : la source d'arrivée est parcourue la première. Si un seul titre
+    présent, jamais lu, porte la même empreinte, il reçoit l'historique et les playlists de l'ancien,
+    qui est effacé. Rend True si le report a eu lieu.
+    """
+    if ligne["taille"] <= 0:
+        return False
+    jumeaux = biblio._base.execute(
+        "SELECT chemin FROM medias WHERE taille = ? AND CAST(date_fichier AS INTEGER) = ? AND absent_depuis = 0 AND chemin != ? "
+        "AND lu_le = 0 AND position = 0 AND vu = 0", (ligne["taille"], int(ligne["date_fichier"]), ligne["chemin"])).fetchall()
+    if len(jumeaux) != 1:
+        return False
+    nouveau = jumeaux[0]["chemin"]
+    biblio._base.execute("UPDATE medias SET position = ?, vu = ?, lu_le = ?, ajoute = ? WHERE chemin = ?",
+                         (ligne["position"], ligne["vu"], ligne["lu_le"], ligne["ajoute"], nouveau))
+    biblio._base.execute("UPDATE elements SET chemin = ? WHERE chemin = ?", (nouveau, ligne["chemin"]))
+    profils.suivre_deplacement(biblio._base, ligne["chemin"], nouveau)
+    biblio._base.execute("DELETE FROM medias WHERE chemin = ?", (ligne["chemin"],))
+    return True

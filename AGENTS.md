@@ -1704,3 +1704,21 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - **Outil d'écran** `essais/capture_ecran.sh` (rangé dans le dépôt, le dossier temporaire ayant été vidé trois fois) : `VAR=... bash essais/capture_ecran.sh <étiquette> <données> <canape oui|non> <délai ms> [sortie]`.
 - Vérifié à l'écran : carton en Canapé sur une série en 4/3 (Droite sur « Arrêter là » ; Bas, Bas, OK pose « Fin des programmes : après celui-ci ») ; rayon Musique à dix albums en Bureau et en Canapé ; « En écoute » pendant une radio servie en local (« En direct », barres au son, Retour rend le focus à la carte quittée). 36 essais conformes.
 - Toujours NON vérifié : le clic réel sur une carte d'album (l'outil d'essai n'ouvre pas les cartes au clic), une vraie radio du web, une vraie discothèque.
+
+## 0.65.2 (2026-12-16) : lot 10a, découpage de bibliotheque.py (plan `etudes/PLAN_LOT10.md`)
+
+- Aucun changement de comportement. `bibliotheque.py` : 2 591 → 1 860 lignes environ. Nouveaux modules dans `appli/mire` :
+  `schema.py` (tables, colonnes ajoutées, vues, index, révisions numérotées, `BaseTropRecente`), `modeles.py` (`ModeleMedias`, `ModelePlaylists`),
+  `accueil.py` (« Reprendre », « Ajoutés récemment », rangées par rayon, épisode suivant), `suivi_fichiers.py` (`relever`, `empreinte`,
+  disparus, revenus, déplacés), `versions.py` (versions d'un film, cartes et page d'une saga ; les règles restent dans `sagas.py`),
+  `constantes.py` (rayons, états de fiche, colonnes des cartes, `SOUS_DOSSIER`, partagés par ces modules).
+- **Convention** : une méthode privée sortie devient une fonction `nom(biblio, ...)` au corps inchangé (`self.` → `biblio.`) ; les slots restent
+  dans `Bibliotheque` et appellent le module en une ligne. Un module sorti n'importe jamais `bibliotheque.py` (sauf sous `TYPE_CHECKING`) :
+  ce qu'il partage passe par `constantes.py`. Six méthodes privées gardent un relais d'une ligne parce que les essais les appellent
+  (`_apercu`, `_recents`, `_a_reprendre`, `_reunir_versions`, `_carte_de_saga`, `_cartes_de_saga`). `bibliotheque.py` réexporte les
+  noms qu'on importe encore depuis lui (`RECENTS_MAX`, `EXTENSIONS_VIDEO`, `OUBLI_APRES_S`, `RETRAIT_MASSIF_MIN`, `relever`, `BaseTropRecente`, `REVISION_COURANTE`).
+- Exécuté par un sous-agent Sonnet, relu par Opus : chaque fonction déplacée comparée à la méthode d'origine (seuls écarts : indentation des
+  lignes de suite, une variable locale renommée dans `charger_accueil` parce qu'elle masquait la fonction `recents`), imports remis au style
+  `from mire.…`, réexports réduits à ce qui sert. `ruff --select F` : un seul signalement, antérieur (variable `identifiant` inutilisée).
+- Vérifié : 36 essais conformes ; accueil et rayon Films (jeu des sagas), rayon Musique (jeu de la lignée) à l'écran.
+- Suite : 10b (composants sortis de `Principal.qml`), puis 10c (`logique.js` et son essai).

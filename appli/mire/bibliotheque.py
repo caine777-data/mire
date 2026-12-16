@@ -23,111 +23,60 @@ import uuid
 from datetime import date
 from pathlib import Path
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
-from mire import albums, bonus, categories, constats, ecoute_fond, etiquettes, generiques, guide, lignee, morceaux, profils, regles, sagas, sauvegarde, seances, sonde, stations
+from mire import albums, bonus, categories, constats, ecoute_fond, etiquettes, generiques, guide, lignee, morceaux, profils, regles, sagas, sauvegarde, sonde, stations
 from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
 from mire.noms import analyser, series_a_reunir
+from mire import accueil, schema, suivi_fichiers, versions
+from mire.constantes import (
+    A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_TROUVEE, PREFIXE_SERIE,
+    RAYON_FILMS, RAYON_PERSO, RAYON_SERIES, SEUIL_REPRISE_S, SOUS_DOSSIER)
+from mire.modeles import ModeleMedias, ModelePlaylists
+from mire.schema import REVISION_COURANTE, BaseTropRecente
+# Noms sortis de ce module au découpage (0.65.2) et encore importés depuis lui par lancer.py ou les essais.
+from mire.accueil import RECENTS_MAX  # noqa: F401
+from mire.suivi_fichiers import EXTENSIONS_VIDEO, OUBLI_APRES_S, RETRAIT_MASSIF_MIN, relever  # noqa: F401
 
-EXTENSIONS_VIDEO = {
-    ".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".asf", ".flv", ".webm", ".ts", ".m2ts", ".mts",
-    ".mpg", ".mpeg", ".vob", ".ogv", ".3gp", ".divx", ".rm", ".rmvb", ".mxf", ".f4v",
-}
-EXTENSIONS_AUDIO = {
-    ".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".aiff", ".aif", ".wma", ".ac3", ".dts",
-    ".mka", ".mp2", ".ape", ".wv", ".alac", ".dsf",
-}
 RAYON_MUSIQUE = "Musique"
-RAYON_FILMS = "Films"
 RAYONS_VIDEO = ("Films", "Séries", "Vidéos perso")
-RAYON_SERIES = "Séries"
-RAYON_PERSO = "Vidéos perso"
-# Les rayons qui reçoivent des fiches de film : Films et les catégories personnelles (voir categories.py),
-# c'est-à-dire tout rayon qui n'est pas l'un de ces trois-là.
-A_FICHES_DE_FILM = "rayon NOT IN ('Séries', 'Vidéos perso', 'Musique')"
-RAYONS_SANS_FILM = ("Séries", "Vidéos perso", "Musique")     # les mêmes, pour décider hors d'une requête
-# Pour trier comme COLLATE NOCASE de SQLite, qui ne rapproche de leur majuscule que les lettres sans accent.
-MAJUSCULES_ASCII = str.maketrans("abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+RAYONS_SANS_FILM = ("Séries", "Vidéos perso", "Musique")     # ceux que A_FICHES_DE_FILM écarte (constantes.py), pour décider hors d'une requête
 # Filtres d'un rayon. Les genres sont rangés « A, B » : on encadre la liste pour ne trouver que le genre entier.
 FILTRE_GENRE = "(', ' || genres || ', ') LIKE ?"
 ANNEES_PAR_DECENNIE = 10
 SANS_FILTRE = {"genre": "", "decennie": 0, "non_vus": False}
-# Numéro de révision de la base (PRAGMA user_version) : il dit quelles reprises de données ont déjà été faites.
-# 1 : les fiches de séries rangées avant que Mire ne garde leur année sont redemandées une fois (version 0.42.0).
-# 2 : les vidéos perso restées sans date de tournage sont datées (0.44.6). Avant, cette reprise se déclenchait sur
-#     l'absence de la colonne : une Mire tuée en cours de route ne la refaisait jamais.
-# 3 : aucune reprise de données. Le numéro marque une base qui a reçu les colonnes et la table arrivées de la 0.52 à
-#     la 0.61 (bonus, sagas, versions, constats, journal des lectures) : une Mire d'avant la 0.61.3 la refuse,
-#     au lieu de l'ouvrir sans les comprendre.
-# 4 : colonne « version_a_part » (0.61.6), aucune reprise de données.
-# Tout changement à venir du schéma ou des données doit prendre le numéro suivant : c'est aussi ce numéro qui
-# empêche une Mire plus ancienne d'ouvrir une base qu'elle ne comprend pas.
-REVISION_ANNEE_DES_SERIES = 1
-REVISION_DATES_DES_VIDEOS_PERSO = 2
-REVISION_SCHEMA_0_61 = 3
-REVISION_VERSIONS_A_PART = 4
-REVISION_COURANTE = REVISION_VERSIONS_A_PART
 # Les résultats des travaux de fond (sondes, écoute, fiches) arrivent un par un, parfois par centaines. Valider la base
 # à chacun, c'est une écriture forcée sur le disque à chaque fois, sur le fil d'interface : on les valide par paquets.
 # En cas de plantage, on perd au plus ce délai de résultats, que le lancement suivant refait.
 VALIDATION_DIFFEREE_MS = 500
 ECRITURES_EN_ATTENTE_MAX = 50
-REPRENDRE_MAX = 6                # cartes de la rangée « Reprendre » de l'accueil
-RECENTS_MAX = 14                 # cartes de la rangée « Ajoutés récemment »
-APERCU_MAX = 14                  # cartes de la rangée d'un rayon sur l'accueil
-# Des épisodes arrivés à moins d'une semaine d'écart sont une même livraison : une seule carte pour la série.
-FENETRE_NOUVEAUTES_S = 7 * 24 * 3600
-# Tout ce qui se trouve sous un dossier : un intervalle sur le chemin, que l'index de la clé sait suivre
-# (un LIKE relit toute la table). La borne haute est le préfixe suivi du plus grand caractère possible.
-SOUS_DOSSIER = "chemin >= ? AND chemin < ?"
 FIN_DE_PREFIXE = chr(0x10FFFF)
-# Index posés au lancement, sur les bases existantes aussi. Les séries se comparent sans la casse : l'index aussi,
-# sinon SQLite ne s'en sert pas. Les étiquettes n'en ont pas besoin : leur clé (chemin, nom) commence par le chemin.
-INDEX = (
-    "CREATE INDEX IF NOT EXISTS medias_par_rayon ON medias (rayon, serie COLLATE NOCASE, saison, episode)",
-    "CREATE INDEX IF NOT EXISTS medias_par_serie ON medias (serie COLLATE NOCASE, saison, episode)",
-    "CREATE INDEX IF NOT EXISTS medias_par_ajout ON medias (ajoute)",
-    "CREATE INDEX IF NOT EXISTS elements_par_playlist ON elements (playlist, rang)",
-    "CREATE INDEX IF NOT EXISTS extraits_par_chemin ON extraits (chemin)",
-)
 journal = logging.getLogger(__name__)
 
 
-class BaseTropRecente(Exception):
-    """La base a été écrite par une Mire plus récente que celle-ci (retour à une ancienne version)."""
 # Images posées à côté d'un film ou dans le dossier d'une série (convention de Kodi et Jellyfin).
 NOMS_AFFICHE = ("poster", "folder", "cover", "affiche")
 EXTENSIONS_IMAGE = (".jpg", ".jpeg", ".png", ".webp")
 NOM_SAUVEGARDE = "Sauvegarde Mire"
-PREFIXE_SERIE = "serie:"   # « chemin » d'une carte qui représente une série entière
 
 # Nouveaux fichiers pendant que Mire tourne (voir Bibliotheque.actualiser).
 PAUSE_ENTRE_PARCOURS_S = 20   # deux retours rapprochés à la fenêtre ne relancent pas deux parcours
 REPOS_FICHIER_S = 30          # un fichier modifié depuis moins longtemps est sans doute en cours de copie : on attend le passage suivant
 
-# États de la fiche en ligne d'un titre (colonne fiche_etat ; voir fiches.py).
 # Page d'un film, rangée des titres liés : combien on en montre, et au-delà de combien de films un dossier
 # n'est plus qu'un fourre-tout. Les réalisateurs d'un film sont écrits « A, B » (voir fiches.realisateur_de).
 LIES_MAX = 12
 DOSSIER_PARLANT_MAX = 30
 SEPARATEUR_NOMS = ", "
 
-FICHE_A_CHERCHER = 0
-FICHE_TROUVEE = 1         # trouvée par la recherche automatique
-FICHE_INTROUVABLE = 2     # la recherche n'a rien rendu d'assez sûr
-FICHE_CHOISIE = 3         # choisie à la main : se rafraîchit par son identifiant, jamais par une nouvelle recherche
 # Origine du générique noté pour un épisode (table ecoutes). Vide : écouté, rien trouvé pour l'instant.
 GENERIQUE_SON = "son"           # trouvé par le son commun aux épisodes de la saison
 GENERIQUE_MANUEL = "manuel"     # marqué par l'utilisateur sur cet épisode
 GENERIQUE_REFUS = "refus"
 FICHE_REFUSEE = 4         # l'utilisateur n'en veut pas : on ne cherche plus
-OUBLI_APRES_S = 30 * 24 * 3600   # un titre dont le fichier a disparu reste masqué 30 jours, puis il est oublié
-PART_RETRAIT_MASSIF = 0.5        # au-delà de la moitié d'une source disparue d'un coup, on demande confirmation
-RETRAIT_MASSIF_MIN = 10          # ... sauf pour une poignée de titres : vider un petit dossier est un geste ordinaire
-SEUIL_REPRISE_S = 30          # en dessous, on considère que le titre n'a pas été commencé
 PART_VU = 0.95                # au-delà de 95 %, le titre est tenu pour vu (le générique ne compte pas)
 # Colonne « sonde » : 0 à ouvrir, 1 ouvert. Un morceau passe à 3 quand sa pochette et ses étiquettes (artiste, album...)
 # ont été lues dans le fichier : ceux qu'une version précédente avait ouverts (1, ou 2 en 0.29.0 : pochette seule)
@@ -138,93 +87,9 @@ GENRE_RADIO = "radio"         # un flux en ligne ; son « chemin » est l'adress
 SOUS_TITRE_RADIO = "Radio"
 EXTRAIT_MIN_S = 1             # en dessous, c'est un double appui sur le bouton, pas un extrait
 
-# « cle » : nom universel d'une playlist, le même sur tous les postes synchronisés.
-# « regle » : vide pour une playlist manuelle, sinon la règle (JSON, voir regles.py) d'une playlist qui se compose seule.
-COLONNES_PLAYLISTS = {"cle": "TEXT NOT NULL DEFAULT ''", "modifie": "REAL NOT NULL DEFAULT 0", "regle": "TEXT NOT NULL DEFAULT ''"}
-# Colonnes ajoutées après la première version, posées aussi sur les bases existantes.
-COLONNES_AJOUTEES = {
-    "annee": "INTEGER NOT NULL DEFAULT 0", "serie": "TEXT NOT NULL DEFAULT ''", "saison": "INTEGER NOT NULL DEFAULT 0",
-    "episode": "INTEGER NOT NULL DEFAULT 0", "affiche": "INTEGER NOT NULL DEFAULT 0",
-    # Date du fichier (dernière modification) : pour une vidéo de caméra ou de téléphone, c'est le jour du tournage.
-    "date_fichier": "REAL NOT NULL DEFAULT 0",
-    # Date de tournage d'une vidéo perso et d'où elle vient (voir dates.py) : lue dans le fichier, dans son nom, ou date du fichier.
-    "tournage": "REAL NOT NULL DEFAULT 0", "tournage_origine": "TEXT NOT NULL DEFAULT ''",
-    # Fiche en ligne (voir fiches.py) : identifiant TMDB, état (0 à chercher, 1 trouvée, 2 introuvable), date de la réponse.
-    "fiche_id": "INTEGER NOT NULL DEFAULT 0", "fiche_etat": "INTEGER NOT NULL DEFAULT 0", "fiche_le": "REAL NOT NULL DEFAULT 0",
-    "resume": "TEXT NOT NULL DEFAULT ''", "genres": "TEXT NOT NULL DEFAULT ''",
-    # Titre donné par la fiche en ligne d'un film ; vide tant qu'il n'y a pas de fiche (ou qu'elle date d'avant cette colonne).
-    "titre_fiche": "TEXT NOT NULL DEFAULT ''",
-    # Jaquette en ligne de la série, répétée sur chacun de ses épisodes (leur propre vignette reste l'image de l'épisode).
-    "affiche_serie": "TEXT NOT NULL DEFAULT ''",
-    # Réalisateur du film, pour la chaîne Cycle (plusieurs noms séparés par « , »). NULL : pas encore demandé ;
-    # vide : demandé, TMDB n'en donne pas. Cette différence évite de reposer la question à chaque lancement.
-    "realisateur": "TEXT",
-    # Bonus d'un film (voir bonus.py) : chemin du film qu'il accompagne ; vide pour un titre ordinaire.
-    "bonus_de": "TEXT NOT NULL DEFAULT ''",
-    # Taille du fichier : avec sa date, elle reconnaît un fichier déplacé ou renommé (0 : pas encore relevée).
-    "taille": "INTEGER NOT NULL DEFAULT 0",
-    # Instant où le fichier a été constaté manquant, dossier joignable (0 : présent). Le titre est alors masqué, pas effacé.
-    "absent_depuis": "REAL NOT NULL DEFAULT 0",
-    # Ce qu'un morceau dit de lui-même (voir morceaux.py) ; son genre va dans « genres », son année dans « annee ».
-    "artiste": "TEXT NOT NULL DEFAULT ''", "album": "TEXT NOT NULL DEFAULT ''", "piste": "INTEGER NOT NULL DEFAULT 0",
-    # Nombre de fois où le titre a été lu jusqu'au bout : c'est ce que comptent les stations maison (voir stations.py).
-    "lectures": "INTEGER NOT NULL DEFAULT 0",
-    # Saga du film (collection TMDB, voir sagas.py). NULL : pas encore demandée ; 0 : demandée, le film n'en a pas.
-    "saga_id": "INTEGER", "saga": "TEXT NOT NULL DEFAULT ''",
-    # Date de sortie du film (« 1979-05-25 », donnée par TMDB) : elle range les films d'une saga.
-    "sortie": "TEXT NOT NULL DEFAULT ''",
-    # Versions d'un film (voir sagas.py). « version_de » : chemin de la version principale, vide pour elle et pour un
-    # film ordinaire. « version_choisie » : 1 sur celle que l'utilisateur a choisie. « versions » : sur la principale,
-    # le nombre de versions (0 pour un film ordinaire). « version_a_part » : 1 sur un fichier que l'utilisateur a sorti
-    # du groupe (« Ce n'est pas le même film ») ; il garde sa carte, même s'il partage la fiche d'un autre.
-    "version_de": "TEXT NOT NULL DEFAULT ''", "version_choisie": "INTEGER NOT NULL DEFAULT 0", "versions": "INTEGER NOT NULL DEFAULT 0",
-    "version_a_part": "INTEGER NOT NULL DEFAULT 0",
-    # Ce qui cloche dans le fichier (voir constats.py). « constat » : NULL tant que la sonde ne l'a pas relevé, vide
-    # quand il n'y a rien à dire. « coupe_a » : position où une lecture s'est arrêtée avant la fin annoncée.
-    # « constats_ignores » : ceux que l'utilisateur a écartés, tant que le fichier garde sa taille.
-    "constat": "TEXT", "coupe_a": "REAL NOT NULL DEFAULT 0", "constats_ignores": "TEXT NOT NULL DEFAULT ''",
-}
 # Les titres dont le fichier est là : c'est ce que montrent les rayons, la recherche, les chaînes et les playlists.
 # La recherche trouve aussi par étiquette : « mamie » ramène les vidéos qui portent ce mot.
 PAR_ETIQUETTE = " OR chemin IN (SELECT chemin FROM etiquettes WHERE retiree = 0 AND nom LIKE ?)"
-# « lisibles » : les titres tels qu'on les montre. Un film qui a sa fiche en ligne porte le titre de la fiche
-# (« 20 000 lieues sous les mers ») ; le titre lu dans le nom du fichier reste dans la table, sous « titre_fichier » ici.
-# La liste des colonnes est écrite au lancement (voir _refaire_vues) : la vue doit connaître celles ajoutées depuis.
-# Un épisode dont le fichier ne donne pas de titre (« S01E02 ») se montre « Saison 1 · Épisode 2 » : le code
-# technique ne fait pas un titre (audit designer 0.61, I5). La table garde « S01E02 » : le suivi des renommages s'en sert.
-VUE_LISIBLES = ("CREATE VIEW lisibles AS SELECT {colonnes}, CASE WHEN titre_fiche != '' THEN titre_fiche "
-                "WHEN episode > 0 AND titre = printf('S%02dE%02d', saison, episode) "
-                "THEN 'Saison ' || saison || ' · Épisode ' || episode ELSE titre END AS titre, "
-                "titre AS titre_fichier, "
-                # Un film en plusieurs versions le dit sous son titre, partout où sa carte se montre.
-                "CASE WHEN versions > 1 THEN sous_titre || ' · ' || versions || ' versions' ELSE sous_titre END AS sous_titre FROM medias")
-# Colonnes que la vue « lisibles » réécrit : elles ne sont pas reprises telles quelles de la table.
-COLONNES_REECRITES = ("titre", "sous_titre")
-# Sans les bonus : ils se montrent sur la page de leur film, nulle part ailleurs. Sans les versions non retenues
-# d'un film non plus : une seule carte par film, les autres se choisissent sur sa page.
-VUE_PRESENTS = "CREATE VIEW presents AS SELECT * FROM lisibles WHERE absent_depuis = 0 AND bonus_de = '' AND version_de = ''"
-
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS dossiers (chemin TEXT PRIMARY KEY, rayon TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS medias (
-    chemin TEXT PRIMARY KEY, titre TEXT NOT NULL, sous_titre TEXT NOT NULL, rayon TEXT NOT NULL,
-    genre TEXT NOT NULL, duree REAL NOT NULL DEFAULT 0, position REAL NOT NULL DEFAULT 0,
-    vu INTEGER NOT NULL DEFAULT 0, ajoute REAL NOT NULL, lu_le REAL NOT NULL DEFAULT 0,
-    vignette TEXT NOT NULL DEFAULT '', sonde INTEGER NOT NULL DEFAULT 0,
-    annee INTEGER NOT NULL DEFAULT 0, serie TEXT NOT NULL DEFAULT '', saison INTEGER NOT NULL DEFAULT 0,
-    episode INTEGER NOT NULL DEFAULT 0, affiche INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS playlists (id INTEGER PRIMARY KEY, nom TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS elements (playlist INTEGER NOT NULL, rang INTEGER NOT NULL, chemin TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS generiques (
-    serie TEXT NOT NULL COLLATE NOCASE, saison INTEGER NOT NULL, debut REAL NOT NULL, fin REAL NOT NULL,
-    PRIMARY KEY (serie, saison));
-CREATE TABLE IF NOT EXISTS ecoutes (
-    chemin TEXT PRIMARY KEY, empreinte BLOB NOT NULL DEFAULT x'', debut REAL NOT NULL DEFAULT 0, fin REAL NOT NULL DEFAULT 0,
-    origine TEXT NOT NULL DEFAULT '');
-CREATE TABLE IF NOT EXISTS extraits (
-    id INTEGER PRIMARY KEY, chemin TEXT NOT NULL, debut REAL NOT NULL, fin REAL NOT NULL, cree REAL NOT NULL);
-"""
-COLONNES = ("chemin", "titre", "sous_titre", "rayon", "genre", "duree", "position", "vu", "vignette")
 
 
 def titre_depuis_fichier(chemin: Path) -> str:
@@ -246,43 +111,6 @@ def en_cours_de_copie(chemin: str) -> bool:
         return time.time() - os.path.getmtime(chemin) < REPOS_FICHIER_S
     except OSError:
         return True
-
-
-def relever(dossier: str) -> tuple[dict[str, tuple[int, float]], bool]:
-    """Fil de fond : taille et date de chaque fichier lisible sous un dossier, et si le relevé est complet.
-
-    Un relevé incomplet (racine injoignable, sous-dossier illisible) ne permet de conclure à aucune
-    disparition : c'est ce qui distingue un NAS éteint d'un fichier vraiment supprimé.
-    """
-    vus: dict[str, tuple[int, float]] = {}
-    complet = True
-    a_voir = [dossier]
-    while a_voir:
-        courant = a_voir.pop()
-        try:
-            with os.scandir(courant) as entrees:
-                for entree in entrees:
-                    try:
-                        if entree.is_dir():
-                            # Comme os.walk : on n'entre pas dans un lien, qui peut mener hors du dossier ou boucler.
-                            if not entree.is_symlink():
-                                a_voir.append(entree.path)
-                            continue
-                        if Path(entree.name).suffix.lower() not in EXTENSIONS_VIDEO | EXTENSIONS_AUDIO:
-                            continue
-                        etat = entree.stat()
-                    except OSError:
-                        complet = False
-                        continue
-                    vus[entree.path] = (etat.st_size, etat.st_mtime)
-        except OSError:
-            complet = False
-    return vus, complet
-
-
-def empreinte(taille: int, date_fichier: float) -> tuple[int, int]:
-    """Ce qui reconnaît un même fichier sous un autre nom : sa taille et sa date, à la seconde (les disques n'ont pas tous la même finesse)."""
-    return taille, int(date_fichier)
 
 
 def decrire(chemin: str, rayon: str) -> dict:
@@ -323,83 +151,6 @@ SAISONS_ECOUTABLES = (
     "SELECT COUNT(*) AS episodes, SUM(e.empreinte IS NULL OR length(e.empreinte) = 0) AS sans_empreinte "
     "FROM presents m LEFT JOIN ecoutes e ON e.chemin = m.chemin WHERE m.serie != '' AND m.genre = 'video' "
     "GROUP BY m.serie COLLATE NOCASE, m.saison HAVING COUNT(*) >= 2")
-
-
-class ModeleMedias(QAbstractListModel):
-    """Liste de médias pour une grille ou une rangée de l'interface."""
-
-    ROLES = {
-        Qt.ItemDataRole.UserRole + 1 + i: nom.encode()
-        for i, nom in enumerate(("chemin", "titre", "sousTitre", "rayon", "genre", "avance", "vu", "vignette", "duree"))
-    }
-    nombreChanged = Signal()
-
-    def __init__(self, parent=None) -> None:
-        super().__init__(parent)
-        self._lignes: list[dict] = []
-
-    def rowCount(self, parent=QModelIndex()) -> int:
-        return 0 if parent.isValid() else len(self._lignes)
-
-    def roleNames(self):
-        return self.ROLES
-
-    def data(self, index, role):
-        if not index.isValid() or role not in self.ROLES:
-            return None
-        return self._lignes[index.row()][self.ROLES[role].decode()]
-
-    def charger(self, enregistrements: list[sqlite3.Row]) -> None:
-        self.beginResetModel()
-        self._lignes = [self._ligne(e) for e in enregistrements]
-        self.endResetModel()
-        self.nombreChanged.emit()
-
-    def rafraichir(self, enregistrement: sqlite3.Row) -> None:
-        """Met à jour la ligne d'un média déjà affiché (vignette arrivée, position notée)."""
-        for rang, ligne in enumerate(self._lignes):
-            if ligne["chemin"] == enregistrement["chemin"]:
-                self._lignes[rang] = self._ligne(enregistrement)
-                self.dataChanged.emit(self.index(rang), self.index(rang))
-
-    def chemins(self) -> list[str]:
-        return [ligne["chemin"] for ligne in self._lignes]
-
-    @staticmethod
-    def _ligne(e: sqlite3.Row) -> dict:
-        avance = e["position"] / e["duree"] if e["duree"] > 0 and e["position"] > SEUIL_REPRISE_S else 0.0
-        return {
-            "chemin": e["chemin"], "titre": e["titre"], "sousTitre": e["sous_titre"], "rayon": e["rayon"],
-            "genre": e["genre"], "avance": avance, "vu": bool(e["vu"]), "duree": e["duree"],
-            "vignette": QUrl.fromLocalFile(e["vignette"]).toString() if e["vignette"] else "",
-        }
-
-
-class ModelePlaylists(QAbstractListModel):
-    """Liste des playlists : identifiant, nom, nombre d'éléments."""
-
-    ROLES = {Qt.ItemDataRole.UserRole + 1: b"identifiant", Qt.ItemDataRole.UserRole + 2: b"nom", Qt.ItemDataRole.UserRole + 3: b"nombre",
-             Qt.ItemDataRole.UserRole + 4: b"parRegles"}
-
-    def __init__(self, parent=None) -> None:
-        super().__init__(parent)
-        self._lignes: list[sqlite3.Row] = []
-
-    def rowCount(self, parent=QModelIndex()) -> int:
-        return 0 if parent.isValid() else len(self._lignes)
-
-    def roleNames(self):
-        return self.ROLES
-
-    def data(self, index, role):
-        if not index.isValid() or role not in self.ROLES:
-            return None
-        return self._lignes[index.row()][self.ROLES[role].decode()]
-
-    def charger(self, lignes: list[sqlite3.Row]) -> None:
-        self.beginResetModel()
-        self._lignes = lignes
-        self.endResetModel()
 
 
 class Bibliotheque(QObject):
@@ -443,7 +194,7 @@ class Bibliotheque(QObject):
         if deja_la:
             # Avant toute retouche du schéma : si une mise à jour abîme la base, la copie d'avant existe.
             self._sauvegarder_du_jour()
-        self._preparer_schema()
+        schema.preparer_schema(self)
 
         self.modele_rayon = ModeleMedias(self)
         self.modele_reprendre = ModeleMedias(self)
@@ -492,7 +243,7 @@ class Bibliotheque(QObject):
         self._file_sondes: queue.Queue[str | None] = queue.Queue()
         threading.Thread(target=self._sonder_en_fond, daemon=True).start()
 
-        self._charger_accueil()
+        accueil.charger_accueil(self)
         self._charger_playlists()
         # Les morceaux sans durée sont repris aussi : les versions d'avant la 0.6.0 ne savaient pas la mesurer.
         for ligne in self._base.execute(
@@ -506,71 +257,6 @@ class Bibliotheque(QObject):
         # Au lancement, on repasse sur les dossiers connus : des fichiers ont pu arriver depuis.
         for dossier in self._base.execute("SELECT chemin, rayon FROM dossiers").fetchall():
             self._lancer_parcours(dossier["chemin"], dossier["rayon"])
-
-    def _preparer_schema(self) -> None:
-        """Met la base ouverte au schéma de cette version : tables, colonnes, reprises de données, vues, index.
-
-        Appelée à l'ouverture ET après une restauration : une sauvegarde faite par une version plus ancienne
-        n'a pas toutes les tables (journal des lectures, étiquettes, profils), et ce qui suit en a besoin.
-        Chaque ordre est sans effet sur une base déjà à jour.
-        """
-        for schema in (SCHEMA, etiquettes.SCHEMA, categories.SCHEMA, profils.SCHEMA):
-            self._base.executescript(schema)
-        seances.creer_table(self._base)
-        self._ajouter_colonnes_manquantes()
-
-    def _ajouter_colonnes_manquantes(self) -> None:
-        """Une base créée par une version précédente garde ses données : on lui ajoute les colonnes arrivées depuis."""
-        for table, colonnes in (("medias", COLONNES_AJOUTEES), ("playlists", COLONNES_PLAYLISTS)):
-            presentes = {c["name"] for c in self._base.execute(f"PRAGMA table_info({table})")}
-            for nom, definition in colonnes.items():
-                if nom not in presentes:
-                    self._base.execute(f"ALTER TABLE {table} ADD COLUMN {nom} {definition}")
-        # Avant les titres datés des vidéos perso, qui ont besoin des dates de tournage.
-        self._reprendre_donnees()
-        # Une bibliothèque rangée avant la colonne « bonus_de » y reçoit ses bonus dès ce lancement.
-        self._rattacher_bonus()
-        # Deux fichiers du même film, rangés avant que Mire ne les réunisse, ne font plus qu'une carte dès ce lancement.
-        self._reunir_versions()
-        # Une playlist née avant la synchronisation reçoit son nom universel et une date.
-        for ligne in self._base.execute("SELECT id FROM playlists WHERE cle = ''").fetchall():
-            self._base.execute("UPDATE playlists SET cle = ?, modifie = ? WHERE id = ?", (uuid.uuid4().hex, time.time(), ligne["id"]))
-        self._refaire_vues()
-        self._titrer_videos_perso()
-        self._reunir_series()
-        for ordre in INDEX:
-            self._base.execute(ordre)
-        self._base.commit()
-
-    def _reprendre_donnees(self) -> None:
-        """Reprises à ne faire qu'une fois par base, dans l'ordre de leur numéro de révision.
-
-        Chacune est validée d'un bloc avec son numéro : une Mire tuée au milieu laisse la base comme avant,
-        et la reprise est refaite en entier au lancement suivant.
-        """
-        reprises = ((REVISION_ANNEE_DES_SERIES, self._redemander_annee_des_series),
-                    (REVISION_DATES_DES_VIDEOS_PERSO, self._dater_videos_perso),
-                    (REVISION_SCHEMA_0_61, lambda: None),
-                    (REVISION_VERSIONS_A_PART, lambda: None))
-        revision = self._base.execute("PRAGMA user_version").fetchone()[0]
-        for numero, reprise in reprises:
-            if revision >= numero:
-                continue
-            self._base.commit()
-            # Transaction ouverte à la main : le module sqlite3 n'en ouvre pas de lui-même autour d'un PRAGMA.
-            self._base.execute("BEGIN IMMEDIATE")
-            try:
-                reprise()
-                self._base.execute(f"PRAGMA user_version = {numero}")
-                self._base.commit()
-            except BaseException:
-                self._base.rollback()
-                raise
-
-    def _redemander_annee_des_series(self) -> None:
-        # Leur fiche est tenue pour périmée : la recherche en ligne la redemande et rapporte l'année de la série.
-        self._base.execute(f"UPDATE medias SET fiche_le = 0 WHERE rayon = ? AND serie != '' AND annee = 0 "
-                           f"AND fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE})", (RAYON_SERIES,))
 
     def _valider_bientot(self) -> None:
         """Valide l'écriture qui vient d'être faite avec les suivantes : dans une demi-seconde, ou dès qu'il y en a cinquante.
@@ -599,22 +285,6 @@ class Bibliotheque(QObject):
             # Disque plein ou dossier protégé : on le note, la bibliothèque reste utilisable.
             journal.warning("Sauvegarde automatique impossible : %s", erreur)
 
-    def _refaire_vues(self) -> None:
-        """Les vues sont refaites à chaque lancement : elles doivent connaître les colonnes ajoutées depuis leur création."""
-        self._base.execute("DROP VIEW IF EXISTS presents")
-        self._base.execute("DROP VIEW IF EXISTS lisibles")
-        colonnes = ", ".join(c["name"] for c in self._base.execute("PRAGMA table_info(medias)") if c["name"] not in COLONNES_REECRITES)
-        self._base.execute(VUE_LISIBLES.format(colonnes=colonnes))
-        # Un profil enfant ne voit que les rayons cochés (voir profils.py) : c'est ici que cela se décide, pour que
-        # les rayons, la recherche, l'accueil, les chaînes et le téléphone soient tous restreints d'un coup.
-        permis = profils.rayons_permis(self._base)
-        if permis is None:
-            self._base.execute(VUE_PRESENTS)
-        else:
-            # Une vue n'accepte pas de paramètre : les noms sont écrits dans la requête, apostrophes doublées.
-            noms = ", ".join("'" + rayon.replace("'", "''") + "'" for rayon in permis)
-            self._base.execute(f"{VUE_PRESENTS} AND rayon IN ({noms or 'NULL'})")
-
     def _reunir_series(self) -> None:
         """Range sous un seul nom une série que ses fichiers écrivent de deux façons (voir noms.series_a_reunir).
 
@@ -635,17 +305,6 @@ class Bibliotheque(QObject):
                 "affiche_serie = ? WHERE chemin = ?", (retenu, retenu, *fiche, chemin))
             # Le générique repéré pour l'ancien nom suit, sauf si le nouveau nom a déjà le sien pour cette saison.
             self._base.execute("UPDATE OR IGNORE generiques SET serie = ? WHERE serie = ?", (retenu, anciens[chemin]))
-
-    def _dater_videos_perso(self) -> None:
-        """Une seule fois par base : date chaque vidéo perso rangée sans date de tournage.
-
-        Le nom et la date du fichier donnent une date tout de suite. Les vidéos repassent ensuite à la sonde,
-        qui seule peut lire la date inscrite dans le fichier : compter un fichier ouvert par vidéo perso.
-        """
-        for ligne in self._base.execute("SELECT chemin, date_fichier FROM medias WHERE rayon = ? AND genre = 'video' AND tournage = 0",
-                                        (RAYON_PERSO,)).fetchall():
-            tournage, origine = date_de_tournage({}, Path(ligne["chemin"]).name, ligne["date_fichier"])
-            self._base.execute("UPDATE medias SET tournage = ?, tournage_origine = ?, sonde = 0 WHERE chemin = ?", (tournage, origine, ligne["chemin"]))
 
     @property
     def base(self) -> sqlite3.Connection:
@@ -680,7 +339,7 @@ class Bibliotheque(QObject):
 
         Appelée quand la fenêtre revient au premier plan, puis de loin en loin (voir Principal.qml). On ne
         surveille pas les dossiers en continu : sur un NAS, cela empêcherait ses disques de se mettre en veille.
-        Les fichiers disparus sont masqués, à condition que le dossier ait répondu en entier (voir _suivre_fichiers).
+        Les fichiers disparus sont masqués, à condition que le dossier ait répondu en entier (voir suivi_fichiers.suivre_fichiers).
         """
         if time.time() - self._dernier_parcours < PAUSE_ENTRE_PARCOURS_S:
             return
@@ -717,7 +376,7 @@ class Bibliotheque(QObject):
         # En fin de fonction plutôt qu'ici : les fichiers à sonder ne sont mis en file que plus bas.
         QTimer.singleShot(0, self.activiteChanged.emit)
         signales = dict(self._introuvables)
-        change, fiches = self._suivre_fichiers(dossier, fiches, releve["vus"], releve["complet"])
+        change, fiches = suivi_fichiers.suivre_fichiers(self, dossier, fiches, releve["vus"], releve["complet"])
         if signales != self._introuvables:
             self.dossiersChanged.emit()
         if leger and not fiches and not change:
@@ -774,133 +433,9 @@ class Bibliotheque(QObject):
         """Réglage « Accueil : cacher ce qui est déjà vu » ; l'accueil est relu tout de suite."""
         if sans_vus != self.accueil_sans_vus:
             self.accueil_sans_vus = sans_vus
-            self._charger_accueil()
+            accueil.charger_accueil(self)
 
     # --- Fichiers disparus, revenus, déplacés ---
-
-    def _suivre_fichiers(self, dossier: str, fiches: list[dict], vus: dict[str, tuple[int, float]], complet: bool) -> tuple[bool, list[dict]]:
-        """Met la base d'accord avec ce que le parcours d'une source vient de voir.
-
-        Dans l'ordre : les titres revenus reparaissent ; un nouveau fichier qui a la taille et la date d'un
-        titre sans fichier en reprend la ligne (déplacé ou renommé : l'historique suit) ; les autres titres
-        sans fichier sont masqués, puis oubliés après OUBLI_APRES_S. Rien n'est masqué ni oublié si le relevé
-        est incomplet (NAS éteint), ni, sans confirmation, si plus de la moitié de la source manque d'un coup.
-        Rend (quelque chose a changé à l'écran, fiches qui restent à ranger comme nouveaux titres).
-        """
-        maintenant = time.time()
-        lignes = {ligne["chemin"]: ligne for ligne in self._base.execute(
-            f"SELECT chemin, taille, date_fichier, absent_depuis, position, vu, lu_le, ajoute FROM medias WHERE {SOUS_DOSSIER}",
-            self._bornes_sous(dossier))}
-        change = False
-
-        # 1. Fichiers vus : taille et date tenues à jour, et retour des titres masqués.
-        for chemin, ligne in lignes.items():
-            if chemin not in vus:
-                continue
-            taille, date_fichier = vus[chemin]
-            if ligne["absent_depuis"] or ligne["taille"] != taille or ligne["date_fichier"] != date_fichier:
-                self._base.execute("UPDATE medias SET taille = ?, date_fichier = ?, absent_depuis = 0 WHERE chemin = ?", (taille, date_fichier, chemin))
-                change = change or bool(ligne["absent_depuis"])
-
-        # 2. Déplacés et renommés. « Sans fichier » : les titres déjà masqués, de toute source (un fichier peut
-        # changer de dossier), et ceux que ce relevé, s'il est complet, n'a pas revus.
-        sans_fichier = [(ligne["chemin"], empreinte(ligne["taille"], ligne["date_fichier"])) for ligne in self._base.execute(
-            "SELECT chemin, taille, date_fichier FROM medias WHERE absent_depuis > 0 AND taille > 0")]
-        if complet:
-            sans_fichier += [(chemin, empreinte(ligne["taille"], ligne["date_fichier"])) for chemin, ligne in lignes.items()
-                             if chemin not in vus and not ligne["absent_depuis"] and ligne["taille"] > 0]
-        connus = {ligne["chemin"] for ligne in self._base.execute("SELECT chemin FROM medias")}
-        nouvelles = [fiche for fiche in fiches if fiche["chemin"] not in connus]
-        orphelins: dict[tuple[int, int], list[str]] = {}
-        for chemin, marque in sans_fichier:
-            orphelins.setdefault(marque, []).append(chemin)
-        arrivees: dict[tuple[int, int], int] = {}
-        for fiche in nouvelles:
-            marque = empreinte(fiche.get("taille", 0), fiche.get("date_fichier", 0.0))
-            arrivees[marque] = arrivees.get(marque, 0) + 1
-        suivis: set[str] = set()
-        restantes = []
-        for fiche in nouvelles:
-            marque = empreinte(fiche.get("taille", 0), fiche.get("date_fichier", 0.0))
-            # Un seul candidat de chaque côté : deux copies de même taille et de même date ne se départagent pas.
-            if marque[0] > 0 and len(orphelins.get(marque, [])) == 1 and arrivees[marque] == 1:
-                self._faire_suivre(orphelins[marque][0], fiche)
-                suivis.add(orphelins[marque][0])
-                change = True
-            else:
-                restantes.append(fiche)
-
-        if not complet:
-            return change, restantes
-
-        # 3. Disparus : masqués, sauf disparition massive non confirmée.
-        disparus = [chemin for chemin, ligne in lignes.items() if chemin not in vus and not ligne["absent_depuis"] and chemin not in suivis]
-        presents = sum(1 for ligne in lignes.values() if not ligne["absent_depuis"])
-        massif = len(disparus) >= RETRAIT_MASSIF_MIN and len(disparus) > PART_RETRAIT_MASSIF * presents
-        if massif and dossier not in self._retraits_confirmes:
-            self._introuvables[dossier] = len(disparus)
-        else:
-            self._introuvables.pop(dossier, None)
-            self._retraits_confirmes.discard(dossier)
-            for chemin in disparus:
-                if not self._reporter_historique(lignes[chemin]):
-                    self._base.execute("UPDATE medias SET absent_depuis = ? WHERE chemin = ?", (maintenant, chemin))
-            change = change or bool(disparus)
-
-        # 4. Oubli : les titres masqués depuis longtemps, que ce relevé complet n'a toujours pas revus.
-        perimes = [chemin for chemin, ligne in lignes.items()
-                   if ligne["absent_depuis"] and chemin not in vus and chemin not in suivis and ligne["absent_depuis"] < maintenant - OUBLI_APRES_S]
-        for chemin in perimes:
-            self._base.execute("DELETE FROM medias WHERE chemin = ?", (chemin,))
-            self._base.execute("DELETE FROM elements WHERE chemin = ?", (chemin,))
-            self._base.execute("DELETE FROM ecoutes WHERE chemin = ?", (chemin,))
-            self._base.execute("DELETE FROM extraits WHERE chemin = ?", (chemin,))
-        return change, restantes
-
-    def _faire_suivre(self, ancien: str, fiche: dict) -> None:
-        """Le fichier d'un titre a changé de place ou de nom : sa ligne prend le nouveau chemin et garde son historique.
-
-        Titre, série et saison sont relus sur le nouveau nom. Une fiche en ligne trouvée toute seule est
-        redemandée si le nom a changé (un renommage corrige souvent un nom mal reconnu) ; une fiche choisie
-        ou refusée à la main reste.
-        """
-        valeurs = {"date_fichier": 0.0, "taille": 0, **fiche, "ancien": ancien, "affiche": int(bool(fiche["vignette"]))}
-        self._base.execute(
-            "UPDATE medias SET chemin = :chemin, titre = :titre, sous_titre = :sous_titre, rayon = :rayon, genre = :genre, annee = :annee, "
-            "serie = :serie, saison = :saison, episode = :episode, taille = :taille, date_fichier = :date_fichier, absent_depuis = 0, "
-            f"fiche_etat = CASE WHEN fiche_etat IN ({FICHE_TROUVEE}, {FICHE_INTROUVABLE}) AND (titre != :titre OR serie != :serie) "
-            f"THEN {FICHE_A_CHERCHER} ELSE fiche_etat END, "
-            # L'image posée près de l'ancien fichier n'a pas forcément suivi : sans image près du nouveau, on en retire une de la vidéo.
-            "sonde = CASE WHEN :vignette = '' AND affiche = 1 THEN 0 ELSE sonde END, "
-            "vignette = CASE WHEN :vignette != '' THEN :vignette WHEN affiche = 1 THEN '' ELSE vignette END, "
-            "affiche = :affiche WHERE chemin = :ancien", valeurs)
-        self._base.execute("UPDATE elements SET chemin = ? WHERE chemin = ?", (fiche["chemin"], ancien))
-        self._base.execute("UPDATE OR REPLACE ecoutes SET chemin = ? WHERE chemin = ?", (fiche["chemin"], ancien))
-        self._base.execute("UPDATE extraits SET chemin = ? WHERE chemin = ?", (fiche["chemin"], ancien))
-        if self._base.execute("SELECT sonde FROM medias WHERE chemin = ?", (fiche["chemin"],)).fetchone()["sonde"] == 0:
-            self._file_sondes.put(fiche["chemin"])
-
-    def _reporter_historique(self, ligne: sqlite3.Row) -> bool:
-        """Cas où le fichier déplacé a été rangé comme nouveau titre avant que l'ancien soit constaté manquant.
-
-        Arrive quand il change de source : la source d'arrivée est parcourue la première. Si un seul titre
-        présent, jamais lu, porte la même empreinte, il reçoit l'historique et les playlists de l'ancien,
-        qui est effacé. Rend True si le report a eu lieu.
-        """
-        if ligne["taille"] <= 0:
-            return False
-        jumeaux = self._base.execute(
-            "SELECT chemin FROM medias WHERE taille = ? AND CAST(date_fichier AS INTEGER) = ? AND absent_depuis = 0 AND chemin != ? "
-            "AND lu_le = 0 AND position = 0 AND vu = 0", (ligne["taille"], int(ligne["date_fichier"]), ligne["chemin"])).fetchall()
-        if len(jumeaux) != 1:
-            return False
-        nouveau = jumeaux[0]["chemin"]
-        self._base.execute("UPDATE medias SET position = ?, vu = ?, lu_le = ?, ajoute = ? WHERE chemin = ?",
-                           (ligne["position"], ligne["vu"], ligne["lu_le"], ligne["ajoute"], nouveau))
-        self._base.execute("UPDATE elements SET chemin = ? WHERE chemin = ?", (nouveau, ligne["chemin"]))
-        profils.suivre_deplacement(self._base, ligne["chemin"], nouveau)
-        self._base.execute("DELETE FROM medias WHERE chemin = ?", (ligne["chemin"],))
-        return True
 
     @Slot(str)
     def confirmerRetrait(self, dossier: str) -> None:
@@ -917,7 +452,7 @@ class Bibliotheque(QObject):
         sources = []
         for d in self._base.execute("SELECT chemin, rayon FROM dossiers ORDER BY rayon, chemin").fetchall():
             nombre = self._base.execute(f"SELECT COUNT(*) FROM presents WHERE {SOUS_DOSSIER}", self._bornes_sous(d["chemin"])).fetchone()[0]
-            # « introuvables » : disparition massive constatée, que l'utilisateur doit confirmer (voir _suivre_fichiers).
+            # « introuvables » : disparition massive constatée, que l'utilisateur doit confirmer (voir suivi_fichiers.suivre_fichiers).
             sources.append({"chemin": d["chemin"], "rayon": d["rayon"], "nombre": nombre, "introuvables": self._introuvables.get(d["chemin"], 0)})
         return sources
 
@@ -1309,7 +844,7 @@ class Bibliotheque(QObject):
         # Cette fiche est peut-être celle d'un film déjà rangé (deux versions), ou ne l'est plus (fiche corrigée).
         cartes_changees = self._reunir_versions((ligne["fiche_id"], fiche.get("identifiant", 0)))
         self._valider_bientot()
-        if cartes_changees or (saga_id and saga_id in self._sagas_montrees()):
+        if cartes_changees or (saga_id and saga_id in versions.sagas_montrees(self)):
             self._recharger()
         else:
             self._rafraichir_media(cible)
@@ -1329,47 +864,15 @@ class Bibliotheque(QObject):
         self._base.execute("UPDATE medias SET saga_id = ?, saga = ?, sortie = ? WHERE chemin = ?",
                            (saga.get("saga_id", 0), saga.get("saga", ""), saga.get("sortie", ""), chemin))
         self._valider_bientot()
-        if saga.get("saga_id") in self._sagas_montrees():
+        if saga.get("saga_id") in versions.sagas_montrees(self):
             self._recharger()
         self.ficheNotee.emit()
 
     # --- Versions d'un film et sagas (voir sagas.py) ---
 
     def _reunir_versions(self, fiches_tmdb: tuple[int, ...] = ()) -> bool:
-        """Réunit les fichiers d'un même film (même fiche TMDB, même rayon, noms qui concordent) : un seul garde sa carte.
-
-        La fiche seule ne suffit pas : une fiche fausse cacherait un film derrière un autre (voir sagas.regrouper).
-
-        Refait à chaque passage, pour ces fiches ou pour toutes : un fichier disparu, une fiche corrigée ou une
-        version choisie changent la donne. « Vu » vaut pour le film entier. Une playlist qui tenait une version
-        maintenant masquée suit la version principale. Rend vrai si une carte est apparue ou a disparu.
-        """
-        cible = f" AND fiche_id IN ({', '.join('?' * len(fiches_tmdb))})" if fiches_tmdb else ""
-        avant = {ligne["chemin"]: (ligne["version_de"], ligne["versions"]) for ligne in self._base.execute(
-            f"SELECT chemin, version_de, versions FROM medias WHERE (version_de != '' OR versions > 0){cible}", fiches_tmdb)}
-        groupes: dict[tuple[int, str], list[dict]] = {}
-        for film in self._base.execute(
-                f"SELECT chemin, fiche_id, rayon, taille, vu, version_choisie AS choisie, version_a_part AS a_part FROM medias WHERE {A_FICHES_DE_FILM} "
-                f"AND fiche_id > 0 AND fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND absent_depuis = 0 AND bonus_de = ''{cible}",
-                fiches_tmdb):
-            if sagas.peut_etre_une_version(film["chemin"]):
-                groupes.setdefault((film["fiche_id"], film["rayon"]), []).append(dict(film))
-        apres: dict[str, tuple[str, int]] = {}
-        for versions in (groupe for fiche in groupes.values() for groupe in sagas.regrouper(fiche)):
-            if len(versions) < 2:
-                continue
-            principale = sagas.principale(versions)
-            vu = max(version["vu"] for version in versions)
-            for version in versions:
-                est_principale = version["chemin"] == principale
-                apres[version["chemin"]] = ("" if est_principale else principale, len(versions) if est_principale else 0)
-                self._base.execute("UPDATE medias SET version_de = ?, versions = ?, vu = MAX(vu, ?) WHERE chemin = ?",
-                                   (*apres[version["chemin"]], vu, version["chemin"]))
-                if not est_principale:
-                    self._base.execute("UPDATE elements SET chemin = ? WHERE chemin = ?", (principale, version["chemin"]))
-        for chemin in avant.keys() - apres.keys():
-            self._base.execute("UPDATE medias SET version_de = '', versions = 0 WHERE chemin = ?", (chemin,))
-        return avant != apres
+        """Voir versions.reunir_versions : gardée ici parce que les essais l'appellent."""
+        return versions.reunir_versions(self, fiches_tmdb)
 
     @Slot(str, result="QVariantList")
     def versionsDe(self, chemin: str) -> list[dict]:
@@ -1377,136 +880,35 @@ class Bibliotheque(QObject):
 
         Vide pour un film qui n'en a qu'une. La version lue (« choisie ») vient d'abord.
         """
-        film = self._base.execute("SELECT version_de FROM medias WHERE chemin = ?", (chemin,)).fetchone()
-        if film is None:
-            return []
-        principale = film["version_de"] or chemin
-        versions = [{"chemin": v["chemin"], "duree": v["duree"], "choisie": v["chemin"] == principale,
-                     **sagas.decrire_version(v["chemin"], v["taille"])}
-                    for v in self._base.execute("SELECT chemin, duree, taille FROM medias WHERE (chemin = ? OR version_de = ?) "
-                                                "AND absent_depuis = 0", (principale, principale))]
-        if len(versions) < 2:
-            return []
-        return sorted(versions, key=lambda v: (not v["choisie"], v["fichier"].casefold()))
+        return versions.versions_de(self, chemin)
 
     @Slot(str)
     def choisirVersion(self, chemin: str) -> None:
         """Retient cette version du film : c'est elle que « Lire » lance désormais, et sa carte qui se montre."""
-        film = self._base.execute("SELECT fiche_id, version_de FROM medias WHERE chemin = ?", (chemin,)).fetchone()
-        if film is None or not film["fiche_id"]:
-            return
-        # Seulement dans son groupe : deux films séparés qui partagent une fiche gardent chacun leur choix.
-        principale = film["version_de"] or chemin
-        self._base.execute("UPDATE medias SET version_choisie = (chemin = ?) WHERE chemin = ? OR version_de = ?",
-                           (chemin, principale, principale))
-        self._apres_versions(film["fiche_id"])
+        versions.choisir_version(self, chemin)
 
     @Slot(str)
     def separerVersion(self, chemin: str) -> None:
         """« Ce n'est pas le même film » : ce fichier quitte le groupe de versions et retrouve sa propre carte."""
-        film = self._base.execute("SELECT fiche_id FROM medias WHERE chemin = ?", (chemin,)).fetchone()
-        if film is None or not film["fiche_id"]:
-            return
-        self._base.execute("UPDATE medias SET version_a_part = 1, version_choisie = 0 WHERE chemin = ?", (chemin,))
-        self._apres_versions(film["fiche_id"])
-
-    def _apres_versions(self, fiche_tmdb: int) -> None:
-        self._reunir_versions((fiche_tmdb,))
-        self._base.commit()
-        self._recharger()
-        self._charger_playlists()
-
-    def _sagas_montrees(self) -> set[int]:
-        """Les sagas qui ont leur carte : celles dont on possède au moins deux films."""
-        return {ligne["saga_id"] for ligne in self._base.execute(
-            f"SELECT saga_id FROM presents WHERE saga_id > 0 AND {A_FICHES_DE_FILM} GROUP BY saga_id HAVING COUNT(*) >= ?", (sagas.FILMS_MIN,))}
-
-    def _films_de_saga(self, saga_id: int) -> list[sqlite3.Row]:
-        """Les films possédés de cette saga, dans l'ordre de leur sortie."""
-        films = self._base.execute(f"SELECT {', '.join(COLONNES)}, saga, sortie, annee, lu_le, versions FROM presents "
-                                   f"WHERE saga_id = ? AND {A_FICHES_DE_FILM}", (saga_id,)).fetchall()
-        return sorted(films, key=sagas.cle_de_sortie)
+        versions.separer_version(self, chemin)
 
     def _carte_de_saga(self, saga_id: int) -> dict:
-        """La carte d'une saga dans le rayon : son nom, le compte de ses films, l'affiche du premier."""
-        films = self._films_de_saga(saga_id)
-        vus = sum(1 for film in films if film["vu"])
-        detail = f"{len(films)} films" + (f" · {vus} vu{'s' if vus > 1 else ''}" if vus else "")
-        return {"chemin": f"{sagas.PREFIXE}{saga_id}", "titre": sagas.nom_propre(films[0]["saga"]), "sous_titre": detail,
-                "rayon": films[0]["rayon"], "genre": "saga", "duree": 0.0, "position": 0.0, "vu": vus == len(films),
-                "vignette": films[0]["vignette"]}
-
-    def _avec_sagas(self, lignes: list) -> list:
-        """Les films d'un rayon, où chaque saga possédée tient en une carte à la place de ses films."""
-        montrees = self._sagas_montrees()
-        cartes, faites = [], set()
-        for ligne in lignes:
-            saga_id = ligne["saga_id"]
-            if saga_id not in montrees:
-                cartes.append(ligne)
-            elif saga_id not in faites:
-                faites.add(saga_id)
-                cartes.append(self._carte_de_saga(saga_id))
-        if not faites:
-            return lignes
-        # La carte d'une saga se range à son nom, pas à la place de son premier film. Même ordre que la requête
-        # (COLLATE NOCASE : seules les lettres sans accent sont rapprochées de leur majuscule).
-        return sorted(cartes, key=lambda carte: carte["titre"].translate(MAJUSCULES_ASCII))
-
-    def _avec_rang_de_saga(self, lignes: list) -> list:
-        """Résultats d'une recherche : un film de saga dit sa place, « Saga · 2 sur 4 », le titre dit déjà laquelle (audit designer 0.61, C8).
-
-        La recherche montre les films un par un, hors de leur carte de saga : sans cela on ne sait pas qu'il y en a d'autres.
-        """
-        montrees = self._sagas_montrees()
-        if not montrees:
-            return lignes
-        sagas_de = {ligne["chemin"]: ligne["saga_id"] for ligne in self._base.execute(
-            f"SELECT chemin, saga_id FROM presents WHERE saga_id > 0 AND {A_FICHES_DE_FILM}")}
-        ordres: dict[int, list] = {}
-        resultat = []
-        for ligne in lignes:
-            saga_id = sagas_de.get(ligne["chemin"])
-            if saga_id not in montrees:
-                resultat.append(ligne)
-                continue
-            films = ordres.setdefault(saga_id, self._films_de_saga(saga_id))
-            rang = next((i for i, film in enumerate(films, start=1) if film["chemin"] == ligne["chemin"]), 0)
-            place = f"Saga · {rang} sur {len(films)}"
-            resultat.append({**{colonne: ligne[colonne] for colonne in COLONNES}, "sous_titre": place})
-        return resultat
+        """Voir versions.carte_de_saga : gardée ici parce que les essais l'appellent."""
+        return versions.carte_de_saga(self, saga_id)
 
     def _cartes_de_saga(self) -> list[dict]:
-        """Les films de la saga ouverte, numérotés dans l'ordre de sortie : « 2 · 1986 »."""
-        cartes = []
-        for rang, film in enumerate(self._films_de_saga(self._saga_ouverte), start=1):
-            annee = film["sortie"][:4] or (str(film["annee"]) if film["annee"] else "")
-            versions = f"{film['versions']} versions" if film["versions"] > 1 else ""
-            cartes.append({**{colonne: film[colonne] for colonne in COLONNES},
-                           "sous_titre": " · ".join(filter(None, (str(rang), annee, versions)))})
-        return cartes
+        """Voir versions.cartes_de_saga : gardée ici parce que les essais l'appellent."""
+        return versions.cartes_de_saga(self)
 
     @Slot(int)
     def montrerSaga(self, saga_id: int) -> None:
         """Ouvre une saga : ses films, dans l'ordre de sortie. Le rayon affiché reste le même."""
-        self._recherche, self._saga_ouverte = "", saga_id
-        self._recharger()
+        versions.montrer_saga(self, saga_id)
 
     @Slot(int, result="QVariantMap")
     def ficheSaga(self, saga_id: int) -> dict:
         """Ce que l'en-tête d'une saga affiche : nom, compte, années, et le film à lire (le premier pas encore vu)."""
-        films = self._films_de_saga(saga_id)
-        if not films:
-            return {}
-        annees = [int(film["sortie"][:4]) if film["sortie"][:4].isdigit() else film["annee"] for film in films]
-        annees = [annee for annee in annees if annee]
-        vus = sum(1 for film in films if film["vu"])
-        rang = next((i for i, film in enumerate(films) if not film["vu"]), 0)
-        return {"nom": sagas.nom_propre(films[0]["saga"]), "films": len(films), "vus": vus,
-                "debut": min(annees, default=0), "fin": max(annees, default=0),
-                "rangSuivant": rang, "titreSuivant": films[rang]["titre"],
-                "commencee": vus > 0 or any(film["position"] > SEUIL_REPRISE_S for film in films),
-                "vignette": QUrl.fromLocalFile(films[0]["vignette"]).toString() if films[0]["vignette"] else ""}
+        return versions.fiche_saga(self, saga_id)
 
     def sans_realisateur(self) -> list[tuple[str, int]]:
         """Les films qui ont une fiche mais dont le réalisateur n'a jamais été demandé : (chemin, identifiant TMDB).
@@ -1559,7 +961,7 @@ class Bibliotheque(QObject):
             self._base.execute("UPDATE medias SET vu = 1 WHERE version_de = ? OR chemin = ?", (principale, principale))
         self._base.commit()
         self._rafraichir_media(chemin)
-        self._charger_accueil()
+        accueil.charger_accueil(self)
 
     @Slot(str, result="QVariant")
     def frisePerso(self, filtre: str) -> dict:
@@ -1866,10 +1268,10 @@ class Bibliotheque(QObject):
 
     def _appliquer_profil(self) -> None:
         """Après tout changement de profil : la vue des titres visibles est refaite, puis tout ce qui s'affiche est relu."""
-        self._refaire_vues()
+        schema.refaire_vues(self)
         self._base.commit()
         self._recharger()
-        self._charger_accueil()
+        accueil.charger_accueil(self)
         self._charger_playlists()
         self.profilsChanged.emit()
         # Les chaînes se composent avec les titres visibles : elles sont à refaire.
@@ -2037,7 +1439,7 @@ class Bibliotheque(QObject):
                 f"SELECT {colonnes} FROM presents WHERE titre LIKE ? OR sous_titre LIKE ?{PAR_ETIQUETTE} ORDER BY titre COLLATE NOCASE",
                 (f"%{self._recherche}%",) * 3,
             ).fetchall()
-            lignes = self._avec_rang_de_saga(lignes)
+            lignes = versions.avec_rang_de_saga(self, lignes)
         elif self._saga_ouverte:
             lignes = self._cartes_de_saga()
         elif self._rayon_affiche == RAYON_SERIES and self._serie_ouverte:
@@ -2061,153 +1463,26 @@ class Bibliotheque(QObject):
                 f"SELECT {colonnes}, saga_id FROM presents WHERE rayon = ? AND genre != '{GENRE_RADIO}'{conditions} ORDER BY artiste COLLATE NOCASE, album COLLATE NOCASE, piste, titre COLLATE NOCASE", (self._rayon_affiche, *valeurs)
             ).fetchall()
             if self._rayon_affiche not in RAYONS_SANS_FILM:
-                lignes = self._avec_sagas(lignes)
+                lignes = versions.avec_sagas(self, lignes)
         self.modele_rayon.charger(lignes)
-        self._charger_accueil()
-
-    def _charger_accueil(self) -> None:
-        self.modele_reprendre.charger(self._a_reprendre())
-        recents = self._recents()
-        self.modele_recents.charger(recents)
-        # Les rangées d'un rayon écartent ce que « Ajoutés récemment » montre déjà : sur une bibliothèque neuve,
-        # les deux rangées étaient identiques (audit designer 0.61, I4).
-        deja = {carte["chemin"] for carte in recents}
-        deja |= {PREFIXE_SERIE + carte["serie"] for carte in recents if "serie" in carte.keys() and carte["serie"]}
-        self.modele_films.charger(self._apercu(RAYON_FILMS, deja))
-        self.modele_series.charger(self._apercu(RAYON_SERIES, deja))
-        self.modele_perso.charger(self._apercu(RAYON_PERSO, deja))
+        accueil.charger_accueil(self)
 
     def _a_reprendre(self) -> list:
-        """La rangée « Reprendre » : les titres commencés, et l'épisode qui suit le dernier qu'on a fini.
-
-        Finir S01E03 doit proposer S01E04 : sans cela, la série disparaît de l'accueil au moment où on la suit.
-        Le tout est rangé par date de dernière lecture, la plus récente d'abord.
-        """
-        colonnes = ", ".join(COLONNES)
-        cartes = [(ligne["lu_le"], ligne) for ligne in self._base.execute(
-            f"SELECT {colonnes}, lu_le FROM presents WHERE position > ? AND vu = 0 ORDER BY lu_le DESC LIMIT ?",
-            (SEUIL_REPRISE_S, REPRENDRE_MAX))]
-        deja = {ligne["chemin"] for _, ligne in cartes}
-        for serie in self._base.execute(
-                "SELECT serie, MAX(lu_le) AS lu_le FROM presents WHERE rayon = ? AND serie != '' AND lu_le > 0 "
-                "GROUP BY serie COLLATE NOCASE ORDER BY lu_le DESC LIMIT ?", (RAYON_SERIES, REPRENDRE_MAX)).fetchall():
-            dernier = self._base.execute(
-                "SELECT chemin, vu FROM presents WHERE serie = ? COLLATE NOCASE AND lu_le = ?", (serie["serie"], serie["lu_le"])).fetchone()
-            # Un dernier épisode pas fini est déjà dans la rangée, comme titre commencé.
-            if dernier is None or not dernier["vu"]:
-                continue
-            suivant = self.episodeSuivant(dernier["chemin"])
-            if suivant and suivant not in deja:
-                ligne = self._base.execute(f"SELECT {colonnes} FROM presents WHERE chemin = ?", (suivant,)).fetchone()
-                if not ligne["vu"]:
-                    cartes.append((serie["lu_le"], ligne))
-                    deja.add(suivant)
-        # Même règle pour une saga : finir « Alien » propose « Aliens, le retour ».
-        for saga in self._base.execute(
-                f"SELECT saga_id, MAX(lu_le) AS lu_le FROM presents WHERE saga_id > 0 AND lu_le > 0 AND {A_FICHES_DE_FILM} "
-                "GROUP BY saga_id ORDER BY lu_le DESC LIMIT ?", (REPRENDRE_MAX,)).fetchall():
-            films = self._films_de_saga(saga["saga_id"])
-            rang = next((i for i, film in enumerate(films) if film["lu_le"] == saga["lu_le"]), len(films))
-            if rang + 1 >= len(films) or not films[rang]["vu"]:
-                continue
-            suivant = films[rang + 1]
-            if not suivant["vu"] and suivant["chemin"] not in deja:
-                cartes.append((saga["lu_le"], suivant))
-                deja.add(suivant["chemin"])
-        cartes.sort(key=lambda carte: carte[0], reverse=True)
-        return [ligne for _, ligne in cartes[:REPRENDRE_MAX]]
+        """Voir accueil.a_reprendre : gardée ici parce que les essais l'appellent."""
+        return accueil.a_reprendre(self)
 
     @Slot(str, result=str)
     def episodeSuivant(self, chemin: str) -> str:
         """L'épisode qui suit celui-ci dans sa série (saison puis numéro), ou « » : dernier épisode, ou pas un épisode."""
-        episode = self._base.execute(
-            "SELECT serie, saison, episode FROM presents WHERE chemin = ? AND rayon = ? AND serie != ''", (chemin, RAYON_SERIES)).fetchone()
-        if episode is None:
-            return ""
-        suivant = self._base.execute(
-            "SELECT chemin FROM presents WHERE rayon = ? AND serie = ? COLLATE NOCASE AND (saison > ? OR (saison = ? AND episode > ?)) "
-            "ORDER BY saison, episode LIMIT 1",
-            (RAYON_SERIES, episode["serie"], episode["saison"], episode["saison"], episode["episode"])).fetchone()
-        return suivant["chemin"] if suivant else ""
+        return accueil.episode_suivant(self, chemin)
 
     def _recents(self) -> list:
-        """La rangée « Ajoutés récemment ». Une saison copiée d'un coup tient en une carte : « 8 nouveaux épisodes »."""
-        colonnes = ", ".join(COLONNES)
-        cartes, series_vues, sagas_vues = [], set(), set()
-        montrees = self._sagas_montrees()
-        # Sans LIMIT : on s'arrête dès que la rangée est pleine, et une saison entière ne compte que pour une carte.
-        for ligne in self._base.execute(f"SELECT {colonnes}, serie, ajoute, saga_id FROM presents ORDER BY ajoute DESC, titre"):
-            if len(cartes) >= RECENTS_MAX:
-                break
-            # Réglage « cacher ce qui est déjà vu » : un épisode vu ne retire pas pour autant la carte de sa série.
-            if self.accueil_sans_vus and ligne["vu"] and not (ligne["rayon"] == RAYON_SERIES and ligne["serie"]):
-                continue
-            # Un film de saga arrive sous la carte de sa saga, comme dans le rayon (audit designer 0.61, I3).
-            if ligne["saga_id"] in montrees:
-                if ligne["saga_id"] not in sagas_vues:
-                    sagas_vues.add(ligne["saga_id"])
-                    cartes.append(self._carte_de_saga(ligne["saga_id"]))
-                continue
-            if ligne["rayon"] != RAYON_SERIES or not ligne["serie"]:
-                cartes.append(ligne)
-                continue
-            cle = ligne["serie"].casefold()
-            if cle in series_vues:
-                continue
-            series_vues.add(cle)
-            nouveaux = self._base.execute(
-                "SELECT COUNT(*) FROM presents WHERE rayon = ? AND serie = ? COLLATE NOCASE AND ajoute >= ?",
-                (RAYON_SERIES, ligne["serie"], ligne["ajoute"] - FENETRE_NOUVEAUTES_S)).fetchone()[0]
-            if nouveaux < 2:
-                cartes.append(ligne)
-                continue
-            cartes.append({"chemin": PREFIXE_SERIE + ligne["serie"], "titre": ligne["serie"], "sous_titre": f"{nouveaux} nouveaux épisodes",
-                           "rayon": RAYON_SERIES, "genre": "serie", "duree": 0.0, "position": 0.0, "vu": False,
-                           "vignette": self._image_de_serie(ligne["serie"])})
-        return cartes
+        """Voir accueil.recents : gardée ici parce que les essais l'appellent."""
+        return accueil.recents(self)
 
     def _apercu(self, rayon: str, deja: set[str] = frozenset()) -> list:
-        """La rangée d'un rayon sur l'accueil : de quoi donner envie d'y entrer, pas son contenu entier.
-
-        Films : ceux qu'on n'a pas vus, les derniers arrivés d'abord, une carte par saga. Séries : une carte par
-        série, celles qui ont reçu des épisodes le plus récemment d'abord. Vidéos perso : les dernières tournées.
-        « deja » : les cartes (chemins, « serie:… », « saga:… ») qu'une autre rangée montre déjà ; elles sont écartées.
-        """
-        colonnes = ", ".join(COLONNES)
-        if rayon == RAYON_FILMS:
-            montrees = self._sagas_montrees()
-            cartes, sagas_vues = [], set()
-            for ligne in self._base.execute(f"SELECT {colonnes}, saga_id FROM presents WHERE rayon = ? AND vu = 0 ORDER BY ajoute DESC, titre",
-                                            (rayon,)):
-                if len(cartes) >= APERCU_MAX:
-                    break
-                if ligne["saga_id"] in montrees:
-                    if ligne["saga_id"] in sagas_vues or f"{sagas.PREFIXE}{ligne['saga_id']}" in deja:
-                        continue
-                    sagas_vues.add(ligne["saga_id"])
-                    cartes.append(self._carte_de_saga(ligne["saga_id"]))
-                elif ligne["chemin"] not in deja:
-                    cartes.append(ligne)
-            return cartes
-        if rayon == RAYON_PERSO:
-            sans_vus = " AND vu = 0" if self.accueil_sans_vus else ""
-            lignes = self._base.execute(f"SELECT {colonnes} FROM presents WHERE rayon = ? AND genre = 'video'{sans_vus} ORDER BY tournage DESC, titre",
-                                        (rayon,))
-            return [ligne for ligne in lignes if ligne["chemin"] not in deja][:APERCU_MAX]
-        cartes = []
-        for serie in self._base.execute(
-                "SELECT serie, COUNT(*) AS episodes, MIN(vu) AS toute_vue FROM presents WHERE rayon = ? AND serie != '' "
-                "GROUP BY serie COLLATE NOCASE ORDER BY MAX(ajoute) DESC, serie", (RAYON_SERIES,)).fetchall():
-            if len(cartes) >= APERCU_MAX:
-                break
-            if PREFIXE_SERIE + serie["serie"] in deja:
-                continue
-            episodes = serie["episodes"]
-            cartes.append({"chemin": PREFIXE_SERIE + serie["serie"], "titre": serie["serie"],
-                           "sous_titre": f"{episodes} épisodes" if episodes > 1 else "1 épisode",
-                           "rayon": RAYON_SERIES, "genre": "serie", "duree": 0.0, "position": 0.0, "vu": bool(serie["toute_vue"]),
-                           "vignette": self._image_de_serie(serie["serie"])})
-        return cartes
+        """Voir accueil.apercu : gardée ici parce que les essais l'appellent."""
+        return accueil.apercu(self, rayon, deja)
 
     def _rafraichir_media(self, chemin: str) -> None:
         e = self._base.execute(f"SELECT {', '.join(COLONNES)} FROM lisibles WHERE chemin = ?", (chemin,)).fetchone()
@@ -2218,7 +1493,7 @@ class Bibliotheque(QObject):
             # Dans la page d'une saga, la carte porte son numéro d'ordre : on la refait telle quelle.
             carte_rayon = next((carte for carte in self._cartes_de_saga() if carte["chemin"] == chemin), e)
         elif self._recherche:
-            carte_rayon = self._avec_rang_de_saga([e])[0]
+            carte_rayon = versions.avec_rang_de_saga(self, [e])[0]
         for modele in self._modeles:
             modele.rafraichir(carte_rayon if modele is self.modele_rayon else e)
 
@@ -2529,7 +1804,7 @@ class Bibliotheque(QObject):
         except (OSError, sqlite3.Error) as erreur:
             return f"La restauration a échoué : {erreur}"
         try:
-            self._preparer_schema()
+            schema.preparer_schema(self)
         except sqlite3.Error as erreur:
             # La base est déjà recopiée : on le dit, et la base d'avant reste proposée dans les Réglages.
             journal.exception("Mise à niveau de la sauvegarde restaurée impossible")

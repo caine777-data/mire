@@ -1,0 +1,88 @@
+"""
+Modèles de liste Qt : les médias d'une grille ou d'une rangée, et les playlists.
+
+Ils ne font qu'afficher ce que la bibliothèque leur donne ; ils ne touchent jamais à la base.
+"""
+
+import sqlite3
+
+from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, QUrl, Signal
+
+from mire.constantes import SEUIL_REPRISE_S
+
+
+class ModeleMedias(QAbstractListModel):
+    """Liste de médias pour une grille ou une rangée de l'interface."""
+
+    ROLES = {
+        Qt.ItemDataRole.UserRole + 1 + i: nom.encode()
+        for i, nom in enumerate(("chemin", "titre", "sousTitre", "rayon", "genre", "avance", "vu", "vignette", "duree"))
+    }
+    nombreChanged = Signal()
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._lignes: list[dict] = []
+
+    def rowCount(self, parent=QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self._lignes)
+
+    def roleNames(self):
+        return self.ROLES
+
+    def data(self, index, role):
+        if not index.isValid() or role not in self.ROLES:
+            return None
+        return self._lignes[index.row()][self.ROLES[role].decode()]
+
+    def charger(self, enregistrements: list[sqlite3.Row]) -> None:
+        self.beginResetModel()
+        self._lignes = [self._ligne(e) for e in enregistrements]
+        self.endResetModel()
+        self.nombreChanged.emit()
+
+    def rafraichir(self, enregistrement: sqlite3.Row) -> None:
+        """Met à jour la ligne d'un média déjà affiché (vignette arrivée, position notée)."""
+        for rang, ligne in enumerate(self._lignes):
+            if ligne["chemin"] == enregistrement["chemin"]:
+                self._lignes[rang] = self._ligne(enregistrement)
+                self.dataChanged.emit(self.index(rang), self.index(rang))
+
+    def chemins(self) -> list[str]:
+        return [ligne["chemin"] for ligne in self._lignes]
+
+    @staticmethod
+    def _ligne(e: sqlite3.Row) -> dict:
+        avance = e["position"] / e["duree"] if e["duree"] > 0 and e["position"] > SEUIL_REPRISE_S else 0.0
+        return {
+            "chemin": e["chemin"], "titre": e["titre"], "sousTitre": e["sous_titre"], "rayon": e["rayon"],
+            "genre": e["genre"], "avance": avance, "vu": bool(e["vu"]), "duree": e["duree"],
+            "vignette": QUrl.fromLocalFile(e["vignette"]).toString() if e["vignette"] else "",
+        }
+
+
+class ModelePlaylists(QAbstractListModel):
+    """Liste des playlists : identifiant, nom, nombre d'éléments."""
+
+    ROLES = {Qt.ItemDataRole.UserRole + 1: b"identifiant", Qt.ItemDataRole.UserRole + 2: b"nom", Qt.ItemDataRole.UserRole + 3: b"nombre",
+             Qt.ItemDataRole.UserRole + 4: b"parRegles"}
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._lignes: list[sqlite3.Row] = []
+
+    def rowCount(self, parent=QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self._lignes)
+
+    def roleNames(self):
+        return self.ROLES
+
+    def data(self, index, role):
+        if not index.isValid() or role not in self.ROLES:
+            return None
+        return self._lignes[index.row()][self.ROLES[role].decode()]
+
+    def charger(self, lignes: list[sqlite3.Row]) -> None:
+        self.beginResetModel()
+        self._lignes = lignes
+        self.endResetModel()
