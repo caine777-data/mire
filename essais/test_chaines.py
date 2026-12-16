@@ -173,6 +173,9 @@ def controler_ordre_des_sagas() -> None:
     cine = next(c for c in chaines.composer(commencee * 1 + [media(f"Films/Autre {i}.mkv", "Films", 100) for i in range(6)], [], SAMEDI) if c.numero == 1)
     titres = {e.titre for e in cine.emissions}
     controler("la chaîne n'a ni le n° 2 ni le n° 5", "Marées 2" not in titres and "Marées 5" not in titres and "Marées 4" in titres)
+    jamais = next(c for c in chaines.composer(commencee + [media(f"Films/Autre {i}.mkv", "Films", 100) for i in range(6)], [], SAMEDI) if c.numero == 2)
+    titres = {e.titre for e in jamais.emissions}
+    controler("Jamais vus : même règle", "Marées 2" not in titres and "Marées 5" not in titres and "Marées 4" in titres)
 
 
 def main() -> int:

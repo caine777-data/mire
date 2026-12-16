@@ -303,8 +303,8 @@ def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: d
         cine.film_du_soir = cine.emissions[0]
     proposer(cine)
 
-    # 2. Jamais vus.
-    ordre = melange([v for v in videos if _jamais_ouvert(v)], tirage(NUMERO_JAMAIS_VUS))
+    # 2. Jamais vus. Même règle que Ciné du soir pour une saga : seule « la suite » peut passer.
+    ordre = melange([v for v in videos if _jamais_ouvert(v) and v["chemin"] not in hors_ordre], tirage(NUMERO_JAMAIS_VUS))
     proposer(Chaine(NUMERO_JAMAIS_VUS, "Jamais vus", "Ce que vous n'avez jamais ouvert", ENCRE_MELEE, [_emission(v) for v in ordre]))
 
     # 3. Séries en continu : les saisons passent dans un ordre tiré au sort, leurs épisodes à la suite.

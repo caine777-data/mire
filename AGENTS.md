@@ -1662,5 +1662,9 @@ Tout se fait, par lots, maquette validée avant chaque lot à écran. Numéros :
 - **Corrigé** : une série ou une saga ouverte depuis une rangée de l'accueil ramenait, par Retour, à la grille du rayon (qu'on n'avait pas visitée). `Principal.retourAccueil` retient la rangée et la carte ; Retour y revient (`revenirAccueil`). « Tous les films » et la souris ne changent pas.
 - **Corrigé** (défaut connu depuis la 0.47.6) : la première carte d'une rangée de l'accueil, grossie au focus, était rognée à gauche. Les rangées ont un retrait de 0,5 u (`leftMargin`), comme la grille d'un rayon.
 - Vu en Canapé aux touches : focus sur la carte de saga, OK ouvre « Quai 9 », Retour revient sur la carte, second Retour à la colonne. Planche `etudes/sagas_accueil_0.63.1.jpg`. 35 essais conformes.
-- **Constaté, non traité** : la chaîne Jamais vus passe encore les films d'une saga dans le désordre (« dernière écluse » à 22 h 25) ; le plan ne visait que Ciné du soir. À proposer.
+- La chaîne Jamais vus passait les films d'une saga dans le désordre : corrigé en 0.63.2.
+
+## 0.63.2 (2026-12-16) : Jamais vus suit l'ordre des sagas (accord de Cédric)
+
+- `chaines.composer` : Jamais vus écarte les films de `hors_ordre_de_saga`, comme Ciné du soir. Contrôle dans `test_chaines.py`.
 - Prochaine étape : lot 8 du plan.
