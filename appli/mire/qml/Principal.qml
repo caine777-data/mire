@@ -402,7 +402,59 @@ ApplicationWindow {
         aSuivre = file
     }
     function retirerDeLaSuite(rang) {
-        if (rang >= 0 && rang < aSuivre.length) aSuivre = aSuivre.filter((_, i) => i !== rang)
+        if (!(rang >= 0 && rang < aSuivre.length)) return
+        completerLignee()
+        aSuivre = aSuivre.filter((_, i) => i !== rang)
+    }
+    // --- « Dans la lignée de ce morceau » : des morceaux proches de celui qui joue, rangés dans « À suivre » derrière ce
+    // qui y attendait. Le choix se fait dans lignee.py ; ici, on retient d'où part la lignée et ce qu'elle a déjà donné. ---
+    property string ligneeDe: ""             // chemin du morceau d'origine
+    property string ligneeTitre: ""
+    property string ligneeRayon: ""
+    property var ligneeRaisons: ({})         // chemin -> « même artiste », « chanson · années 70 »... : dit aussi quels titres de la file sont les siens
+    property var ligneeDeja: []              // l'origine et tout ce que la lignée a donné : rien n'y passe deux fois
+    property bool ligneeEpuisee: false       // plus rien de proche à ajouter : inutile de redemander
+    readonly property int ligneeSeuil: 5     // elle se complète quand il lui reste autant de morceaux à passer
+    readonly property int ligneeRestante: ligneeDe === "" ? 0 : aSuivre.filter(chemin => ligneeRaisons[chemin] !== undefined).length
+    // Une file vidée (profil changé, tout retiré, tout lu) arrête la lignée d'elle-même.
+    readonly property bool ligneeEnRoute: ligneeRestante > 0
+    readonly property string refusDeLignee: enCours.genre === "audio" && !ligneeEnRoute ? bibliotheque.refusDeLignee(enCours.chemin || "") : ""
+    function ajouterALaLignee() {
+        const fournee = bibliotheque.lignee(ligneeDe, ligneeDeja)
+        if (fournee.length === 0) { ligneeEpuisee = true; return }
+        const raisons = Object.assign({}, ligneeRaisons)
+        for (const morceau of fournee) raisons[morceau.chemin] = morceau.raison
+        ligneeRaisons = raisons
+        ligneeDeja = ligneeDeja.concat(fournee.map(morceau => morceau.chemin))
+        aSuivre = aSuivre.concat(fournee.map(morceau => morceau.chemin))
+    }
+    property bool refusMontre: false
+    onEnCoursChanged: refusMontre = false
+    Timer { interval: 4000; running: fenetre.refusMontre; onTriggered: fenetre.refusMontre = false }
+    function montrerLaSuite() { voletReglages.visible = false; voletSuite.ouvert = true }
+    function lancerLignee() {
+        // Déjà en route : le bouton rouvre le volet, il ne relance rien.
+        if (ligneeEnRoute) { montrerLaSuite(); return }
+        if (enCours.genre !== "audio") return
+        // Rien ne peut partir de ce morceau : le bouton le dit quelques secondes, à la place de son libellé.
+        if (refusDeLignee !== "") { refusMontre = true; return }
+        ligneeDe = enCours.chemin
+        ligneeTitre = enCours.titre || ""
+        ligneeRayon = enCours.rayon || ""
+        ligneeRaisons = ({})
+        ligneeDeja = [enCours.chemin]
+        ligneeEpuisee = false
+        ajouterALaLignee()
+        montrerLaSuite()
+    }
+    // À appeler avant de retirer un titre de la file : après, une lignée réduite à ce titre serait déjà tenue pour arrêtée.
+    function completerLignee() {
+        if (ligneeEnRoute && !ligneeEpuisee && ligneeRestante <= ligneeSeuil) ajouterALaLignee()
+    }
+    function arreterLignee() {
+        const raisons = ligneeRaisons
+        ligneeDe = ""
+        aSuivre = aSuivre.filter(chemin => raisons[chemin] === undefined)
     }
     // --- Fin des programmes : une minuterie de sommeil. Armée pendant un titre, elle vaut pour celui qui finit ensuite ;
     // à sa fin rien ne s'enchaîne, la mire de fin s'affiche, puis l'écran s'éteint. Mire ne met pas le poste en veille :
@@ -459,6 +511,7 @@ ApplicationWindow {
         }
         // La file « À suivre » passe avant tout : on a demandé ces titres exprès, même pendant une chaîne.
         if (aSuivre.length > 0) {
+            completerLignee()
             const prochain = aSuivre[0]
             aSuivre = aSuivre.slice(1)
             lire([prochain], 0)
@@ -1216,6 +1269,22 @@ ApplicationWindow {
                     Bouton { clair: true; texte: "Suivant"; visible: !fenetre.enChaine && fenetre.file.length > 1; onClique: fenetre.suivant() }
                     Bouton { clair: true; texte: "Chaîne +"; visible: fenetre.enChaine; onClique: fenetre.zapper(1) }
                     Bouton { clair: true; texte: "Arrêter"; onClique: fenetre.arreterLecture() }
+                    // La lignée part d'un morceau : pas d'une radio, ni d'une chaîne (on n'y choisit pas ce qui passe), ni d'un extrait.
+                    Bouton {
+                        clair: true
+                        visible: fenetre.enCours.genre === "audio" && !fenetre.enChaine && fenetre.extraitsLus.length === 0
+                        // Estompé quand rien ne peut partir de ce morceau ; un clic dit alors pourquoi.
+                        opacity: fenetre.refusDeLignee !== "" ? 0.45 : 1
+                        texte: fenetre.refusMontre ? fenetre.refusDeLignee : "Dans la lignée"
+                        onClique: fenetre.lancerLignee()
+                    }
+                    // Sans image, la file n'avait pas de volet : elle en a un ici, comme dans le lecteur vidéo.
+                    Bouton {
+                        clair: true
+                        visible: !fenetre.videoOuverte && fenetre.aSuivre.length > 0
+                        texte: "À suivre (" + fenetre.aSuivre.length + ")"
+                        onClique: voletSuite.ouvert = !voletSuite.ouvert
+                    }
                 }
                 Texte {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
@@ -1234,7 +1303,12 @@ ApplicationWindow {
     Rectangle {
         id: voletSuite
         property bool ouvert: false
-        parent: habillage
+        // Au-delà, le volet dit combien il en reste : une lignée en apporte vingt-cinq d'un coup, plus que la hauteur de l'écran.
+        readonly property int lignesMax: 8
+        // Pendant un film, dans l'habillage du lecteur ; pendant un morceau, sur la page, au-dessus de la barre claire.
+        parent: fenetre.videoOuverte ? habillage : scene
+        // Sur la page, il passe devant l'interface (z 1) ; les voiles (mire de réglage, profils, aide) restent devant lui.
+        z: fenetre.videoOuverte ? 0 : 4
         // Une file vidée (dernier titre retiré ou lu) referme le volet : il n'aurait plus rien à montrer.
         visible: ouvert && fenetre.aSuivre.length > 0
         onVisibleChanged: {
@@ -1244,26 +1318,41 @@ ApplicationWindow {
         Keys.onPressed: event => fenetre.toucheSpatiale(event, voletSuite, null)
         anchors { right: parent.right; top: parent.top; rightMargin: fenetre.marge; topMargin: fenetre.margeV }
         width: 26 * Jetons.u
-        height: Math.min(contenuSuite.implicitHeight + 2 * Jetons.u, parent.height - fenetre.margeV - habillage.barreLecture.height - 0.8 * Jetons.u)
+        height: Math.min(contenuSuite.implicitHeight + 2 * Jetons.u, parent.height - fenetre.margeV - (fenetre.videoOuverte ? habillage.barreLecture.height : pied.height) - 0.8 * Jetons.u)
         color: Jetons.fond; border.width: 1; border.color: Jetons.trait
         clip: true
+        MouseArea { anchors.fill: parent }      // un clic entre deux lignes ne traverse pas jusqu'à la page ou à l'image
         Column {
             id: contenuSuite
             anchors { fill: parent; margins: Jetons.u }
             spacing: 0.5 * Jetons.u
             Titre { text: "À suivre"; bottomPadding: 0.2 * Jetons.u }
+            Row {
+                visible: fenetre.ligneeEnRoute
+                spacing: 0.5 * Jetons.u
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 0.25 * Jetons.u; height: Jetons.u; color: Jetons.rayon(fenetre.ligneeRayon).encre }
+                Texte { width: contenuSuite.width - 0.75 * Jetons.u; elide: Text.ElideRight; graisse: 700; text: "Dans la lignée de " + fenetre.ligneeTitre }
+            }
             Repeater {
-                model: fenetre.aSuivre
+                model: fenetre.aSuivre.slice(0, voletSuite.lignesMax)
                 Row {
                     id: ligneSuite
                     required property string modelData
                     required property int index
+                    readonly property var infos: bibliotheque.infos(modelData)
+                    // Un titre de la lignée dit pourquoi il est là ; un titre mis de côté à la main n'a rien à justifier.
+                    readonly property string raison: fenetre.ligneeEnRoute ? (fenetre.ligneeRaisons[modelData] || "") : ""
                     spacing: 0.4 * Jetons.u
-                    Texte {
+                    Column {
                         anchors.verticalCenter: parent.verticalCenter
                         width: contenuSuite.width - commandesSuite.width - ligneSuite.spacing
-                        elide: Text.ElideRight
-                        text: (ligneSuite.index + 1) + ". " + (bibliotheque.infos(ligneSuite.modelData).titre || "")
+                        Texte { width: parent.width; elide: Text.ElideRight; text: (ligneSuite.index + 1) + ". " + (ligneSuite.infos.titre || "") }
+                        Texte {
+                            visible: ligneSuite.raison !== ""
+                            width: parent.width; elide: Text.ElideRight
+                            color: Jetons.texte2; taille: 0.8 * Jetons.u
+                            text: ligneSuite.raison + (ligneSuite.infos.sousTitre ? " · " + ligneSuite.infos.sousTitre : "")
+                        }
                     }
                     Row {
                         id: commandesSuite
@@ -1273,6 +1362,12 @@ ApplicationWindow {
                     }
                 }
             }
+            Texte {
+                visible: fenetre.aSuivre.length > voletSuite.lignesMax
+                color: Jetons.texte2
+                text: "et " + (fenetre.aSuivre.length - voletSuite.lignesMax) + (fenetre.aSuivre.length - voletSuite.lignesMax > 1 ? " autres" : " autre")
+            }
+            Bouton { visible: fenetre.ligneeEnRoute; texte: "Arrêter la lignée"; onClique: fenetre.arreterLignee() }
         }
     }
     // Volet Image et son : à droite de l'image, au-dessus de la barre de commandes.
@@ -1693,11 +1788,12 @@ ApplicationWindow {
     Timer { interval: 3500; running: essai.fiche > 0; onTriggered: {
         if (essai.fiche === 3) { fenetre.sansFicheOuverte = true; return }      // 3 : la page « Sans fiche »
         fenetre.ouvrirCarte(bibliotheque.cheminsRayon()[essai.rang], essai.rang); if (essai.fiche > 1) ficheTitre.ouvrirChoix() } }
+    Timer { interval: 5000; running: essai.lire && essai.lignee; onTriggered: fenetre.lancerLignee() }
     Timer { interval: 3500; running: essai.lire; onTriggered: {
         const chemins = bibliotheque.cheminsRayon()
         // Dans le rayon Séries, la première carte est une série, pas un fichier : on l'ouvre, puis on lit son premier épisode.
         if (chemins.length > 0 && chemins[0].startsWith("serie:")) { fenetre.ouvrirCarte(chemins[0], 0); fenetre.lire(bibliotheque.cheminsRayon(), 0) }
-        else fenetre.lire(chemins, 0) } }
+        else fenetre.lire(chemins, essai.rang) } }
     Timer {
         interval: essai.delaiCapture || (essai.lire ? 5500 : 8000)
         running: essai.capture !== ""

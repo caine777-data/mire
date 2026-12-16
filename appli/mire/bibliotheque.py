@@ -14,6 +14,7 @@ import hashlib
 import logging
 import os
 import queue
+import random
 import shutil
 import sqlite3
 import threading
@@ -25,7 +26,7 @@ from pathlib import Path
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
-from mire import bonus, categories, constats, ecoute_fond, etiquettes, generiques, morceaux, profils, regles, sagas, sauvegarde, sonde, stations
+from mire import bonus, categories, constats, ecoute_fond, etiquettes, generiques, lignee, morceaux, profils, regles, sagas, sauvegarde, sonde, stations
 from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
@@ -425,6 +426,7 @@ class Bibliotheque(QObject):
             raise BaseTropRecente("Cette bibliothèque a été ouverte par une version plus récente de Mire. "
                                   "Installez la dernière version pour la retrouver : rien n'a été modifié.")
         self._garde_code = profils.GardeDuCode()
+        self._hasard = random.Random()      # l'ordre des lignées ; les essais lui donnent une graine
         self._base.row_factory = sqlite3.Row
         if deja_la:
             # Avant toute retouche du schéma : si une mise à jour abîme la base, la copie d'avant existe.
@@ -922,6 +924,47 @@ class Bibliotheque(QObject):
         self._recharger()
         self._charger_playlists()
         self.dossiersChanged.emit()
+
+    # --- « Dans la lignée de ce morceau » (voir lignee.py) ---
+
+    def _fournee_de_lignee(self, chemin: str, deja: list[str]) -> tuple[dict | None, list[tuple[str, str]]]:
+        """L'origine telle que lignee.py la lit (None si ce n'est pas un morceau visible) et la fournée qui suit « deja ».
+
+        Les candidats sont les morceaux du même rayon : la lignée ne sort pas de ce qu'un profil enfant a le droit
+        d'entendre, et ne mêle pas la musique à un rayon de livres lus ou de comptines.
+        """
+        colonnes = "chemin, artiste, genres, annee, rayon"
+
+        def morceau(ligne) -> dict:
+            return {"chemin": ligne["chemin"], "artiste": ligne["artiste"], "annee": ligne["annee"],
+                    "genres": [genre for genre in ligne["genres"].split(SEPARATEUR_NOMS) if genre]}
+
+        ligne = self._base.execute(f"SELECT {colonnes} FROM presents WHERE chemin = ? AND genre = 'audio'", (chemin,)).fetchone()
+        if ligne is None:
+            return None, []
+        origine = morceau(ligne)
+        if not lignee.peut_partir(origine):
+            return origine, []
+        candidats = [morceau(autre) for autre in self._base.execute(
+            f"SELECT {colonnes} FROM presents WHERE rayon = ? AND genre = 'audio' AND chemin != ?", (ligne["rayon"], chemin))]
+        return origine, lignee.composer(origine, candidats, set(deja), self._hasard)
+
+    @Slot(str, "QVariantList", result="QVariantList")
+    def lignee(self, chemin: str, deja: list) -> list[dict]:
+        """La fournée suivante de la lignée de ce morceau : des lignes {chemin, raison}. Vide : la lignée est épuisée.
+
+        « deja » porte les chemins que cette lignée a déjà donnés : aucun morceau n'y passe deux fois.
+        """
+        _, fournee = self._fournee_de_lignee(chemin, [str(c) for c in deja])
+        return [{"chemin": proche, "raison": raison} for proche, raison in fournee]
+
+    @Slot(str, result=str)
+    def refusDeLignee(self, chemin: str) -> str:
+        """"" si une lignée peut partir de ce morceau ; sinon la raison, à montrer telle quelle à la place du bouton."""
+        origine, fournee = self._fournee_de_lignee(chemin, [])
+        if origine is None or fournee:
+            return ""
+        return lignee.REFUS_SANS_PROCHE if lignee.peut_partir(origine) else lignee.REFUS_SANS_ETIQUETTE
 
     # --- Fichiers à vérifier (voir constats.py) ---
 
