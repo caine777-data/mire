@@ -1655,4 +1655,12 @@ Tout se fait, par lots, maquette validée avant chaque lot à écran. Numéros :
 - **« Dans le même dossier »** (C1) : la rangée de la fiche est coupée à des lignes pleines (`FicheTitre.qml`, `rangeeLiee`) ; une seule ligne incomplète reste telle quelle.
 - Essais : `test_sagas.py` (recherche, accueil), `test_accueil.py` (rangées sans doublon ; l'ancien contrôle attendait le doublon), 35 conformes sur 35. Vu à l'écran en Bureau : accueil à 7 h 13, recherche « mar », fiche d'un film (planche `etudes/sagas_accueil_0.63.0.jpg`, non suivie, soumise à Cédric).
 - NON VÉRIFIÉ : Canapé et télécommande sur la carte de saga de l'accueil ; Ciné du soir à l'antenne avec une vraie saga commencée (essai seulement) ; l'ancien avertissement « Cannot operate on a closed database » de `test_accueil` (sonde de fond après fermeture, présent avant ce lot, sans effet sur le résultat).
+
+## 0.63.1 (2026-12-16) : contrôles du lot 7, deux corrections
+
+- Ciné du soir vérifié sur la base d'essai des sagas (n° 1 vu) : « le retour » passe, « l'estuaire », « dernière écluse » et « Minuit, quai 9 bis » sont écartés ; grille vue à l'écran. Le n° 1, déjà vu, repasse le même soir après le film du soir (voulu : les films vus restent tirables).
+- **Corrigé** : une série ou une saga ouverte depuis une rangée de l'accueil ramenait, par Retour, à la grille du rayon (qu'on n'avait pas visitée). `Principal.retourAccueil` retient la rangée et la carte ; Retour y revient (`revenirAccueil`). « Tous les films » et la souris ne changent pas.
+- **Corrigé** (défaut connu depuis la 0.47.6) : la première carte d'une rangée de l'accueil, grossie au focus, était rognée à gauche. Les rangées ont un retrait de 0,5 u (`leftMargin`), comme la grille d'un rayon.
+- Vu en Canapé aux touches : focus sur la carte de saga, OK ouvre « Quai 9 », Retour revient sur la carte, second Retour à la colonne. Planche `etudes/sagas_accueil_0.63.1.jpg`. 35 essais conformes.
+- **Constaté, non traité** : la chaîne Jamais vus passe encore les films d'une saga dans le désordre (« dernière écluse » à 22 h 25) ; le plan ne visait que Ciné du soir. À proposer.
 - Prochaine étape : lot 8 du plan.

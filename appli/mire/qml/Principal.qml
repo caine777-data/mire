@@ -179,6 +179,7 @@ ApplicationWindow {
         attente = ({})
         serieOuverte = ""
         sagaOuverte = 0
+        retourAccueil = null
         ficheOuverte = ""
         sansFicheOuverte = false
         if (vueRayon) bibliotheque.montrerRayon(cle)
@@ -688,12 +689,28 @@ ApplicationWindow {
         aller(rayon)
         ficheOuverte = chemin
     }
+    // Série ou saga ouverte depuis une rangée de l'accueil : la rangée et la carte, pour que Retour y ramène
+    // (un cran en arrière, règle de la télécommande) au lieu de mener à un rayon qu'on n'a pas visité.
+    property var retourAccueil: null
     function ouvrirRecent(chemin) {
+        let rangee = activeFocusItem
+        while (rangee && !(rangee.currentIndex !== undefined && rangee.count !== undefined)) rangee = rangee.parent
+        const origine = rangee && vue === "accueil" ? { rangee: rangee, rang: rangee.currentIndex } : null
         // Une saison arrivée d'un coup tient en une carte : elle mène à la série, dans son rayon.
-        if (chemin.startsWith("serie:")) { aller("Séries"); ouvrirCarte(chemin, 0) }
+        if (chemin.startsWith("serie:")) { aller("Séries"); ouvrirCarte(chemin, 0); retourAccueil = origine }
         // Une saga mène à sa page, dans le rayon Films (sa carte remplace ses films sur l'accueil comme dans le rayon).
-        else if (chemin.startsWith("saga:")) { aller("Films"); ouvrirCarte(chemin, 0) }
+        else if (chemin.startsWith("saga:")) { aller("Films"); ouvrirCarte(chemin, 0); retourAccueil = origine }
         else lire([chemin], 0)
+    }
+    function revenirAccueil() {
+        const origine = retourAccueil
+        aller("accueil")
+        Qt.callLater(() => {
+            if (origine.rangee.visible && origine.rangee.count > 0) {
+                origine.rangee.currentIndex = Math.min(origine.rang, origine.rangee.count - 1)
+                pageAccueil.entrer(origine.rangee)
+            } else entrerContenu()
+        })
     }
     function ouvrirCarte(chemin, rang) {
         if (chemin.startsWith("serie:")) {
@@ -914,7 +931,8 @@ ApplicationWindow {
         // Un cran à la fois : de la page d'une série à la liste des séries, puis du contenu à la colonne.
         // La grille se recharge : la première carte n'est sélectionnable qu'au tour suivant.
         // On retrouve la série que l'on vient de quitter, pas la première de la liste.
-        if (serieOuverte) { aller("Séries"); Qt.callLater(() => { pageRayon.grille.currentIndex = Math.min(rangSerieOuverte, pageRayon.grille.count - 1); entrerContenu() }) }
+        if ((serieOuverte || sagaOuverte) && retourAccueil) revenirAccueil()
+        else if (serieOuverte) { aller("Séries"); Qt.callLater(() => { pageRayon.grille.currentIndex = Math.min(rangSerieOuverte, pageRayon.grille.count - 1); entrerContenu() }) }
         else if (sagaOuverte) fermerSaga()
         else focusRail()
     }

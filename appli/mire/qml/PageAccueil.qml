@@ -129,6 +129,9 @@ Flickable {
         height: (paysage ? largeurPaysage * 9 / 16 : hauteurAffiche) + (Jetons.canape ? 5.5 : 4.2) * Jetons.u
         orientation: ListView.Horizontal
         spacing: Jetons.u
+        // La page rogne ce qui dépasse à gauche : sans ce retrait, la première carte, grossie au focus, perdait son
+        // contour et le début de sa légende (même recul que la grille d'un rayon, PageRayon.retraitCarte).
+        leftMargin: 0.5 * Jetons.u
         delegate: Carte {
             readonly property bool paysageMelee: rangee.melee && rayon === "Vidéos perso"
             paysage: rangee.paysage || paysageMelee
@@ -267,6 +270,7 @@ Flickable {
             // La place du contour de focus au-dessus des tuiles. Par une marge de la liste et non par le « y » de chaque
             // tuile : relues à la minute, les tuiles recréées perdaient ce décalage et ne s'alignaient plus sur la première.
             topMargin: 0.6 * Jetons.u
+            leftMargin: 0.5 * Jetons.u
             model: pageAccueil.enCeMoment
             delegate: TuileAntenne {
                 required property var modelData
