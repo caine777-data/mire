@@ -54,6 +54,21 @@ class _SortieVersJournal:
         self._reste = ""
 
 
+def faulthandler_sans_danger() -> bool:
+    """Dit si l'on peut brancher faulthandler sans risquer de faire planter Mire soi-même.
+
+    Sous Windows, faulthandler réagit à TOUTE exception du système, même rattrapée aussitôt, en écrivant la pile
+    de chaque fil pendant qu'ils tournent. Or la libmpv de développement (builds shinchiro, dans banc_qml/libmpv)
+    embarque LuaJIT, qui lève et rattrape sans cesse sa propre exception (code 0xe24c4a02, « LJ ») : environ
+    200 écritures de piles par lancement, et parfois l'une d'elles lit un fil qui vient de se terminer et provoque
+    l'access violation qu'elle devait seulement noter (« <freed thread state> » dans plantage.log ; 1 lancement sur
+    25 environ, mesuré le 2026-12-16, lot 5 des corrections 0.61). L'appli compilée embarque une libmpv construite
+    sans Lua (voir .github/workflows/libmpv.yml) : faulthandler y reste branché, c'est là qu'il sert.
+    Hors Windows, faulthandler passe par les signaux et ne voit pas ces exceptions.
+    """
+    return sys.platform != "win32" or bool(getattr(sys, "frozen", False))
+
+
 def installer(dossier: Path, version: str) -> Path:
     """Ouvre le journal dans ce dossier et y dirige tout ce qui se perdait. Rend le dossier, pour le montrer à l'utilisateur.
 
@@ -77,7 +92,8 @@ def installer(dossier: Path, version: str) -> Path:
     journal = logging.getLogger("mire")
     journal.info("Mire %s démarre (%s, Python %s)", version, sys.platform, sys.version.split()[0])
 
-    faulthandler.enable(plantages)
+    if faulthandler_sans_danger():
+        faulthandler.enable(plantages)
 
     def erreur_non_rattrapee(nature, erreur, pile) -> None:
         journal.critical("Erreur non rattrapée", exc_info=(nature, erreur, pile))

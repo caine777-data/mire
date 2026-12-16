@@ -1619,4 +1619,14 @@ Tout se fait, par lots, maquette validée avant chaque lot à écran. Numéros :
 - Vérifié : 35 essais conformes (`test_bibliotheque.py` attend maintenant « Saison 1 · Épisode 1 ») ; à l'écran, page d'un film (« 1 h 57 », versions), barre de lecture (« reste 12 s · fin à 10 h 45 »), synthé d'un épisode.
 - Vus aussi : page Chaînes (« En cours depuis 20 h 50 · reste 1 h 37 · fin à 22 h 44 ») et Guide. L'heure de début écrite dans chaque bloc de la grille reste en cadran (« 21:01 »), comme les graduations.
 - NON VÉRIFIÉ à l'écran : tuiles d'antenne, frise, annonce de l'épisode suivant, cartes d'une série ouverte (le titre vient de la même vue que le synthé). Exécutant Sonnet non employé : les remplacements demandaient de distinguer durée, position et heure à chaque appel.
-- Prochaine étape : lot 5 (compilation d'essai et plantages à la fermeture) : la compilation est à lancer par Cédric.
+- Vu ensuite (avant le lot 5) : tuiles « En ce moment » (« fin à 22 h 44 »), annonce de l'épisode suivant (« Saison 1 · Épisode 2 »), frise des vidéos perso (« 2 vidéos · 3 min »). Rien à corriger.
+
+## 0.62.1 (2026-12-16) : lot 5 sans la compilation, la cause des plantages « à la fermeture »
+
+- **Cause trouvée, ce n'était pas la fermeture.** `0xe24c4a02` (« LJ ») est l'exception interne de LuaJIT, que la libmpv de développement (shinchiro, `banc_qml/libmpv`) embarque pour ses scripts Lua. LuaJIT la lève et la rattrape sans dommage, mais sous Windows `faulthandler` réagit à toute exception, même rattrapée : environ 200 écritures des piles de tous les fils par lancement, et l'une d'elles finit parfois par lire un fil qui vient de se terminer (« <freed thread state> ») et provoque elle-même l'access violation. Les trois journaux de plantage relevés (l'audit designer, puis deux ici) ont tous cette signature ; le fil principal y est en pleine marche (`charger`, `_valider`), pas en train de quitter.
+- **Correctif** (`journal.faulthandler_sans_danger`) : sous Windows, `faulthandler` n'est branché que dans l'appli compilée, dont la libmpv LGPL est construite sans Lua. Hors Windows, inchangé (signaux).
+- **Mesures** (`MIRE_QUITTER=1`, base neuve qui sonde 60 vidéos, scripts dans le scratchpad) : ancienne version, 2 plantages (code 139) sur 125 lancements en trois séries ; version corrigée, 0 sur 75, `plantage.log` vide. 35 essais conformes.
+- **Écarté** : arrêter et attendre le fil de sonde avant la sortie (piste du plan) : essayé, 1 plantage sur 25 quand même ; retiré.
+- **Conséquence pour les essais** : depuis les sources sous Windows, plus de `plantage.log` ; un plantage dur se lit dans la console.
+- NON FAIT (attend une compilation, à lancer par Cédric) : D-I7, plantage provoqué sur l'installeur et `plantage.log` constaté. Ce contrôle dira aussi si la libmpv LGPL lève d'autres exceptions que `faulthandler` noterait (le fichier doit rester vide sur un lancement normal).
+- Prochaine étape : lot 6 (0.62.2, musique : barre et télécommande).
