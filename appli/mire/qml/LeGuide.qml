@@ -16,7 +16,8 @@ Rectangle {
 
     readonly property int periodePresentationMs: 10000     // chaque chaîne reste présentée dix secondes
     readonly property int rafraichirMs: 30000              // l'heure avance : rangées et présentations se relisent
-    readonly property real vitesseDefilement: 0.8 * Jetons.u   // pixels par seconde : une rangée toutes les quatre secondes environ
+    readonly property int periodePasMs: 4000                  // la grille monte d'une rangée toutes les quatre secondes
+    readonly property int dureePasMs: 600                      // durée du glissement d'une rangée
     readonly property int pauseAuxBoutsMs: 3000            // la grille marque un temps en haut et en bas avant de repartir
     readonly property int periodePageMs: 10000             // mouvement réduit : une page de rangées toutes les dix secondes
     readonly property real hauteurRangee: (Jetons.canape ? 3.4 : 3) * Jetons.u
@@ -139,7 +140,7 @@ Rectangle {
                 Titre { id: surtitre; anchors { left: parent.left; right: rappelOk.left; rightMargin: Jetons.u } taille: 0.8 * Jetons.u; graisse: 600; color: Jetons.texte2
                     font.capitalization: Font.AllUppercase
                     text: guide.presentee ? "À l'antenne · chaîne " + guide.presentee.numero + " · " + guide.presentee.nom : "À l'antenne" }
-                Texte { id: rappelOk; anchors.right: parent.right; visible: guide.presentee !== null; graisse: 600; color: Jetons.crete; text: "OK : regarder cette chaîne" }
+                Texte { id: rappelOk; anchors.right: parent.right; visible: guide.presentee !== null && Jetons.canape; graisse: 600; color: Jetons.crete; text: "OK : regarder cette chaîne" }
             }
             Titre { width: parent.width; taille: 2.1 * Jetons.u; color: Jetons.crete
                 text: guide.presentee ? guide.presentee.titre : "Aucune chaîne à l'antenne en ce moment" }
@@ -218,16 +219,26 @@ Rectangle {
 
         ListView {
             id: liste
-            anchors { left: parent.left; right: parent.right; top: heures.bottom; bottom: parent.bottom; margins: 1; topMargin: 0 }
+            anchors { left: parent.left; right: parent.right; top: heures.bottom; margins: 1; topMargin: 0 }
+            // Quand tout ne tient pas, la hauteur est un nombre entier de rangées : la grille avance rangée par
+            // rangée et n'en montre jamais une coupée sous la règle des heures (audit designer 0.61, I7).
+            readonly property real place: grille.height - heures.height - 2
+            readonly property bool defile: count * guide.hauteurRangee > place
+            height: defile ? Math.floor(place / guide.hauteurRangee) * guide.hauteurRangee : place
             clip: true
             interactive: false
             model: guide.donnees.rangees
             readonly property real course: Math.max(0, contentHeight - height)
+            Behavior on contentY { enabled: liste.glisse; NumberAnimation { duration: guide.dureePasMs; easing.type: Easing.InOutQuad } }
+            property bool glisse: false
             delegate: Item {
                 id: rangee
                 required property var modelData
                 width: liste.width
-                height: guide.hauteurRangee
+                // Quand toutes les chaînes tiennent, les rangées se partagent la zone au lieu de laisser un grand vide
+                // sous la grille (audit designer 0.61, I7) ; au plus deux fois leur hauteur, pour rester des rangées.
+                height: liste.count * guide.hauteurRangee <= liste.height
+                        ? Math.min(2 * guide.hauteurRangee, liste.height / Math.max(1, liste.count)) : guide.hauteurRangee
                 Item {
                     width: guide.colonne; height: parent.height
                     Texte { id: numero; x: 0.9 * Jetons.u; width: 1.8 * Jetons.u; anchors.verticalCenter: parent.verticalCenter
@@ -272,17 +283,24 @@ Rectangle {
                 }
             }
 
-            // La grille monte lentement, marque un temps en bas, puis reprend au début.
-            SequentialAnimation {
+            // La grille monte d'une rangée à la fois, marque un temps en bas, puis reprend au début.
+            Timer {
                 id: defilement
-                loops: Animation.Infinite
+                interval: guide.periodePasMs; repeat: true
                 running: guide.visible && !application.mouvementReduit && liste.course > 0
-                onRunningChanged: if (!running) liste.contentY = 0
-                PauseAnimation { duration: guide.pauseAuxBoutsMs }
-                NumberAnimation { target: liste; property: "contentY"; from: 0; to: liste.course
-                    duration: Math.max(1, liste.course / guide.vitesseDefilement * 1000) }
-                PauseAnimation { duration: guide.pauseAuxBoutsMs }
-                PropertyAction { target: liste; property: "contentY"; value: 0 }
+                property int attente: 0       // pas restants à attendre au bout, avant de repartir
+                onRunningChanged: if (!running) { liste.glisse = false; liste.contentY = 0 }
+                onTriggered: {
+                    if (attente > 0) { attente--; return }
+                    if (liste.contentY >= liste.course - 1) {
+                        liste.glisse = false; liste.contentY = 0
+                        attente = Math.ceil(guide.pauseAuxBoutsMs / guide.periodePasMs)
+                        return
+                    }
+                    liste.glisse = true
+                    liste.contentY = Math.min(liste.course, liste.contentY + guide.hauteurRangee)
+                    if (liste.contentY >= liste.course - 1) attente = Math.ceil(guide.pauseAuxBoutsMs / guide.periodePasMs)
+                }
             }
         }
         // Mouvement réduit : la grille change par pages entières, sans glisser.
@@ -320,6 +338,8 @@ Rectangle {
             text: guide.morceau ? "Musique · " + guide.morceau.titre + (guide.morceau.artiste ? " · " + guide.morceau.artiste : "") : ""
         }
         Texte { id: commandes; anchors.right: parent.right; color: Jetons.texte2; taille: 0.9 * Jetons.u
-            text: "OK : regarder · Chaîne + / − : zapper · Retour : quitter" }
+            // La consigne parle de la télécommande en Canapé, de la souris au bureau.
+            text: Jetons.canape ? "OK : regarder · Chaîne + / − : zapper · Retour : quitter"
+                                : "Cliquez une chaîne pour la regarder · Échap : quitter" }
     }
 }

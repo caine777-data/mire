@@ -27,18 +27,23 @@ Item {
     function relirePhrase() { phrase = choisie > 0 ? bibliotheque.phrasePlaylist(choisie) : [] }
     onChoisieChanged: relirePhrase()
     Connections { target: bibliotheque; function onPlaylistChanged() { vuePlaylists.relirePhrase() } function onEtiquettesChanged() { vuePlaylists.relirePhrase() } }
+    // Ni playlist ni extrait : pas de colonne, la mire porte le champ du nom et les deux créations
+    // (audit designer 0.61, I11 : le même mot trois fois et la même action deux fois).
+    readonly property bool vide: listePlaylists.count === 0 && extraits.length === 0
     function creer(parRegles) {
-        const nom = nomPlaylist.text.trim() || "Nouvelle playlist"
+        const champ = vide ? nomDansLaMire : nomPlaylist
+        const nom = champ.text.trim() || "Nouvelle playlist"
         choisie = parRegles ? bibliotheque.creerPlaylistParRegles(nom) : bibliotheque.creerPlaylist(nom)
         nomChoisie = nom
-        nomPlaylist.text = ""
+        champ.text = ""
     }
     visible: hote.vue === "playlists"
     anchors { left: parent.left; right: parent.right; top: barreOutils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; rightMargin: hote.marge; topMargin: 1.2 * Jetons.u }
 
     Column {
         id: colonnePlaylists
-        width: 17 * Jetons.u
+        visible: !vuePlaylists.vide
+        width: visible ? 17 * Jetons.u : 0
         spacing: 0.5 * Jetons.u
         Titre { text: "Playlists"; taille: 1.05 * Jetons.u; bottomPadding: 0.4 * Jetons.u }
         Rectangle {
@@ -104,23 +109,36 @@ Item {
     }
 
     Item {
-        anchors { left: colonnePlaylists.right; leftMargin: 2.2 * Jetons.u; right: parent.right; top: parent.top; bottom: parent.bottom }
+        anchors { left: colonnePlaylists.right; leftMargin: vuePlaylists.vide ? 0 : 2.2 * Jetons.u; right: parent.right; top: parent.top; bottom: parent.bottom }
         Titre { id: titrePlaylist; text: vuePlaylists.choisie ? vuePlaylists.nomChoisie : listePlaylists.count ? "Choisissez une playlist" : "Playlists"; taille: 2.6 * Jetons.u }
         Texte {
             id: aidePlaylists
             visible: !vuePlaylists.choisie && listePlaylists.count === 0
             anchors { top: titrePlaylist.bottom; topMargin: 0.8 * Jetons.u }
             width: Math.min(parent.width, 38 * Jetons.u); wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Jetons.texte2
-            text: "Une playlist range des titres de tous les rayons dans l'ordre que vous voulez. Donnez-lui un nom à gauche, puis ajoutez-y des titres par un clic droit sur une carte, ou en la glissant ici. Une playlist par règles se remplit toute seule : les films d'un genre, les titres jamais vus, les derniers ajoutés."
+            text: "Une playlist range des titres de tous les rayons dans l'ordre que vous voulez : on y ajoute un titre par un clic droit sur sa carte, ou en la glissant ici. Une playlist par règles se remplit toute seule : les films d'un genre, les titres jamais vus, les derniers ajoutés."
         }
         // Aucune playlist : l'écran garde son titre, la mire de service dit le reste.
         MireService {
             visible: aidePlaylists.visible
             anchors { left: parent.left; right: parent.right; top: aidePlaylists.bottom; bottom: parent.bottom; topMargin: 1.4 * Jetons.u; rightMargin: hote.marge; bottomMargin: 1.4 * Jetons.u }
             rang: Jetons.rayons.findIndex(r => r.cle === hote.vue)
-            titre: "Playlists"
-            phrase: "Aucune playlist pour l'instant."
-            Bouton { texte: "Créer une playlist"; principal: true; encre: hote.rayonCourant.encre; surEncre: hote.rayonCourant.surEncre; onClique: vuePlaylists.creer(false) }
+            titre: "Votre première playlist"
+            phrase: "Aucune playlist pour l'instant. Donnez-lui un nom, puis choisissez comment la remplir."
+            TextField {
+                id: nomDansLaMire
+                width: parent.width
+                height: 2.9 * Jetons.u
+                placeholderText: "Nom de la playlist"
+                font.family: Jetons.policeTexte
+                font.pixelSize: Jetons.u
+                color: Jetons.texte
+                leftPadding: 0.8 * Jetons.u
+                background: Rectangle { color: Jetons.surface; border.width: 1; border.color: nomDansLaMire.activeFocus ? Jetons.crete : Jetons.trait }
+                onAccepted: vuePlaylists.creer(false)
+            }
+            Bouton { texte: "Créer la playlist"; principal: true; encre: hote.rayonCourant.encre; surEncre: hote.rayonCourant.surEncre; onClique: vuePlaylists.creer(false) }
+            Bouton { texte: "Créer une playlist par règles"; onClique: vuePlaylists.creer(true) }
         }
         // La règle se lit comme une phrase ; chaque partie encadrée ouvre le menu de ses choix.
         Menu {

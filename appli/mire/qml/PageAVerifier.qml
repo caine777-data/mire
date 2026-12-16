@@ -67,7 +67,9 @@ Item {
                     id: fichier
                     anchors { left: parent.left; leftMargin: Jetons.u; verticalCenter: parent.verticalCenter }
                     width: 0.32 * parent.width
-                    Texte { width: parent.width; text: ligne.modelData.nom; graisse: 600; elide: Text.ElideMiddle }
+                    Texte { width: parent.width; text: ligne.modelData.nom; graisse: 600
+                        // Sur deux lignes avant d'être coupé : couper au milieu cachait l'année ou la version (audit designer 0.61, I10).
+                        wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
                     Texte { width: parent.width; text: Jetons.cheminNatif(ligne.modelData.dossier); color: Jetons.texte2; taille: 0.82 * Jetons.u; elide: Text.ElideMiddle }
                 }
                 Texte {

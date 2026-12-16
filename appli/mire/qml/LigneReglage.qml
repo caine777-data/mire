@@ -41,6 +41,8 @@ Item {
     Choix {
         id: choix
         x: ligne.empile ? textes.x : ligne.width - width
+        // Empilé (Canapé, colonne étroite), le choix a la largeur de la ligne et passe à la ligne au lieu de déborder.
+        width: ligne.empile ? ligne.width - textes.x : undefined
         y: ligne.empile ? textes.y + textes.height + ligne.ecartEmpile : (ligne.height - height) / 2
         options: ligne.options
         // « version » change à chaque écriture : la valeur affichée se relit alors d'elle-même.

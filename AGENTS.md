@@ -1668,3 +1668,16 @@ Tout se fait, par lots, maquette validée avant chaque lot à écran. Numéros :
 
 - `chaines.composer` : Jamais vus écarte les films de `hors_ordre_de_saga`, comme Ciné du soir. Contrôle dans `test_chaines.py`.
 - Prochaine étape : lot 8 du plan.
+
+## 0.64.0 (2026-12-16) : lot 8 des corrections, Guide, attente, Playlists vide, Réglages
+
+- Validé par Cédric sur planches avant/après (`etudes/lot8_0.64.0.jpg`, `lot8_0.64.0_divers.jpg`, non suivies).
+- **Guide** (`LeGuide.qml`, G-I7) : quand toutes les chaînes tiennent, les rangées se partagent la hauteur (deux rangées au plus de haut chacune) ; sinon la grille avance d'une rangée toutes les 4 s (`periodePasMs`, glissé de 600 ms), jamais une rangée coupée, attente aux deux bouts. Consigne selon le mode : « OK : regarder… » en Canapé, « Cliquez une chaîne pour la regarder · Échap : quitter » en Bureau.
+- **Attente du film du soir** (G-I8) : l'heure du film en grand (« 20 h 50 »), « Dans 3 minutes » dessous, l'heure courante en petit en haut à droite.
+- **Playlists vide** (G-I11) : pas de colonne ; la mire « Votre première playlist » porte le champ du nom, « Créer la playlist » et « Créer une playlist par règles ».
+- **Réglages** : section **Antenne** (rendez-vous du soir, heures Jeunesse, neige au zapping, animation d'ouverture), sortie de Lecture (C6). Un `Choix` empilé (Canapé) et « Ranger dans » passent à la ligne au lieu de déborder (I10). « Fichiers à vérifier » : nom sur deux lignes avant d'être coupé.
+- **Colonne** (`Rail.qml`, C3) : chevron sur les fondus quand il reste des entrées.
+- **Mire de réglage** (C7) : « Plus tard » n'est plus un bouton plein.
+- Vérifié : 35 essais conformes ; captures Bureau et Canapé de chaque écran, Guide photographié en plein défilement (aucune rangée coupée), « Fichiers à vérifier » avec un nom de 90 caractères, section Antenne en Canapé ; aucun avertissement QML.
+- NON VÉRIFIÉ : le défilement du Guide en mouvement réduit (pas de levier pour le forcer) ; le chevron à la souris.
+- Suite : lots 9 et 10 du plan ; D-I7 attend une compilation lancée par Cédric.

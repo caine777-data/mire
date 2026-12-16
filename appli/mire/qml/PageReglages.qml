@@ -21,7 +21,7 @@ Item {
     property var sortiesSon: []       // [{ v, t }] : les sorties audio du poste, relues à l'ouverture de « Image et son »
 
     readonly property var sections: [
-        { cle: "sources", nom: "Sources" }, { cle: "lecture", nom: "Lecture" }, { cle: "soustitres", nom: "Sous-titres" },
+        { cle: "sources", nom: "Sources" }, { cle: "lecture", nom: "Lecture" }, { cle: "antenne", nom: "Antenne" }, { cle: "soustitres", nom: "Sous-titres" },
         { cle: "image-son", nom: "Image et son" }, { cle: "telecommande", nom: "Télécommande" }, { cle: "famille", nom: "Famille" }, { cle: "bibliotheque", nom: "Bibliothèque" },
         { cle: "apropos", nom: "À propos" }
     ]
@@ -269,10 +269,13 @@ Item {
                 }
 
                 Rubrique { text: "Ajouter une source" }
+                // Le choix a une largeur : il passe à la ligne au lieu de sortir de la colonne en Canapé (audit designer 0.61, I10).
                 Row {
+                    width: parent.width
                     spacing: Jetons.u
-                    Texte { text: "Ranger dans"; anchors.verticalCenter: parent.verticalCenter }
-                    Choix { options: page.rayonsDeFichiers.map(r => ({ v: r, t: r })); valeur: page.rayonCible; onChoisi: v => page.rayonCible = v }
+                    Texte { id: rangerDans; text: "Ranger dans"; y: 0.6 * Jetons.u }
+                    Choix { width: parent.width - rangerDans.width - Jetons.u
+                        options: page.rayonsDeFichiers.map(r => ({ v: r, t: r })); valeur: page.rayonCible; onChoisi: v => page.rayonCible = v }
                 }
                 Item { width: 1; height: 0.8 * Jetons.u }
                 Row {
@@ -346,14 +349,20 @@ Item {
                 LigneReglage { titre: "Langue du son"; aide: "Quand le fichier a plusieurs pistes."; cle: "langue_son"; options: [{ v: "fr", t: "Français d'abord" }, { v: "fichier", t: "Celle du fichier" }] }
                 LigneReglage { titre: "Décodage"; aide: "La carte graphique soulage le processeur. Si une image s'affiche mal, passez au processeur."; cle: "decodage"
                     options: [{ v: "auto", t: "Automatique" }, { v: "processeur", t: "Processeur" }] }
-                Rubrique { text: "Chaînes" }
-                LigneReglage { titre: "Rendez-vous du soir"; aide: "Sur la chaîne Ciné du soir, un film que vous n'avez pas vu commence à cette heure. L'accueil l'annonce à partir de 18 h."; cle: "rendez_vous"
+            }
+
+            // ---------- Antenne ----------
+            // Ce qui touche aux chaînes et à l'habillage de télévision, sorti de Lecture (audit designer 0.61, C6).
+            Column {
+                visible: page.section === "antenne"
+                width: parent.width
+                Titre { text: "Antenne"; bottomPadding: 0.6 * Jetons.u }
+                LigneReglage { titre: "Rendez-vous du soir"; aide: "Sur la chaîne Ciné du soir, un film que vous n'avez pas vu commence à cette heure. L'accueil l'annonce à partir de 18\u00a0h."; cle: "rendez_vous"
                     options: [{ v: "20:50", t: "20 h 50" }, { v: "21:10", t: "21 h 10" }, { v: "", t: "Aucun" }] }
                 LigneReglage { titre: "Heures d'antenne de la chaîne Jeunesse"; aide: "En dehors, la chaîne annonce la fin des programmes. Ce n'est pas un verrou : les films restent dans la bibliothèque."; cle: "antenne_jeunesse"
                     options: [{ v: "", t: "Toute la journée" }, { v: "07:00-19:00", t: "7 h à 19 h" }, { v: "08:00-19:30", t: "8 h à 19 h 30" }, { v: "08:00-20:30", t: "8 h à 20 h 30" }] }
                 LigneReglage { titre: "Neige au zapping"; aide: "En changeant de chaîne, l'image décroche dans la neige et son souffle, comme sur un poste à tube."; cle: "neige_zapping"
                     options: [{ v: "oui", t: "Oui" }, { v: "non", t: "Non" }] }
-                Rubrique { text: "Au lancement" }
                 LigneReglage { titre: "Animation d'ouverture"; aide: "Les barres de la mire qui se replient au lancement. Vaut à partir du prochain lancement."; cle: "ouverture"
                     options: [{ v: "complete", t: "Complète" }, { v: "reduite", t: "Logo fixe" }, { v: "aucune", t: "Aucune" }] }
             }

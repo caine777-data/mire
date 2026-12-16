@@ -203,6 +203,27 @@ Rectangle {
                 GradientStop { position: 0; color: modelData.enBas ? fondEfface : fond }
                 GradientStop { position: 1; color: modelData.enBas ? fond : fondEfface }
             }
+            // Un chevron sur le fondu : seul, le fondu ne se remarquait pas quand la barre de la musique réduit la
+            // colonne (audit designer 0.61, C3).
+            Canvas {
+                id: chevron
+                readonly property bool versLeBas: parent.modelData.enBas
+                width: 1.1 * Jetons.u; height: 0.6 * Jetons.u
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: versLeBas ? parent.height - height - 0.3 * Jetons.u : 0.3 * Jetons.u
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.reset()
+                    ctx.strokeStyle = Jetons.texte2
+                    ctx.lineWidth = Math.max(1.5, 0.12 * Jetons.u)
+                    ctx.lineCap = "square"
+                    const marge = ctx.lineWidth
+                    ctx.beginPath()
+                    if (versLeBas) { ctx.moveTo(marge, marge); ctx.lineTo(width / 2, height - marge); ctx.lineTo(width - marge, marge) }
+                    else { ctx.moveTo(marge, height - marge); ctx.lineTo(width / 2, marge); ctx.lineTo(width - marge, height - marge) }
+                    ctx.stroke()
+                }
+            }
         }
     }
     // Réglages : en bas du rail, carré au filet (ce n'est pas un rayon, il n'a pas d'encre).

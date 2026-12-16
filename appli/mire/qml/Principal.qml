@@ -1747,6 +1747,11 @@ ApplicationWindow {
             text: (fenetre.attente.chaine || "") + " · " + (fenetre.attente.nom || "")
             color: Jetons.crete
         }
+        Column {
+            anchors { right: parent.right; top: parent.top; margins: fenetre.marge }
+            Titre { anchors.right: parent.right; taille: 2.2 * Jetons.u; graisse: 800; color: Jetons.crete; font.features: ({ "tnum": 1 })
+                text: Jetons.heureCourte(ecranAttente.minute); Accessible.ignored: true }
+        }
         Rectangle {
             id: cartoucheAttente
             anchors.horizontalCenter: parent.horizontalCenter
@@ -1778,16 +1783,18 @@ ApplicationWindow {
                 readonly property int cote: ecranAttente.aFiche ? Text.AlignLeft : Text.AlignHCenter
                 anchors { left: affiche.visible ? affiche.right : parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 2 * Jetons.u }
                 spacing: 0.7 * Jetons.u
-                Titre {
-                    width: parent.width; horizontalAlignment: textesAttente.cote
-                    taille: 0.78 * Jetons.u; graisse: 600; color: Jetons.texte2
-                    text: ecranAttente.reste < 1 ? "DANS MOINS D'UNE MINUTE" : "DANS " + Math.ceil(ecranAttente.reste) + (Math.ceil(ecranAttente.reste) > 1 ? " MINUTES" : " MINUTE")
-                }
+                // En grand, l'heure du film et non l'heure qu'il est : « 20:47 » se lisait comme l'heure de début
+                // (audit designer 0.61, I8). L'heure courante est en petit, en haut à droite.
                 Titre {
                     width: parent.width; horizontalAlignment: textesAttente.cote
                     taille: (ecranAttente.aFiche ? 0.8 : 1) * ecranAttente.tailleHorloge; graisse: 800; color: Jetons.crete; font.features: ({ "tnum": 1 })
-                    text: Jetons.heureCourte(ecranAttente.minute)
+                    text: Jetons.heureDite(fenetre.attente.fin || 0)
                     Accessible.ignored: true
+                }
+                Titre {
+                    width: parent.width; horizontalAlignment: textesAttente.cote
+                    taille: 1.1 * Jetons.u; graisse: 600; color: Jetons.texte2
+                    text: ecranAttente.reste < 1 ? "Dans moins d'une minute" : "Dans " + Math.ceil(ecranAttente.reste) + (Math.ceil(ecranAttente.reste) > 1 ? " minutes" : " minute")
                 }
                 Titre { width: parent.width; horizontalAlignment: textesAttente.cote; elide: Text.ElideRight; taille: 1.6 * Jetons.u; color: Jetons.crete; text: fenetre.attente.titre || "" }
                 Texte {

@@ -300,8 +300,9 @@ Rectangle {
                 Bouton { visible: mire.etape > 0; texte: "Précédent"; onClique: mire.aller(mire.etape - 1) }
                 Bouton {
                     id: suite
-                    principal: true
                     // « Plus tard » tant que l'étape n'a rien réglé : on voit qu'on a le droit de passer.
+                    // Il n'est alors pas plein : en blanc de crête, il se confondait avec le focus (audit designer 0.61, C7).
+                    principal: texte !== "Plus tard"
                     texte: mire.etape === mire.nombreEtapes - 1 ? "Ouvrir Mire"
                          : mire.etape === 1 && mire.sourcesDe("Films").length === 0 ? "Plus tard"
                          : mire.etape === 2 && mire.sources.every(s => s.rayon === "Films") ? "Plus tard"
