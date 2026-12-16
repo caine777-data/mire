@@ -26,7 +26,8 @@ Item {
     readonly property bool surprise: Jetons.episodesFlous && rayon === "Séries" && genre === "video" && !vu && avance === 0
     readonly property int flouMax: 48
     // Films, épisodes et séries entières se montrent en affiche (2/3) ; musique et radios en carré.
-    readonly property bool enAffiche: genre === "video" || genre === "serie"
+    readonly property bool enAffiche: genre === "video" || genre === "serie" || genre === "saga"
+    readonly property bool estSaga: genre === "saga"
     readonly property real partMiniMire: 0.4       // part de la case occupée par la mini-mire d'un morceau sans pochette
     readonly property real opaciteMiniMire: 0.35   // atténuée : elle habille la case, elle ne nomme aucun rayon
     property real largeur: 10 * Jetons.u
@@ -44,6 +45,17 @@ Item {
     z: scale > 1 ? 2 : 0
     Behavior on scale { enabled: !application.mouvementReduit; NumberAnimation { duration: 120 } }
 
+    // Une saga se montre comme une pile d'affiches : deux tranches dépassent au-dessus de la première.
+    Repeater {
+        model: carte.estSaga ? 2 : 0
+        Rectangle {
+            required property int index
+            readonly property real retrait: (index + 1) * 0.45 * Jetons.u
+            x: retrait; y: jaquette.y - (index + 1) * 0.3 * Jetons.u
+            width: carte.width - 2 * retrait; height: 0.3 * Jetons.u
+            color: index === 0 ? Jetons.texte2 : Jetons.trait
+        }
+    }
     Rectangle {
         id: jaquette
         y: Math.max(0, carte.hauteurCase - height)
@@ -103,6 +115,14 @@ Item {
             wrapMode: Text.WordWrap
             maximumLineCount: 4
             taille: 0.95 * Jetons.u
+        }
+        // Bandeau clair : la carte ouvre une saga, pas un film.
+        Rectangle {
+            visible: carte.estSaga
+            anchors { top: parent.top; left: parent.left }
+            width: motSaga.implicitWidth + 0.9 * Jetons.u; height: 1.5 * Jetons.u
+            color: Jetons.crete
+            Texte { id: motSaga; anchors.centerIn: parent; text: "SAGA"; color: Jetons.fond; taille: 0.75 * Jetons.u; graisse: 700; font.letterSpacing: 0.08 * Jetons.u }
         }
         Rectangle {
             visible: carte.vu
@@ -168,7 +188,7 @@ Item {
         id: glisser
         // Une série entière ne va pas dans une playlist : la déposer créait une playlist vide.
         // Ni en profil enfant : glisser vers une playlist contournerait le menu, qui ne l'offre plus.
-        enabled: !carte.chemin.startsWith("serie:") && !Jetons.lectureSeule
+        enabled: !carte.chemin.startsWith("serie:") && !carte.estSaga && !Jetons.lectureSeule
         target: null
         onActiveChanged: {
             if (active) carte.grabToImage(resultat => carte.Drag.imageSource = resultat.url, Qt.size(carte.width / 2, carte.height / 2))

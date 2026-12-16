@@ -301,3 +301,52 @@ def series_a_reunir(episodes: list[tuple[str, str]]) -> dict[str, str]:
             if nom != retenu:
                 changements.update(dict.fromkeys(chemins, retenu))
     return changements
+
+
+# --- Versions d'un même film : ce que le nom du fichier dit de son montage et de sa définition ---
+
+# (motif, nom affiché). « DC » ne compte qu'en majuscules et après un séparateur : en tête, c'est un titre (« DC Showcase »).
+# Les mots anglais seuls (« extended », « theatrical »...) ne comptent qu'après un séparateur, pour la même raison.
+_NOMS_EDITIONS = tuple((re.compile(motif, drapeaux), nom) for motif, drapeaux, nom in (
+    (r"director[ ._']*s?[ ._]*cut", re.I, "Director's Cut"),
+    (r"(?<=[ ._(\[-])DC(?![A-Za-z\d])", 0, "Director's Cut"),
+    (r"final[ ._]cut", re.I, "Final Cut"),
+    (r"ultimate[ ._](?:cut|edition)", re.I, "Ultimate Cut"),
+    (r"version[ ._]longue|(?<=[ ._(\[-])extended(?![A-Za-z])", re.I, "Version longue"),
+    (r"version[ ._]courte", re.I, "Version courte"),
+    (r"version[ ._]cin[ée]ma|(?<=[ ._(\[-])theatrical(?![A-Za-z])", re.I, "Version cinéma"),
+    (r"version[ ._]int[ée]grale", re.I, "Version intégrale"),
+    (r"version[ ._]restaur[ée]e|(?<=[ ._(\[-])remaster(?:ed|is[ée]e?)?(?![A-Za-z])", re.I, "Version restaurée"),
+    (r"original[ ._]version", re.I, "Version d'origine"),
+    (r"(?<=[ ._(\[-])unrated(?![A-Za-z])", re.I, "Version non censurée"),
+))
+# (motif, nom affiché, hauteur en lignes) de la plus fine à la plus grossière : la première trouvée l'emporte.
+_DEFINITIONS = tuple((re.compile(rf"(?<![A-Za-z\d])(?:{motif})(?![A-Za-z\d])", re.I), nom, hauteur) for motif, nom, hauteur in (
+    (r"2160[pi]?|4k|uhd", "4K", 2160),
+    (r"1080[pi]", "1080p", 1080),
+    (r"720p", "720p", 720),
+    (r"576[pi]|480[pi]|dvdrip", "SD", 576),
+))
+# « CD1 », « Disc 2 » : comme « Partie 1 », le film est en plusieurs fichiers, ce ne sont pas des versions.
+_DISQUE = re.compile(r"(?<![A-Za-z\d])(?:cd|dis[ck]|dvd)[ ._-]?\d(?!\d)", re.I)
+
+
+def edition_de(nom_fichier: str) -> str:
+    """Le montage annoncé par le nom du fichier (« Director's Cut », « Version longue »), ou "" s'il n'en dit rien."""
+    for motif, nom in _NOMS_EDITIONS:
+        if motif.search(nom_fichier):
+            return nom
+    return ""
+
+
+def definition_de(nom_fichier: str) -> tuple[str, int]:
+    """La définition annoncée par le nom du fichier : (« 4K », 2160), ou ("", 0) s'il n'en dit rien."""
+    for motif, nom, hauteur in _DEFINITIONS:
+        if motif.search(nom_fichier):
+            return nom, hauteur
+    return "", 0
+
+
+def est_une_partie(nom_fichier: str) -> bool:
+    """Vrai pour un morceau de film (« Partie 1 », « CD2 ») : deux parties ne sont pas deux versions."""
+    return bool(_PARTIE.search(nom_fichier) or _DISQUE.search(nom_fichier))

@@ -152,6 +152,20 @@ ApplicationWindow {
     // Ce que l'en-tête de la série ouverte affiche (voir bibliotheque.ficheSerie) ; relu quand une fiche en ligne arrive.
     property var serieDecrite: ({})
     onSerieOuverteChanged: serieDecrite = serieOuverte ? bibliotheque.ficheSerie(serieOuverte) : ({})
+    // Saga dont on regarde les films, dans un rayon de films (identifiant TMDB ; 0 : aucune). Le rayon reste le même.
+    property int sagaOuverte: 0
+    property int rangSagaOuverte: 0      // place de sa carte dans le rayon : Retour y ramène le focus
+    // Ce que l'en-tête de la saga ouverte affiche (voir bibliotheque.ficheSaga) ; relu quand un film change d'état.
+    property var sagaDecrite: ({})
+    onSagaOuverteChanged: sagaDecrite = sagaOuverte ? bibliotheque.ficheSaga(sagaOuverte) : ({})
+    function fermerSaga() {
+        const rang = rangSagaOuverte
+        aller(vue)
+        // La grille se recharge : la carte de la saga n'est sélectionnable qu'au tour suivant.
+        Qt.callLater(() => { pageRayon.grille.currentIndex = Math.min(rang, pageRayon.grille.count - 1); if (Jetons.canape) entrerContenu() })
+    }
+    // Lit la saga ouverte à partir du premier film pas encore vu ; les suivants s'enchaînent.
+    function lireSaga() { lire(bibliotheque.cheminsRayon(), sagaDecrite.rangSuivant || 0) }
     property string ficheOuverte: ""     // chemin du film dont on regarde la page (voir FicheTitre.qml)
     property int fichesRestantes: fiches.restant()      // fiches en ligne encore à chercher (voir fiches.py)
     property int rangFiche: 0            // sa place dans le rayon, pour que la lecture enchaîne sur les suivants
@@ -164,6 +178,7 @@ ApplicationWindow {
         vue = cle
         attente = ({})
         serieOuverte = ""
+        sagaOuverte = 0
         ficheOuverte = ""
         sansFicheOuverte = false
         if (vueRayon) bibliotheque.montrerRayon(cle)
@@ -596,6 +611,12 @@ ApplicationWindow {
             // Télécommande : le focus se pose sur le premier épisode de la grille qui vient de se recharger.
             if (Jetons.canape) Qt.callLater(entrerContenu)
         }
+        // Une saga : ses films, dans l'ordre de sortie, à la place du rayon.
+        else if (chemin.startsWith("saga:")) {
+            rangSagaOuverte = Math.max(0, rang)
+            sagaOuverte = parseInt(chemin.slice(5)); bibliotheque.montrerSaga(sagaOuverte)
+            Qt.callLater(() => { pageRayon.grille.positionViewAtBeginning(); if (Jetons.canape) entrerContenu() })
+        }
         // Une station maison : ses morceaux, mêlés à chaque ouverture, lus d'une traite.
         else if (chemin.startsWith("station:")) lire(bibliotheque.cheminsStation(chemin), 0)
         // À la racine du rayon Séries, la grille mêle séries et vidéos isolées : on lit le titre seul.
@@ -755,12 +776,17 @@ ApplicationWindow {
     }
 
     // Le bouton de l'en-tête d'une série. Hors série, l'en-tête existe encore, replié : son bouton prendrait le focus sans se voir.
-    function boutonSerie() { return serieOuverte !== "" && pageRayon.grille.headerItem ? pageRayon.grille.headerItem.boutonAutreSerie : null }
+    function boutonSerie() {
+        const enTete = pageRayon.grille.headerItem
+        if (!enTete) return null
+        return serieOuverte !== "" ? enTete.boutonAutreSerie : sagaOuverte ? enTete.boutonLireSaga : null
+    }
     function remonter() {
         // Un cran à la fois : de la page d'une série à la liste des séries, puis du contenu à la colonne.
         // La grille se recharge : la première carte n'est sélectionnable qu'au tour suivant.
         // On retrouve la série que l'on vient de quitter, pas la première de la liste.
         if (serieOuverte) { aller("Séries"); Qt.callLater(() => { pageRayon.grille.currentIndex = Math.min(rangSerieOuverte, pageRayon.grille.count - 1); entrerContenu() }) }
+        else if (sagaOuverte) fermerSaga()
         else focusRail()
     }
 
@@ -914,6 +940,9 @@ ApplicationWindow {
         Jetons.episodesFlous = reglages.valeur("episodes_flous") === "oui" } }
     Connections { target: reglages; function onRegle(cle) { if (cle === "episodes_flous" || cle === "") Jetons.episodesFlous = reglages.valeur("episodes_flous") === "oui" } }
     Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && (!fenetre.videoOuverte && fenetre.sansFicheOuverte); onActivated: fenetre.sansFicheOuverte = false }
+    // Au bureau, Échap referme la page d'une saga et rend le rayon (en Canapé, c'est « remonter » qui s'en charge).
+    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && !fenetre.voileOuvert && !Jetons.canape && !fenetre.videoOuverte && fenetre.sagaOuverte !== 0
+                   && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible; onActivated: fenetre.fermerSaga() }
     // Volet ouvert, les flèches gardent leur rôle habituel : on doit pouvoir parcourir ses réglages.
     Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible && !fenetre.telecommandeSurBarre; onActivated: fenetre.zapper(1) }
     // Page précédente et page suivante : les touches « chaîne + / − » des télécommandes. Elles valent aussi pour la
@@ -1047,6 +1076,8 @@ ApplicationWindow {
                 onLire: { const liste = bibliotheque.cheminsRayon(), rang = liste.indexOf(fenetre.ficheOuverte)
                     if (rang >= 0) fenetre.lire(liste, rang); else fenetre.lire([fenetre.ficheOuverte], 0) }
                 onOuvrir: chemin => fenetre.ficheOuverte = chemin
+                // La version retenue prend la place de l'autre dans le rayon : la page suit.
+                onVersionChoisie: chemin => { bibliotheque.choisirVersion(chemin); fenetre.ficheOuverte = chemin }
                 onLireBonus: chemin => fenetre.lire([chemin], 0)
                 onFermer: fenetre.fermerFiche()
                 onMenu: { menuCarte.chemin = fenetre.ficheOuverte; menuCarte.popup() }
@@ -1656,6 +1687,8 @@ ApplicationWindow {
     }
     Timer { interval: 4500; running: essai.volet; onTriggered: voletReglages.visible = true }
     Timer { interval: 3500; running: essai.chaine > 0; onTriggered: fenetre.ouvrirChaine(essai.chaine, -1) }
+    // Essai : ouvre la page d'une saga du rayon affiché.
+    Timer { interval: 3500; running: essai.saga > 0; onTriggered: fenetre.ouvrirCarte("saga:" + essai.saga, 0) }
     // Essai : ouvre la page du premier film du rayon ; à 2, ouvre aussi « Ce n'est pas le bon film ».
     Timer { interval: 3500; running: essai.fiche > 0; onTriggered: {
         if (essai.fiche === 3) { fenetre.sansFicheOuverte = true; return }      // 3 : la page « Sans fiche »

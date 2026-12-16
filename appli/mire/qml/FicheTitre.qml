@@ -12,6 +12,8 @@ Item {
     signal menu()
     signal ouvrir(string chemin)         // un titre lié a été choisi : la fenêtre ouvre sa page
     signal lireBonus(string chemin)      // un bonus du film a été choisi : la fenêtre le lit seul
+    signal versionChoisie(string chemin) // une autre version du film a été retenue : la fenêtre la range et rouvre la page
+    property var versions: []            // ce que rend bibliotheque.versionsDe ; vide pour un film qui n'en a qu'une
     property var bonus: []               // ce que rend bibliotheque.bonusDe : [{ chemin, titre, duree }]
     property var lies: ({ titre: "", cartes: [] })   // ce que rend bibliotheque.titresLies
 
@@ -35,6 +37,7 @@ Item {
         f = chemin ? bibliotheque.fiche(chemin) : ({})
         lies = chemin ? bibliotheque.titresLies(chemin) : ({ titre: "", cartes: [] })
         bonus = chemin ? bibliotheque.bonusDe(chemin) : []
+        versions = chemin ? bibliotheque.versionsDe(chemin) : []
         enLigne = Jetons.aFiches(f.rayon) && fiches.actives()
     }
     function ouvrirChoix() {
@@ -149,6 +152,27 @@ Item {
                         columnSpacing: 1.2 * Jetons.u
                         rowSpacing: 0.7 * Jetons.u
                         width: parent.width
+                        // --- Versions du film : celle qui est lue, et de quoi en retenir une autre ---
+                        Texte { visible: page.versions.length > 0; color: Jetons.texte2; text: "Version"; height: 2.9 * Jetons.u; verticalAlignment: Text.AlignVCenter }
+                        Flow {
+                            visible: page.versions.length > 0
+                            width: parent.width - 11 * Jetons.u
+                            spacing: 0.6 * Jetons.u
+                            Repeater {
+                                model: page.versions
+                                Bouton {
+                                    required property var modelData
+                                    // Montage, durée, définition, poids : ce qui permet de choisir. Sans rien de tout cela, le nom du fichier.
+                                    readonly property string detail: [modelData.edition, modelData.duree > 0 ? Jetons.duree(modelData.duree) : "",
+                                                                      modelData.definition, modelData.poids].filter(Boolean).join(" · ") || modelData.fichier
+                                    principal: modelData.choisie
+                                    largeurMax: parent.width
+                                    texte: detail
+                                    Accessible.name: detail + (modelData.choisie ? ", version lue" : "")
+                                    onClique: if (!modelData.choisie) page.versionChoisie(modelData.chemin)
+                                }
+                            }
+                        }
                         Texte { color: Jetons.texte2; text: "Emplacement" }
                         // Le nom du dossier suffit à s'y retrouver ; le chemin entier, coupé au milieu, ne se lisait pas.
                         Texte {

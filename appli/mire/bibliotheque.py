@@ -24,7 +24,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 
-from mire import bonus, categories, ecoute_fond, etiquettes, generiques, morceaux, profils, regles, sauvegarde, sonde, stations
+from mire import bonus, categories, ecoute_fond, etiquettes, generiques, morceaux, profils, regles, sagas, sauvegarde, sonde, stations
 from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
@@ -46,6 +46,9 @@ RAYON_PERSO = "Vidéos perso"
 # Les rayons qui reçoivent des fiches de film : Films et les catégories personnelles (voir categories.py),
 # c'est-à-dire tout rayon qui n'est pas l'un de ces trois-là.
 A_FICHES_DE_FILM = "rayon NOT IN ('Séries', 'Vidéos perso', 'Musique')"
+RAYONS_SANS_FILM = ("Séries", "Vidéos perso", "Musique")     # les mêmes, pour décider hors d'une requête
+# Pour trier comme COLLATE NOCASE de SQLite, qui ne rapproche de leur majuscule que les lettres sans accent.
+MAJUSCULES_ASCII = str.maketrans("abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 # Filtres d'un rayon. Les genres sont rangés « A, B » : on encadre la liste pour ne trouver que le genre entier.
 FILTRE_GENRE = "(', ' || genres || ', ') LIKE ?"
 ANNEES_PAR_DECENNIE = 10
@@ -158,6 +161,14 @@ COLONNES_AJOUTEES = {
     "artiste": "TEXT NOT NULL DEFAULT ''", "album": "TEXT NOT NULL DEFAULT ''", "piste": "INTEGER NOT NULL DEFAULT 0",
     # Nombre de fois où le titre a été lu jusqu'au bout : c'est ce que comptent les stations maison (voir stations.py).
     "lectures": "INTEGER NOT NULL DEFAULT 0",
+    # Saga du film (collection TMDB, voir sagas.py). NULL : pas encore demandée ; 0 : demandée, le film n'en a pas.
+    "saga_id": "INTEGER", "saga": "TEXT NOT NULL DEFAULT ''",
+    # Date de sortie du film (« 1979-05-25 », donnée par TMDB) : elle range les films d'une saga.
+    "sortie": "TEXT NOT NULL DEFAULT ''",
+    # Versions d'un film (voir sagas.py). « version_de » : chemin de la version principale, vide pour elle et pour un
+    # film ordinaire. « version_choisie » : 1 sur celle que l'utilisateur a choisie. « versions » : sur la principale,
+    # le nombre de versions (0 pour un film ordinaire).
+    "version_de": "TEXT NOT NULL DEFAULT ''", "version_choisie": "INTEGER NOT NULL DEFAULT 0", "versions": "INTEGER NOT NULL DEFAULT 0",
 }
 # Les titres dont le fichier est là : c'est ce que montrent les rayons, la recherche, les chaînes et les playlists.
 # La recherche trouve aussi par étiquette : « mamie » ramène les vidéos qui portent ce mot.
@@ -166,9 +177,14 @@ PAR_ETIQUETTE = " OR chemin IN (SELECT chemin FROM etiquettes WHERE retiree = 0 
 # (« 20 000 lieues sous les mers ») ; le titre lu dans le nom du fichier reste dans la table, sous « titre_fichier » ici.
 # La liste des colonnes est écrite au lancement (voir _refaire_vues) : la vue doit connaître celles ajoutées depuis.
 VUE_LISIBLES = ("CREATE VIEW lisibles AS SELECT {colonnes}, CASE WHEN titre_fiche != '' THEN titre_fiche ELSE titre END AS titre, "
-                "titre AS titre_fichier FROM medias")
-# Sans les bonus : ils se montrent sur la page de leur film, nulle part ailleurs.
-VUE_PRESENTS = "CREATE VIEW presents AS SELECT * FROM lisibles WHERE absent_depuis = 0 AND bonus_de = ''"
+                "titre AS titre_fichier, "
+                # Un film en plusieurs versions le dit sous son titre, partout où sa carte se montre.
+                "CASE WHEN versions > 1 THEN sous_titre || ' · ' || versions || ' versions' ELSE sous_titre END AS sous_titre FROM medias")
+# Colonnes que la vue « lisibles » réécrit : elles ne sont pas reprises telles quelles de la table.
+COLONNES_REECRITES = ("titre", "sous_titre")
+# Sans les bonus : ils se montrent sur la page de leur film, nulle part ailleurs. Sans les versions non retenues
+# d'un film non plus : une seule carte par film, les autres se choisissent sur sa page.
+VUE_PRESENTS = "CREATE VIEW presents AS SELECT * FROM lisibles WHERE absent_depuis = 0 AND bonus_de = '' AND version_de = ''"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS dossiers (chemin TEXT PRIMARY KEY, rayon TEXT NOT NULL);
@@ -427,6 +443,7 @@ class Bibliotheque(QObject):
         self._rayon_affiche = ""
         self._filtres = dict(SANS_FILTRE)
         self._serie_ouverte = ""
+        self._saga_ouverte = 0          # identifiant TMDB de la saga dont on regarde les films (0 : aucune)
         self.accueil_sans_vus = False   # réglable : voir regler_accueil_sans_vus
         self.part_vu = PART_VU      # réglable : part du titre à partir de laquelle il compte comme vu
         self._recherche = ""
@@ -479,6 +496,8 @@ class Bibliotheque(QObject):
         self._reprendre_donnees()
         # Une bibliothèque rangée avant la colonne « bonus_de » y reçoit ses bonus dès ce lancement.
         self._rattacher_bonus()
+        # Deux fichiers du même film, rangés avant que Mire ne les réunisse, ne font plus qu'une carte dès ce lancement.
+        self._reunir_versions()
         # Une playlist née avant la synchronisation reçoit son nom universel et une date.
         for ligne in self._base.execute("SELECT id FROM playlists WHERE cle = ''").fetchall():
             self._base.execute("UPDATE playlists SET cle = ?, modifie = ? WHERE id = ?", (uuid.uuid4().hex, time.time(), ligne["id"]))
@@ -548,7 +567,7 @@ class Bibliotheque(QObject):
         """Les vues sont refaites à chaque lancement : elles doivent connaître les colonnes ajoutées depuis leur création."""
         self._base.execute("DROP VIEW IF EXISTS presents")
         self._base.execute("DROP VIEW IF EXISTS lisibles")
-        colonnes = ", ".join(c["name"] for c in self._base.execute("PRAGMA table_info(medias)") if c["name"] != "titre")
+        colonnes = ", ".join(c["name"] for c in self._base.execute("PRAGMA table_info(medias)") if c["name"] not in COLONNES_REECRITES)
         self._base.execute(VUE_LISIBLES.format(colonnes=colonnes))
         # Un profil enfant ne voit que les rayons cochés (voir profils.py) : c'est ici que cela se décide, pour que
         # les rayons, la recherche, l'accueil, les chaînes et le téléphone soient tous restreints d'un coup.
@@ -688,6 +707,8 @@ class Bibliotheque(QObject):
             self._file_sondes.put(fiche["chemin"])
         self._rattacher_bonus()
         self._reunir_series()
+        # Après le suivi des fichiers : une version disparue rend sa place à celle qui reste.
+        self._reunir_versions()
         self._base.commit()
         self._recharger()
         self.parcoursFini.emit(dossier, len(fiches))
@@ -883,6 +904,8 @@ class Bibliotheque(QObject):
         self._base.execute("DELETE FROM ecoutes WHERE chemin NOT IN (SELECT chemin FROM medias)")
         self._base.execute("DELETE FROM extraits WHERE chemin NOT IN (SELECT chemin FROM medias)")
         self._base.execute("DELETE FROM dossiers WHERE chemin = ?", (dossier,))
+        # La version principale d'un film était peut-être dans ce dossier : celles qui restent ailleurs reparaissent.
+        self._reunir_versions()
         self._introuvables.pop(dossier, None)
         self._base.commit()
         self._recharger()
@@ -1100,7 +1123,7 @@ class Bibliotheque(QObject):
             self._recharger()
             self.ficheNotee.emit()
             return
-        ligne = self._base.execute("SELECT affiche, vignette, titre FROM medias WHERE chemin = ?", (cible,)).fetchone()
+        ligne = self._base.execute("SELECT affiche, vignette, titre, fiche_id FROM medias WHERE chemin = ?", (cible,)).fetchone()
         if ligne is None:
             return
         image = ligne["vignette"]
@@ -1114,11 +1137,176 @@ class Bibliotheque(QObject):
         # Une fiche sans titre garde celui du fichier : la colonne n'est jamais vide quand la fiche est là, ce qui
         # évite de la redemander à chaque lancement (voir sans_fiche).
         titre_fiche = (fiche.get("titre") or ligne["titre"]) if etat in (FICHE_TROUVEE, FICHE_CHOISIE) else ""
+        # Saga : celle de la fiche. Une fiche trouvée qui n'en dit rien la laisse « pas encore demandée » (voir sans_saga) ;
+        # sans fiche, le film n'est d'aucune saga.
+        a_une_fiche = etat in (FICHE_TROUVEE, FICHE_CHOISIE)
+        saga_id = fiche.get("saga_id") if a_une_fiche else 0
         self._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, vignette = ?, "
-                           "realisateur = ?, titre_fiche = ? WHERE chemin = ?", (*valeurs, image, fiche.get("realisateur", ""), titre_fiche, cible))
+                           "realisateur = ?, titre_fiche = ?, saga_id = ?, saga = ?, sortie = ? WHERE chemin = ?",
+                           (*valeurs, image, fiche.get("realisateur", ""), titre_fiche, saga_id,
+                            fiche.get("saga", "") if a_une_fiche else "", fiche.get("sortie", "") if a_une_fiche else "", cible))
+        # Cette fiche est peut-être celle d'un film déjà rangé (deux versions), ou ne l'est plus (fiche corrigée).
+        cartes_changees = self._reunir_versions((ligne["fiche_id"], fiche.get("identifiant", 0)))
         self._valider_bientot()
-        self._rafraichir_media(cible)
+        if cartes_changees or (saga_id and saga_id in self._sagas_montrees()):
+            self._recharger()
+        else:
+            self._rafraichir_media(cible)
         self.ficheNotee.emit()
+
+    def sans_saga(self) -> list[tuple[str, int]]:
+        """Les films qui ont une fiche mais dont la saga n'a jamais été demandée : (chemin, identifiant TMDB).
+
+        Ce sont les fiches rangées avant que Mire ne garde les sagas ; les nouvelles la reçoivent avec la fiche.
+        """
+        films = self._base.execute(f"SELECT chemin, fiche_id FROM presents WHERE {A_FICHES_DE_FILM} AND fiche_id > 0 "
+                                   f"AND fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND saga_id IS NULL")
+        return [(f["chemin"], f["fiche_id"]) for f in films]
+
+    def noter_saga(self, chemin: str, saga: dict) -> None:
+        """Range la saga d'un film et sa date de sortie (voir fiches.saga_de) ; « saga_id » nul : il n'en a pas."""
+        self._base.execute("UPDATE medias SET saga_id = ?, saga = ?, sortie = ? WHERE chemin = ?",
+                           (saga.get("saga_id", 0), saga.get("saga", ""), saga.get("sortie", ""), chemin))
+        self._valider_bientot()
+        if saga.get("saga_id") in self._sagas_montrees():
+            self._recharger()
+        self.ficheNotee.emit()
+
+    # --- Versions d'un film et sagas (voir sagas.py) ---
+
+    def _reunir_versions(self, fiches_tmdb: tuple[int, ...] = ()) -> bool:
+        """Réunit les fichiers d'un même film (même fiche TMDB, même rayon) : un seul garde sa carte.
+
+        Refait à chaque passage, pour ces fiches ou pour toutes : un fichier disparu, une fiche corrigée ou une
+        version choisie changent la donne. « Vu » vaut pour le film entier. Une playlist qui tenait une version
+        maintenant masquée suit la version principale. Rend vrai si une carte est apparue ou a disparu.
+        """
+        cible = f" AND fiche_id IN ({', '.join('?' * len(fiches_tmdb))})" if fiches_tmdb else ""
+        avant = {ligne["chemin"]: (ligne["version_de"], ligne["versions"]) for ligne in self._base.execute(
+            f"SELECT chemin, version_de, versions FROM medias WHERE (version_de != '' OR versions > 0){cible}", fiches_tmdb)}
+        groupes: dict[tuple[int, str], list[dict]] = {}
+        for film in self._base.execute(
+                f"SELECT chemin, fiche_id, rayon, taille, vu, version_choisie AS choisie FROM medias WHERE {A_FICHES_DE_FILM} "
+                f"AND fiche_id > 0 AND fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND absent_depuis = 0 AND bonus_de = ''{cible}",
+                fiches_tmdb):
+            if sagas.peut_etre_une_version(film["chemin"]):
+                groupes.setdefault((film["fiche_id"], film["rayon"]), []).append(dict(film))
+        apres: dict[str, tuple[str, int]] = {}
+        for versions in groupes.values():
+            if len(versions) < 2:
+                continue
+            principale = sagas.principale(versions)
+            vu = max(version["vu"] for version in versions)
+            for version in versions:
+                est_principale = version["chemin"] == principale
+                apres[version["chemin"]] = ("" if est_principale else principale, len(versions) if est_principale else 0)
+                self._base.execute("UPDATE medias SET version_de = ?, versions = ?, vu = MAX(vu, ?) WHERE chemin = ?",
+                                   (*apres[version["chemin"]], vu, version["chemin"]))
+                if not est_principale:
+                    self._base.execute("UPDATE elements SET chemin = ? WHERE chemin = ?", (principale, version["chemin"]))
+        for chemin in avant.keys() - apres.keys():
+            self._base.execute("UPDATE medias SET version_de = '', versions = 0 WHERE chemin = ?", (chemin,))
+        return avant != apres
+
+    @Slot(str, result="QVariantList")
+    def versionsDe(self, chemin: str) -> list[dict]:
+        """Les versions de ce film, pour sa page : [{ chemin, edition, definition, poids, fichier, duree, choisie }].
+
+        Vide pour un film qui n'en a qu'une. La version lue (« choisie ») vient d'abord.
+        """
+        film = self._base.execute("SELECT version_de FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        if film is None:
+            return []
+        principale = film["version_de"] or chemin
+        versions = [{"chemin": v["chemin"], "duree": v["duree"], "choisie": v["chemin"] == principale,
+                     **sagas.decrire_version(v["chemin"], v["taille"])}
+                    for v in self._base.execute("SELECT chemin, duree, taille FROM medias WHERE (chemin = ? OR version_de = ?) "
+                                                "AND absent_depuis = 0", (principale, principale))]
+        if len(versions) < 2:
+            return []
+        return sorted(versions, key=lambda v: (not v["choisie"], v["fichier"].casefold()))
+
+    @Slot(str)
+    def choisirVersion(self, chemin: str) -> None:
+        """Retient cette version du film : c'est elle que « Lire » lance désormais, et sa carte qui se montre."""
+        film = self._base.execute("SELECT fiche_id, rayon FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        if film is None or not film["fiche_id"]:
+            return
+        self._base.execute("UPDATE medias SET version_choisie = (chemin = ?) WHERE fiche_id = ? AND rayon = ?",
+                           (chemin, film["fiche_id"], film["rayon"]))
+        self._reunir_versions((film["fiche_id"],))
+        self._base.commit()
+        self._recharger()
+        self._charger_playlists()
+
+    def _sagas_montrees(self) -> set[int]:
+        """Les sagas qui ont leur carte : celles dont on possède au moins deux films."""
+        return {ligne["saga_id"] for ligne in self._base.execute(
+            f"SELECT saga_id FROM presents WHERE saga_id > 0 AND {A_FICHES_DE_FILM} GROUP BY saga_id HAVING COUNT(*) >= ?", (sagas.FILMS_MIN,))}
+
+    def _films_de_saga(self, saga_id: int) -> list[sqlite3.Row]:
+        """Les films possédés de cette saga, dans l'ordre de leur sortie."""
+        films = self._base.execute(f"SELECT {', '.join(COLONNES)}, saga, sortie, annee, lu_le, versions FROM presents "
+                                   f"WHERE saga_id = ? AND {A_FICHES_DE_FILM}", (saga_id,)).fetchall()
+        return sorted(films, key=sagas.cle_de_sortie)
+
+    def _carte_de_saga(self, saga_id: int) -> dict:
+        """La carte d'une saga dans le rayon : son nom, le compte de ses films, l'affiche du premier."""
+        films = self._films_de_saga(saga_id)
+        vus = sum(1 for film in films if film["vu"])
+        detail = f"{len(films)} films" + (f" · {vus} vu{'s' if vus > 1 else ''}" if vus else "")
+        return {"chemin": f"{sagas.PREFIXE}{saga_id}", "titre": sagas.nom_propre(films[0]["saga"]), "sous_titre": detail,
+                "rayon": films[0]["rayon"], "genre": "saga", "duree": 0.0, "position": 0.0, "vu": vus == len(films),
+                "vignette": films[0]["vignette"]}
+
+    def _avec_sagas(self, lignes: list) -> list:
+        """Les films d'un rayon, où chaque saga possédée tient en une carte à la place de ses films."""
+        montrees = self._sagas_montrees()
+        cartes, faites = [], set()
+        for ligne in lignes:
+            saga_id = ligne["saga_id"]
+            if saga_id not in montrees:
+                cartes.append(ligne)
+            elif saga_id not in faites:
+                faites.add(saga_id)
+                cartes.append(self._carte_de_saga(saga_id))
+        if not faites:
+            return lignes
+        # La carte d'une saga se range à son nom, pas à la place de son premier film. Même ordre que la requête
+        # (COLLATE NOCASE : seules les lettres sans accent sont rapprochées de leur majuscule).
+        return sorted(cartes, key=lambda carte: carte["titre"].translate(MAJUSCULES_ASCII))
+
+    def _cartes_de_saga(self) -> list[dict]:
+        """Les films de la saga ouverte, numérotés dans l'ordre de sortie : « 2 · 1986 »."""
+        cartes = []
+        for rang, film in enumerate(self._films_de_saga(self._saga_ouverte), start=1):
+            annee = film["sortie"][:4] or (str(film["annee"]) if film["annee"] else "")
+            versions = f"{film['versions']} versions" if film["versions"] > 1 else ""
+            cartes.append({**{colonne: film[colonne] for colonne in COLONNES},
+                           "sous_titre": " · ".join(filter(None, (str(rang), annee, versions)))})
+        return cartes
+
+    @Slot(int)
+    def montrerSaga(self, saga_id: int) -> None:
+        """Ouvre une saga : ses films, dans l'ordre de sortie. Le rayon affiché reste le même."""
+        self._recherche, self._saga_ouverte = "", saga_id
+        self._recharger()
+
+    @Slot(int, result="QVariantMap")
+    def ficheSaga(self, saga_id: int) -> dict:
+        """Ce que l'en-tête d'une saga affiche : nom, compte, années, et le film à lire (le premier pas encore vu)."""
+        films = self._films_de_saga(saga_id)
+        if not films:
+            return {}
+        annees = [int(film["sortie"][:4]) if film["sortie"][:4].isdigit() else film["annee"] for film in films]
+        annees = [annee for annee in annees if annee]
+        vus = sum(1 for film in films if film["vu"])
+        rang = next((i for i, film in enumerate(films) if not film["vu"]), 0)
+        return {"nom": sagas.nom_propre(films[0]["saga"]), "films": len(films), "vus": vus,
+                "debut": min(annees, default=0), "fin": max(annees, default=0),
+                "rangSuivant": rang, "titreSuivant": films[rang]["titre"],
+                "commencee": vus > 0 or any(film["position"] > SEUIL_REPRISE_S for film in films),
+                "vignette": QUrl.fromLocalFile(films[0]["vignette"]).toString() if films[0]["vignette"] else ""}
 
     def sans_realisateur(self) -> list[tuple[str, int]]:
         """Les films qui ont une fiche mais dont le réalisateur n'a jamais été demandé : (chemin, identifiant TMDB).
@@ -1164,6 +1352,11 @@ class Bibliotheque(QObject):
             # Un titre terminé repart du début la fois suivante.
             (0.0 if vu else position, duree, int(vu), time.time(), int(nouvelle_lecture), chemin),
         )
+        if vu:
+            # « Vu » vaut pour le film entier : ses autres versions le sont aussi.
+            film = self._base.execute("SELECT version_de FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+            principale = (film["version_de"] if film else "") or chemin
+            self._base.execute("UPDATE medias SET vu = 1 WHERE version_de = ? OR chemin = ?", (principale, principale))
         self._base.commit()
         self._rafraichir_media(chemin)
         self._charger_accueil()
@@ -1388,7 +1581,7 @@ class Bibliotheque(QObject):
     def montrerRayon(self, rayon: str) -> None:
         if rayon != self._rayon_affiche:
             self._filtres = dict(SANS_FILTRE)       # un filtre ne suit pas d'un rayon à l'autre : il y surprendrait
-        self._rayon_affiche, self._recherche, self._serie_ouverte = rayon, "", ""
+        self._rayon_affiche, self._recherche, self._serie_ouverte, self._saga_ouverte = rayon, "", "", 0
         self._recharger()
 
     # --- Filtres du rayon affiché : genre, décennie, pas encore vus ---
@@ -1562,7 +1755,7 @@ class Bibliotheque(QObject):
     @Slot(str)
     def montrerSerie(self, serie: str) -> None:
         """Ouvre une série : ses épisodes, dans l'ordre des saisons."""
-        self._rayon_affiche, self._recherche, self._serie_ouverte = RAYON_SERIES, "", serie
+        self._rayon_affiche, self._recherche, self._serie_ouverte, self._saga_ouverte = RAYON_SERIES, "", serie, 0
         self._recharger()
 
     def _image_de_serie(self, serie: str) -> str:
@@ -1632,7 +1825,7 @@ class Bibliotheque(QObject):
 
     @Slot(str)
     def chercher(self, texte: str) -> None:
-        self._rayon_affiche, self._recherche = "", texte.strip()
+        self._rayon_affiche, self._recherche, self._saga_ouverte = "", texte.strip(), 0
         self._recharger()
 
     def _recharger(self) -> None:
@@ -1642,6 +1835,8 @@ class Bibliotheque(QObject):
                 f"SELECT {colonnes} FROM presents WHERE titre LIKE ? OR sous_titre LIKE ?{PAR_ETIQUETTE} ORDER BY titre COLLATE NOCASE",
                 (f"%{self._recherche}%",) * 3,
             ).fetchall()
+        elif self._saga_ouverte:
+            lignes = self._cartes_de_saga()
         elif self._rayon_affiche == RAYON_SERIES and self._serie_ouverte:
             lignes = self._base.execute(
                 f"SELECT {colonnes} FROM presents WHERE serie = ? COLLATE NOCASE ORDER BY saison, episode", (self._serie_ouverte,)
@@ -1658,8 +1853,10 @@ class Bibliotheque(QObject):
             conditions, valeurs = self._conditions_filtres()
             # Sous un filtre, les stations maison s'effacent : elles ne sont d'aucun genre ni d'aucune année.
             lignes = (self._stations() if self._rayon_affiche == RAYON_MUSIQUE and not conditions else []) + self._base.execute(
-                f"SELECT {colonnes} FROM presents WHERE rayon = ? AND genre != '{GENRE_RADIO}'{conditions} ORDER BY artiste COLLATE NOCASE, album COLLATE NOCASE, piste, titre COLLATE NOCASE", (self._rayon_affiche, *valeurs)
+                f"SELECT {colonnes}, saga_id FROM presents WHERE rayon = ? AND genre != '{GENRE_RADIO}'{conditions} ORDER BY artiste COLLATE NOCASE, album COLLATE NOCASE, piste, titre COLLATE NOCASE", (self._rayon_affiche, *valeurs)
             ).fetchall()
+            if self._rayon_affiche not in RAYONS_SANS_FILM:
+                lignes = self._avec_sagas(lignes)
         self.modele_rayon.charger(lignes)
         self._charger_accueil()
 
@@ -1695,6 +1892,18 @@ class Bibliotheque(QObject):
                 if not ligne["vu"]:
                     cartes.append((serie["lu_le"], ligne))
                     deja.add(suivant)
+        # Même règle pour une saga : finir « Alien » propose « Aliens, le retour ».
+        for saga in self._base.execute(
+                f"SELECT saga_id, MAX(lu_le) AS lu_le FROM presents WHERE saga_id > 0 AND lu_le > 0 AND {A_FICHES_DE_FILM} "
+                "GROUP BY saga_id ORDER BY lu_le DESC LIMIT ?", (REPRENDRE_MAX,)).fetchall():
+            films = self._films_de_saga(saga["saga_id"])
+            rang = next((i for i, film in enumerate(films) if film["lu_le"] == saga["lu_le"]), len(films))
+            if rang + 1 >= len(films) or not films[rang]["vu"]:
+                continue
+            suivant = films[rang + 1]
+            if not suivant["vu"] and suivant["chemin"] not in deja:
+                cartes.append((saga["lu_le"], suivant))
+                deja.add(suivant["chemin"])
         cartes.sort(key=lambda carte: carte[0], reverse=True)
         return [ligne for _, ligne in cartes[:REPRENDRE_MAX]]
 
@@ -1767,9 +1976,14 @@ class Bibliotheque(QObject):
 
     def _rafraichir_media(self, chemin: str) -> None:
         e = self._base.execute(f"SELECT {', '.join(COLONNES)} FROM lisibles WHERE chemin = ?", (chemin,)).fetchone()
-        if e is not None:
-            for modele in self._modeles:
-                modele.rafraichir(e)
+        if e is None:
+            return
+        carte_rayon = e
+        if self._saga_ouverte and not self._recherche:
+            # Dans la page d'une saga, la carte porte son numéro d'ordre : on la refait telle quelle.
+            carte_rayon = next((carte for carte in self._cartes_de_saga() if carte["chemin"] == chemin), e)
+        for modele in self._modeles:
+            modele.rafraichir(carte_rayon if modele is self.modele_rayon else e)
 
     # --- Playlists ---
 
@@ -1927,7 +2141,7 @@ class Bibliotheque(QObject):
     @Slot(result="QStringList")
     def cheminsRayon(self) -> list[str]:
         """Les titres du rayon affiché, dans l'ordre de la grille, sans les cartes de station (ce ne sont pas des titres)."""
-        return [chemin for chemin in self.modele_rayon.chemins() if not chemin.startswith(stations.PREFIXE)]
+        return [chemin for chemin in self.modele_rayon.chemins() if not chemin.startswith((stations.PREFIXE, sagas.PREFIXE))]
 
     # --- Stations maison (voir stations.py) ---
 

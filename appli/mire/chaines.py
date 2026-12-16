@@ -44,6 +44,7 @@ FILM_COURT_S = 90 * MINUTE_S            # Soir de semaine : moins de 1 h 30
 FORMAT_COURT_S = 30 * MINUTE_S
 ANCIENNETE_TIROIR_S = 365 * JOUR_S      # Le fond du tiroir : ajouté depuis plus d'un an
 EPISODES_MIN_MARATHON = 4
+FILMS_MIN_SAGA = 2              # une saga passe au Marathon dès deux films possédés (comme sa carte dans le rayon)
 # Ce jour-là : les vidéos perso tournées autour de cette date, les années passées. Le jour exact
 # donnerait trop peu : on prend la semaine qui l'entoure, et deux titres suffisent à ouvrir la chaîne.
 # L'écart toléré et le calcul de l'anniversaire sont ceux de la frise des vidéos perso (moments.py).
@@ -225,6 +226,17 @@ def _saisons(episodes: list[dict]) -> dict[tuple[str, int], list[dict]]:
     return saisons
 
 
+def _sagas(films: list[dict]) -> list[list[dict]]:
+    """Les sagas dont on possède au moins deux films, chacune dans l'ordre de sortie de ses films."""
+    par_saga: dict[int, list[dict]] = {}
+    for film in films:
+        if film.get("saga_id"):
+            par_saga.setdefault(film["saga_id"], []).append(film)
+    # Rangées par identifiant : le tirage du week-end tombe ainsi sur la même saga sur tous les postes.
+    return [sorted(par_saga[saga], key=lambda f: (f.get("sortie") or "9999", f["cle"]))
+            for saga in sorted(par_saga) if len(par_saga[saga]) >= FILMS_MIN_SAGA]
+
+
 def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: date) -> list[Chaine]:
     """Les chaînes du jour, dans l'ordre de leurs numéros, chacune avec ses émissions dans l'ordre de passage.
 
@@ -298,13 +310,16 @@ def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: d
     ordre = melange(anciens, tirage(NUMERO_TIROIR))
     proposer(Chaine(NUMERO_TIROIR, "Le fond du tiroir", "Ajoutés depuis plus d'un an, jamais ouverts", ENCRE_MELEE, [_emission(v) for v in ordre]))
 
-    # 9. Marathon : une saison d'affilée, la même le samedi et le dimanche (tirage calé sur le samedi).
+    # 9. Marathon : une saison ou une saga d'affilée, la même le samedi et le dimanche (tirage calé sur le samedi).
+    # Une saga passe film par film, dans l'ordre de sortie.
     longues = [saison for saison in saisons.values() if len(saison) >= EPISODES_MIN_MARATHON]
-    if longues:
+    suites = _sagas(films)
+    if longues or suites:
         samedi = jour - timedelta(days=(jour.weekday() - SAMEDI) % 7)
-        saison = tirage(NUMERO_MARATHON, samedi).choice(longues)
-        chaines.append(Chaine(NUMERO_MARATHON, "Marathon", "Le week-end : une saison d'affilée", RAYON_SERIES,
-                              [_emission(e) for e in saison], jours=JOURS_MARATHON, relache="Reprend samedi"))
+        rang = tirage(NUMERO_MARATHON, samedi).randrange(len(longues) + len(suites))
+        programme, encre = (longues[rang], RAYON_SERIES) if rang < len(longues) else (suites[rang - len(longues)], RAYON_FILMS)
+        chaines.append(Chaine(NUMERO_MARATHON, "Marathon", "Le week-end : une saison ou une saga d'affilée", encre,
+                              [_emission(e) for e in programme], jours=JOURS_MARATHON, relache="Reprend samedi"))
 
     # 10. Soir de semaine.
     ordre = melange([f for f in films if f["duree"] < FILM_COURT_S], tirage(NUMERO_SEMAINE))

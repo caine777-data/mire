@@ -27,7 +27,7 @@ Item {
     Titre {
         id: titreRayon
         width: Math.min(implicitWidth, (boutonSansFiche.visible ? boutonSansFiche.x : boutonFrise.visible ? boutonFrise.x : boutonDossier.visible ? boutonDossier.x : parent.width) - 1.2 * Jetons.u)
-        text: hote.vue === "recherche" ? (champRecherche.text.trim() ? "« " + champRecherche.text + " »" : "Recherche") : hote.serieOuverte || hote.rayonCourant.nom
+        text: hote.vue === "recherche" ? (champRecherche.text.trim() ? "« " + champRecherche.text + " »" : "Recherche") : hote.serieOuverte || (hote.sagaOuverte ? hote.sagaDecrite.nom || "" : hote.rayonCourant.nom)
         taille: 2.6 * Jetons.u
         // En mode canapé les boutons de droite grossissent : le titre rétrécit plutôt que d'être coupé.
         fontSizeMode: Text.HorizontalFit
@@ -49,7 +49,7 @@ Item {
     Bouton {
         id: boutonSansFiche
         Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, droite: boutonDossier, haut: boutonCanape, bas: hote.entrerContenu })
-        visible: hote.nombreSansFiche > 0 && !hote.serieOuverte && (Jetons.aFiches(hote.vue) || hote.vue === "Séries")
+        visible: hote.nombreSansFiche > 0 && !hote.serieOuverte && !hote.sagaOuverte && (Jetons.aFiches(hote.vue) || hote.vue === "Séries")
         anchors { right: boutonDossier.left; rightMargin: 0.6 * Jetons.u; verticalCenter: titreRayon.verticalCenter }
         texte: hote.nombreSansFiche + " sans fiche"
         onClique: hote.sansFicheOuverte = true
@@ -59,10 +59,10 @@ Item {
         Keys.onPressed: event => hote.toucheVoisins(event, { gauche: [boutonGrille, boutonSansFiche, hote.focusRail], haut: boutonCanape,
             bas: [hote.boutonSerie(), hote.entrerContenu] })
         // « Ajouter un dossier » n'est pas proposé à un profil enfant ; « Toutes les séries », si.
-        visible: hote.vueRayon && grille.count > 0 && (hote.serieOuverte || !hote.profilEnfant)
+        visible: hote.vueRayon && grille.count > 0 && (hote.serieOuverte || hote.sagaOuverte || !hote.profilEnfant)
         anchors { right: parent.right; rightMargin: hote.marge; verticalCenter: titreRayon.verticalCenter }
-        texte: hote.serieOuverte ? "Toutes les séries" : "Ajouter un dossier"
-        onClique: hote.serieOuverte ? hote.aller("Séries") : hote.choisirDossier(hote.vue, "")
+        texte: hote.serieOuverte ? "Toutes les séries" : hote.sagaOuverte ? (hote.vue === "Films" ? "Tous les films" : "Tout le rayon") : "Ajouter un dossier"
+        onClique: hote.serieOuverte ? hote.aller("Séries") : hote.sagaOuverte ? hote.fermerSaga() : hote.choisirDossier(hote.vue, "")
     }
     // Vidéos perso : les deux affichages du rayon, côte à côte comme un seul sélecteur.
     Bouton {
@@ -87,7 +87,7 @@ Item {
     // Elle reste là quand un filtre ne laisse rien : c'est d'ici qu'on le retire.
     BarreFiltres {
         id: barreFiltres
-        visible: hote.vueRayon && !hote.serieOuverte && !hote.enFrise && (grille.count > 0 || nombreActifs > 0 || perso)
+        visible: hote.vueRayon && !hote.serieOuverte && !hote.sagaOuverte && !hote.enFrise && (grille.count > 0 || nombreActifs > 0 || perso)
         anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; topMargin: 0.9 * Jetons.u; rightMargin: hote.marge }
         rayon: hote.vueRayon ? hote.vue : ""
         perso: hote.rayonCourant.perso === true
@@ -140,6 +140,13 @@ Item {
         activeFocusOnTab: true
         // L'en-tête change de hauteur avec le mode : sans ce retour en haut, la grille reste décalée dessous.
         Connections { target: Jetons; function onCanapeChanged() { Qt.callLater(grille.positionViewAtBeginning) } }
+        // Un film de la saga ouverte vient d'être vu, ou sa fiche d'arriver : son en-tête (compte des vus, film à lire) suit.
+        Connections {
+            target: modeleRayon
+            enabled: hote.sagaOuverte !== 0
+            function onDataChanged() { hote.sagaDecrite = bibliotheque.ficheSaga(hote.sagaOuverte) }
+            function onNombreChanged() { hote.sagaDecrite = bibliotheque.ficheSaga(hote.sagaOuverte) }
+        }
         // En tête des épisodes d'une série : sa jaquette, ses genres et son résumé. Défile avec la grille.
         header: Item {
             readonly property var serie: hote.serieDecrite
@@ -148,6 +155,9 @@ Item {
             readonly property int etatTrouvee: 1
             readonly property int etatChoisie: 3
             property alias boutonAutreSerie: boutonAutreSerie      // atteint depuis la grille et le bouton « Toutes les séries »
+            property alias boutonLireSaga: boutonLireSaga          // de même, dans la page d'une saga
+            readonly property var saga: hote.sagaDecrite
+            readonly property bool enSaga: hote.sagaOuverte !== 0 && !!saga.films
             readonly property bool aUneFiche: serie.ficheEtat === etatTrouvee || serie.ficheEtat === etatChoisie
             // Relu à chaque changement de la série : le réglage « Jaquettes et résumés en ligne » a pu bouger.
             readonly property bool enLigne: { hote.serieDecrite; return fiches.actives() }
@@ -159,9 +169,36 @@ Item {
             // d'elle-même et le haut de l'en-tête resterait caché. Tout se passe en haut de page : on y revient.
             onHeightChanged: Qt.callLater(grille.positionViewAtBeginning)
             width: grille.width
-            height: utile ? enTeteSerie.height + 1.6 * Jetons.u : 0
-            visible: utile
+            height: utile ? enTeteSerie.height + 1.6 * Jetons.u : enSaga ? enTeteSaga.height + 1.6 * Jetons.u : 0
+            visible: utile || enSaga
+            // --- Page d'une saga : ce qu'on en possède, et de quoi la lire à la suite ---
+            Column {
+                id: enTeteSaga
+                visible: enTete.enSaga
+                x: 0.5 * Jetons.u
+                width: grille.width - Jetons.u
+                spacing: 0.9 * Jetons.u
+                Texte {
+                    width: parent.width
+                    color: Jetons.texte2
+                    wrapMode: Text.WordWrap; elide: Text.ElideNone
+                    text: enTete.enSaga ? ["Saga", enTete.saga.films + " films",
+                        enTete.saga.debut > 0 ? (enTete.saga.fin > enTete.saga.debut ? enTete.saga.debut + " à " + enTete.saga.fin : String(enTete.saga.debut)) : "",
+                        enTete.saga.vus > 1 ? enTete.saga.vus + " vus" : enTete.saga.vus === 1 ? "1 vu" : ""].filter(Boolean).join(" · ") : ""
+                }
+                Bouton {
+                    id: boutonLireSaga
+                    Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, haut: boutonDossier, bas: hote.entrerContenu })
+                    principal: true
+                    encre: hote.rayonCourant.encre; surEncre: hote.rayonCourant.surEncre
+                    largeurMax: parent.width
+                    // Tout vu : on repart du premier. Sinon le premier film pas encore vu.
+                    texte: !enTete.enSaga ? "" : (enTete.saga.vus === enTete.saga.films ? "Revoir · " : enTete.saga.commencee ? "Lire la suite · " : "Lire · ") + enTete.saga.titreSuivant
+                    onClique: hote.lireSaga()
+                }
+            }
             Row {
+                visible: enTete.utile
                 id: enTeteSerie
                 x: 0.5 * Jetons.u
                 spacing: 1.6 * Jetons.u
@@ -240,7 +277,8 @@ Item {
                 montrerEncre: hote.vue === "recherche"
                 enFocus: case_.GridView.isCurrentItem && grille.activeFocus
                 onOuvrir: hote.ouvrirCarte(chemin, case_.index)
-                onMenu: { menuDeCarte.chemin = chemin; menuDeCarte.popup() }
+                // Une saga n'est pas un titre : elle ne va ni dans une playlist ni sous une étiquette.
+                onMenu: if (!chemin.startsWith("saga:")) { menuDeCarte.chemin = chemin; menuDeCarte.popup() }
             }
         }
         Keys.onReturnPressed: if (currentItem) hote.ouvrirCarte(currentItem.model.chemin, currentIndex)

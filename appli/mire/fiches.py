@@ -73,6 +73,8 @@ MESSAGE_ARRET = "TMDB ne répond pas. La recherche reprendra au prochain lanceme
 MESSAGE_SANS_RESEAU = "TMDB ne répond pas. Réessayez plus tard."
 # Dans la file de recherche, cette cible demande seulement le réalisateur d'un film qui a déjà sa fiche.
 PREFIXE_REALISATEUR = "realisateur:"
+# Et celle-ci, sa saga et sa date de sortie (les fiches rangées avant que Mire ne garde les sagas).
+PREFIXE_COLLECTION = "collection:"
 METIER_REALISATEUR = "Director"         # valeur du champ « job » dans l'équipe d'un film (vérifiée le 2026-12-13)
 
 # États d'une fiche dans la base (colonne fiche_etat), définis avec la base.
@@ -245,6 +247,15 @@ def details(identifiant: int, est_une_serie: bool, cle: str, appel=demander) -> 
     return appel(f"/{'tv' if est_une_serie else 'movie'}/{identifiant}", {"language": LANGUE}, cle)
 
 
+def saga_de(film: dict) -> dict:
+    """La saga et la date de sortie lues dans la fiche complète d'un film (/movie/{id}) : saga_id, saga, sortie.
+
+    « belongs_to_collection » y est absent ou nul pour un film seul : saga_id vaut alors 0, « demandé, pas de saga ».
+    """
+    collection = film.get("belongs_to_collection") or {}
+    return {"saga_id": int(collection.get("id") or 0), "saga": collection.get("name") or "", "sortie": film.get("release_date") or ""}
+
+
 def realisateur_de(identifiant: int, cle: str, appel=demander) -> str:
     """Le ou les réalisateurs d'un film, séparés par « , » ("" si TMDB n'en donne pas)."""
     equipe = appel(f"/movie/{identifiant}/credits", {"language": LANGUE}, cle).get("crew", [])
@@ -259,6 +270,7 @@ class Fiches(QObject):
     _echec = Signal(str)                # le fil de fond n'a pas pu joindre TMDB (détail technique)
     _trouvee = Signal(str, dict)        # cible (chemin du film, ou « serie:Nom »), fiche
     _realisateur_trouve = Signal(str, str)      # chemin du film, réalisateur
+    _saga_trouvee = Signal(str, dict)           # chemin du film, sa saga (voir saga_de)
     propositions = Signal(str, list, str)       # chemin du film, résultats à proposer, message s'il n'y en a pas
 
     def __init__(self, bibliotheque: Bibliotheque, reglages: Reglages, dossier_donnees: Path, parent=None) -> None:
@@ -275,6 +287,7 @@ class Fiches(QObject):
         self._detail_echec = ""
         self._trouvee.connect(self._ranger)
         self._realisateur_trouve.connect(self._ranger_realisateur)
+        self._saga_trouvee.connect(self._ranger_saga)
         self._echec.connect(self._noter_echec)
         bibliotheque.parcoursFini.connect(self.relancer)
         # Seul l'interrupteur des fiches en ligne relance la recherche : s'abonner à tous les réglages
@@ -326,6 +339,12 @@ class Fiches(QObject):
                 if cible not in self._en_file and chemin not in self._en_file:
                     self._en_file.add(cible)
                     self._file.put((cible, "", 0, False, identifiant))
+            # Et leur saga : un appel par film, une seule fois.
+            for chemin, identifiant in self._bibliotheque.sans_saga():
+                cible = PREFIXE_COLLECTION + chemin
+                if cible not in self._en_file and chemin not in self._en_file:
+                    self._en_file.add(cible)
+                    self._file.put((cible, "", 0, False, identifiant))
         self.avance.emit()
 
     @Slot(str)
@@ -359,6 +378,8 @@ class Fiches(QObject):
             fiche["annee"] = int(annee) if annee.isdigit() else 0
         else:
             fiche["realisateur"] = realisateur_de(resultat["id"], self._cle)
+            # La saga n'est donnée que par la fiche complète : un résultat de recherche ne la porte pas.
+            fiche.update(saga_de(resultat if "belongs_to_collection" in resultat else details(resultat["id"], False, self._cle)))
             # Le titre de la fiche remplace à l'affichage celui tiré du nom du fichier (casse, accents, ponctuation).
             fiche["titre"] = resultat.get("title") or ""
         image = resultat.get("poster_path")
@@ -379,6 +400,9 @@ class Fiches(QObject):
             try:
                 if cible.startswith(PREFIXE_REALISATEUR):
                     self._realisateur_trouve.emit(cible[len(PREFIXE_REALISATEUR):], realisateur_de(identifiant, self._cle))
+                    continue
+                if cible.startswith(PREFIXE_COLLECTION):
+                    self._saga_trouvee.emit(cible[len(PREFIXE_COLLECTION):], saga_de(details(identifiant, False, self._cle)))
                     continue
                 if identifiant:
                     # Fiche choisie à la main : on la redemande telle quelle, sans refaire de recherche.
@@ -407,6 +431,12 @@ class Fiches(QObject):
     def _ranger_realisateur(self, chemin: str, realisateur: str) -> None:
         self._en_file.discard(PREFIXE_REALISATEUR + chemin)
         self._bibliotheque.noter_realisateur(chemin, realisateur)
+        self.avance.emit()
+
+    @Slot(str, dict)
+    def _ranger_saga(self, chemin: str, saga: dict) -> None:
+        self._en_file.discard(PREFIXE_COLLECTION + chemin)
+        self._bibliotheque.noter_saga(chemin, saga)
         self.avance.emit()
 
     # --- « Ce n'est pas le bon film » : demandes faites à la main depuis la page d'un titre ou la page « Sans fiche » ---
