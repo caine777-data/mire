@@ -27,7 +27,7 @@ Item {
     Titre {
         id: titreRayon
         width: Math.min(implicitWidth, (boutonSansFiche.visible ? boutonSansFiche.x : boutonFrise.visible ? boutonFrise.x : boutonDossier.visible ? boutonDossier.x : parent.width) - 1.2 * Jetons.u)
-        text: hote.vue === "recherche" ? (champRecherche.text.trim() ? "« " + champRecherche.text + " »" : "Recherche") : hote.serieOuverte || (hote.sagaOuverte ? hote.sagaDecrite.nom || "" : hote.rayonCourant.nom)
+        text: hote.vue === "recherche" ? (champRecherche.text.trim() ? "« " + champRecherche.text + " »" : "Recherche") : hote.serieOuverte || (hote.sagaOuverte ? hote.sagaDecrite.nom || "" : hote.albumOuvert ? hote.albumDecrit.nom || "" : hote.rayonCourant.nom)
         taille: 2.6 * Jetons.u
         // En mode canapé les boutons de droite grossissent : le titre rétrécit plutôt que d'être coupé.
         fontSizeMode: Text.HorizontalFit
@@ -59,10 +59,11 @@ Item {
         Keys.onPressed: event => hote.toucheVoisins(event, { gauche: [boutonGrille, boutonSansFiche, hote.focusRail], haut: boutonCanape,
             bas: [hote.boutonSerie(), hote.entrerContenu] })
         // « Ajouter un dossier » n'est pas proposé à un profil enfant ; « Toutes les séries », si.
-        visible: hote.vueRayon && grille.count > 0 && (hote.serieOuverte || hote.sagaOuverte || !hote.profilEnfant)
+        visible: hote.vueRayon && grille.count > 0 && (hote.serieOuverte || hote.sagaOuverte || hote.albumOuvert || !hote.profilEnfant)
         anchors { right: parent.right; rightMargin: hote.marge; verticalCenter: titreRayon.verticalCenter }
-        texte: hote.serieOuverte ? "Toutes les séries" : hote.sagaOuverte ? (hote.vue === "Films" ? "Tous les films" : "Tout le rayon") : "Ajouter un dossier"
-        onClique: hote.serieOuverte ? hote.aller("Séries") : hote.sagaOuverte ? hote.fermerSaga() : hote.choisirDossier(hote.vue, "")
+        texte: hote.serieOuverte ? "Toutes les séries" : hote.sagaOuverte ? (hote.vue === "Films" ? "Tous les films" : "Tout le rayon")
+             : hote.albumOuvert ? "Tous les albums" : "Ajouter un dossier"
+        onClique: hote.serieOuverte ? hote.aller("Séries") : hote.sagaOuverte ? hote.fermerSaga() : hote.albumOuvert ? hote.fermerAlbum() : hote.choisirDossier(hote.vue, "")
     }
     // Vidéos perso : les deux affichages du rayon, côte à côte comme un seul sélecteur.
     Bouton {
@@ -87,7 +88,7 @@ Item {
     // Elle reste là quand un filtre ne laisse rien : c'est d'ici qu'on le retire.
     BarreFiltres {
         id: barreFiltres
-        visible: hote.vueRayon && !hote.serieOuverte && !hote.sagaOuverte && !hote.enFrise && (grille.count > 0 || nombreActifs > 0 || perso)
+        visible: hote.vueRayon && !hote.serieOuverte && !hote.sagaOuverte && !hote.albumOuvert && !hote.enFrise && (grille.count > 0 || nombreActifs > 0 || perso)
         anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; topMargin: 0.9 * Jetons.u; rightMargin: hote.marge }
         rayon: hote.vueRayon ? hote.vue : ""
         perso: hote.rayonCourant.perso === true
@@ -133,9 +134,15 @@ Item {
                   leftMargin: -grille.retraitCarte }
         visible: count > 0 && !hote.enFrise
         clip: true
-        cellWidth: largeurCarte + 1.1 * Jetons.u
+        // Album ouvert : une piste par ligne, sur toute la largeur (audit designer 0.61, P3).
+        readonly property bool enPistes: hote.albumOuvert !== ""
+        // Le focus sur un élément de l'en-tête (stations, boutons d'une série ou d'un album) : la grille, portée de focus,
+        // l'a aussi ; sans ce test, la carte choisie se montrait sélectionnée en même temps.
+        readonly property bool enTeteAFocus: { for (let e = hote.activeFocusItem; e; e = e.parent) if (e === headerItem) return true; return false }
+        readonly property real hauteurPiste: (Jetons.canape ? 2.6 : 2.2) * Jetons.u
+        cellWidth: enPistes ? width : largeurCarte + 1.1 * Jetons.u
         // En Canapé le titre d'une carte tient sur deux lignes : la case en gagne une.
-        cellHeight: (paysage ? 9 : hote.vue === "Musique" ? 10 : 15) * Jetons.u + (Jetons.canape ? 6.3 : 5) * Jetons.u
+        cellHeight: enPistes ? hauteurPiste : (paysage ? 9 : hote.vue === "Musique" ? 10 : 15) * Jetons.u + (Jetons.canape ? 6.3 : 5) * Jetons.u
         model: modeleRayon
         activeFocusOnTab: true
         // L'en-tête change de hauteur avec le mode : sans ce retour en haut, la grille reste décalée dessous.
@@ -169,8 +176,12 @@ Item {
             // d'elle-même et le haut de l'en-tête resterait caché. Tout se passe en haut de page : on y revient.
             onHeightChanged: Qt.callLater(grille.positionViewAtBeginning)
             width: grille.width
-            height: utile ? enTeteSerie.height + 1.6 * Jetons.u : enSaga ? enTeteSaga.height + 1.6 * Jetons.u : 0
-            visible: utile || enSaga
+            readonly property bool enMusique: hote.vue === "Musique" && hote.vueRayon && enTeteMusique.utile
+            property alias enTeteMusique: enTeteMusique      // sa rangée de stations est atteinte depuis la grille par Haut
+            height: utile ? enTeteSerie.height + 1.6 * Jetons.u : enSaga ? enTeteSaga.height + 1.6 * Jetons.u
+                  : enMusique ? enTeteMusique.height + 0.8 * Jetons.u : 0
+            visible: utile || enSaga || enMusique
+            EnTeteMusique { id: enTeteMusique; visible: enTete.enMusique; hote: pageRayon.hote; liste: grille }
             // --- Page d'une saga : ce qu'on en possède, et de quoi la lire à la suite ---
             Column {
                 id: enTeteSaga
@@ -265,7 +276,32 @@ Item {
             required property int index
             width: grille.cellWidth
             height: grille.cellHeight
+            // Une piste de l'album ouvert : numéro, titre, durée ; celle qui joue porte le filet du rayon Musique.
+            Rectangle {
+                id: piste
+                visible: grille.enPistes
+                readonly property bool enFocus: case_.GridView.isCurrentItem && grille.activeFocus && !grille.enTeteAFocus
+                readonly property bool joue: lecteur.chemin === case_.model.chemin
+                x: grille.retraitCarte; width: parent.width - 2 * grille.retraitCarte; height: grille.hauteurPiste - 0.2 * Jetons.u
+                color: enFocus ? Jetons.crete : joue || survolPiste.hovered ? Jetons.surface2 : "transparent"
+                Accessible.role: Accessible.Button
+                Accessible.name: (case_.index + 1) + ". " + case_.model.titre
+                Accessible.onPressAction: hote.ouvrirCarte(case_.model.chemin, case_.index)
+                Rectangle { visible: piste.joue; width: 0.25 * Jetons.u; height: parent.height; color: Jetons.rayon("Musique").encre }
+                Texte { x: 0.8 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 2 * Jetons.u; color: piste.enFocus ? Jetons.fond : Jetons.texte2
+                    text: case_.index + 1; font.features: ({ "tnum": 1 }) }
+                Texte { x: 3.2 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - 6 * Jetons.u; elide: Text.ElideRight
+                    text: case_.model.titre; graisse: piste.joue ? 700 : 500; color: piste.enFocus ? Jetons.fond : piste.joue ? Jetons.crete : Jetons.texte }
+                // Durée d'une piste en minutage (« 3:18 », choix de Cédric) : une colonne de chiffres se lit mieux alignée.
+                Texte { anchors { right: parent.right; rightMargin: 0.8 * Jetons.u; verticalCenter: parent.verticalCenter }
+                    color: piste.enFocus ? Jetons.fond : Jetons.texte2; font.features: ({ "tnum": 1 })
+                    text: case_.model.duree > 0 ? Jetons.minutage(case_.model.duree, case_.model.duree) : "" }
+                HoverHandler { id: survolPiste; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: hote.ouvrirCarte(case_.model.chemin, case_.index) }
+                TapHandler { acceptedButtons: Qt.RightButton; onTapped: { menuDeCarte.chemin = case_.model.chemin; menuDeCarte.popup() } }
+            }
             Carte {
+                visible: !grille.enPistes
                 x: grille.retraitCarte; y: 0.7 * Jetons.u
                 chemin: case_.model.chemin; titre: case_.model.titre
                 // Dans la page d'une série, son nom est déjà en titre : on ne le répète pas sous chaque épisode.
@@ -275,17 +311,17 @@ Item {
                 paysage: grille.paysage
                 largeur: grille.largeurCarte
                 montrerEncre: hote.vue === "recherche"
-                enFocus: case_.GridView.isCurrentItem && grille.activeFocus
+                enFocus: case_.GridView.isCurrentItem && grille.activeFocus && !grille.enTeteAFocus
                 onOuvrir: hote.ouvrirCarte(chemin, case_.index)
                 // Une saga n'est pas un titre : elle ne va ni dans une playlist ni sous une étiquette.
-                onMenu: if (!chemin.startsWith("saga:")) { menuDeCarte.chemin = chemin; menuDeCarte.popup() }
+                onMenu: if (!chemin.startsWith("saga:") && !chemin.startsWith("album:")) { menuDeCarte.chemin = chemin; menuDeCarte.popup() }
             }
         }
         Keys.onReturnPressed: if (currentItem) hote.ouvrirCarte(currentItem.model.chemin, currentIndex)
         // Télécommande : haut depuis la première ligne mène aux boutons au-dessus de la grille.
         Keys.onUpPressed: event => {
             if (Jetons.canape && currentIndex < Math.max(1, Math.floor(width / cellWidth)))
-                hote.toucheVoisins(event, { haut: [hote.boutonSerie(), boutonDossier, boutonSansFiche, boutonCanape] })
+                hote.toucheVoisins(event, { haut: [hote.boutonSerie(), hote.enTeteMusiqueVisible(), boutonDossier, boutonSansFiche, boutonCanape] })
             else event.accepted = false
         }
         // Télécommande : bas depuis la dernière ligne mène à la barre de la musique, s'il y en a une.

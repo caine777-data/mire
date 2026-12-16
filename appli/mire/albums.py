@@ -1,0 +1,54 @@
+"""
+Albums du rayon Musique (audit designer 0.61, P3) : les morceaux se regroupent par dossier, comme la chaîne Musique
+le fait depuis la 0.39.0. Un dossier est un album ; son nom est l'album le plus cité par les étiquettes de ses
+morceaux, sinon le nom du dossier. Règles pures, sans base ni interface : bibliotheque.py fournit les lignes.
+"""
+
+from collections import Counter
+from pathlib import PureWindowsPath
+
+PREFIXE = "album:"              # chemin d'une carte d'album : « album:<dossier> »
+ARTISTES_VARIES = "Artistes variés"
+PISTE_INCONNUE = 10_000         # un morceau sans numéro de piste passe après les autres
+
+
+def dossier_de(chemin: str) -> str:
+    """Le dossier d'un morceau. Les chemins rangés mêlent « / » et « \\ » : on les lit à la façon de Windows,
+    qui accepte les deux, puis on les rend tels que la base les écrit (barres obliques inverses)."""
+    return str(PureWindowsPath(chemin).parent)
+
+
+def ordre_des_pistes(morceau: dict) -> tuple:
+    return (morceau.get("piste") or PISTE_INCONNUE, (morceau.get("titre") or "").casefold())
+
+
+def regrouper(morceaux: list[dict]) -> list[dict]:
+    """Une carte par album, rangées par artiste puis par nom.
+
+    Chaque morceau porte chemin, titre, artiste, album, annee, piste, vignette, duree, vu. Une carte porte les clés
+    d'une ligne de la grille (chemin, titre, sous_titre, rayon, genre, duree, position, vu, vignette) et le nombre de
+    morceaux. L'image est celle du premier morceau, dans l'ordre des pistes, qui en a une.
+    """
+    par_dossier: dict[str, list[dict]] = {}
+    for morceau in morceaux:
+        par_dossier.setdefault(dossier_de(morceau["chemin"]), []).append(morceau)
+    cartes = []
+    for dossier, pistes in par_dossier.items():
+        pistes.sort(key=ordre_des_pistes)
+        noms = Counter(p["album"] for p in pistes if p.get("album"))
+        artistes = {p["artiste"].strip() for p in pistes if (p.get("artiste") or "").strip()}
+        artiste = artistes.pop() if len(artistes) == 1 else ARTISTES_VARIES if artistes else ""
+        annees = [p["annee"] for p in pistes if p.get("annee")]
+        cartes.append({
+            "chemin": PREFIXE + dossier,
+            "titre": noms.most_common(1)[0][0] if noms else PureWindowsPath(dossier).name,
+            "sous_titre": artiste,
+            "rayon": pistes[0].get("rayon", "Musique"), "genre": "album",
+            "duree": sum(p.get("duree") or 0.0 for p in pistes), "position": 0.0,
+            "vu": all(p.get("vu") for p in pistes),
+            "vignette": next((p["vignette"] for p in pistes if p.get("vignette")), ""),
+            "annee": min(annees) if annees else 0,
+            "nombre": len(pistes),
+        })
+    cartes.sort(key=lambda c: (c["sous_titre"] in ("", ARTISTES_VARIES), c["sous_titre"].casefold(), c["titre"].casefold()))
+    return cartes

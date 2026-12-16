@@ -87,6 +87,13 @@ Canvas {
             ctx.beginPath(); ctx.arc(12, 13, 7.5, 300 * rad, 240 * rad, false); ctx.stroke()
             ligne(ctx, [[12, 3.5], [12, 12]], false)
             break
+        // Un morceau en haut, trois qui en descendent : dans la lignée de ce morceau.
+        case "lignee":
+            ctx.fillRect(9, 3, 6, 5)
+            ligne(ctx, [[12, 8], [12, 15]], false)
+            ligne(ctx, [[5, 12], [19, 12]], false)
+            for (const x of [5, 12, 19]) { ligne(ctx, [[x, 12], [x, 15]], false); carre(ctx, x, 18.5, 4) }
+            break
         // Trois curseurs : image et son.
         case "image_son":
             for (const c of [[6, 15], [12, 8], [18, 13]]) { ligne(ctx, [[3, c[0]], [21, c[0]]], false); carre(ctx, c[1], c[0], 4.6) }

@@ -164,6 +164,30 @@ ApplicationWindow {
         // La grille se recharge : la carte de la saga n'est sélectionnable qu'au tour suivant.
         Qt.callLater(() => { pageRayon.grille.currentIndex = Math.min(rang, pageRayon.grille.count - 1); if (Jetons.canape) entrerContenu() })
     }
+    // Album dont on regarde les pistes, dans le rayon Musique (carte « album:<dossier> », voir albums.py).
+    property string albumOuvert: ""
+    property int rangAlbumOuvert: 0      // place de sa carte dans le rayon : Retour y ramène le focus
+    property var albumDecrit: ({})
+    onAlbumOuvertChanged: albumDecrit = albumOuvert ? bibliotheque.ficheAlbum(albumOuvert) : ({})
+    function fermerAlbum() {
+        const rang = rangAlbumOuvert
+        aller(vue)
+        Qt.callLater(() => { pageRayon.grille.currentIndex = Math.min(rang, pageRayon.grille.count - 1); if (Jetons.canape) entrerContenu() })
+    }
+    // L'album entier dans l'ordre du disque, ou mêlé.
+    function lireAlbum(melange) {
+        const chemins = bibliotheque.cheminsRayon()
+        if (melange) for (let i = chemins.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [chemins[i], chemins[j]] = [chemins[j], chemins[i]] }
+        lire(chemins, 0)
+    }
+    // Ce que Haut atteint au-dessus de la grille du rayon Musique : la rangée des stations, ou « Lire l'album ».
+    function enTeteMusiqueVisible() {
+        const enTete = pageRayon.grille.headerItem
+        if (!enTete || !enTete.enMusique) return null
+        const musique = enTete.enTeteMusique
+        return musique.enAlbum ? musique.boutonLireAlbum : musique.rangee.visible ? musique.rangee : null
+    }
+    function boutonDuRayon() { return pageRayon.boutonDossier }
     // Lit la saga ouverte à partir du premier film pas encore vu ; les suivants s'enchaînent.
     function lireSaga() { lire(bibliotheque.cheminsRayon(), sagaDecrite.rangSuivant || 0) }
     property string ficheOuverte: ""     // chemin du film dont on regarde la page (voir FicheTitre.qml)
@@ -179,6 +203,7 @@ ApplicationWindow {
         attente = ({})
         serieOuverte = ""
         sagaOuverte = 0
+        albumOuvert = ""
         retourAccueil = null
         ficheOuverte = ""
         sansFicheOuverte = false
@@ -322,7 +347,11 @@ ApplicationWindow {
     readonly property bool radioEnCours: lecteur.chemin !== "" && enCours.genre === "radio"
     // « Réduire les animations » du système : les barres restent au repos.
     readonly property var niveauxRadio: radioEnCours && !lecteur.enPause && !application.mouvementReduit ? lecteur.niveaux : []
-    onRadioEnCoursChanged: lecteur.mesurerNiveaux(radioEnCours)
+    // L'écran « En écoute » fait battre les barres pour un morceau aussi. La mesure passe le son en stéréo : elle
+    // n'est demandée que le temps de cet écran (ou d'une radio).
+    readonly property bool mesureDuSon: radioEnCours || (enEcoute && enCours.genre === "audio")
+    onMesureDuSonChanged: lecteur.mesurerNiveaux(mesureDuSon)
+    readonly property var niveauxEcoute: mesureDuSon && !lecteur.enPause && !application.mouvementReduit ? lecteur.niveaux : []
     // debut négatif : on prend l'antenne en cours de route ; sinon le programme qui commence à cette minute, depuis le début.
     function ouvrirChaine(numero, debut) {
         const description = chaines.lecture(numero, debut)
@@ -428,6 +457,14 @@ ApplicationWindow {
         const file = aSuivre.slice()
         file.splice(rang - 1, 0, file.splice(rang, 1)[0])
         aSuivre = file
+    }
+    // Un titre choisi dans la file de l'écran « En écoute » : il part tout de suite, les autres gardent leur rang.
+    function lireDeLaSuite(rang) {
+        const chemin = aSuivre[rang]
+        if (chemin === undefined) return
+        aSuivre = aSuivre.filter((c, i) => i !== rang)
+        completerLignee()
+        lire([chemin], 0)
     }
     function retirerDeLaSuite(rang) {
         if (!(rang >= 0 && rang < aSuivre.length)) return
@@ -584,9 +621,17 @@ ApplicationWindow {
     readonly property int margeRetourArriere: 5         // secondes : revenir plus loin que cela dans l'épisode, c'est vouloir le revoir
     property string episodePropose: ""
     property string titreEpisodePropose: ""
+    property var infosEpisodePropose: ({})
     property int decompte: 0
+    // Carton de fin d'épisode (audit designer 0.61, P2) : l'image recule en vignette à gauche, le cartouche de
+    // l'épisode suivant se pose à droite. « recul » va de 0 (plein cadre) à 1 (vignette) ; la vignette garde les
+    // proportions de la fenêtre, centrée en hauteur.
+    readonly property real partVignette: 0.44
+    property real recul: episodePropose !== "" ? 1 : 0
+    Behavior on recul { enabled: !application.mouvementReduit; NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
     function annoncerEpisode(chemin) {
-        titreEpisodePropose = bibliotheque.infos(chemin).titre || ""
+        infosEpisodePropose = bibliotheque.infos(chemin)
+        titreEpisodePropose = infosEpisodePropose.titre || ""
         decompte = delaiEpisodeSuivant
         episodePropose = chemin
         minuterieEpisode.restart()
@@ -644,7 +689,7 @@ ApplicationWindow {
     readonly property bool profilEnfant: profil.enfant === true
     property bool quiRegardeOuvert: false
     // Un écran plein cadre est ouvert (tour de départ, choix du profil) : l'interface dessous ne prend ni focus ni Retour.
-    readonly property bool voileOuvert: departOuvert || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint
+    readonly property bool voileOuvert: departOuvert || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint || enEcoute
     function relireProfils() {
         profils = bibliotheque.profils()
         profil = bibliotheque.profilActif()
@@ -723,6 +768,12 @@ ApplicationWindow {
         else if (chemin.startsWith("saga:")) {
             rangSagaOuverte = Math.max(0, rang)
             sagaOuverte = parseInt(chemin.slice(5)); bibliotheque.montrerSaga(sagaOuverte)
+            Qt.callLater(() => { pageRayon.grille.positionViewAtBeginning(); if (Jetons.canape) entrerContenu() })
+        }
+        // Un album : ses pistes, à la place des albums.
+        else if (chemin.startsWith("album:")) {
+            rangAlbumOuvert = Math.max(0, rang)
+            albumOuvert = chemin; bibliotheque.montrerAlbum(chemin)
             Qt.callLater(() => { pageRayon.grille.positionViewAtBeginning(); if (Jetons.canape) entrerContenu() })
         }
         // Une station maison : ses morceaux, mêlés à chaque ouverture, lus d'une traite.
@@ -890,15 +941,28 @@ ApplicationWindow {
     // haut ou Retour en ressort, là où l'on était. Sans cela, en Canapé, un morceau ne s'arrêtait pas depuis la page. ---
     property Item focusAvantPied: null
     property bool piedEnMain: false
-    function entrerPied() {
+    // En Canapé, Bas depuis le bas du contenu ouvre l'écran « En écoute » (audit designer 0.61, P1) : la barre claire
+    // est trop petite vue du canapé. Elle reste la barre de la souris, en Bureau.
+    function entrerPied() { return ouvrirEnEcoute() }
+    property bool enEcoute: false
+    function ouvrirEnEcoute() {
         if (!Jetons.canape || !pied.visible || videoOuverte) return false
         focusAvantPied = fenetre.activeFocusItem
-        piedEnMain = true
-        boutonPausePied.forceActiveFocus()
+        enEcoute = true
+        Qt.callLater(enEcouteEcran.entrer)
         return true
     }
+    function fermerEnEcoute() {
+        if (!enEcoute) return
+        enEcoute = false
+        rendreFocusAvantPied()
+    }
+    onVideoOuverteChanged: if (videoOuverte) enEcoute = false
     function sortirPied() {
         piedEnMain = false
+        rendreFocusAvantPied()
+    }
+    function rendreFocusAvantPied() {
         // Une rangée de l'accueil se recharge pendant que le morceau avance (« Reprendre ») et perd sa sélection :
         // on lui en rend une, sinon le focus revient sur une liste sans rien de montré.
         const retour = focusAvantPied
@@ -934,6 +998,7 @@ ApplicationWindow {
         if ((serieOuverte || sagaOuverte) && retourAccueil) revenirAccueil()
         else if (serieOuverte) { aller("Séries"); Qt.callLater(() => { pageRayon.grille.currentIndex = Math.min(rangSerieOuverte, pageRayon.grille.count - 1); entrerContenu() }) }
         else if (sagaOuverte) fermerSaga()
+        else if (albumOuvert) fermerAlbum()
         else focusRail()
     }
 
@@ -1024,8 +1089,13 @@ ApplicationWindow {
         onEchec: { fenetre.panneLecture = true; neigeZapping.couper() }
         onCheminChanged: { fenetre.panneLecture = false; if (lecteur.chemin === "") neigeZapping.couper() }
         onTitreCharge: neigeZapping.arriver()
-        // L'image de la nouvelle chaîne roule avant de se caler (voir NeigeZapping.qml).
-        transform: Translate { y: neigeZapping.roulis }
+        // L'image de la nouvelle chaîne roule avant de se caler (voir NeigeZapping.qml) ; en fin d'épisode, elle
+        // recule en vignette (voir « recul »).
+        transform: [
+            Translate { y: neigeZapping.roulis },
+            Scale { xScale: 1 - fenetre.recul * (1 - fenetre.partVignette); yScale: xScale },
+            Translate { x: fenetre.recul * fenetre.marge; y: fenetre.recul * fenetre.height * (1 - fenetre.partVignette) / 2 }
+        ]
     }
     // Au-dessus de la vidéo, sous l'habillage : le synthé de la chaîne reste lisible pendant la neige.
     NeigeZapping {
@@ -1106,6 +1176,9 @@ ApplicationWindow {
     // Au bureau, Échap referme la page d'une saga et rend le rayon (en Canapé, c'est « remonter » qui s'en charge).
     Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && !fenetre.voileOuvert && !fenetre.suiteSurPage && !Jetons.canape && !fenetre.videoOuverte && fenetre.sagaOuverte !== 0
                    && fenetre.ficheOuverte === "" && !fenetre.sansFicheOuverte && !saisie.activeFocus && !voletEtiquettes.visible; onActivated: fenetre.fermerSaga() }
+    // De même pour un album ouvert.
+    Shortcut { sequence: "Escape"; enabled: !fenetre.aideOuverte && !fenetre.voileOuvert && !fenetre.suiteSurPage && !Jetons.canape && !fenetre.videoOuverte && fenetre.albumOuvert !== ""
+                   && !saisie.activeFocus && !voletEtiquettes.visible; onActivated: fenetre.fermerAlbum() }
     // Volet ouvert, les flèches gardent leur rôle habituel : on doit pouvoir parcourir ses réglages.
     Shortcut { sequence: "Up"; enabled: fenetre.videoOuverte && fenetre.enChaine && !voletReglages.visible && !fenetre.telecommandeSurBarre; onActivated: fenetre.zapper(1) }
     // Page précédente et page suivante : les touches « chaîne + / − » des télécommandes. Elles valent aussi pour la
@@ -1346,7 +1419,10 @@ ApplicationWindow {
             visible: height > 0
             color: Jetons.crete
             // La musique s'arrête pendant que la télécommande est dans la barre : le focus revient au contenu.
-            onVisibleChanged: if (!visible && fenetre.piedEnMain) fenetre.sortirPied()
+            onVisibleChanged: {
+                if (!visible && fenetre.piedEnMain) fenetre.sortirPied()
+                if (!visible) fenetre.fermerEnEcoute()
+            }
 
             Fil {
                 id: filPied
@@ -1851,6 +1927,15 @@ ApplicationWindow {
     Shortcut { sequences: ["Down", "PgDown"]; enabled: fenetre.enAttente && !fenetre.aideOuverte; onActivated: fenetre.zapperDepuisAttente(-1) }
 
     // Le Guide, chaîne 0 : par-dessus la page et le lecteur, sous la mire de fin des programmes.
+    EnEcoute {
+        id: enEcouteEcran
+        parent: scene
+        z: 7
+        anchors.fill: parent
+        visible: fenetre.enEcoute
+        hote: fenetre
+        onFermer: fenetre.fermerEnEcoute()
+    }
     LeGuide {
         id: leGuide
         parent: scene

@@ -51,7 +51,8 @@ Item {
     Connections {
         target: hote
         function onTitresAvantFinChanged() {
-            if (!hote.videoOuverte || lecteur.duree <= 0) return
+            // Pendant le carton de fin d'épisode, son bouton dit lui-même l'état de la fin des programmes.
+            if (!hote.videoOuverte || lecteur.duree <= 0 || hote.episodePropose !== "") return
             synthe.titre = hote.finDesProgrammes ? "Fin des programmes" : "Fin des programmes annulée"
             synthe.ligne = hote.titresAvantFin > 1 ? "Dans " + hote.titresAvantFin + " épisodes, vers " + hote.heureDeFin()
                          : hote.finDesProgrammes ? "Après ce titre, à " + hote.heureDeFin() : "La lecture continuera comme d'habitude"
@@ -98,13 +99,13 @@ Item {
     // Haut : le retour à gauche, le logo d'antenne à droite. Le titre est dit par le synthé, à l'ouverture.
     BoutonPicto {
         id: retour
-        visible: habillage.montre
+        visible: habillage.montre && hote.episodePropose === ""
         x: hote.marge; y: hote.margeV
         picto: "retour"; texte: "Retour"; calage: "gauche"; bulleDessous: true
         onClique: hote.arreterLecture()
     }
     LogoAntenne {
-        visible: habillage.montre || habillage.pauseLongue
+        visible: (habillage.montre || habillage.pauseLongue) && hote.episodePropose === ""
         anchors { right: parent.right; top: parent.top; rightMargin: hote.marge; topMargin: hote.margeV }
         opacity: 0.6
     }
@@ -185,27 +186,84 @@ Item {
         Bouton { id: boutonGenerique; principal: true; texte: "Passer le générique"; onClique: hote.passerGenerique() }
     }
 
-    // Épisode suivant : annoncé en fin d'épisode (voir annoncerEpisode), au même endroit que « Passer le générique ».
-    Rectangle {
+    // Carton de fin d'épisode (audit designer 0.61, P2) : l'image a reculé en vignette à gauche (voir hote.recul) ;
+    // à droite, le cartouche noir au filet des Séries annonce l'épisode suivant, qui part au bout du décompte.
+    Item {
+        id: carton
         visible: hote.episodePropose !== ""
-        anchors { right: parent.right; bottom: parent.bottom; rightMargin: hote.marge; bottomMargin: barreLecture.height + Jetons.u }
-        width: annonceEpisode.width + 2 * Jetons.u; height: annonceEpisode.height + 2 * Jetons.u
-        color: Jetons.fond
-        border.width: 1; border.color: Jetons.trait
+        anchors.fill: parent
+        readonly property var suivant: hote.infosEpisodePropose
+        readonly property var fini: hote.enCours
+        function nomEpisode(infos) { return infos.saison > 0 && infos.episode > 0 ? "Saison " + infos.saison + " · Épisode " + infos.episode : (infos.titre || "") }
+        // Le titre de l'épisode seulement s'il en a un : sans titre, la vue le nomme déjà « Saison 1 · Épisode 2 ».
+        function titreEpisode(infos) { return infos.titre && infos.titre !== nomEpisode(infos) ? infos.titre : "" }
+        readonly property real vignetteL: parent.width * hote.partVignette
+        readonly property real vignetteH: parent.height * hote.partVignette
+        readonly property real vignetteY: (parent.height - vignetteH) / 2
+        opacity: hote.recul
         Accessible.role: Accessible.AlertMessage
-        Accessible.name: "Épisode suivant dans " + hote.decompte + " secondes : " + hote.titreEpisodePropose
-        Column {
-            id: annonceEpisode
-            x: Jetons.u; y: Jetons.u
-            spacing: 0.6 * Jetons.u
-            Texte { color: Jetons.texte2; text: "Épisode suivant dans " + hote.decompte + " s" }
-            Titre { width: Math.min(implicitWidth, 28 * Jetons.u); taille: 1.4 * Jetons.u; text: hote.titreEpisodePropose }
-            Row {
-                spacing: 0.6 * Jetons.u
-                Bouton { principal: true; texte: "Lire maintenant"; onClique: hote.lancerEpisodePropose() }
-                Bouton { texte: "Arrêter"; onClique: hote.arreterLecture() }
+        Accessible.name: "Épisode suivant dans " + hote.decompte + " secondes : " + nomEpisode(suivant) + " " + titreEpisode(suivant)
+
+        Titre {
+            x: hote.marge; y: carton.vignetteY - height - 1.4 * Jetons.u
+            width: carton.vignetteL; taille: 1.4 * Jetons.u; color: Jetons.texte2; text: carton.fini.serie || ""
+        }
+        Rectangle {     // le bord de la vignette : une image étroite y laisse des bandes noires
+            x: hote.marge; y: carton.vignetteY; width: carton.vignetteL; height: carton.vignetteH
+            color: "transparent"; border.width: 1; border.color: Jetons.trait
+        }
+        Texte {
+            x: hote.marge; y: carton.vignetteY + carton.vignetteH + 0.8 * Jetons.u; width: carton.vignetteL
+            color: Jetons.texte2; taille: 0.9 * Jetons.u
+            text: "Fin · " + [carton.nomEpisode(carton.fini), carton.titreEpisode(carton.fini)].filter(t => t !== "").join(" · ")
+        }
+        Rectangle {
+            id: cartouche
+            x: hote.marge + carton.vignetteL + 3 * Jetons.u
+            width: Math.min(36 * Jetons.u, parent.width - x - hote.marge)
+            y: carton.vignetteY; height: Math.max(carton.vignetteH, contenu.height + 3.6 * Jetons.u)
+            color: Jetons.fond
+            border.width: 1; border.color: Jetons.trait
+            Rectangle { width: 0.35 * Jetons.u; height: parent.height; color: Jetons.rayon("Séries").encre }
+            Column {
+                id: contenu
+                x: 2.2 * Jetons.u; y: 1.8 * Jetons.u; width: parent.width - 4 * Jetons.u
+                spacing: 0.5 * Jetons.u
+                Texte { text: "ÉPISODE SUIVANT"; color: Jetons.rayon("Séries").encre; graisse: 600; taille: 0.85 * Jetons.u }
+                Titre { width: parent.width; taille: 1.9 * Jetons.u; text: carton.nomEpisode(carton.suivant); wrapMode: Text.WordWrap }
+                Texte { width: parent.width; visible: text !== ""; taille: 1.3 * Jetons.u; graisse: 600; text: carton.titreEpisode(carton.suivant) }
+                Texte {
+                    color: Jetons.texte2
+                    // L'heure de fin compte le décompte : l'épisode ne part qu'à sa fin.
+                    text: [carton.suivant.duree > 0 ? Jetons.dureeDite(carton.suivant.duree) : "",
+                           carton.suivant.duree > 0 ? "fin à " + Jetons.heureDiteDe(new Date(Date.now() + (hote.decompte + carton.suivant.duree) * 1000)) : ""]
+                          .filter(t => t !== "").join(" · ")
+                }
+                Item { width: 1; height: 0.6 * Jetons.u }
+                Texte { color: Jetons.texte2; text: "Dans " + hote.decompte + " s" }
+                Rectangle {
+                    width: parent.width; height: 3; color: Jetons.trait
+                    Rectangle {
+                        height: parent.height; color: Jetons.crete
+                        width: parent.width * (hote.delaiEpisodeSuivant - hote.decompte) / hote.delaiEpisodeSuivant
+                        Behavior on width { enabled: !application.mouvementReduit; NumberAnimation { duration: 1000 } }
+                    }
+                }
+                Item { width: 1; height: 0.8 * Jetons.u }
+                Flow {
+                    width: parent.width
+                    spacing: 0.6 * Jetons.u
+                    Bouton { id: boutonLireSuivant; principal: true; texte: "Lire maintenant"; onClique: hote.lancerEpisodePropose() }
+                    Bouton { texte: "Arrêter là"; onClique: hote.arreterLecture() }
+                    // Posée, la fin des programmes vaut après l'épisode qui s'annonce : un appui la pose, un autre la retire.
+                    Bouton {
+                        principal: hote.titresAvantFin === 1
+                        texte: hote.titresAvantFin === 1 ? "Fin des programmes : après celui-ci" : "Fin des programmes après celui-ci"
+                        onClique: hote.titresAvantFin = hote.titresAvantFin === 1 ? 0 : 1
+                    }
+                }
+                Texte { color: Jetons.texte2; taille: 0.8 * Jetons.u; text: Jetons.canape ? "OK : lire maintenant · Retour : arrêter" : "Entrée : lire maintenant · Échap : arrêter" }
             }
-            Texte { color: Jetons.texte2; taille: 0.8 * Jetons.u; text: Jetons.canape ? "OK : lire maintenant · Retour : arrêter" : "Entrée : lire maintenant · Échap : arrêter" }
         }
     }
 
@@ -213,7 +271,7 @@ Item {
     // file et dans le titre à gauche, lecture et pause au centre, réglages à droite.
     Rectangle {
         id: barreLecture
-        visible: habillage.montre
+        visible: habillage.montre && hote.episodePropose === ""
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: 7.4 * Jetons.u + hote.margeV
         color: "#e60c0c0c"

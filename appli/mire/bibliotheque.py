@@ -26,7 +26,7 @@ from pathlib import Path
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
-from mire import bonus, categories, constats, ecoute_fond, etiquettes, generiques, guide, lignee, morceaux, profils, regles, sagas, sauvegarde, seances, sonde, stations
+from mire import albums, bonus, categories, constats, ecoute_fond, etiquettes, generiques, guide, lignee, morceaux, profils, regles, sagas, sauvegarde, seances, sonde, stations
 from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
@@ -460,6 +460,7 @@ class Bibliotheque(QObject):
         self._filtres = dict(SANS_FILTRE)
         self._serie_ouverte = ""
         self._saga_ouverte = 0          # identifiant TMDB de la saga dont on regarde les films (0 : aucune)
+        self._album_ouvert = ""         # dossier de l'album dont on regarde les pistes, dans le rayon Musique (voir albums.py)
         self.accueil_sans_vus = False   # réglable : voir regler_accueil_sans_vus
         self.part_vu = PART_VU      # réglable : part du titre à partir de laquelle il compte comme vu
         self._recherche = ""
@@ -1625,7 +1626,9 @@ class Bibliotheque(QObject):
             return {}
         reprise = e["position"] if e["position"] > SEUIL_REPRISE_S else 0.0
         return {"chemin": chemin, "titre": e["titre"], "sousTitre": e["sous_titre"], "genre": e["genre"], "rayon": e["rayon"], "reprise": reprise,
-                "serie": e["serie"], "saison": e["saison"]}
+                "serie": e["serie"], "saison": e["saison"], "episode": e["episode"], "duree": e["duree"], "annee": e["annee"],
+                "artiste": e["artiste"] or "", "album": e["album"] or "",
+                "vignette": QUrl.fromLocalFile(e["vignette"]).toString() if e["vignette"] else ""}
 
     # --- Générique : ce que dit l'épisode, puis le repère de sa saison ---
     #
@@ -1780,7 +1783,7 @@ class Bibliotheque(QObject):
     def montrerRayon(self, rayon: str) -> None:
         if rayon != self._rayon_affiche:
             self._filtres = dict(SANS_FILTRE)       # un filtre ne suit pas d'un rayon à l'autre : il y surprendrait
-        self._rayon_affiche, self._recherche, self._serie_ouverte, self._saga_ouverte = rayon, "", "", 0
+        self._rayon_affiche, self._recherche, self._serie_ouverte, self._saga_ouverte, self._album_ouvert = rayon, "", "", 0, ""
         self._recharger()
 
     # --- Filtres du rayon affiché : genre, décennie, pas encore vus ---
@@ -1954,7 +1957,7 @@ class Bibliotheque(QObject):
     @Slot(str)
     def montrerSerie(self, serie: str) -> None:
         """Ouvre une série : ses épisodes, dans l'ordre des saisons."""
-        self._rayon_affiche, self._recherche, self._serie_ouverte, self._saga_ouverte = RAYON_SERIES, "", serie, 0
+        self._rayon_affiche, self._recherche, self._serie_ouverte, self._saga_ouverte, self._album_ouvert = RAYON_SERIES, "", serie, 0, ""
         self._recharger()
 
     def _image_de_serie(self, serie: str) -> str:
@@ -2024,7 +2027,7 @@ class Bibliotheque(QObject):
 
     @Slot(str)
     def chercher(self, texte: str) -> None:
-        self._rayon_affiche, self._recherche, self._saga_ouverte = "", texte.strip(), 0
+        self._rayon_affiche, self._recherche, self._saga_ouverte, self._album_ouvert = "", texte.strip(), 0, ""
         self._recharger()
 
     def _recharger(self) -> None:
@@ -2047,6 +2050,8 @@ class Bibliotheque(QObject):
             lignes = self._series() + self._base.execute(
                 f"SELECT {colonnes} FROM presents WHERE rayon = ? AND serie = ''{conditions} ORDER BY titre COLLATE NOCASE", (RAYON_SERIES, *valeurs)
             ).fetchall()
+        elif self._rayon_affiche == RAYON_MUSIQUE:
+            lignes = self._pistes_ou_albums()
         else:
             # Les radios ne sont pas dans la grille du rayon Musique : elles ont leur rangée dans la page Chaînes.
             # Les morceaux se rangent par artiste, album et piste : un disque reste d'un seul tenant (ailleurs ces colonnes sont vides).
@@ -2373,7 +2378,48 @@ class Bibliotheque(QObject):
     @Slot(result="QStringList")
     def cheminsRayon(self) -> list[str]:
         """Les titres du rayon affiché, dans l'ordre de la grille, sans les cartes de station (ce ne sont pas des titres)."""
-        return [chemin for chemin in self.modele_rayon.chemins() if not chemin.startswith((stations.PREFIXE, sagas.PREFIXE))]
+        return [chemin for chemin in self.modele_rayon.chemins() if not chemin.startswith((stations.PREFIXE, sagas.PREFIXE, albums.PREFIXE))]
+
+    # --- Albums du rayon Musique (voir albums.py) ---
+
+    def _morceaux_du_rayon(self) -> list[dict]:
+        """Les morceaux du rayon Musique que les filtres laissent passer, avec ce qu'il faut pour en faire des albums."""
+        conditions, valeurs = self._conditions_filtres()
+        return [dict(m) for m in self._base.execute(
+            f"SELECT {', '.join(COLONNES)}, artiste, album, annee, piste FROM presents "
+            f"WHERE rayon = ? AND genre = 'audio'{conditions}", (RAYON_MUSIQUE, *valeurs))]
+
+    def _pistes_ou_albums(self) -> list[dict]:
+        """La grille du rayon Musique : les albums, ou les pistes de l'album ouvert dans l'ordre du disque.
+        Les stations n'y sont plus : elles ont leur rangée au-dessus (voir stationsMusique)."""
+        morceaux_ = self._morceaux_du_rayon()
+        if not self._album_ouvert:
+            return albums.regrouper(morceaux_)
+        return sorted((m for m in morceaux_ if albums.dossier_de(m["chemin"]) == self._album_ouvert), key=albums.ordre_des_pistes)
+
+    @Slot(str)
+    def montrerAlbum(self, carte: str) -> None:
+        """Ouvre un album (carte « album:<dossier> ») : ses pistes, dans l'ordre du disque."""
+        self._rayon_affiche, self._recherche, self._saga_ouverte = RAYON_MUSIQUE, "", 0
+        self._album_ouvert = carte.removeprefix(albums.PREFIXE)
+        self._recharger()
+
+    @Slot(str, result="QVariantMap")
+    def ficheAlbum(self, carte: str) -> dict:
+        """Ce que l'en-tête d'un album affiche : nom, artiste, année, nombre de morceaux, durée, pochette."""
+        dossier = carte.removeprefix(albums.PREFIXE)
+        trouves = albums.regrouper([m for m in self._morceaux_du_rayon() if albums.dossier_de(m["chemin"]) == dossier])
+        if not trouves:
+            return {}
+        album = trouves[0]
+        return {"nom": album["titre"], "artiste": album["sous_titre"], "annee": album["annee"], "nombre": album["nombre"],
+                "duree": album["duree"], "vignette": QUrl.fromLocalFile(album["vignette"]).toString() if album["vignette"] else ""}
+
+    @Slot(result="QVariantList")
+    def stationsMusique(self) -> list[dict]:
+        """Les stations maison, pour leur rangée en tête du rayon Musique : chemin de carte, nom, ligne."""
+        return [{"chemin": s["chemin"], "titre": s["titre"], "ligne": s["sous_titre"].removeprefix("Station · ")}
+                for s in self._stations()]
 
     # --- Stations maison (voir stations.py) ---
 
