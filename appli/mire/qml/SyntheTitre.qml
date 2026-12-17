@@ -10,8 +10,11 @@ Item {
     property color encre: Jetons.crete
     readonly property int tenueMs: 4000
     readonly property real glissement: Jetons.u
-    width: texte.width + 1.3 * Jetons.u
-    height: texte.height
+    property real largeurMax: 60 * Jetons.u
+    readonly property real retrait: 1.5 * Jetons.u          // du filet au texte
+    readonly property real largeurTexteMax: largeurMax - retrait - Jetons.u
+    width: texte.width + retrait + Jetons.u
+    height: texte.height + 1.6 * Jetons.u
     opacity: 0
     visible: opacity > 0
     Accessible.ignored: true            // le titre est déjà annoncé à l'ouverture du lecteur
@@ -36,14 +39,15 @@ Item {
     Item {
         id: decalage
         width: parent.width; height: parent.height
-        Rectangle { width: 0.3 * Jetons.u; height: parent.height; color: synthe.encre }
+        // Le cartouche du bandeau de chaîne : sans lui, le texte blanc ne se lisait plus sur une image claire.
+        Rectangle { anchors.fill: parent; color: Jetons.fond; border.width: 1; border.color: Jetons.trait }
+        Rectangle { width: 0.5 * Jetons.u; height: parent.height; color: synthe.encre }
         Column {
             id: texte
-            x: 1.3 * Jetons.u
+            x: synthe.retrait; anchors.verticalCenter: parent.verticalCenter
             spacing: 0.3 * Jetons.u
-            // Une ombre portée nette : le synthé se pose sur l'image, sans cartouche.
-            Titre { text: synthe.titre; taille: 2 * Jetons.u; color: Jetons.crete; style: Text.Raised; styleColor: "#cc000000" }
-            Texte { text: synthe.ligne; taille: 0.92 * Jetons.u; color: Jetons.crete; style: Text.Raised; styleColor: "#cc000000" }
+            Titre { width: Math.min(implicitWidth, synthe.largeurTexteMax); text: synthe.titre; taille: 2 * Jetons.u; color: Jetons.crete }
+            Texte { width: Math.min(implicitWidth, synthe.largeurTexteMax); text: synthe.ligne; taille: 0.92 * Jetons.u; color: Jetons.crete }
         }
     }
 }

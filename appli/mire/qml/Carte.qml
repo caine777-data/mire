@@ -178,6 +178,9 @@ Item {
             text: carte.serie !== "" ? [carte.repere, carte.titreEpisode, carte.reste || (carte.duree > 0 ? Jetons.dureeDite(carte.duree) : "")].filter(Boolean).join(" · ")
                 : carte.reste !== "" ? carte.reste
                 // Un film à versions dit « 3 versions » sans durée : chaque version a la sienne, et la ligne se coupait.
+                // Un album dit son artiste ; sa durée, en plus, faisait couper les deux. En Canapé, « 53 épisodes » s'abrège pour la même raison.
+                : carte.genre === "album" ? carte.sousTitre
+                : carte.genre === "serie" && Jetons.canape ? carte.sousTitre.replace(/(\d+|nouveaux) épisodes?/, "$1 ép.")
                 : carte.duree > 0 && !/ \d+ versions$/.test(carte.sousTitre) ? [carte.sousTitre, Jetons.dureeDite(carte.duree)].filter(Boolean).join(" · ")
                 : carte.sousTitre
         }
@@ -204,9 +207,9 @@ Item {
     Drag.onDragFinished: Jetons.glisse = false
     DragHandler {
         id: glisser
-        // Une série entière ne va pas dans une playlist : la déposer créait une playlist vide.
+        // Une série entière, un album ou une station ne vont pas dans une playlist : les déposer créait une playlist vide.
         // Ni en profil enfant : glisser vers une playlist contournerait le menu, qui ne l'offre plus.
-        enabled: !carte.chemin.startsWith("serie:") && !carte.estSaga && !Jetons.lectureSeule
+        enabled: !["serie", "saga", "album", "station"].includes(carte.genre) && !Jetons.lectureSeule
         target: null
         onActiveChanged: {
             if (active) carte.grabToImage(resultat => carte.Drag.imageSource = resultat.url, Qt.size(carte.width / 2, carte.height / 2))

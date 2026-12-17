@@ -35,7 +35,7 @@ Column {
         spacing: 0.6 * Jetons.u
         Bouton {
             texte: barre.nombreActifs > 0 ? "Filtres (" + barre.nombreActifs + ")" : "Filtres"
-            principal: barre.ouvert || barre.nombreActifs > 0; encre: barre.encre; surEncre: barre.surEncre
+            retenu: barre.ouvert || barre.nombreActifs > 0
             onClique: { barre.ouvert = !barre.ouvert; if (barre.ouvert) barre.relire() }
         }
         Bouton { visible: barre.nombreActifs > 0; texte: "Tout montrer"; onClique: barre.vider() }

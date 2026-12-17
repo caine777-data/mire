@@ -116,6 +116,26 @@ def main() -> int:
         series = chemins(biblio.modele_series)
         assert len(series) == len(set(series)) and not set(series) & set(recents), series
 
+        # --- Ajoutés récemment : un disque copié tient en une carte, un morceau seul reste un morceau, les radios n'y sont pas ---
+        def morceau(chemin, numero, vignette="", genre="audio"):
+            base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, duree, ajoute, sonde, artiste, album, piste, vignette) "
+                         "VALUES (?, ?, '', 'Musique', ?, 200, ?, 3, 'Trio Lambert', 'Écluses', ?, ?)",
+                         (chemin, Path(chemin).stem, genre, maintenant - 30 + numero, numero, vignette))
+        for numero in range(1, 10):
+            morceau(f"M:/Trio Lambert\\Écluses\\{numero:02d}.flac", numero)
+        morceau("M:/Trio Lambert\\Écluses\\Bonus\\10.flac", 10)
+        morceau("http://radio.exemple/flux", 20, genre="radio")
+        base.commit()
+        biblio.relire_tout()
+        recents = chemins(biblio.modele_recents)
+        assert recents[:3] == ["M:/Trio Lambert\\Écluses\\Bonus\\10.flac", "album:M:\\Trio Lambert\\Écluses", "F:\\Film neuf.mkv"], recents[:3]
+        carte = biblio.modele_recents._lignes[1]
+        assert (carte["titre"], carte["sousTitre"], carte["genre"]) == ("Écluses", "Trio Lambert", "album"), carte
+        # La pochette trouvée par la sonde après coup arrive sur la carte de l'album.
+        base.execute("UPDATE medias SET vignette = 'M:/pochette.jpg' WHERE chemin LIKE '%Écluses%03.flac'")
+        biblio._rafraichir_media("M:/Trio Lambert\\Écluses\\03.flac")
+        assert biblio.modele_recents._lignes[1]["vignette"].endswith("pochette.jpg"), biblio.modele_recents._lignes[1]
+
         # --- Index : posés, et suivis par les requêtes qu'ils visent ---
         noms = {ligne["name"] for ligne in base.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
         for attendu in ("medias_par_rayon", "medias_par_serie", "medias_par_ajout", "elements_par_playlist", "extraits_par_chemin"):

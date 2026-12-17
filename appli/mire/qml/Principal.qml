@@ -772,6 +772,8 @@ ApplicationWindow {
         if (chemin.startsWith("serie:")) { aller("Séries"); ouvrirCarte(chemin, 0); retourAccueil = origine }
         // Une saga mène à sa page, dans le rayon Films (sa carte remplace ses films sur l'accueil comme dans le rayon).
         else if (chemin.startsWith("saga:")) { aller("Films"); ouvrirCarte(chemin, 0); retourAccueil = origine }
+        // Un disque copié d'un coup tient en une carte : elle mène à ses pistes, dans le rayon Musique.
+        else if (chemin.startsWith("album:")) { aller("Musique"); ouvrirCarte(chemin, 0); retourAccueil = origine }
         else lire([chemin], 0)
     }
     function revenirAccueil() {
@@ -1025,7 +1027,7 @@ ApplicationWindow {
         // Un cran à la fois : de la page d'une série à la liste des séries, puis du contenu à la colonne.
         // La grille se recharge : la première carte n'est sélectionnable qu'au tour suivant.
         // On retrouve la série que l'on vient de quitter, pas la première de la liste.
-        if ((serieOuverte || sagaOuverte) && retourAccueil) revenirAccueil()
+        if ((serieOuverte || sagaOuverte || albumOuvert) && retourAccueil) revenirAccueil()
         else if (serieOuverte) { aller("Séries"); Qt.callLater(() => { pageRayon.grille.currentIndex = Math.min(rangSerieOuverte, pageRayon.grille.count - 1); entrerContenu() }) }
         else if (sagaOuverte) fermerSaga()
         else if (albumOuvert) fermerAlbum()

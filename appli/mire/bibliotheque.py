@@ -36,8 +36,8 @@ from mire.noms import analyser, series_a_reunir
 from mire import accueil, schema, suivi_fichiers, versions
 from mire.cadence import Cadence
 from mire.constantes import (
-    A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_TROUVEE, PREFIXE_SAISON,
-    PREFIXE_SERIE, RAYON_FILMS, RAYON_PERSO, RAYON_SERIES, SEUIL_REPRISE_S, SOUS_DOSSIER)
+    A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_TROUVEE, FIN_DE_PREFIXE,
+    PREFIXE_SAISON, PREFIXE_SERIE, RAYON_FILMS, RAYON_PERSO, RAYON_SERIES, SEUIL_REPRISE_S, SOUS_DOSSIER)
 from mire.modeles import ModeleMedias, ModelePlaylists
 from mire.schema import REVISION_COURANTE, BaseTropRecente
 # Noms sortis de ce module au découpage (0.65.2) et encore importés depuis lui par lancer.py ou les essais.
@@ -56,7 +56,6 @@ SANS_FILTRE = {"genre": "", "decennie": 0, "non_vus": False}
 # En cas de plantage, on perd au plus ce délai de résultats, que le lancement suivant refait.
 VALIDATION_DIFFEREE_MS = 500
 ECRITURES_EN_ATTENTE_MAX = 50
-FIN_DE_PREFIXE = chr(0x10FFFF)
 journal = logging.getLogger(__name__)
 
 
@@ -1674,6 +1673,11 @@ class Bibliotheque(QObject):
             carte_rayon = versions.avec_rang_de_saga(self, [e])[0]
         for modele in self._modeles:
             modele.rafraichir(carte_rayon if modele is self.modele_rayon else e)
+        # Sur l'accueil, un morceau se montre par son album : la pochette que la sonde vient de trouver va à cette carte.
+        if e["genre"] == "audio" and albums.PREFIXE + albums.dossier_de(chemin) in self.modele_recents.chemins():
+            carte = accueil.carte_d_album(self, chemin)
+            if carte is not None:
+                self.modele_recents.rafraichir(carte)
 
     # --- Playlists ---
 

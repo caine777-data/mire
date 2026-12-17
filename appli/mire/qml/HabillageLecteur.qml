@@ -124,6 +124,7 @@ Item {
     SyntheTitre {
         id: synthe
         x: hote.marge
+        largeurMax: parent.width - 2 * hote.marge
         anchors { bottom: parent.bottom; bottomMargin: barreLecture.visible ? barreLecture.height + 1.4 * Jetons.u : Math.max(hote.margeV, 0.05 * parent.height) }
     }
 
@@ -270,7 +271,7 @@ Item {
                     // Posée, la fin des programmes vaut après l'épisode qui s'annonce : un appui la pose, un autre la retire.
                     Bouton {
                         id: boutonFinApres
-                        principal: hote.titresAvantFin === 1
+                        retenu: hote.titresAvantFin === 1
                         texte: hote.titresAvantFin === 1 ? "Fin des programmes : après celui-ci" : "Fin des programmes après celui-ci"
                         onClique: hote.titresAvantFin = hote.titresAvantFin === 1 ? 0 : 1
                     }
@@ -329,7 +330,7 @@ Item {
                         Math.min((parent.width - width) / 2, commandesDroite.x - barreLecture.ecart - width))
             cote: 4 * Jetons.u
             ecartBulle: barreLecture.leveeBulle - (cote - 2.9 * Jetons.u) / 2
-            principal: true
+            principal: true; groupe: barreLecture
             picto: lecteur.enPause ? "lecture" : "pause"
             texte: lecteur.enPause ? "Lecture" : "Pause"
             onClique: lecteur.basculerPause()

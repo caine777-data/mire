@@ -32,6 +32,7 @@ from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 from . import guide
 from .moments import ECART_CE_JOUR_LA, NOMS_MOIS, ecart_au_jour
 from .bibliotheque import RAYON_MUSIQUE, RAYON_PERSO, RAYON_SERIES, Bibliotheque
+from .constantes import SEUIL_REPRISE_S
 from .synchro import cle_portable, sources_suivies
 
 RAYON_FILMS = "Films"
@@ -309,10 +310,13 @@ def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: d
     hasard = tirage(NUMERO_CINE)
     hors_ordre = hors_ordre_de_saga(films)
     longs = [f for f in films if f["duree"] > FILM_LONG_S and f["chemin"] not in hors_ordre]
-    ordre = melange([f for f in longs if not f["vu"]], hasard) + melange([f for f in longs if f["vu"]], hasard)
+    # Parmi eux, un film déjà commencé passe après les autres : l'annoncer « ce soir » alors qu'il n'en reste qu'une
+    # demi-heure trahissait le rendez-vous (audit designer 0.65, I7). Il n'est film du soir que s'il ne reste que lui.
+    a_voir = sorted(melange([f for f in longs if not f["vu"]], hasard), key=lambda f: f["position"] > SEUIL_REPRISE_S)
+    ordre = a_voir + melange([f for f in longs if f["vu"]], hasard)
     cine = Chaine(NUMERO_CINE, "Ciné du soir", "Films de plus de 1 h 20, jamais vus d'abord", RAYON_FILMS, [_emission(f) for f in ordre])
     # Le film du soir : le premier de l'ordre du jour, s'il n'a pas été vu. Tout est vu : pas de rendez-vous.
-    cine.a_voir = sum(1 for film in longs if not film["vu"])
+    cine.a_voir = len(a_voir)
     if cine.a_voir:
         cine.film_du_soir = cine.emissions[0]
     proposer(cine)

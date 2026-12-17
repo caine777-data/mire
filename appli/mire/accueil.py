@@ -7,8 +7,10 @@ qui suit un épisode vu sert aussi à la page d'une série. La bibliothèque est
 
 from typing import TYPE_CHECKING
 
-from mire import sagas, versions
-from mire.constantes import A_FICHES_DE_FILM, COLONNES, PREFIXE_SERIE, RAYON_FILMS, RAYON_PERSO, RAYON_SERIES, SEUIL_REPRISE_S
+from mire import albums, sagas, versions
+from mire.constantes import (
+    A_FICHES_DE_FILM, COLONNES, FIN_DE_PREFIXE, PREFIXE_SERIE, RAYON_FILMS, RAYON_PERSO, RAYON_SERIES, SEUIL_REPRISE_S, SOUS_DOSSIER,
+)
 
 if TYPE_CHECKING:
     from mire.bibliotheque import Bibliotheque
@@ -88,13 +90,27 @@ def episode_suivant(biblio: "Bibliotheque", chemin: str) -> str:
     return suivant["chemin"] if suivant else ""
 
 
+def carte_d_album(biblio: "Bibliotheque", chemin: str) -> dict | None:
+    """La carte de l'album de ce morceau, comme dans le rayon Musique ; None s'il est seul dans son dossier."""
+    # Les morceaux d'un même dossier partagent le début de leur chemin, jusqu'au dernier séparateur : l'index de la clé
+    # suffit. Le second test écarte les sous-dossiers, qui commencent pareil.
+    prefixe = chemin[:max(chemin.rfind("/"), chemin.rfind("\\")) + 1]
+    morceaux = [dict(m) for m in biblio._base.execute(
+        f"SELECT {', '.join(COLONNES)}, artiste, album, annee, piste FROM presents WHERE genre = 'audio' AND {SOUS_DOSSIER} "
+        "AND instr(replace(substr(chemin, ?), '/', '\\'), '\\') = 0", (prefixe, prefixe + FIN_DE_PREFIXE, len(prefixe) + 1))]
+    return albums.regrouper(morceaux)[0] if len(morceaux) > 1 else None
+
+
 def recents(biblio: "Bibliotheque") -> list:
-    """La rangée « Ajoutés récemment ». Une saison copiée d'un coup tient en une carte : « 8 nouveaux épisodes »."""
+    """La rangée « Ajoutés récemment ». Une saison copiée d'un coup tient en une carte : « 8 nouveaux épisodes » ; un disque aussi.
+
+    Les radios n'y sont pas : elles ont leur rangée dans la page Chaînes, et passaient ici devant les films.
+    """
     colonnes = ", ".join(COLONNES)
-    cartes, series_vues, sagas_vues = [], set(), set()
+    cartes, series_vues, sagas_vues, albums_vus = [], set(), set(), set()
     montrees = versions.sagas_montrees(biblio)
     # Sans LIMIT : on s'arrête dès que la rangée est pleine, et une saison entière ne compte que pour une carte.
-    for ligne in biblio._base.execute(f"SELECT {colonnes}, serie, ajoute, saga_id FROM presents ORDER BY ajoute DESC, titre"):
+    for ligne in biblio._base.execute(f"SELECT {colonnes}, serie, ajoute, saga_id FROM presents WHERE genre != 'radio' ORDER BY ajoute DESC, titre"):
         if len(cartes) >= RECENTS_MAX:
             break
         # Réglage « cacher ce qui est déjà vu » : un épisode vu ne retire pas pour autant la carte de sa série.
@@ -105,6 +121,12 @@ def recents(biblio: "Bibliotheque") -> list:
             if ligne["saga_id"] not in sagas_vues:
                 sagas_vues.add(ligne["saga_id"])
                 cartes.append(versions.carte_de_saga(biblio, ligne["saga_id"]))
+            continue
+        if ligne["genre"] == "audio":
+            dossier = albums.dossier_de(ligne["chemin"])
+            if dossier not in albums_vus:
+                albums_vus.add(dossier)
+                cartes.append(carte_d_album(biblio, ligne["chemin"]) or ligne)
             continue
         if ligne["rayon"] != RAYON_SERIES or not ligne["serie"]:
             cartes.append(ligne)

@@ -81,8 +81,7 @@ Item {
         delegate: Bouton {
             required property var modelData
             required property int index
-            principal: frise.filtre === modelData.valeur
-            encre: frise.encre
+            retenu: frise.filtre === modelData.valeur
             texte: modelData.nom
             onClique: frise.filtre = modelData.valeur
             onActiveFocusChanged: if (activeFocus) barreFiltres.positionViewAtIndex(index, ListView.Contain)

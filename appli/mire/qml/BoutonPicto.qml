@@ -9,6 +9,16 @@ Rectangle {
     property string texte
     property string nombre: ""           // écrit au centre du pictogramme : les secondes d'un saut
     property bool principal: false       // lecture et pause : le seul aplat blanc de la barre
+    // Comme dans Bouton.qml : l'aplat cède quand le focus est sur un autre bouton, ici du même parent ou de « groupe ».
+    property Item groupe: null
+    readonly property Item focusCourant: Window.activeFocusItem
+    readonly property bool cede: principal && focusCourant !== null && focusCourant !== bouton && typeof focusCourant.clique === "function"
+                                 && (focusCourant.parent === parent || dansLeGroupe(focusCourant))
+    readonly property bool plein: principal && !cede
+    function dansLeGroupe(element) {
+        for (let e = element.parent; e; e = e.parent) if (e === groupe) return true
+        return false
+    }
     property bool actif: false           // réglage en service (soirée, volet ouvert) : filet blanc, sans aplat
     property real cote: 2.9 * Jetons.u
     property string calage: "centre"     // où la bulle se cale sur le bouton : « gauche », « centre » ou « droite »
@@ -22,9 +32,9 @@ Rectangle {
 
     width: cote; height: cote
     activeFocusOnTab: true
-    color: principal ? Jetons.crete : actif || survol.hovered ? Jetons.surface2 : "#b30c0c0c"
-    border.width: principal ? 0 : 1
-    border.color: actif ? Jetons.crete : Jetons.trait
+    color: plein ? Jetons.crete : actif || survol.hovered ? Jetons.surface2 : "#b30c0c0c"
+    border.width: plein ? 0 : 1
+    border.color: actif || cede ? Jetons.crete : Jetons.trait
 
     Picto {
         id: dessin
@@ -32,7 +42,7 @@ Rectangle {
         nom: bouton.picto
         plein: bouton.principal
         width: (bouton.principal ? 0.45 : 0.52) * bouton.cote
-        couleur: bouton.principal ? Jetons.fond : bouton.actif ? Jetons.crete : Jetons.texte
+        couleur: bouton.plein ? Jetons.fond : bouton.actif || bouton.cede ? Jetons.crete : Jetons.texte
     }
     Texte {
         visible: bouton.nombre !== ""

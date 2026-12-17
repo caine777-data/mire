@@ -9,6 +9,13 @@ Rectangle {
     Accessible.name: texte
     Accessible.onPressAction: clique()
     property bool principal: false
+    property bool retenu: false     // option choisie ou réglage en service : filet blanc de crête, comme dans Choix.qml
+    // Deux aplats côte à côte, on ne sait plus lequel OK déclenche : quand le focus est sur un bouton voisin, le principal
+    // se réduit à un filet. Un champ de texte voisin ne compte pas : Entrée y valide justement ce bouton.
+    readonly property Item focusCourant: Window.activeFocusItem
+    readonly property bool cede: principal && focusCourant !== null && focusCourant !== bouton && focusCourant.parent === parent
+                                 && typeof focusCourant.clique === "function"
+    readonly property bool plein: principal && !cede
     property bool clair: false
     property color encre: Jetons.crete
     property color surEncre: Jetons.fond
@@ -22,9 +29,9 @@ Rectangle {
     implicitWidth: largeurMax > 0 ? Math.min(largeurLibelle + 2 * Jetons.u, largeurMax) : largeurLibelle + 2 * Jetons.u
     implicitHeight: 2.9 * Jetons.u
     activeFocusOnTab: true
-    color: principal ? encre : survol.hovered ? (clair ? "#22000000" : Jetons.surface2) : "transparent"
-    border.width: principal ? 0 : 1
-    border.color: clair ? "#55000000" : Jetons.trait
+    color: plein ? encre : retenu || survol.hovered ? (clair ? "#22000000" : Jetons.surface2) : "transparent"
+    border.width: plein ? 0 : 1
+    border.color: cede || retenu ? (clair ? Jetons.fond : Jetons.crete) : clair ? "#55000000" : Jetons.trait
 
     Texte {
         id: libelle
@@ -33,8 +40,8 @@ Rectangle {
         anchors.centerIn: parent
         width: Math.min(bouton.largeurLibelle, bouton.width - 2 * Jetons.u)
         text: bouton.texte
-        graisse: 600
-        color: bouton.principal ? bouton.surEncre : bouton.clair ? Jetons.fond : Jetons.texte
+        graisse: bouton.retenu ? 700 : 600
+        color: bouton.plein ? bouton.surEncre : bouton.clair ? Jetons.fond : bouton.cede || bouton.retenu ? Jetons.crete : Jetons.texte
     }
     // Contour de focus : blanc de crête, ou noir sur la barre blanche.
     Rectangle {

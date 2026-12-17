@@ -605,8 +605,7 @@ Item {
                                     required property string modelData
                                     readonly property bool coche: ligneProfil.modelData.rayons.includes(modelData)
                                     texte: modelData
-                                    principal: coche
-                                    encre: Jetons.rayons[0].encre
+                                    retenu: coche
                                     Accessible.role: Accessible.CheckBox
                                     Accessible.checkable: true
                                     Accessible.checked: coche

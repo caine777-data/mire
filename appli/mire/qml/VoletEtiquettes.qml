@@ -68,8 +68,8 @@ Popup {
                 Bouton {
                     required property var modelData
                     readonly property bool surToutes: modelData.portee === "toutes"
-                    // Pleine : toutes les vidéos la portent. « (une partie) » : certaines seulement ; un appui la pose alors sur toutes.
-                    principal: surToutes
+                    // Cernée de blanc : toutes les vidéos la portent. « (une partie) » : certaines seulement ; un appui la pose alors sur toutes.
+                    retenu: surToutes
                     texte: modelData.nom + (modelData.portee === "partie" ? "  (une partie)" : "")
                     onClique: { volet.aReprendre = modelData.nom; bibliotheque.etiqueter(volet.chemins, modelData.nom, !surToutes) }
                 }

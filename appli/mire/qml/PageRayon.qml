@@ -71,16 +71,16 @@ Item {
         visible: boutonFrise.visible
         anchors { right: boutonDossier.left; rightMargin: 0.6 * Jetons.u; verticalCenter: titreRayon.verticalCenter }
         texte: "Grille"
-        principal: hote.affichagePerso === "grille"; encre: hote.rayonCourant.encre
+        retenu: hote.affichagePerso === "grille"; z: retenu ? 1 : 0
         onClique: hote.afficherPerso("grille")
         Keys.onPressed: event => hote.toucheVoisins(event, { gauche: boutonFrise, droite: boutonDossier, haut: boutonCanape, bas: hote.entrerContenu })
     }
     Bouton {
         id: boutonFrise
         visible: hote.vue === "Vidéos perso" && grille.count > 0
-        anchors { right: boutonGrille.left; verticalCenter: titreRayon.verticalCenter }
+        anchors { right: boutonGrille.left; rightMargin: -1; verticalCenter: titreRayon.verticalCenter }
         texte: "Frise"
-        principal: hote.affichagePerso === "frise"; encre: hote.rayonCourant.encre
+        retenu: hote.affichagePerso === "frise"; z: retenu ? 1 : 0
         onClique: hote.afficherPerso("frise")
         Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, droite: boutonGrille, haut: boutonCanape, bas: hote.entrerContenu })
     }

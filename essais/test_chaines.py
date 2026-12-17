@@ -7,7 +7,7 @@ Lancement : python test_chaines.py   (code de sortie 1 si un contrôle échoue)
 
 import os
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 ICI = Path(__file__).parent
@@ -255,6 +255,11 @@ def main() -> int:
     controler("les durées se disent « 1 h 52 », « 38 min », jamais « 0 min »",
               chaines.duree_dite(112 * MINUTE) == "1 h 52" and chaines.duree_dite(38 * MINUTE) == "38 min" and chaines.duree_dite(5) == "1 min")
     controler("le film du soir est le premier de l'ordre du jour, jamais vu", cine.film_du_soir is cine.emissions[0] and cine.film_du_soir.titre != "Long 0")
+    entames = [dict(m, position=20 * MINUTE) if m["rayon"] == "Films" and m["titre"] != "Long 3" else m for m in medias]
+    soirs = [chaines.composer(entames, [], SAMEDI + timedelta(days=n))[0].film_du_soir.titre for n in range(14)]
+    controler("un film déjà commencé n'est pas annoncé tant qu'il en reste un jamais entamé", set(soirs) == {"Long 3"})
+    sans_choix = chaines.composer([dict(m, vu=1) if m["titre"] == "Long 3" else m for m in entames], [], SAMEDI)[0]
+    controler("s'il ne reste que des films commencés, l'un d'eux est le film du soir", sans_choix.film_du_soir is not None)
     sans_heure = chaines.grille(cine)
     cine.rendez_vous_s = RDV
     passages = chaines.grille(cine)

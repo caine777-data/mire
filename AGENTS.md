@@ -1983,3 +1983,20 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - NON vérifié : vraie télécommande, souris réelle et appui long, Narrateur, image floutée d'un épisode, cartouche sur un morceau, liste d'étiquettes plus haute que l'écran.
 - Limite : « Hors saison » compte comme une saison dans « 10 saisons ».
 - Toujours en attente de Cédric : I4 à I8, C3, C5, C6, C17 de l'audit, et les lignes d'une playlist en Canapé (boutons qui cachent le titre ; maquette d'abord).
+
+## 0.68.0 (2026-12-17) : neuf points de l'audit designer 0.65 (I4 à I8, C3, C5, C6, C17), acceptés tels quels par Cédric
+
+- **I4** : `SyntheTitre.qml` porte le cartouche noir du bandeau de chaîne ; titre coupé à la largeur de l'écran.
+- **I5** : le bouton principal se réduit à un filet blanc quand le focus est sur un bouton voisin (`cede` dans `Bouton.qml` et `BoutonPicto.qml`). Voisin : même parent ;
+  pour un principal seul dans son groupe, donner `groupe` (bouton lecture de la barre). Un champ de texte voisin ne compte pas, Entrée y valide ce bouton.
+- **I6** : `Bouton.retenu` (filet blanc, fond relevé, gras) pour toute option choisie. **`principal` ne sert plus qu'à l'action principale.**
+- **I7** : `chaines.composer` range les films commencés (plus de 30 s) après les jamais entamés ; film du soir seulement s'il ne reste qu'eux.
+- **I8** : la rangée de l'accueil s'appelle « Reprendre » ; « À suivre » ne nomme plus que la file.
+- **C3** : un album ne dit que son artiste ; en Canapé, « 53 ép. ». **C5** : pas de radio dans « Ajoutés récemment ».
+- **C6** : deux morceaux ou plus d'un même dossier y tiennent en une carte d'album (`accueil.carte_d_album`) ; elle ouvre l'album, Retour revient à l'accueil.
+- **C17** : `TuileAntenne.qml` cadre une affiche dressée sur son tiers haut, dans la bande visible au-dessus du cartouche.
+- Au passage : un album ou une station ne se glissent plus vers une playlist (ils en créaient une vide).
+- Vérifié : 43 essais (`test_chaines`, `test_accueil` complétés) ; captures des neuf points ; album ouvert puis quitté à la télécommande, hors écran ; accueil de la grande
+  base (92 000 titres) relu en 40 ms.
+- NON vérifié : vraies affiches, vraie télécommande, volet d'étiquettes de la frise et « En écoute » à l'écran.
+- Constaté, non corrigé : les grandes cartes de « Reprendre » coupent encore les affiches au milieu, comme les tuiles d'antenne avant C17.

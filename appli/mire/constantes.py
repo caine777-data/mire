@@ -21,6 +21,7 @@ A_FICHES_DE_FILM = "rayon NOT IN ('Séries', 'Vidéos perso', 'Musique')"
 # Tout ce qui se trouve sous un dossier : un intervalle sur le chemin, que l'index de la clé sait suivre
 # (un LIKE relit toute la table). La borne haute est le préfixe suivi du plus grand caractère possible.
 SOUS_DOSSIER = "chemin >= ? AND chemin < ?"
+FIN_DE_PREFIXE = chr(0x10FFFF)
 PREFIXE_SERIE = "serie:"   # « chemin » d'une carte qui représente une série entière
 PREFIXE_SAISON = "saison:"  # « saison:2:Nom de la série » : une saison entière, pour « Marquer la saison comme vue »
 

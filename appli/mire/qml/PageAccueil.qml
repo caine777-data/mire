@@ -1,5 +1,5 @@
 // Page d'accueil de Mire, sortie de Principal.qml. Elle se présente comme une antenne : l'horloge tient lieu de
-// titre d'écran, puis viennent « En ce moment » (ce que chaque chaîne diffuse), « À suivre » (reprises et épisodes
+// titre d'écran, puis viennent « En ce moment » (ce que chaque chaîne diffuse), « Reprendre » (titres commencés et épisodes
 // suivants), « Ajoutés récemment » et une rangée par rayon. Bibliothèque vide : la mire de service dit quoi faire.
 // Elle attend dans « hote » la fenêtre principale (id « fenetre »), plus la zone de contenu, le bouton « Canapé » de la barre
 // d'outils. La fenêtre pose le focus par premiereRangee().
@@ -309,8 +309,8 @@ Flickable {
             FonduDroit { liste: listeAntenne }
         }
 
-        EnTete { visible: listeReprendre.count > 0; text: "À suivre" }
-        Rangee { id: listeReprendre; nom: "À suivre"; paysage: true; model: modeleReprendre; onOuverte: chemin => hote.lire([chemin], 0) }
+        EnTete { visible: listeReprendre.count > 0; text: "Reprendre" }
+        Rangee { id: listeReprendre; nom: "Reprendre"; paysage: true; model: modeleReprendre; onOuverte: chemin => hote.lire([chemin], 0) }
 
         EnTete { visible: listeRecents.count > 0; text: "Ajoutés récemment" }
         Rangee { id: listeRecents; nom: "Ajoutés récemment"; melee: true; model: modeleRecents; onOuverte: chemin => hote.ouvrirRecent(chemin) }
