@@ -1,0 +1,106 @@
+"""
+Essai de la composition des chaînes en fond (audit de rapidité 0.65, B4).
+
+Sur une grande bibliothèque, l'accueil ne compose plus les chaînes sur le fil d'interface : antennePrete() rend
+faux, un fil compose par sa propre connexion en lecture seule, puis le service annonce « change ». On vérifie que
+le résultat est le même qu'une composition faite sur place, qu'un résultat devenu périmé (la bibliothèque a changé
+pendant la composition) est jeté, et que tout ce qui a besoin de la grille tout de suite (page Chaînes, lecture)
+la compose sans attendre le fil.
+Le seuil de « grande bibliothèque » est abaissé à zéro pour l'essai : trente films suffisent.
+Lancement : python essais/test_chaines_en_fond.py   (code de sortie 1 si un contrôle échoue)
+"""
+
+import os
+import sys
+import tempfile
+import time
+from datetime import datetime
+from pathlib import Path
+
+RACINE = Path(__file__).resolve().parent.parent
+os.environ["PATH"] = str(RACINE / "banc_qml" / "libmpv") + os.pathsep + os.environ["PATH"]
+sys.path.insert(0, str(RACINE / "appli"))
+
+from PySide6.QtCore import QCoreApplication  # noqa: E402
+
+from mire import chaines  # noqa: E402
+from mire.bibliotheque import Bibliotheque  # noqa: E402
+
+LUNDI_21H = datetime(2026, 12, 14, 21, 0)
+FILMS = 30
+DUREE_FILM_S = 5400         # 1 h 30 : assez long pour Ciné du soir
+ATTENTE_MAX_S = 20          # le fil compose trente films en quelques millisecondes ; large marge pour un poste chargé
+
+echecs: list[str] = []
+
+
+def controler(nom: str, condition: bool) -> None:
+    print(("  ok    " if condition else "  ÉCHEC ") + nom)
+    if not condition:
+        echecs.append(nom)
+
+
+def attendre(condition, appli: QCoreApplication) -> bool:
+    """Sert la boucle d'événements jusqu'à ce que la condition tienne (résultat du fil reçu), au plus ATTENTE_MAX_S."""
+    fin = time.monotonic() + ATTENTE_MAX_S
+    while time.monotonic() < fin:
+        appli.processEvents()
+        if condition():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def ranger_films(base) -> None:
+    base.execute("INSERT INTO dossiers (chemin, rayon) VALUES ('F:\\', 'Films')")
+    for numero in range(FILMS):
+        base.execute(
+            "INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, duree, ajoute, sonde) VALUES (?, ?, '', 'Films', 'video', ?, 1, 1)",
+            (f"F:\\Film {numero:02d}.mkv", f"Film {numero:02d}", DUREE_FILM_S))
+    base.commit()
+
+
+def main() -> int:
+    appli = QCoreApplication.instance() or QCoreApplication(sys.argv)
+    chaines.TITRES_COMPOSITION_EN_FOND = 0
+    with tempfile.TemporaryDirectory() as dossier:
+        biblio = Bibliotheque(Path(dossier))
+        ranger_films(biblio.base)
+        service = chaines.Chaines(biblio, lambda: LUNDI_21H)
+        annonces = []
+        service.change.connect(lambda: annonces.append(1))
+
+        print("Accueil : composition en fond")
+        controler("au premier appel, l'antenne n'est pas prête (le fil compose)", not service.antennePrete())
+        controler("pendant ce temps, l'accueil n'a rien à montrer", service.enCeMoment() == [] and service.rendezVous() == {})
+        controler("le résultat du fil arrive et l'annonce", attendre(lambda: annonces, appli))
+        controler("l'antenne est prête", service.antennePrete())
+        en_fond = [(t["numero"], t["chemin"]) for t in service.enCeMoment()]
+        sur_place = chaines.Chaines(biblio, lambda: LUNDI_21H)
+        attendu = [(t["numero"], t["chemin"]) for t in sur_place._a_l_antenne(chaines.TUILES_EN_CE_MOMENT_MAX)]
+        controler(f"même programme qu'une composition sur place ({len(attendu)} chaînes)", en_fond == attendu and len(attendu) > 0)
+
+        print("Résultat périmé")
+        annonces.clear()
+        service._oublier()
+        annonces.clear()
+        controler("après un changement, l'antenne repart en composition", not service.antennePrete())
+        service._oublier()      # la bibliothèque change encore pendant la composition
+        annonces.clear()
+        time.sleep(1)
+        appli.processEvents()
+        controler("le résultat de la composition périmée est jeté", not annonces and LUNDI_21H.date() not in service._composees)
+
+        print("Ce qui n'attend pas")
+        controler("la page Chaînes compose sur place, sans attendre le fil", len(service.antenne(20 * 60, 120)) > 0)
+        controler("l'accueil voit alors l'antenne prête", service.antennePrete())
+        biblio.fermer()
+
+    print("tout est conforme" if not echecs else f"{len(echecs)} échec(s)")
+    sys.stdout.flush()
+    # Comme les autres essais qui ouvrent la bibliothèque : ses fils de fond ne doivent pas survivre au dossier effacé.
+    os._exit(1 if echecs else 0)
+
+
+if __name__ == "__main__":
+    main()

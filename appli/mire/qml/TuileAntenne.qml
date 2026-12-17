@@ -2,6 +2,8 @@
 // L'image est celle du titre en cours ; le cartouche noir du bas porte le numéro et le nom de la chaîne (filet
 // à son encre), le titre, l'heure de fin, et une jauge du temps écoulé en blanc de crête, réservé au présent.
 // « programme » est une entrée de chaines.enCeMoment() ; « minute » l'heure d'antenne, en minutes depuis minuit.
+// Une tuile « vide » (programme.vide) garde la place de la rangée le temps que les chaînes se composent : aplat seul,
+// ni clic ni focus, pour que rien ne se déplace quand les vraies tuiles arrivent.
 import QtQuick
 import Mire
 
@@ -12,8 +14,9 @@ Item {
     property bool enFocus: activeFocus
     // La tuile du Guide (chaîne 0) n'a pas de programme : ni image, ni jauge, seulement de quoi y entrer.
     readonly property bool estGuide: programme.guide === true
-    readonly property string image: estGuide ? "" : bibliotheque.fiche(programme.chemin).vignette || ""
-    readonly property real ecoule: estGuide ? 0 : Math.max(0, Math.min(1, (minute - programme.debut) / Math.max(1, programme.fin - programme.debut)))
+    readonly property bool estVide: programme.vide === true
+    readonly property string image: estGuide || estVide ? "" : bibliotheque.fiche(programme.chemin).vignette || ""
+    readonly property real ecoule: estGuide || estVide ? 0 : Math.max(0, Math.min(1, (minute - programme.debut) / Math.max(1, programme.fin - programme.debut)))
     signal ouvrir()
     signal menu()
     // La phrase de la tuile du Guide suit l'heure d'antenne et ne pose pas de question : « Que regarder ce soir ? »
@@ -25,10 +28,10 @@ Item {
     }
     width: 16 * Jetons.u
     height: 9 * Jetons.u
-    scale: enFocus || survol.hovered ? 1.04 : 1
+    scale: !estVide && (enFocus || survol.hovered) ? 1.04 : 1
     Behavior on scale { enabled: !application.mouvementReduit; NumberAnimation { duration: 120 } }
     Accessible.role: Accessible.ListItem
-    Accessible.name: estGuide ? "Chaîne 0, le Guide : " + phraseDuGuide().toLowerCase()
+    Accessible.name: estVide ? "Chaînes en préparation" : estGuide ? "Chaîne 0, le Guide : " + phraseDuGuide().toLowerCase()
         : "Chaîne " + programme.numero + ", " + programme.nom + " : " + programme.titre + ", fin à " + Jetons.heureDite(programme.fin)
 
 
@@ -69,7 +72,7 @@ Item {
         }
         Rectangle {
             id: cartouche
-            visible: !tuile.estGuide
+            visible: !tuile.estGuide && !tuile.estVide
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
             height: textes.height + 1.1 * Jetons.u
             color: Jetons.fond
@@ -102,9 +105,9 @@ Item {
         color: "transparent"
         border.width: 0.2 * Jetons.u
         border.color: Jetons.crete
-        visible: tuile.enFocus
+        visible: tuile.enFocus && !tuile.estVide
     }
-    HoverHandler { id: survol; cursorShape: Qt.PointingHandCursor }
-    TapHandler { onTapped: tuile.ouvrir() }
-    TapHandler { acceptedButtons: Qt.RightButton; onTapped: tuile.menu() }
+    HoverHandler { id: survol; enabled: !tuile.estVide; cursorShape: Qt.PointingHandCursor }
+    TapHandler { enabled: !tuile.estVide; onTapped: tuile.ouvrir() }
+    TapHandler { enabled: !tuile.estVide; acceptedButtons: Qt.RightButton; onTapped: tuile.menu() }
 }

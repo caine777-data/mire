@@ -1862,3 +1862,26 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
   liste lit 14 colonnes pour tous les usages). Les stations voient un morceau écouté au plus une heure après. La liste en mémoire pèse
   quelques dizaines de Mo à 80 000 morceaux (non mesuré). Refus de lignée inchangé (234 ms).
 - 38 essais conformes (`test_profils` : report de la position ; `test_stations` : calcul gardé, recalcul à l'heure ou sur autre liste).
+
+## 0.65.13 (2026-12-17) : chaînes composées en fond au lancement (audit de rapidité, action 5, seconde moitié)
+
+- Choix de Cédric : pendant la composition, **tuiles vides** dans « En ce moment » (la place est gardée, rien ne se déplace).
+- `chaines.py` : `enCeMoment` et `rendezVous` (l'accueil) passent par `_du_jour_sans_attendre` ; au-delà de
+  `TITRES_COMPOSITION_EN_FOND` (5 000 titres), la composition part dans un fil (`_composer_en_fond`) qui lit la base par sa propre
+  connexion en lecture seule (`mode=ro`), après validation des écritures en attente ; les playlists sont lues avant, sur le fil
+  d'interface (celles par règles passent par la bibliothèque). Résultat rendu par le signal `_composition_finie`, jeté s'il est
+  d'une génération passée (`_generation`, avancée par `_oublier` et par toute composition sur place). Tout le reste (page Chaînes,
+  lecture, zapping, Guide, téléphone) appelle `du_jour`, qui compose sur place si rien n'est prêt. Slot `antennePrete()`.
+- Au lancement, le fil attend la première image (`attendre_premiere_image`, appelé par `lancer.py`) : la trace (`MIRE_TRACE_FIGE`)
+  montrait le fil de rendu créant le rendu mpv pendant que la composition lui disputait le verrou de Python.
+- `PageAccueil.qml` : quatre tuiles vides (`TuileAntenne`, `programme.vide` : aplat, ni clic, ni focus ; `rangees()` saute la rangée) ;
+  le soir (dès 18 h), la hauteur de l'annonce du film du soir est gardée pendant l'attente.
+- Mesuré (grande base, trois lancements chacun, `banc_mesurer.py --lancement`) : première image 5,0 à 5,1 s → 4,2 à 4,3 s ;
+  gel avant la première image 1,4 s → 0,6 s ; aucun gel après. Le gel restant est la création du rendu mpv.
+- Vu à l'écran : tuiles vides puis vraies tuiles et Guide, sans décalage (Bureau, 21 h 07) ; Canapé ; petite bibliothèque (2 760 titres,
+  composée sur place, pas de tuile vide). Essai `essais/test_chaines_en_fond.py` (résultat identique à une composition sur place,
+  résultat périmé jeté ; vérifié qu'il échoue sans la garde de génération). 39 essais conformes.
+- Bases du banc rangées dans `essais/_banc/` (non suivi) : le dossier temporaire a perdu des fichiers pendant la fabrication.
+- NON VÉRIFIÉ : un jour sans film du soir après 18 h (la place gardée se referme, la page remonte d'un cran) ; la base verrouillée
+  pendant la lecture du fil (repli : composition sur place à la demande suivante, seulement lu) ; la lignée à l'écran sur la grande
+  base (pas de vrais fichiers, seul le banc la mesure) ; un vrai NAS ; Mac.

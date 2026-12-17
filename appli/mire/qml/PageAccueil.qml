@@ -25,14 +25,21 @@ Flickable {
     property var rendezVous: ({})
     property var enCeMoment: []
     property bool deuxPointsAllumes: true
+    // Tuiles vides montrées pendant que les chaînes se composent en fond (grande bibliothèque, au lancement).
+    readonly property int tuilesEnAttente: 4
+    readonly property real debutAnnonceMin: 18 * 60     // comme chaines.DEBUT_ANNONCE_S : le film du soir s'annonce dès 18 h
     readonly property int periodeHorlogeMs: 500      // un battement des deux-points par seconde
     // Le modèle est remplacé d'un bloc : sans précaution, la tuile choisie et le défilement reviendraient
     // au début à chaque minute, et un OK pressé à cet instant ouvrirait une autre chaîne que celle visée.
     function relireAntenne() {
         const rang = listeAntenne.currentIndex, defilement = listeAntenne.contentX
         // En tête, le Guide (chaîne 0) : il n'a pas de programme, il mène à tous les autres. Sans chaîne à l'antenne, rien.
-        const enCours = chaines.enCeMoment()
-        enCeMoment = enCours.length > 0 ? [{ guide: true, numero: 0, nom: "Le Guide", titre: "", debut: 0, fin: 0, encre: "accueil", chemin: "" }].concat(enCours) : []
+        // Chaînes pas encore composées : la rangée garde sa place avec des tuiles vides, remplies sans rien déplacer
+        // quand la composition finit (signal chaines.change). Plus rien n'y est à prendre, le focus n'y entre pas.
+        const prete = chaines.antennePrete()
+        const enCours = prete ? chaines.enCeMoment() : []
+        if (!prete) enCeMoment = Array.from({ length: tuilesEnAttente }, () => ({ vide: true, numero: -1, nom: "", titre: "", debut: 0, fin: 0, encre: "accueil", chemin: "" }))
+        else enCeMoment = enCours.length > 0 ? [{ guide: true, numero: 0, nom: "Le Guide", titre: "", debut: 0, fin: 0, encre: "accueil", chemin: "" }].concat(enCours) : []
         // Le rendez-vous du soir suit la même horloge. S'il s'efface (film fini) alors qu'il tenait le focus,
         // la télécommande retombe sur la première rangée : sans cela plus aucune flèche ne répondrait.
         const tenaitFocus = annonceSoir.activeFocus
@@ -58,7 +65,11 @@ Flickable {
     Connections { target: chaines; function onChange() { if (pageAccueil.visible) pageAccueil.relireAntenne() } }
 
     // --- Focus au clavier et à la télécommande : les rangées visibles, de haut en bas ---
-    function rangees() { return [listeAntenne, listeReprendre, listeRecents, listeFilms, listeSeries, listePerso].filter(r => r.visible && r.count > 0) }
+    readonly property bool antenneEnAttente: enCeMoment.length > 0 && enCeMoment[0].vide === true
+    function rangees() {
+        return [listeAntenne, listeReprendre, listeRecents, listeFilms, listeSeries, listePerso]
+            .filter(r => r.visible && r.count > 0 && !(r === listeAntenne && antenneEnAttente))
+    }
     // Bibliothèque vide : la télécommande entre dans la mire de service, seul contenu de la page.
     readonly property Item mireVide: mireAccueil
     function premiereRangee() { return rangees()[0] || null }
@@ -160,7 +171,10 @@ Flickable {
             width: parent.width - hote.marge
             // La marge laisse au contour de focus de l'annonce la place de se dessiner : la page rogne ce qui dépasse.
             readonly property real margeContour: 0.5 * Jetons.u
-            height: Math.max(blocHorloge.height, annonceSoir.visible ? annonceSoir.height + 2 * margeContour : 0)
+            // Le soir, tant que les chaînes se composent, la place de l'annonce est gardée : elle arrive avec elles,
+            // et la page ne descend pas d'un cran à ce moment-là (sauf jour sans film du soir).
+            readonly property bool garderPlace: pageAccueil.antenneEnAttente && !hote.profilEnfant && pageAccueil.minute >= pageAccueil.debutAnnonceMin
+            height: Math.max(blocHorloge.height, annonceSoir.visible || garderPlace ? annonceSoir.height + 2 * margeContour : 0)
         Column {
             id: blocHorloge
             anchors.verticalCenter: parent.verticalCenter
@@ -278,7 +292,7 @@ Flickable {
                 programme: modelData
                 minute: pageAccueil.minute
                 enFocus: ListView.isCurrentItem && listeAntenne.activeFocus
-                onOuvrir: programme.guide ? hote.ouvrirGuide() : hote.ouvrirChaine(programme.numero, -1)
+                onOuvrir: { if (programme.vide) return; if (programme.guide) hote.ouvrirGuide(); else hote.ouvrirChaine(programme.numero, -1) }
                 // Le Guide n'a ni début ni cours de route : pas de menu.
                 onMenu: if (!programme.guide) { menuAntenne.programme = programme; menuAntenne.popup() }
             }
