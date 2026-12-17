@@ -45,6 +45,9 @@ INDEX = (
     # pas une Mire plus ancienne : pas de numéro de révision.
     "CREATE INDEX IF NOT EXISTS medias_par_saga ON medias (saga_id)",
     "CREATE INDEX IF NOT EXISTS medias_par_nom_de_serie ON medias (serie)",
+    # Lu à chaque fiche en ligne rangée (versions.reunir_versions, « fiche_id IN (...) ») : sans lui, chaque fiche d'une
+    # rafale parcourait deux fois toute la table (165 ms la fiche à 90 000 titres, audit de rapidité 0.65, B5).
+    "CREATE INDEX IF NOT EXISTS medias_par_fiche ON medias (fiche_id)",
     "CREATE INDEX IF NOT EXISTS elements_par_playlist ON elements (playlist, rang)",
     "CREATE INDEX IF NOT EXISTS extraits_par_chemin ON extraits (chemin)",
 )

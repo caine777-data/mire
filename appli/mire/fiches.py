@@ -34,6 +34,7 @@ from PySide6.QtCore import QObject, Signal, Slot
 
 from .noms import normaliser  # noqa: F401  (déplacée dans noms.py : sagas.py s'en sert sans dépendre d'ici)
 from .bibliotheque import FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE, PREFIXE_SERIE, Bibliotheque
+from .cadence import Cadence
 from .reseau_tls import contexte_tls
 from .reglages import Reglages
 
@@ -47,6 +48,8 @@ CLE_REGLAGE = "fiches_en_ligne"
 RAYON_FILMS = "Films"
 # TMDB interdit de garder ses données plus de six mois : on redemande au bout de cinq.
 RAFRAICHIR_APRES_S = 150 * 24 * 3600
+# Une rafale de fiches ne fait relire les pages qu'au plus deux fois par seconde (voir cadence.py).
+INTERVALLE_ANNONCE_MS = 500
 ECART_ANNEE = 1                         # une sortie en décembre est souvent datée de l'année suivante ailleurs
 CODE_TROP_DE_DEMANDES = 429
 # Titre sans année qui n'est pas exactement celui de TMDB (« Un poisson nommé vanda », « Les blues brothers ») :
@@ -288,6 +291,7 @@ class Fiches(QObject):
         self._genres: dict[bool, dict[int, str]] = {}      # noms des genres, films (False) et séries (True)
         self._message = ""
         self._detail_echec = ""
+        self._annonce = Cadence(self.change.emit, INTERVALLE_ANNONCE_MS, self)
         self._trouvee.connect(self._ranger)
         self._realisateur_trouve.connect(self._ranger_realisateur)
         self._saga_trouvee.connect(self._ranger_saga)
@@ -427,7 +431,8 @@ class Fiches(QObject):
     def _ranger(self, cible: str, fiche: dict) -> None:
         self._en_file.discard(cible)
         self._bibliotheque.noter_fiche(cible, fiche)
-        self.change.emit()
+        # « change » fait relire aux pages le compte des titres sans fiche (30 ms à 90 000 titres) : regroupé en rafale.
+        self._annonce.demander()
         self.avance.emit()
 
     @Slot(str, str)

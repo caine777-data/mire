@@ -122,18 +122,33 @@ def mesurer_slots(donnees: Path) -> list[tuple[str, float]]:
     noter("chaînes : lecture de la base", chaines._lire_base)
     noter("chaînes : composition du jour", lambda: (chaines._oublier(), chaines.du_jour(date.today())))
 
-    # Rafale de fiches telle que la recherche en ligne la produit : une fiche à la fois, rayon Films affiché.
-    # La page du rayon relit « titres sans fiche » à chaque fiche (signal ficheNotee) : on le compte aussi.
+    # Rafale de fiches telle que la recherche en ligne la produit : une fiche toutes les 25 ms (TMDB répond à
+    # 40 requêtes par seconde), rayon Films affiché, boucle d'événements servie entre deux fiches. Comme fiches.py,
+    # chaque fiche fait relire « titres sans fiche » à la page du rayon (signal change, regroupé par une cadence).
+    # On compte le temps de calcul du fil d'interface (thread_time), pas l'attente entre deux fiches.
+    from mire.cadence import Cadence
+    from mire.fiches import INTERVALLE_ANNONCE_MS
     biblio.montrerRayon("Films")
-    biblio.ficheNotee.connect(biblio.titresSansFiche)
+    annonce = Cadence(biblio.titresSansFiche, INTERVALLE_ANNONCE_MS)
     films = [ligne["chemin"] for ligne in base.execute("SELECT chemin FROM presents WHERE rayon = 'Films' LIMIT 150")]
 
-    def rafale(rang=iter(range(0, 150, 50))) -> None:
+    def servir(secondes: float) -> None:
+        fin = time.perf_counter() + secondes
+        while time.perf_counter() < fin:
+            application.processEvents()
+            time.sleep(0.002)
+
+    def rafale(rang=iter(range(0, 150, 50))) -> float:
         depart = next(rang)
+        debut = time.thread_time()
         for numero, chemin in enumerate(films[depart:depart + 50]):
             biblio.noter_fiche(chemin, {"etat": FICHE_TROUVEE, "identifiant": 900000 + depart + numero, "titre": "Titre",
                                         "genres": "Drame", "realisateur": "Quelqu'un"})
-    noter("50 fiches notées, rayon Films ouvert", rafale)
+            annonce.demander()
+            servir(0.025)
+        servir(1.0)     # les relectures regroupées en fin de rafale
+        return (time.thread_time() - debut) * 1000
+    resultats.append(("50 fiches notées, rayon Films ouvert", statistics.median(rafale() for _ in range(REPETITIONS))))
     return resultats
 
 

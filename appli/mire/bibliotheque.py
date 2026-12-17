@@ -32,6 +32,7 @@ from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la li
 from mire.moments import composer_frise
 from mire.noms import analyser, series_a_reunir
 from mire import accueil, schema, suivi_fichiers, versions
+from mire.cadence import Cadence
 from mire.constantes import (
     A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_TROUVEE, PREFIXE_SERIE,
     RAYON_FILMS, RAYON_PERSO, RAYON_SERIES, SEUIL_REPRISE_S, SOUS_DOSSIER)
@@ -67,6 +68,8 @@ PAUSE_ENTRE_PARCOURS_S = 20   # deux retours rapprochés à la fenêtre ne relan
 # Fins de parcours regroupées (voir _conclure_parcours) : on attend les autres sources au plus ce temps-là,
 # pour qu'une source lente (NAS qui se réveille) ne retienne pas longtemps les titres arrivés sur les autres.
 ATTENTE_MAX_REGROUPEMENT_MS = 5000
+# Une rafale de fiches en ligne relit l'affichage au plus deux fois par seconde (audit de rapidité 0.65, B5).
+INTERVALLE_RELECTURE_FICHES_MS = 500
 REPOS_FICHIER_S = 30          # un fichier modifié depuis moins longtemps est sans doute en cours de copie : on attend le passage suivant
 
 # Page d'un film, rangée des titres liés : combien on en montre, et au-delà de combien de films un dossier
@@ -226,6 +229,7 @@ class Bibliotheque(QObject):
         self._parcours_a_conclure: dict[str, int] = {}  # source -> titres nouveaux, en attente de la fin des autres parcours
         self._minuterie_conclusion = QTimer(self, singleShot=True, interval=ATTENTE_MAX_REGROUPEMENT_MS)
         self._minuterie_conclusion.timeout.connect(self._conclure_parcours)
+        self._relecture_fiches = Cadence(self._recharger, INTERVALLE_RELECTURE_FICHES_MS, self)
 
         self._ecritures_en_attente = 0
         self._minuterie_validation = QTimer(self)
@@ -840,7 +844,7 @@ class Bibliotheque(QObject):
                                "annee = CASE WHEN ? > 0 THEN ? ELSE annee END WHERE rayon = ? AND serie = ?",
                                (*valeurs, affiche, garder, affiche, annee, annee, RAYON_SERIES, cible[len(PREFIXE_SERIE):]))
             self._valider_bientot()
-            self._recharger()
+            self._relecture_fiches.demander()
             self.ficheNotee.emit()
             return
         ligne = self._base.execute("SELECT affiche, vignette, titre, fiche_id FROM medias WHERE chemin = ?", (cible,)).fetchone()
@@ -868,8 +872,10 @@ class Bibliotheque(QObject):
         # Cette fiche est peut-être celle d'un film déjà rangé (deux versions), ou ne l'est plus (fiche corrigée).
         cartes_changees = self._reunir_versions((ligne["fiche_id"], fiche.get("identifiant", 0)))
         self._valider_bientot()
-        if cartes_changees or (saga_id and saga_id in versions.sagas_montrees(self)):
-            self._recharger()
+        # Un film de saga peut faire apparaître sa carte : on relit sans chercher à le savoir. Le savoir
+        # (sagas_montrees) lisait toute la table à chaque fiche ; la relecture, elle, est regroupée par la cadence.
+        if cartes_changees or saga_id:
+            self._relecture_fiches.demander()
         else:
             self._rafraichir_media(cible)
         self.ficheNotee.emit()
@@ -888,8 +894,8 @@ class Bibliotheque(QObject):
         self._base.execute("UPDATE medias SET saga_id = ?, saga = ?, sortie = ? WHERE chemin = ?",
                            (saga.get("saga_id", 0), saga.get("saga", ""), saga.get("sortie", ""), chemin))
         self._valider_bientot()
-        if saga.get("saga_id") in versions.sagas_montrees(self):
-            self._recharger()
+        if saga.get("saga_id"):
+            self._relecture_fiches.demander()
         self.ficheNotee.emit()
 
     # --- Versions d'un film et sagas (voir sagas.py) ---

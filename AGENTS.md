@@ -1809,3 +1809,19 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - Mesuré (grande base, `banc_mesurer.py`) : lecture 1 369 → 1 017 ms ; composition complète 1 850 → environ 2 000 ms (poste chargé,
   la composition elle-même pèse environ 1 s). Le `SELECT` de 92 000 lignes coûte à lui seul 0,7 s sur ce poste, même sur la table.
 - Seconde moitié (composer hors du fil d'interface) : elle change ce que l'accueil montre au lancement, proposée à Cédric avant le code.
+
+## 0.65.9 (2026-12-17) : rafale de fiches en ligne (audit de rapidité, action 6)
+
+- Cause principale, trouvée au profil : `versions.reunir_versions` filtre par `fiche_id IN (...)` à chaque fiche rangée, sans index :
+  deux lectures complètes de la table par fiche (165 ms à 92 000 titres). Index `medias_par_fiche (fiche_id)` ajouté (`schema.INDEX`,
+  sans numéro de révision).
+- `appli/mire/cadence.py` (nouveau) : `Cadence(action, intervalle_ms)`, sert la première demande tout de suite puis au plus une fois
+  par intervalle, la dernière d'une rafale n'étant jamais perdue. Employée pour la relecture de l'affichage après une fiche
+  (`Bibliotheque._relecture_fiches`, 500 ms) et pour le signal `fiches.change` (500 ms, il fait relire `titresSansFiche` à la page du rayon).
+  Un choix fait à la main (« Ce n'est pas le bon film ») reste servi sans retard.
+- `noter_fiche` et `noter_saga` ne lisent plus `sagas_montrees` (toute la table) : un film de saga demande une relecture, regroupée.
+- Essais : `essais/test_cadence.py` (nouveau), 38 conformes. Le banc mesure la rafale comme elle arrive (une fiche toutes les 25 ms,
+  boucle d'événements servie), en temps de calcul du fil d'interface.
+- Mesuré (grande base) : 50 fiches, 13 204 ms (ancienne mesure, sans pause entre fiches) → 531 ms de calcul (poste très chargé :
+  « titres sans fiche » y prenait 102 ms au lieu de 34).
+- NON VÉRIFIÉ : une vraie rafale TMDB dans l'appli (la base factice n'envoie rien, à dessein).
