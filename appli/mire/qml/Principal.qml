@@ -1223,7 +1223,11 @@ ApplicationWindow {
                     color: Jetons.texte
                     leftPadding: 0.9 * Jetons.u
                     background: Rectangle { color: Jetons.surface; border.width: saisie.activeFocus ? 0.2 * Jetons.u : 1; border.color: saisie.activeFocus ? Jetons.crete : Jetons.trait }
-                    onTextEdited: fenetre.aller("recherche")
+                    // La recherche part 250 ms après la dernière lettre, pas à chaque lettre : à 90 000 titres, chacune
+                    // coûtait jusqu'à 0,4 s et figeait la frappe (audit de rapidité 0.65, I2). Entrée la lance tout de suite.
+                    onTextEdited: rechercheDifferee.restart()
+                    onAccepted: if (rechercheDifferee.running) { rechercheDifferee.stop(); fenetre.aller("recherche") }
+                    Timer { id: rechercheDifferee; interval: 250; onTriggered: fenetre.aller("recherche") }
                 }
                 Item { width: parent.width - saisie.width - modeCanape.width - 2 * parent.spacing; height: 1 }
                 // Un seul bouton pour les deux modes (voir BoutonBascule.qml). Il garde le nom « modeCanape » : les pages y renvoient le focus.

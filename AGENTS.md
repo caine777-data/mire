@@ -1825,3 +1825,11 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - Mesuré (grande base) : 50 fiches, 13 204 ms (ancienne mesure, sans pause entre fiches) → 531 ms de calcul (poste très chargé :
   « titres sans fiche » y prenait 102 ms au lieu de 34).
 - NON VÉRIFIÉ : une vraie rafale TMDB dans l'appli (la base factice n'envoie rien, à dessein).
+
+## 0.65.10 (2026-12-17) : recherche différée (audit de rapidité, action 7)
+
+- Champ de recherche (`Principal.qml`, `saisie`) : la recherche part 250 ms après la dernière lettre (`rechercheDifferee`), plus à
+  chaque lettre ; Entrée la lance tout de suite. La page Recherche s'ouvre donc 250 ms après la première pause de frappe.
+- Vu à l'écran (grande base, Bureau) : « filme » tapé lettre à lettre à 80 ms d'écart, aucun gel pendant la frappe, page Recherche
+  et mire « Aucun titre ne correspond ». Avant : une recherche par lettre (« f » seul : 0,3 s à 92 000 titres). 38 essais conformes.
+- NON VÉRIFIÉ : Entrée pendant le délai, mode Canapé (clavier du téléphone compris : il passe par `telecommande`, pas par ce champ).
