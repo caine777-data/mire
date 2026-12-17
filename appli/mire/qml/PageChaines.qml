@@ -14,7 +14,7 @@ Item {
     signal ouvrirGuide()        // la rangée « 0 · Le Guide », en tête de la grille
     signal ecouter(string chemin)       // une radio de la rangée
     signal ajouterRadio()
-    signal menuRadio(string chemin)     // clic droit ou touche Menu sur une radio
+    signal menuRadio(string chemin, var tuile)     // clic droit ou touche Menu sur une radio
     property real marge: 2.2 * Jetons.u
 
     readonly property int pasGraduation: 30
@@ -203,7 +203,8 @@ Item {
                 genre: modelData.genre || "En direct"
                 ecoute: lecteur.chemin === modelData.chemin
                 onActive: page.ecouter(modelData.chemin)
-                onMenu: page.menuRadio(modelData.chemin)
+                id: tuileRadio
+                onMenu: page.menuRadio(modelData.chemin, tuileRadio)
                 onVersGauche: index === 0 ? page.sortirAGauche() : page.focusRadio(index - 1)
                 onVersDroite: page.focusRadio(index + 1)
             }

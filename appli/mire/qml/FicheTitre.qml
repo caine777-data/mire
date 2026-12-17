@@ -9,7 +9,7 @@ Item {
     property real marge: 0
     signal lire()
     signal fermer()
-    signal menu()
+    signal menu(var bouton)       // « Ajouter à une playlist »
     signal ouvrir(string chemin)         // un titre lié a été choisi : la fenêtre ouvre sa page
     signal lireBonus(string chemin)      // un bonus du film a été choisi : la fenêtre le lit seul
     signal versionChoisie(string chemin) // une autre version du film a été retenue : la fenêtre la range et rouvre la page
@@ -152,7 +152,7 @@ Item {
                             texte: page.f.reprise > 0 ? "Reprendre à " + Jetons.minutage(page.f.reprise, page.f.duree) : page.f.vu ? "Revoir" : "Lire"
                             onClique: page.lire()
                         }
-                        Bouton { visible: !Jetons.lectureSeule; texte: "Ajouter à une playlist"; onClique: page.menu() }
+                        Bouton { id: boutonPlaylists; visible: !Jetons.lectureSeule; texte: "Ajouter à une playlist"; onClique: page.menu(boutonPlaylists) }
                         Bouton {
                             visible: page.etatVu.nombre > 0
                             texte: page.etatVu.vus > 0 ? "Remettre à voir" : "Marquer comme vu"

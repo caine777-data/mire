@@ -697,7 +697,17 @@ ApplicationWindow {
     // Un écran plein cadre est ouvert (tour de départ, choix du profil) : l'interface dessous ne prend ni focus ni Retour.
     readonly property bool voileOuvert: voileSurTout || enEcoute
     // Les mêmes sans « En écoute », qui peut rester ouvert sous l'un d'eux.
-    readonly property bool voileSurTout: nomPlaylist.ouverte || departOuvert || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint
+    readonly property bool voileSurTout: nomPlaylist.ouverte || cartouche.ouverte || departOuvert || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint
+    // --- Cartouche d'un titre (voir Cartouche.qml) ---
+    function ouvrirCartouche(chemin, element, volet) { cartouche.ouvrir(chemin, element, volet) }
+    function ouvrirCartoucheAntenne(programme, element) { cartouche.ouvrirProgramme(programme, element) }
+    function nomDePlaylistPropose() { return nomPlaylist.proposition() }
+    // Ce que la touche Menu désigne : l'élément qui a le focus, ou la carte choisie de la liste qui l'a. Tous ont un « menu ».
+    readonly property var elementAMenu: {
+        const e = activeFocusItem
+        if (!e) return null
+        return typeof e.menu === "function" ? e : e.currentItem && typeof e.currentItem.menu === "function" ? e.currentItem : null
+    }
     // Rend le focus à ce qui est vraiment à l'écran, en Canapé. Toujours appelée en différé : entre-temps un écran plein
     // cadre (mire de fin, Guide, « Pas de signal »...) a pu s'ouvrir et prendre le focus ; le lui retirer enverrait OK
     // à la page cachée dessous.
@@ -833,6 +843,7 @@ ApplicationWindow {
         if (enFrise) { pageRayon.frisePerso.entrer(); return }
         if (vue === "reglages") { premierFocus(pageReglages); return }
         if (vue === "playlists") { premierFocus(vuePlaylists); return }
+        if (serieOuverte !== "") { pageRayon.pageSerie.entrer(); return }
         const cible = vue !== "accueil" ? (pageRayon.grille.visible ? pageRayon.grille : null) : pageAccueil.premiereRangee()
         // Page vide : ses seuls gestes sont les boutons de la mire de service (« Ajouter un dossier »…).
         // Sans cela la télécommande n'y entrait pas, et un rayon vide ne pouvait pas être rempli depuis le canapé.
@@ -1002,11 +1013,12 @@ ApplicationWindow {
         else toucheSpatiale(event, pied.boutons, null)
     }
 
-    // Le bouton de l'en-tête d'une série. Hors série, l'en-tête existe encore, replié : son bouton prendrait le focus sans se voir.
+    // Où descendre depuis « Toutes les séries » ou « Tous les films ». Hors saga, l'en-tête de la grille existe encore,
+    // replié : son bouton prendrait le focus sans se voir.
     function boutonSerie() {
+        if (serieOuverte !== "") return pageRayon.pageSerie.ongletCourant()
         const enTete = pageRayon.grille.headerItem
-        if (!enTete) return null
-        return serieOuverte !== "" ? (enTete.boutonVuSerie.visible ? enTete.boutonVuSerie : enTete.boutonAutreSerie) : sagaOuverte ? enTete.boutonLireSaga : null
+        return enTete && sagaOuverte ? enTete.boutonLireSaga : null
     }
     function remonter() {
         if (piedEnMain) { sortirPied(); return }
@@ -1126,7 +1138,7 @@ ApplicationWindow {
 
     // --- Raccourcis : voir Raccourcis.qml (toute touche ajoutée là s'ajoute aussi à la liste de FicheRaccourcis.qml) ---
     Raccourcis { hote: fenetre; lecteurHabille: habillage; voletImage: voletReglages; champRecherche: saisie; reglagesPage: pageReglages
-                 rayonPage: pageRayon; menuDeCarte: menuCarte; etiquettesVolet: voletEtiquettes; playlistsPage: vuePlaylists }
+                 rayonPage: pageRayon; etiquettesVolet: voletEtiquettes; playlistsPage: vuePlaylists }
     // Carton de fin d'épisode en Canapé : les quatre flèches passent d'un bouton à l'autre (ils tiennent sur une ou deux
     // lignes selon la largeur, d'où un simple parcours dans l'ordre). Les sauts et la barre se taisent pendant ce temps.
     readonly property bool cartonEnMain: Jetons.canape && episodePropose !== "" && videoOuverte
@@ -1178,78 +1190,12 @@ ApplicationWindow {
         onAccepted: bibliotheque.ajouterDossier(selectedFolder, rayon)
     }
 
-    // Menu d'une carte : même service que le glisser-déposer, au clavier ou au clic droit.
+    // Étiquettes de plusieurs vidéos à la fois (moments de la frise). Pour un seul titre : Cartouche.qml.
     VoletEtiquettes {
         id: voletEtiquettes
         // Au retour, le focus revient dans le contenu : sans cela la télécommande n'aurait plus rien sous la main.
         onClosed: if (Jetons.canape) Qt.callLater(fenetre.entrerContenu)
     }
-    Menu {
-        id: menuCarte
-        // « activeFocusOnTab: visible » : sans lui, les flèches s'arrêtent aussi sur les lignes cachées.
-        property string chemin: ""
-        // Profil enfant : seul « Mettre à la suite » reste. Les autres lignes modifient la bibliothèque de toute
-        // la maison (playlists, étiquettes), et une radio retirée ne se retrouve pas depuis ce profil.
-        // La carte d'une station n'est pas un titre : rien de ce menu ne s'y applique.
-        // La carte d'une série ou d'une saga n'en a que les lignes « vu ».
-        readonly property bool groupe: /^(serie|saga):/.test(chemin)
-        property var etatVu: ({ nombre: 0, vus: 0 })
-        onAboutToShow: { etatVu = bibliotheque.etatVu(chemin); if (chemin.startsWith("station:")) Qt.callLater(close) }
-        MenuItem {
-            visible: menuCarte.etatVu.vus < menuCarte.etatVu.nombre
-            height: visible ? implicitHeight : 0; activeFocusOnTab: visible
-            text: !menuCarte.groupe ? "Marquer comme vu" : menuCarte.chemin.startsWith("saga:") ? "Marquer la saga comme vue" : "Marquer la série comme vue"
-            onTriggered: fenetre.basculerVu(menuCarte.chemin, true)
-        }
-        MenuItem {
-            visible: menuCarte.etatVu.vus > 0
-            height: visible ? implicitHeight : 0; activeFocusOnTab: visible
-            text: !menuCarte.groupe ? "Remettre à voir" : menuCarte.chemin.startsWith("saga:") ? "Remettre la saga à voir" : "Remettre la série à voir"
-            onTriggered: fenetre.basculerVu(menuCarte.chemin, false)
-        }
-        Instantiator {
-            model: modelePlaylists
-            delegate: MenuItem {
-                required property int identifiant
-                required property string nom
-                required property bool parRegles
-                // Une playlist par règles choisit seule ses titres : on ne peut rien y ajouter à la main.
-                visible: !parRegles && !fenetre.profilEnfant && !menuCarte.groupe
-                height: visible ? implicitHeight : 0; activeFocusOnTab: visible
-                text: "Ajouter à « " + nom + " »"
-                onTriggered: bibliotheque.ajouterAPlaylist(identifiant, menuCarte.chemin)
-            }
-            onObjectAdded: (rang, objet) => menuCarte.insertItem(rang + 2, objet)      // après les deux lignes « vu »
-            onObjectRemoved: (rang, objet) => menuCarte.removeItem(objet)
-        }
-        MenuItem {
-            visible: !menuCarte.groupe
-            height: visible ? implicitHeight : 0; activeFocusOnTab: visible
-            text: "Mettre à la suite"
-            onTriggered: fenetre.mettreALaSuite(menuCarte.chemin)
-        }
-        MenuItem {
-            visible: !fenetre.profilEnfant && !menuCarte.groupe
-            height: visible ? implicitHeight : 0; activeFocusOnTab: visible
-            text: "Étiquettes…"
-            onTriggered: voletEtiquettes.ouvrir([menuCarte.chemin], bibliotheque.infos(menuCarte.chemin).titre || "")
-        }
-        MenuItem {
-            // Seule une radio se retire d'ici : un fichier se retire en retirant son dossier, dans les réglages.
-            visible: radios.estUneAdresse(menuCarte.chemin) && !fenetre.profilEnfant
-            height: visible ? implicitHeight : 0; activeFocusOnTab: visible
-            text: "Retirer cette radio"
-            onTriggered: radios.retirer(menuCarte.chemin)
-        }
-        MenuItem {
-            visible: !fenetre.profilEnfant && !menuCarte.groupe
-            height: visible ? implicitHeight : 0; activeFocusOnTab: visible
-            text: "Nouvelle playlist…"
-            // Différé : le menu rend le focus en se fermant, après ce clic.
-            onTriggered: Qt.callLater(nomPlaylist.demander, menuCarte.chemin)
-        }
-    }
-
     // ================= Interface de la bibliothèque =================
     Rectangle {
         id: appli
@@ -1302,7 +1248,7 @@ ApplicationWindow {
             }
 
             // ---------- Accueil ----------
-            PageAccueil { id: pageAccueil; hote: fenetre; barreOutils: outils; zoneContenu: contenu; boutonCanape: modeCanape; menuDeCarte: menuCarte }
+            PageAccueil { id: pageAccueil; hote: fenetre; barreOutils: outils; zoneContenu: contenu; boutonCanape: modeCanape }
 
             // ---------- Réglages ----------
             FicheTitre {
@@ -1320,7 +1266,7 @@ ApplicationWindow {
                 onVersionChoisie: chemin => { bibliotheque.choisirVersion(chemin); fenetre.ficheOuverte = chemin }
                 onLireBonus: chemin => fenetre.lire([chemin], 0)
                 onFermer: fenetre.fermerFiche()
-                onMenu: { menuCarte.chemin = fenetre.ficheOuverte; menuCarte.popup() }
+                onMenu: bouton => fenetre.ouvrirCartouche(fenetre.ficheOuverte, bouton, "playlists")
                 onMarquer: vu => fenetre.basculerVu(fenetre.ficheOuverte, vu)
             }
             PageSansFiche {
@@ -1343,7 +1289,7 @@ ApplicationWindow {
                 niveaux: fenetre.niveauxRadio
                 onEcouter: chemin => fenetre.lire([chemin], 0)
                 onAjouterRadio: panneauRadio.ouvrir()
-                onMenuRadio: chemin => { menuCarte.chemin = chemin; menuCarte.popup() }
+                onMenuRadio: (chemin, tuile) => fenetre.ouvrirCartouche(chemin, tuile)
             }
 
             PageReglages {
@@ -1357,7 +1303,7 @@ ApplicationWindow {
             }
 
             // ---------- Rayon et recherche ----------
-            PageRayon { id: pageRayon; hote: fenetre; barreOutils: outils; champRecherche: saisie; boutonCanape: modeCanape; voletDesEtiquettes: voletEtiquettes; menuDeCarte: menuCarte }
+            PageRayon { id: pageRayon; hote: fenetre; barreOutils: outils; champRecherche: saisie; boutonCanape: modeCanape; voletDesEtiquettes: voletEtiquettes }
 
             // ---------- Playlists ----------
             PagePlaylists { id: vuePlaylists; hote: fenetre; barreOutils: outils }
@@ -1427,6 +1373,7 @@ ApplicationWindow {
         anchors { left: parent.left; leftMargin: rail.width; right: parent.right; bottom: parent.bottom; bottomMargin: pied.height }
     }
     NomPlaylist { id: nomPlaylist; hote: fenetre; parent: scene; anchors.fill: parent; z: 3 }
+    Cartouche { id: cartouche; hote: fenetre; parent: scene; anchors.fill: parent; z: 3 }
 
     // ================= Lecteur vidéo : habillage par-dessus l'image =================
     HabillageLecteur { id: habillage; hote: fenetre; parent: scene; voletReglages: voletReglages; voletSuite: voletSuite }

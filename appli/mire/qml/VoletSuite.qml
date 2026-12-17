@@ -58,16 +58,17 @@ Rectangle {
                 readonly property var infos: bibliotheque.infos(modelData)
                 // Un titre de la lignée dit pourquoi il est là ; un titre mis de côté à la main n'a rien à justifier.
                 readonly property string raison: hote.ligneeEnRoute ? (hote.ligneeRaisons[modelData] || "") : ""
+                readonly property string serie: infos.repere ? infos.serie + " · " + infos.repere : ""
                 spacing: 0.4 * Jetons.u
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
                     width: contenuSuite.width - commandesSuite.width - ligneSuite.spacing
                     Texte { width: parent.width; elide: Text.ElideRight; text: (ligneSuite.index + 1) + ". " + (ligneSuite.infos.titre || "") }
                     Texte {
-                        visible: ligneSuite.raison !== ""
+                        visible: ligneSuite.raison !== "" || ligneSuite.serie !== ""
                         width: parent.width; elide: Text.ElideRight
                         color: Jetons.texte2; taille: 0.8 * Jetons.u
-                        text: ligneSuite.raison + (ligneSuite.infos.sousTitre ? " · " + ligneSuite.infos.sousTitre : "")
+                        text: ligneSuite.raison === "" ? ligneSuite.serie : ligneSuite.raison + (ligneSuite.infos.sousTitre ? " · " + ligneSuite.infos.sousTitre : "")
                     }
                 }
                 Row {

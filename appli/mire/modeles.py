@@ -9,6 +9,7 @@ import sqlite3
 from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, QUrl, Signal
 
 from mire.constantes import SEUIL_REPRISE_S
+from mire.series import repere
 
 
 class ModeleMedias(QAbstractListModel):
@@ -16,7 +17,7 @@ class ModeleMedias(QAbstractListModel):
 
     ROLES = {
         Qt.ItemDataRole.UserRole + 1 + i: nom.encode()
-        for i, nom in enumerate(("chemin", "titre", "sousTitre", "rayon", "genre", "avance", "vu", "vignette", "duree"))
+        for i, nom in enumerate(("chemin", "titre", "sousTitre", "rayon", "genre", "avance", "vu", "vignette", "duree", "serie", "repere"))
     }
     nombreChanged = Signal()
 
@@ -53,11 +54,14 @@ class ModeleMedias(QAbstractListModel):
 
     @staticmethod
     def _ligne(e: sqlite3.Row) -> dict:
+        # Un épisode seulement : la carte d'une série, d'une saga ou d'un album n'a pas ces colonnes.
+        episode = e["genre"] == "video" and "serie" in e.keys() and bool(e["serie"])
         avance = e["position"] / e["duree"] if e["duree"] > 0 and e["position"] > SEUIL_REPRISE_S else 0.0
         return {
             "chemin": e["chemin"], "titre": e["titre"], "sousTitre": e["sous_titre"], "rayon": e["rayon"],
             "genre": e["genre"], "avance": avance, "vu": bool(e["vu"]), "duree": e["duree"],
             "vignette": QUrl.fromLocalFile(e["vignette"]).toString() if e["vignette"] else "",
+            "serie": e["serie"] if episode else "", "repere": repere(e["saison"], e["episode"]) if episode else "",
         }
 
 
@@ -81,6 +85,9 @@ class ModelePlaylists(QAbstractListModel):
         if not index.isValid() or role not in self.ROLES:
             return None
         return self._lignes[index.row()][self.ROLES[role].decode()]
+
+    def lignes(self) -> list:
+        return list(self._lignes)
 
     def charger(self, lignes: list[sqlite3.Row]) -> None:
         self.beginResetModel()

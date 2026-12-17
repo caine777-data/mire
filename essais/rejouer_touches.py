@@ -19,7 +19,7 @@ from pathlib import Path
 APPLI = Path(__file__).parent.parent / "appli"
 REPOS_MS = 400              # le temps que les appels différés de QML posent le focus avant qu'on le lise
 ANCETRES_MONTRES = 7
-ETATS = ("vue", "enEcoute", "videoOuverte", "ficheOuverte", "albumOuvert", "finAffichee", "panneLecture",
+ETATS = ("vue", "enEcoute", "videoOuverte", "ficheOuverte", "serieOuverte", "sagaOuverte", "albumOuvert", "finAffichee", "panneLecture",
          "episodePropose", "suiteSurPage", "cartonEnMain", "telecommandeSurBarre", "titresAvantFin", "guideOuvert")
 
 sys.path.insert(0, str(APPLI))

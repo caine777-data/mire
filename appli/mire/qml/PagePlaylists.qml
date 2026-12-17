@@ -321,6 +321,8 @@ Item {
                 required property string rayon
                 required property real duree
                 required property int index
+                required property string serie
+                required property string repere
                 width: ListView.view.width
                 height: 3.4 * Jetons.u
                 color: survolElement.hovered ? Jetons.surface : "transparent"
@@ -332,7 +334,7 @@ Item {
                 Texte {
                     anchors { left: origine.right; leftMargin: 0.9 * Jetons.u; right: boutonsElement.left; rightMargin: Jetons.u }
                     y: 1.8 * Jetons.u; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u
-                    text: element.rayon + (element.duree > 0 ? " · " + Jetons.dureeDite(element.duree) : "")
+                    text: (element.serie !== "" ? element.serie + " · " + element.repere : element.rayon) + (element.duree > 0 ? " · " + Jetons.dureeDite(element.duree) : "")
                 }
                 Row {
                     id: boutonsElement

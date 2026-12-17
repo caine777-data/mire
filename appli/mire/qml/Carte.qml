@@ -14,11 +14,16 @@ Item {
     required property string vignette
     required property real duree
     required property int index
+    // Épisode montré hors de la page de sa série (accueil, recherche) : le nom de la série et « S2 É4 ». Vides sinon.
+    required property string serie
+    required property string repere
+    // « Saison 2 · Épisode 4 » n'est pas un titre, et le repère le dit déjà.
+    readonly property string titreEpisode: /^Saison \d+ · Épisode \d+$/.test(titre) ? "" : titre
     // Pour les lecteurs d'écran : la carte se dit par son titre, sa précision et son état.
     // Bouton, pas élément de liste : le lecteur d'écran annonce ainsi qu'on peut l'ouvrir.
     Accessible.role: Accessible.Button
     Accessible.onPressAction: ouvrir()
-    Accessible.name: [titre, estSaga ? "saga" : "", sousTitre, reste, vu ? "vu" : ""].filter(Boolean).join(", ")
+    Accessible.name: [serie || titre, estSaga ? "saga" : "", serie !== "" ? repere : sousTitre, serie !== "" ? titreEpisode : "", reste, vu ? "vu" : ""].filter(Boolean).join(", ")
 
     // Le temps restant d'un titre commencé : écrit sous la carte, et dit par le lecteur d'écran.
     readonly property string reste: avance > 0 ? "reste " + Jetons.dureeDite(duree * (1 - avance)) : ""
@@ -39,6 +44,7 @@ Item {
     property real hauteurCase: 0
     property bool montrerEncre: true     // inutile dans la grille d'un seul rayon
     property bool enFocus: activeFocus
+    readonly property real videAuDessus: jaquette.y      // place laissée au-dessus de l'image dans une rangée mêlée
     signal ouvrir()
     signal menu()
 
@@ -160,7 +166,7 @@ Item {
         // En Canapé, deux lignes : à trois mètres, un titre coupé se lit comme une faute.
         Texte {
             Accessible.ignored: true
-            width: parent.width; text: Jetons.sansOrphelin(carte.titre); taille: (Jetons.canape ? 1 : 0.9) * Jetons.u
+            width: parent.width; text: carte.serie !== "" ? carte.serie : Jetons.sansOrphelin(carte.titre); taille: (Jetons.canape ? 1 : 0.9) * Jetons.u
             wrapMode: Jetons.canape ? Text.WordWrap : Text.NoWrap
             maximumLineCount: Jetons.canape ? 2 : 1
         }
@@ -169,7 +175,8 @@ Item {
             width: parent.width
             color: Jetons.texte2
             taille: (Jetons.canape ? 1 : 0.87) * Jetons.u
-            text: carte.reste !== "" ? carte.reste
+            text: carte.serie !== "" ? [carte.repere, carte.titreEpisode, carte.reste || (carte.duree > 0 ? Jetons.dureeDite(carte.duree) : "")].filter(Boolean).join(" · ")
+                : carte.reste !== "" ? carte.reste
                 // Un film à versions dit « 3 versions » sans durée : chaque version a la sienne, et la ligne se coupait.
                 : carte.duree > 0 && !/ \d+ versions$/.test(carte.sousTitre) ? [carte.sousTitre, Jetons.dureeDite(carte.duree)].filter(Boolean).join(" · ")
                 : carte.sousTitre
@@ -185,7 +192,8 @@ Item {
     }
 
     HoverHandler { id: survol; cursorShape: Qt.PointingHandCursor }
-    TapHandler { onTapped: carte.ouvrir() }
+    // Appui long : le même cartouche que le clic droit, pour un écran tactile.
+    TapHandler { onTapped: carte.ouvrir(); onLongPressed: carte.menu() }
     TapHandler { acceptedButtons: Qt.RightButton; onTapped: carte.menu() }
 
     // Glisser une carte vers une playlist : le volet des playlists apparaît pendant le geste.

@@ -1966,3 +1966,20 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - Vérifié : 42 essais ; télécommande rejouée hors écran (menu, fiche, série, saga, playlists, réglette en film et en musique) ; captures Bureau et Canapé à 1440 × 900.
 - NON vérifié : vraie télécommande, Narrateur, deux vrais postes synchronisés, glisser à la souris sur les réglettes, dépôt d'une carte sur « nouvelle playlist », fenêtre de 1280.
 - Défaut plus ancien, non corrigé : **en Canapé, dans une playlist, les boutons Lire, Monter, Descendre et Retirer cachent le titre de chaque ligne**, et un nom long sort de l'écran.
+
+## 0.67.0 (2026-12-17) : cartouche d'un titre, page d'une série par saisons, nom de la série (audit designer 0.65, I1 à I3, maquettes validées)
+
+- **Cartouche (I1)** : `Cartouche.qml` remplace les menus Qt des cartes et des tuiles d'antenne. Clic droit, appui long, touche Menu (M en Canapé). Ouvrir par
+  `Principal.ouvrirCartouche(chemin, élément, volet)` ; `decrire()` dit ce qu'on peut faire d'un titre, d'une « serie: », d'une « saga: » ou d'une radio (rien pour
+  un album ni une station). Playlists et étiquettes s'y cochent et s'y créent. **Tout élément qui a une fonction ou un signal `menu` répond à la touche Menu** (`elementAMenu`).
+  `VoletEtiquettes` ne sert plus qu'à la frise (plusieurs vidéos), `NomPlaylist` au dépôt d'une carte.
+- **Page d'une série (I2)** : `PageSerie.qml`, `series.py` (règles pures), `bibliotheque.pageSerie`. Elle s'ouvre sur la saison et l'épisode à voir. Cible de
+  marquage « saison:n:Série ». Échap au Bureau revient aux séries.
+- **Nom de la série (I3)** : une carte d'épisode dit la série, puis « S2 É4 · Crue · reste 18 min » ; de même dans les playlists et « À suivre ».
+- **Écarts avec les maquettes** : bouton « Marquer la saison comme vue » ajouté (à droite des saisons au Bureau, sous la liste en Canapé) ; en Canapé, résumé et fiche
+  sous la liste ; gauche et droite ne changent pas de saison depuis une ligne d'épisode ; au Bureau, la première ligne du cartouche a le focus dès l'ouverture.
+- Vérifié : 43 essais (dont `test_series.py`) ; captures Bureau et Canapé du cartouche (film, épisode, série, saga, radio, antenne, playlists, étiquettes, profil enfant) et
+  de la page (une, deux, dix saisons, hors saison) ; télécommande rejouée hors écran : ouverture, fermeture, focus rendu, création d'une playlist, retour de lecture.
+- NON vérifié : vraie télécommande, souris réelle et appui long, Narrateur, image floutée d'un épisode, cartouche sur un morceau, liste d'étiquettes plus haute que l'écran.
+- Limite : « Hors saison » compte comme une saison dans « 10 saisons ».
+- Toujours en attente de Cédric : I4 à I8, C3, C5, C6, C17 de l'audit, et les lignes d'une playlist en Canapé (boutons qui cachent le titre ; maquette d'abord).

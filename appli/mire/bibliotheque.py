@@ -28,7 +28,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
-from mire import albums, bonus, categories, constats, ecoute_fond, etiquettes, generiques, guide, lignee, morceaux, profils, regles, sagas, sauvegarde, sonde, stations, vus
+from mire import albums, bonus, categories, constats, ecoute_fond, etiquettes, generiques, guide, lignee, morceaux, profils, regles, sagas, sauvegarde, series, sonde, stations, vus
 from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
@@ -36,8 +36,8 @@ from mire.noms import analyser, series_a_reunir
 from mire import accueil, schema, suivi_fichiers, versions
 from mire.cadence import Cadence
 from mire.constantes import (
-    A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_TROUVEE, PREFIXE_SERIE,
-    RAYON_FILMS, RAYON_PERSO, RAYON_SERIES, SEUIL_REPRISE_S, SOUS_DOSSIER)
+    A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_TROUVEE, PREFIXE_SAISON,
+    PREFIXE_SERIE, RAYON_FILMS, RAYON_PERSO, RAYON_SERIES, SEUIL_REPRISE_S, SOUS_DOSSIER)
 from mire.modeles import ModeleMedias, ModelePlaylists
 from mire.schema import REVISION_COURANTE, BaseTropRecente
 # Noms sortis de ce module au découpage (0.65.2) et encore importés depuis lui par lancer.py ou les essais.
@@ -1040,7 +1040,11 @@ class Bibliotheque(QObject):
     # --- Marquer comme vu, remettre à voir (voir vus.py) ---
 
     def _titres_de(self, cible: str) -> list[str]:
-        """Les titres que désigne une carte : les épisodes d'une série, les films d'une saga, ou le titre lui-même."""
+        """Les titres que désigne une carte : les épisodes d'une série ou d'une saison, les films d'une saga, ou le titre lui-même."""
+        if cible.startswith(PREFIXE_SAISON):
+            numero, serie = cible[len(PREFIXE_SAISON):].split(":", 1)
+            return [e["chemin"] for e in self._base.execute(
+                "SELECT chemin FROM presents WHERE serie = ? COLLATE NOCASE AND saison = ?", (serie, int(numero)))]
         if cible.startswith(PREFIXE_SERIE):
             return [e["chemin"] for e in self._base.execute(
                 "SELECT chemin FROM presents WHERE serie = ? COLLATE NOCASE", (cible[len(PREFIXE_SERIE):],))]
@@ -1071,7 +1075,7 @@ class Bibliotheque(QObject):
             self._dit_du_marquage = f"{nom} est marqué comme vu" if vu else f"{nom} est à voir"
         else:
             # Le mot suit ce que l'on a marqué : « 4 films », « 12 épisodes ».
-            mot = "épisodes" if cible.startswith(PREFIXE_SERIE) else "films"
+            mot = "épisodes" if cible.startswith((PREFIXE_SERIE, PREFIXE_SAISON)) else "films"
             self._dit_du_marquage = f"{len(titres)} {mot} marqués comme vus" if vu else f"{len(titres)} {mot} à voir"
         self._montrer_marquage()
 
@@ -1175,6 +1179,7 @@ class Bibliotheque(QObject):
             return {}
         reprise = e["position"] if e["position"] > SEUIL_REPRISE_S else 0.0
         return {"chemin": chemin, "titre": e["titre"], "sousTitre": e["sous_titre"], "genre": e["genre"], "rayon": e["rayon"], "reprise": reprise,
+                "vu": bool(e["vu"]), "repere": series.repere(e["saison"], e["episode"]) if e["serie"] else "",
                 "serie": e["serie"], "saison": e["saison"], "episode": e["episode"], "duree": e["duree"], "annee": e["annee"],
                 "artiste": e["artiste"] or "", "album": e["album"] or "",
                 "vignette": QUrl.fromLocalFile(e["vignette"]).toString() if e["vignette"] else ""}
@@ -1531,6 +1536,26 @@ class Bibliotheque(QObject):
         return {"episodes": e["episodes"], "saisons": e["saisons"], "resume": e["resume"] or "", "genres": e["genres"] or "",
                 "vignette": QUrl.fromLocalFile(image).toString() if image else "", "ficheEtat": e["etat"] or FICHE_A_CHERCHER}
 
+    @Slot(str, result="QVariantMap")
+    def pageSerie(self, serie: str) -> dict:
+        """Les saisons d'une série, ses épisodes et celui qui est à voir (voir series.py)."""
+        lignes = self._base.execute(
+            "SELECT chemin, titre, saison, episode, duree, position, vu, lu_le, vignette FROM presents WHERE serie = ? COLLATE NOCASE",
+            (serie,)).fetchall()
+        trouve = series.a_voir(lignes)
+        if trouve is None:
+            return {}
+        suivant, geste = trouve
+
+        def decrit(e: sqlite3.Row) -> dict:
+            return {"chemin": e["chemin"], "titre": e["titre"], "saison": e["saison"], "numero": e["episode"], "duree": e["duree"],
+                    "vu": bool(e["vu"]), "avance": e["position"] / e["duree"] if series.est_commence(e) and e["duree"] > 0 else 0.0,
+                    "repere": series.repere(e["saison"], e["episode"]),
+                    "vignette": QUrl.fromLocalFile(e["vignette"]).toString() if e["vignette"] else ""}
+
+        return {"saisons": series.saisons(lignes), "episodes": [decrit(e) for e in series.dans_l_ordre(lignes)],
+                "suivant": {**decrit(suivant), "geste": geste}}
+
     def _series(self) -> list[dict]:
         """Une carte par série, avec son image (voir _image_de_serie).
 
@@ -1804,6 +1829,23 @@ class Bibliotheque(QObject):
             return      # la carte d'une série ou d'une station n'est pas un titre : rien à ranger
         rang = self._base.execute("SELECT COALESCE(MAX(rang), -1) + 1 FROM elements WHERE playlist = ?", (identifiant,)).fetchone()[0]
         self._base.execute("INSERT INTO elements VALUES (?, ?, ?)", (identifiant, rang, chemin))
+        self._toucher_playlist(identifiant)
+        self._base.commit()
+        self._charger_playlists()
+
+    @Slot(str, result="QVariantList")
+    def playlistsDe(self, chemin: str) -> list[dict]:
+        """Les playlists manuelles et si ce titre y est : [{identifiant, nom, nombre, dedans}]. Celles par règles choisissent seules."""
+        dedans = {e["playlist"] for e in self._base.execute("SELECT playlist FROM elements WHERE chemin = ?", (chemin,))}
+        return [{"identifiant": p["identifiant"], "nom": p["nom"], "nombre": p["nombre"], "dedans": p["identifiant"] in dedans}
+                for p in self.modele_playlists.lignes() if not p["parRegles"]]
+
+    @Slot(int, str)
+    def retirerDePlaylist(self, identifiant: int, chemin: str) -> None:
+        """Retire ce titre d'une playlist manuelle, autant de fois qu'il y figure."""
+        if self._regle_brute(identifiant):
+            return
+        self._base.execute("DELETE FROM elements WHERE playlist = ? AND chemin = ?", (identifiant, chemin))
         self._toucher_playlist(identifiant)
         self._base.commit()
         self._charger_playlists()

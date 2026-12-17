@@ -22,15 +22,15 @@ Rectangle {
             ["Page préc.  Page suiv.", "Changer de chaîne, même depuis la bibliothèque"],
             ["0", "Le Guide : ce qui passe sur chaque chaîne, et la soirée"]] },
         { titre: "Bibliothèque", lignes: [
-            ["Clic droit", "Menu d'une carte"],
+            ["Clic droit, appui long", "Ce qu'on peut faire d'une carte"],
             ["Ctrl + ↑  ↓", "Déplacer l'entrée de la colonne qui a le focus"],
-            ["Échap", "Fermer la page d'un film"],
+            ["Échap", "Fermer la page d'un film ou d'une série"],
             ["F1  ?", "Ouvrir ou fermer cette fiche"]] },
         { titre: "Canapé, à la télécommande", lignes: [
             ["Flèches", "Se déplacer"],
             ["OK", "Ouvrir ; pendant la lecture : pause, ou le bouton choisi"],
             ["Retour", "Remonter d'un cran ; pendant la lecture : la barre, puis arrêter"],
-            ["Menu  M", "Menu de la carte"],
+            ["Menu  M", "Ce qu'on peut faire de la carte"],
             ["OK sur le volume", "Haut et bas règlent le son, OK le coupe"]] }
     ]
 

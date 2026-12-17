@@ -14,7 +14,6 @@ Item {
     required property Item champRecherche   // un champ de saisie garde ses lettres et son Retour arrière
     required property Item reglagesPage
     required property Item rayonPage
-    required property var menuDeCarte
     required property var etiquettesVolet
     required property Item playlistsPage
 
@@ -60,11 +59,9 @@ Item {
     Shortcut { sequence: "Backspace"; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && (Jetons.canape && !hote.videoOuverte && hote.ficheOuverte !== ""); onActivated: hote.fermerFiche() }
     Shortcut { sequence: "Backspace"; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && (Jetons.canape && !hote.videoOuverte && hote.ficheOuverte === "" && hote.sansFicheOuverte)
         onActivated: { hote.sansFicheOuverte = false; Qt.callLater(hote.entrerContenu) } }
-    // Touche Menu (ou M) : le menu de la carte qui a le focus, pour l'ajouter à une playlist sans souris.
-    // Un album ou une station n'est pas un titre : rien de ce menu ne s'y applique.
-    Shortcut { sequences: ["Menu", "M"]; enabled: Jetons.canape && !hote.voileOuvert && rayonPage.grille.activeFocus && !rayonPage.grille.enTeteAFocus
-                   && rayonPage.grille.currentItem !== null && !/^(album|station):/.test(rayonPage.grille.currentItem.model.chemin)
-        onActivated: { menuDeCarte.chemin = rayonPage.grille.currentItem.model.chemin; menuDeCarte.popup(rayonPage.grille.currentItem, Jetons.u, Jetons.u) } }
+    // Touche Menu (ou M à la télécommande) : le cartouche de la carte, de la ligne ou de la tuile qui a le focus.
+    Shortcut { sequences: Jetons.canape ? ["Menu", "M"] : ["Menu"]; enabled: !hote.voileOuvert && !hote.videoOuverte && !hote.panneLecture && !hote.aideOuverte && hote.elementAMenu !== null
+        onActivated: hote.elementAMenu.menu() }
     // Télécommande : Retour remonte d'un cran dans la bibliothèque (voir retour()). Un champ de saisie garde son Retour arrière.
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && !(reglagesPage.visible && reglagesPage.aVerifierOuvert) && (Jetons.canape && !hote.videoOuverte && hote.ficheOuverte === "" && !hote.sansFicheOuverte && !champRecherche.activeFocus && !etiquettesVolet.visible && !playlistsPage.menuRegle.visible); onActivated: hote.remonter() }
     // Un menu ouvert se referme à Retour, comme à Échap.
@@ -73,6 +70,9 @@ Item {
     // Au bureau, Échap referme la page d'une saga et rend le rayon (en Canapé, c'est « remonter » qui s'en charge).
     Shortcut { sequence: "Escape"; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && !Jetons.canape && !hote.videoOuverte && hote.sagaOuverte !== 0
                    && hote.ficheOuverte === "" && !hote.sansFicheOuverte && !champRecherche.activeFocus && !etiquettesVolet.visible; onActivated: hote.fermerSaga() }
+    // De même pour une série ouverte.
+    Shortcut { sequence: "Escape"; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && !Jetons.canape && !hote.videoOuverte && hote.serieOuverte !== ""
+                   && !champRecherche.activeFocus && !etiquettesVolet.visible; onActivated: hote.aller("Séries") }
     // De même pour un album ouvert.
     Shortcut { sequence: "Escape"; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && !Jetons.canape && !hote.videoOuverte && hote.albumOuvert !== ""
                    && !champRecherche.activeFocus && !etiquettesVolet.visible; onActivated: hote.fermerAlbum() }

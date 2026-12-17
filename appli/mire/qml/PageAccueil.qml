@@ -2,7 +2,7 @@
 // titre d'écran, puis viennent « En ce moment » (ce que chaque chaîne diffuse), « À suivre » (reprises et épisodes
 // suivants), « Ajoutés récemment » et une rangée par rayon. Bibliothèque vide : la mire de service dit quoi faire.
 // Elle attend dans « hote » la fenêtre principale (id « fenetre »), plus la zone de contenu, le bouton « Canapé » de la barre
-// d'outils et le menu des cartes. La fenêtre pose le focus par premiereRangee().
+// d'outils. La fenêtre pose le focus par premiereRangee().
 import QtQuick
 import QtQuick.Controls.Basic
 import Mire
@@ -12,7 +12,6 @@ Flickable {
     required property Item barreOutils
     required property var zoneContenu
     required property var boutonCanape
-    required property var menuDeCarte
     id: pageAccueil
     visible: hote.vue === "accueil"
     anchors { left: parent.left; right: parent.right; top: barreOutils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u - debord; topMargin: 1.2 * Jetons.u }
@@ -153,7 +152,8 @@ Flickable {
             y: 0.6 * Jetons.u
             enFocus: ListView.isCurrentItem && rangee.activeFocus
             onOuvrir: rangee.ouverte(chemin)
-            onMenu: { menuDeCarte.chemin = chemin; menuDeCarte.popup() }
+            id: carteRangee
+            onMenu: hote.ouvrirCartouche(chemin, carteRangee)
         }
         activeFocusOnTab: true
         Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
@@ -297,7 +297,8 @@ Flickable {
                 enFocus: ListView.isCurrentItem && listeAntenne.activeFocus
                 onOuvrir: { if (programme.vide) return; if (programme.guide) hote.ouvrirGuide(); else hote.ouvrirChaine(programme.numero, -1) }
                 // Le Guide n'a ni début ni cours de route : pas de menu.
-                onMenu: if (!programme.guide) { menuAntenne.programme = programme; menuAntenne.popup() }
+                id: tuileAntenne
+                onMenu: if (!programme.guide && !programme.vide) hote.ouvrirCartoucheAntenne(programme, tuileAntenne)
             }
             activeFocusOnTab: true
             Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
@@ -306,12 +307,6 @@ Flickable {
             Keys.onUpPressed: event => { if (Jetons.canape) pageAccueil.voisine(listeAntenne, -1); else event.accepted = false }
             Keys.onDownPressed: event => { if (Jetons.canape) pageAccueil.voisine(listeAntenne, 1); else event.accepted = false }
             FonduDroit { liste: listeAntenne }
-        }
-        Menu {
-            id: menuAntenne
-            property var programme: ({})
-            MenuItem { text: "Prendre en cours de route"; onTriggered: hote.ouvrirChaine(menuAntenne.programme.numero, -1) }
-            MenuItem { text: "Depuis le début"; onTriggered: hote.ouvrirChaine(menuAntenne.programme.numero, menuAntenne.programme.debut) }
         }
 
         EnTete { visible: listeReprendre.count > 0; text: "À suivre" }

@@ -22,6 +22,7 @@ A_FICHES_DE_FILM = "rayon NOT IN ('Séries', 'Vidéos perso', 'Musique')"
 # (un LIKE relit toute la table). La borne haute est le préfixe suivi du plus grand caractère possible.
 SOUS_DOSSIER = "chemin >= ? AND chemin < ?"
 PREFIXE_SERIE = "serie:"   # « chemin » d'une carte qui représente une série entière
+PREFIXE_SAISON = "saison:"  # « saison:2:Nom de la série » : une saison entière, pour « Marquer la saison comme vue »
 
 # États de la fiche en ligne d'un titre (colonne fiche_etat ; voir fiches.py).
 FICHE_A_CHERCHER = 0
@@ -29,4 +30,4 @@ FICHE_TROUVEE = 1         # trouvée par la recherche automatique
 FICHE_INTROUVABLE = 2     # la recherche n'a rien rendu d'assez sûr
 FICHE_CHOISIE = 3         # choisie à la main : se rafraîchit par son identifiant, jamais par une nouvelle recherche
 SEUIL_REPRISE_S = 30          # en dessous, on considère que le titre n'a pas été commencé
-COLONNES = ("chemin", "titre", "sous_titre", "rayon", "genre", "duree", "position", "vu", "vignette")
+COLONNES = ("chemin", "titre", "sous_titre", "rayon", "genre", "duree", "position", "vu", "vignette", "serie", "saison", "episode")

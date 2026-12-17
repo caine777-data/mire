@@ -198,6 +198,6 @@ def fiche_saga(biblio: "Bibliotheque", saga_id: int) -> dict:
     rang = next((i for i, film in enumerate(films) if not film["vu"]), 0)
     return {"nom": sagas.nom_propre(films[0]["saga"]), "films": len(films), "vus": vus,
             "debut": min(annees, default=0), "fin": max(annees, default=0),
-            "rangSuivant": rang, "titreSuivant": films[rang]["titre"],
+            "rangSuivant": rang, "titreSuivant": films[rang]["titre"], "cheminSuivant": films[rang]["chemin"],
             "commencee": vus > 0 or any(film["position"] > SEUIL_REPRISE_S for film in films),
             "vignette": QUrl.fromLocalFile(films[0]["vignette"]).toString() if films[0]["vignette"] else ""}

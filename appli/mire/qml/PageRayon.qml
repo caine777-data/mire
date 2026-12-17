@@ -1,7 +1,7 @@
 // Page des rayons et de la recherche, sortie de Principal.qml : titre, boutons du rayon (dossier, Grille/Frise), filtres,
 // frise des vidéos perso, grille des cartes avec l'en-tête d'une série ouverte, et la mire de service d'un rayon vide.
 // Elle attend dans « hote » la fenêtre principale (id « fenetre ») et les éléments de celle-ci qu'elle utilise (barre d'outils,
-// champ de recherche, bouton « Canapé », volet d'étiquettes, menu des cartes). Grille, boutons et filtres sont
+// champ de recherche, bouton « Canapé », volet d'étiquettes). Grille, boutons et filtres sont
 // exposés par alias : la fenêtre y pose le focus de la télécommande et relit la frise.
 import QtQuick
 import QtQuick.Controls.Basic
@@ -13,8 +13,8 @@ Item {
     required property var champRecherche
     required property var boutonCanape
     required property var voletDesEtiquettes
-    required property var menuDeCarte
     property alias grille: grille
+    property alias pageSerie: pageSerie
     property alias mireVide: mireRayon     // rayon vide : la télécommande entre dans la mire de service
     property alias boutonSansFiche: boutonSansFiche
     property alias boutonDossier: boutonDossier
@@ -120,6 +120,13 @@ Item {
         Connections { target: bibliotheque; function onMediaMesure() { relectureFrise.start() } function onParcoursFini() { relectureFrise.start() }
                       function onEtiquettesChanged() { frisePerso.relire() } }
     }
+    // Série ouverte : sa page remplace la grille (saisons, une ligne par épisode).
+    PageSerie {
+        id: pageSerie
+        hote: pageRayon.hote; boutonHaut: boutonDossier
+        visible: hote.serieOuverte !== "" && grille.count > 0
+        anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u }
+    }
     GridView {
         id: grille
         // Pour les lecteurs d'écran : la grille est la liste des titres du rayon affiché.
@@ -132,7 +139,7 @@ Item {
                   // Chaque carte laisse 0,5 u à sa gauche pour son cadre de focus : la grille recule d'autant, et le bord
                   // des cartes tombe sous celui du titre du rayon.
                   leftMargin: -grille.retraitCarte }
-        visible: count > 0 && !hote.enFrise
+        visible: count > 0 && !hote.enFrise && hote.serieOuverte === ""
         clip: true
         // Album ouvert : une piste par ligne, sur toute la largeur (audit designer 0.61, P3).
         readonly property bool enPistes: hote.albumOuvert !== ""
@@ -155,34 +162,20 @@ Item {
             function onNombreChanged() { hote.sagaDecrite = bibliotheque.ficheSaga(hote.sagaOuverte) }
         }
         Connections { target: bibliotheque; function onMarquageChanged() { if (hote.sagaOuverte !== 0) hote.sagaDecrite = bibliotheque.ficheSaga(hote.sagaOuverte) } }
-        // En tête des épisodes d'une série : sa jaquette, ses genres et son résumé. Défile avec la grille.
+        // En tête de la grille : la page d'une saga, ou les stations et l'album du rayon Musique. Défile avec elle.
         header: Item {
-            readonly property var serie: hote.serieDecrite
-            // États de la fiche en ligne : les mêmes valeurs que FICHE_* dans bibliotheque.py.
-            readonly property int etatACherche: 0
-            readonly property int etatTrouvee: 1
-            readonly property int etatChoisie: 3
-            property alias boutonAutreSerie: boutonAutreSerie      // atteint depuis la grille et le bouton « Toutes les séries »
-            property alias boutonVuSerie: boutonVuSerie            // atteint quand la série n'a pas de bouton de fiche
-            property alias boutonLireSaga: boutonLireSaga          // de même, dans la page d'une saga
+            property alias boutonLireSaga: boutonLireSaga          // atteint depuis la grille et le bouton « Tous les films »
             readonly property var saga: hote.sagaDecrite
             readonly property bool enSaga: hote.sagaOuverte !== 0 && !!saga.films
-            readonly property bool aUneFiche: serie.ficheEtat === etatTrouvee || serie.ficheEtat === etatChoisie
-            // Relu à chaque changement de la série : le réglage « Jaquettes et résumés en ligne » a pu bouger.
-            readonly property bool enLigne: { hote.serieDecrite; return fiches.actives() }
-            // Avec les fiches en ligne, l'en-tête sert aussi à en chercher une pour une série qui n'en a pas.
-            readonly property bool utile: hote.serieOuverte !== "" && (!!serie.resume || !!serie.genres || !!serie.vignette || enLigne)
             id: enTete
-            Connections { target: hote; function onSerieOuverteChanged() { choixSerie.visible = false } }
-            // L'en-tête grandit après coup (ligne de la fiche, panneau, propositions) : la grille ne suit pas
-            // d'elle-même et le haut de l'en-tête resterait caché. Tout se passe en haut de page : on y revient.
+            // L'en-tête change de hauteur après coup : la grille ne suit pas d'elle-même et son haut resterait caché.
             onHeightChanged: Qt.callLater(grille.positionViewAtBeginning)
             width: grille.width
             readonly property bool enMusique: hote.vue === "Musique" && hote.vueRayon && enTeteMusique.utile
             property alias enTeteMusique: enTeteMusique      // sa rangée de stations est atteinte depuis la grille par Haut
-            height: utile ? enTeteSerie.height + 1.6 * Jetons.u : enSaga ? enTeteSaga.height + 1.6 * Jetons.u
+            height: enSaga ? enTeteSaga.height + 1.6 * Jetons.u
                   : enMusique ? enTeteMusique.height + 0.8 * Jetons.u : 0
-            visible: utile || enSaga || enMusique
+            visible: enSaga || enMusique
             EnTeteMusique { id: enTeteMusique; visible: enTete.enMusique; hote: pageRayon.hote; liste: grille }
             // --- Page d'une saga : ce qu'on en possède, et de quoi la lire à la suite ---
             Column {
@@ -220,80 +213,6 @@ Item {
                 }
                 }
             }
-            Row {
-                visible: enTete.utile
-                id: enTeteSerie
-                x: 0.5 * Jetons.u
-                spacing: 1.6 * Jetons.u
-                Rectangle {
-                    visible: jaquetteSerie.status === Image.Ready
-                    width: 9 * Jetons.u; height: width * 1.5
-                    color: Jetons.surface2
-                    Image { id: jaquetteSerie; anchors.fill: parent; source: serie.vignette || ""; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 480 }
-                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 0.3 * Jetons.u; color: hote.rayonCourant.encre }
-                }
-                Column {
-                    width: Math.min(44 * Jetons.u, grille.width - 13 * Jetons.u)
-                    spacing: 0.7 * Jetons.u
-                    Texte {
-                        width: parent.width
-                        color: Jetons.texte2
-                        wrapMode: Text.WordWrap; elide: Text.ElideNone
-                        text: [serie.saisons > 1 ? serie.saisons + " saisons" : "1 saison", serie.episodes > 1 ? serie.episodes + " épisodes" : "1 épisode", serie.genres || ""].filter(Boolean).join(" · ")
-                    }
-                    Texte {
-                        visible: text !== ""
-                        width: parent.width
-                        color: Jetons.texte2
-                        text: serie.resume || ""
-                        wrapMode: Text.WordWrap
-                        maximumLineCount: Jetons.canape ? 4 : 7
-                        lineHeight: 1.45
-                    }
-                    Bouton {
-                        id: boutonVuSerie
-                        property var etat: ({ nombre: 0, vus: 0 })
-                        function relire() { etat = hote.serieOuverte !== "" ? bibliotheque.etatVu("serie:" + hote.serieOuverte) : ({ nombre: 0, vus: 0 }) }
-                        readonly property bool toutVu: etat.vus === etat.nombre
-                        Component.onCompleted: relire()
-                        Connections { target: hote; function onSerieOuverteChanged() { boutonVuSerie.relire() } function onVideoOuverteChanged() { boutonVuSerie.relire() } }
-                        Connections { target: bibliotheque; function onMarquageChanged() { boutonVuSerie.relire() } }
-                        visible: etat.nombre > 0
-                        Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, haut: boutonDossier, bas: [boutonAutreSerie, hote.entrerContenu] })
-                        texte: toutVu ? "Tout remettre à voir" : "Tout marquer comme vu"
-                        onClique: hote.basculerVu("serie:" + hote.serieOuverte, !toutVu)
-                    }
-                    // --- Fiche en ligne : d'où elle vient, et de quoi la corriger (« Ce n'est pas la bonne série ») ---
-                    Flow {
-                        visible: enTete.enLigne
-                        width: parent.width
-                        spacing: 0.9 * Jetons.u
-                        Texte {
-                            height: 2.9 * Jetons.u      // celle du bouton, qu'il soit montré ou non : la ligne ne saute pas
-                            verticalAlignment: Text.AlignVCenter
-                            width: Math.min(implicitWidth, parent.width)
-                            color: Jetons.texte2
-                            text: enTete.aUneFiche ? "Fournie par TMDB."
-                                : enTete.serie.ficheEtat === enTete.etatACherche ? "Recherche en cours." : "Aucune fiche pour cette série."
-                        }
-                        Bouton {
-                            id: boutonAutreSerie
-                            Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, haut: [boutonVuSerie, boutonDossier], bas: hote.entrerContenu })
-                            visible: !choixSerie.visible && enTete.serie.ficheEtat !== enTete.etatACherche
-                            texte: enTete.aUneFiche ? "Ce n'est pas la bonne série" : "Chercher une fiche"
-                            onClique: { choixSerie.visible = true; choixSerie.ouvrir(hote.serieOuverte) }
-                        }
-                    }
-                    ChoixFiche {
-                        id: choixSerie
-                        visible: false
-                        width: parent.width
-                        cible: "serie:" + hote.serieOuverte
-                        aUneFiche: enTete.aUneFiche
-                        onFerme: visible = false
-                    }
-                }
-            }
         }
         delegate: Item {
             id: case_
@@ -323,14 +242,15 @@ Item {
                     text: case_.model.duree > 0 ? Jetons.minutage(case_.model.duree, case_.model.duree) : "" }
                 HoverHandler { id: survolPiste; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: hote.ouvrirCarte(case_.model.chemin, case_.index) }
-                TapHandler { acceptedButtons: Qt.RightButton; onTapped: { menuDeCarte.chemin = case_.model.chemin; menuDeCarte.popup() } }
+                TapHandler { acceptedButtons: Qt.RightButton; onTapped: hote.ouvrirCartouche(case_.model.chemin, piste) }
             }
+            function menu() { hote.ouvrirCartouche(model.chemin, grille.enPistes ? piste : carte) }      // touche Menu
             Carte {
+                id: carte
                 visible: !grille.enPistes
                 x: grille.retraitCarte; y: 0.7 * Jetons.u
                 chemin: case_.model.chemin; titre: case_.model.titre
-                // Dans la page d'une série, son nom est déjà en titre : on ne le répète pas sous chaque épisode.
-                sousTitre: hote.serieOuverte ? "" : case_.model.sousTitre
+                sousTitre: case_.model.sousTitre; serie: case_.model.serie; repere: case_.model.repere
                 rayon: case_.model.rayon; genre: case_.model.genre; avance: case_.model.avance
                 vu: case_.model.vu; vignette: case_.model.vignette; duree: case_.model.duree; index: case_.index
                 paysage: grille.paysage
@@ -338,8 +258,7 @@ Item {
                 montrerEncre: hote.vue === "recherche"
                 enFocus: case_.GridView.isCurrentItem && grille.activeFocus && !grille.enTeteAFocus
                 onOuvrir: hote.ouvrirCarte(chemin, case_.index)
-                // Le menu d'une série ou d'une saga n'a que ses lignes « vu » : ce n'est pas un titre.
-                onMenu: if (!chemin.startsWith("album:")) { menuDeCarte.chemin = chemin; menuDeCarte.popup() }
+                onMenu: hote.ouvrirCartouche(chemin, carte)
             }
         }
         Keys.onReturnPressed: if (currentItem) hote.ouvrirCarte(currentItem.model.chemin, currentIndex)
