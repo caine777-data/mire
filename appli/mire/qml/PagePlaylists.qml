@@ -59,6 +59,59 @@ Item {
         bibliotheque.supprimerPlaylist(retiree)
         Qt.callLater(hote.rendreFocusALaPage)
     }
+    // --- Lignes en Canapé : pas de boutons (ils cachaient les titres). OK lit à partir de la ligne, Menu ouvre son cartouche. ---
+    function focusLigne(liste, rang) {
+        if (liste.count === 0) { hote.rendreFocusALaPage(); return }
+        const place = Math.max(0, Math.min(rang, liste.count - 1))
+        liste.positionViewAtIndex(place, ListView.Contain)
+        const ligne = liste.itemAtIndex(place)
+        if (ligne) ligne.forceActiveFocus(); else hote.rendreFocusALaPage()
+    }
+    function lireDepuis(rang) { hote.lire(bibliotheque.cheminsPlaylist(), rang) }
+    // Déplacer : la ligne prise en main suit haut et bas ; rien n'est écrit avant OK, Retour la rend à sa place.
+    property int rangEnMain: -1
+    property int rangDeDepart: -1
+    readonly property bool enDeplacement: rangEnMain >= 0
+    // La liste relue entre-temps (synchronisation, fichier arrivé) : il n'y a plus rien en main, sinon Retour resterait pris.
+    Connections { target: modeleElements; function onModelReset() { vuePlaylists.rangEnMain = -1 } }
+    function prendreEnMain(rang) { focusLigne(listeElements, rang); rangDeDepart = rang; rangEnMain = rang }
+    function deplacerEnMain(pas) {
+        const vers = rangEnMain + pas
+        if (vers < 0 || vers >= listeElements.count) return
+        const depuis = rangEnMain
+        rangEnMain = vers
+        bibliotheque.glisserElement(depuis, vers)
+        listeElements.positionViewAtIndex(vers, ListView.Contain)
+    }
+    function poser() {
+        const rang = rangEnMain, bouge = rang !== rangDeDepart
+        rangEnMain = -1
+        if (bouge) bibliotheque.poserElements()
+        Qt.callLater(focusLigne, listeElements, rang)
+    }
+    function annulerDeplacement() {
+        const rang = rangDeDepart
+        rangEnMain = -1
+        bibliotheque.annulerGlissement()
+        Qt.callLater(focusLigne, listeElements, rang)
+    }
+    function menuElement(ligne) {
+        const rang = ligne.index
+        const modifiable = !parRegles && !Jetons.lectureSeule
+        hote.ouvrirCartouche(ligne.chemin, ligne, "", {
+            lire: () => lireDepuis(rang),
+            actions: !modifiable ? [] : [
+                { mots: "Déplacer", quitte: true, faire: () => prendreEnMain(rang) },
+                { mots: "Retirer de la playlist", quitte: true, faire: () => { bibliotheque.retirerElement(rang); Qt.callLater(focusLigne, listeElements, rang) } }],
+            rendreFocus: () => focusLigne(listeElements, rang) })
+    }
+    function menuExtrait(ligne) {
+        const rang = ligne.index, donnees = ligne.modelData
+        hote.ouvrirCartoucheActions({ titre: donnees.titre, etat: ligne.bornes, encre: Jetons.rayon(donnees.rayon).encre, actions: [
+            { mots: "Lire", quitte: true, faire: () => hote.lireExtraits([donnees], 0) },
+            ...(Jetons.lectureSeule ? [] : [{ mots: "Retirer", quitte: true, faire: () => { bibliotheque.retirerExtrait(donnees.identifiant); Qt.callLater(focusLigne, listeExtraits, rang) } }])] },
+            ligne, () => focusLigne(listeExtraits, rang))
+    }
     visible: hote.vue === "playlists"
     anchors { left: parent.left; right: parent.right; top: barreOutils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; rightMargin: hote.marge; topMargin: 1.2 * Jetons.u }
 
@@ -154,7 +207,9 @@ Item {
             Bouton { texte: "Garder ce nom"; principal: true; onClique: vuePlaylists.renommer() }
             Bouton { texte: "Annuler"; onClique: vuePlaylists.finirRenommage() }
         }
-        Titre { id: titrePlaylist; opacity: vuePlaylists.renommage ? 0 : 1; height: vuePlaylists.renommage ? zoneRenommage.height : implicitHeight; text: vuePlaylists.choisie ? vuePlaylists.nomChoisie : listePlaylists.count ? "Choisissez une playlist" : "Playlists"; taille: 2.6 * Jetons.u }
+        Titre { id: titrePlaylist; opacity: vuePlaylists.renommage ? 0 : 1; height: vuePlaylists.renommage ? zoneRenommage.height : implicitHeight; text: vuePlaylists.choisie ? vuePlaylists.nomChoisie : listePlaylists.count ? "Choisissez une playlist" : "Playlists"; taille: 2.6 * Jetons.u
+            // Un nom long rétrécit, puis se coupe : il sortait de l'écran en Canapé.
+            width: parent.width; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 1.5 * Jetons.u }
         Texte {
             id: aidePlaylists
             visible: !vuePlaylists.choisie && listePlaylists.count === 0
@@ -269,8 +324,9 @@ Item {
         ListView {
             id: listeExtraits
             visible: vuePlaylists.surExtraits
-            anchors { left: parent.left; right: parent.right; top: actionsExtraits.bottom; bottom: parent.bottom; topMargin: Jetons.u }
+            anchors { left: parent.left; right: parent.right; top: actionsExtraits.bottom; bottom: consigne.visible ? consigne.top : parent.bottom; topMargin: Jetons.u }
             clip: true
+            keyNavigationEnabled: false      // en Canapé, les flèches suivent la règle de la page (toucheSpatiale)
             model: vuePlaylists.extraits
             delegate: Rectangle {
                 id: extrait
@@ -278,24 +334,37 @@ Item {
                 required property int index
                 width: ListView.view.width
                 height: 3.4 * Jetons.u
-                color: survolExtrait.hovered ? Jetons.surface : "transparent"
+                readonly property string bornes: "de " + Jetons.minutage(modelData.debut) + " à " + Jetons.minutage(modelData.fin) + " · dure " + Jetons.dureeDite(modelData.fin - modelData.debut)
+                color: survolExtrait.hovered || activeFocus ? Jetons.surface : "transparent"
+                activeFocusOnTab: Jetons.canape
+                function ouvrir() { hote.lireExtraits([modelData], 0) }
+                function menu() { vuePlaylists.menuExtrait(extrait) }
+                Accessible.role: Accessible.Button
+                Accessible.name: modelData.titre + ", " + bornes
+                Accessible.onPressAction: ouvrir()
+                Keys.onReturnPressed: ouvrir()
+                Keys.onEnterPressed: ouvrir()
+                TapHandler { enabled: Jetons.canape; onTapped: extrait.ouvrir(); onLongPressed: extrait.menu() }
+                TapHandler { enabled: Jetons.canape; acceptedButtons: Qt.RightButton; onTapped: extrait.menu() }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                 Rectangle { id: origineExtrait; x: 0.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(extrait.modelData.rayon).encre }
-                Texte { anchors { left: origineExtrait.right; leftMargin: 0.9 * Jetons.u; right: boutonsExtrait.left; rightMargin: Jetons.u }
+                Texte { anchors { left: origineExtrait.right; leftMargin: 0.9 * Jetons.u; right: Jetons.canape ? parent.right : boutonsExtrait.left; rightMargin: Jetons.u }
                     y: 0.45 * Jetons.u; text: extrait.modelData.titre + (extrait.modelData.rayon === "Séries" ? " · " + extrait.modelData.sousTitre : "") }
                 Texte {
-                    anchors { left: origineExtrait.right; leftMargin: 0.9 * Jetons.u; right: boutonsExtrait.left; rightMargin: Jetons.u }
+                    anchors { left: origineExtrait.right; leftMargin: 0.9 * Jetons.u; right: Jetons.canape ? parent.right : boutonsExtrait.left; rightMargin: Jetons.u }
                     y: 1.8 * Jetons.u; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u; font.features: ({ "tnum": 1 })
-                    text: "de " + Jetons.minutage(extrait.modelData.debut) + " à " + Jetons.minutage(extrait.modelData.fin) + " · dure " + Jetons.dureeDite(extrait.modelData.fin - extrait.modelData.debut)
+                    text: extrait.bornes
                 }
                 Row {
                     id: boutonsExtrait
+                    visible: !Jetons.canape
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     spacing: 0.3 * Jetons.u
                     Bouton { texte: "Lire"; implicitHeight: 2.4 * Jetons.u; onClique: hote.lireExtraits([extrait.modelData], 0) }
                     Bouton { texte: "Retirer"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.retirerExtrait(extrait.modelData.identifiant) }
                 }
                 HoverHandler { id: survolExtrait }
+                CadreDeFocus { ligne: extrait }
             }
         }
         Texte {
@@ -310,8 +379,9 @@ Item {
         ListView {
             id: listeElements
             visible: !vuePlaylists.surExtraits
-            anchors { left: parent.left; right: parent.right; top: actionsPlaylist.bottom; bottom: parent.bottom; topMargin: Jetons.u }
+            anchors { left: parent.left; right: parent.right; top: actionsPlaylist.bottom; bottom: consigne.visible ? consigne.top : parent.bottom; topMargin: Jetons.u }
             clip: true
+            keyNavigationEnabled: false
             model: modeleElements
             delegate: Rectangle {
                 id: element
@@ -325,19 +395,46 @@ Item {
                 required property string repere
                 width: ListView.view.width
                 height: 3.4 * Jetons.u
-                color: survolElement.hovered ? Jetons.surface : "transparent"
+                readonly property bool enMain: vuePlaylists.rangEnMain === index
+                readonly property string precision: (serie !== "" ? serie + " · " + repere : rayon) + (duree > 0 ? " · " + Jetons.dureeDite(duree) : "")
+                color: enMain ? Jetons.crete : survolElement.hovered || activeFocus ? Jetons.surface : "transparent"
+                activeFocusOnTab: Jetons.canape
+                function ouvrir() { if (enMain) vuePlaylists.poser(); else vuePlaylists.lireDepuis(index) }
+                function menu() { if (!enMain) vuePlaylists.menuElement(element) }
+                // Le focus est parti ailleurs (un film lancé du téléphone) : le titre lâché revient à sa place.
+                // La liste rend d'elle-même le focus à son élément courant quand une ligne change de place : qu'ils ne fassent qu'un.
+                onActiveFocusChanged: {
+                    if (activeFocus) ListView.view.currentIndex = index
+                    else if (enMain) { vuePlaylists.rangEnMain = -1; Qt.callLater(bibliotheque.annulerGlissement) }
+                }
+                Accessible.role: Accessible.Button
+                Accessible.name: titre + ", " + precision + (enMain ? ", en déplacement, place " + (index + 1) + " sur " + listeElements.count : "")
+                Accessible.onPressAction: ouvrir()
+                Keys.onReturnPressed: ouvrir()
+                Keys.onEnterPressed: ouvrir()
+                Keys.onPressed: event => {
+                    if (!enMain) return          // la page déplace le focus
+                    event.accepted = [Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right].includes(event.key)
+                    if (event.key === Qt.Key_Up) vuePlaylists.deplacerEnMain(-1)
+                    else if (event.key === Qt.Key_Down) vuePlaylists.deplacerEnMain(1)
+                }
+                TapHandler { enabled: Jetons.canape; onTapped: element.ouvrir(); onLongPressed: element.menu() }
+                TapHandler { enabled: Jetons.canape; acceptedButtons: Qt.RightButton; onTapped: element.menu() }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                 // Pastille à l'encre du rayon d'origine : une playlist mêle les rayons.
                 Rectangle { id: origine; x: 0.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(element.rayon).encre }
-                Texte { anchors { left: origine.right; leftMargin: 0.9 * Jetons.u; right: boutonsElement.left; rightMargin: Jetons.u }
-    y: 0.45 * Jetons.u; text: element.titre }
+                Texte { anchors { left: origine.right; leftMargin: 0.9 * Jetons.u; right: Jetons.canape ? parent.right : boutonsElement.left; rightMargin: element.enMain ? 4 * Jetons.u : Jetons.u }
+                    Accessible.ignored: true
+                    y: 0.45 * Jetons.u; text: element.titre; color: element.enMain ? Jetons.fond : Jetons.texte }
                 Texte {
-                    anchors { left: origine.right; leftMargin: 0.9 * Jetons.u; right: boutonsElement.left; rightMargin: Jetons.u }
-                    y: 1.8 * Jetons.u; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u
-                    text: (element.serie !== "" ? element.serie + " · " + element.repere : element.rayon) + (element.duree > 0 ? " · " + Jetons.dureeDite(element.duree) : "")
+                    anchors { left: origine.right; leftMargin: 0.9 * Jetons.u; right: Jetons.canape ? parent.right : boutonsElement.left; rightMargin: element.enMain ? 4 * Jetons.u : Jetons.u }
+                    Accessible.ignored: true
+                    y: 1.8 * Jetons.u; color: element.enMain ? Jetons.fond : Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u
+                    text: element.precision
                 }
                 Row {
                     id: boutonsElement
+                    visible: !Jetons.canape
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     spacing: 0.3 * Jetons.u
                     Bouton { texte: "Lire"; implicitHeight: 2.4 * Jetons.u; onClique: hote.lire(bibliotheque.cheminsPlaylist(), element.index) }
@@ -346,7 +443,26 @@ Item {
                     Bouton { visible: !vuePlaylists.parRegles; texte: "Retirer"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.retirerElement(element.index) }
                 }
                 HoverHandler { id: survolElement }
+                Texte { id: fleches; visible: element.enMain; Accessible.ignored: true; anchors { right: parent.right; rightMargin: 0.8 * Jetons.u; verticalCenter: parent.verticalCenter }
+                    text: "▲ ▼"; color: Jetons.fond }
+                CadreDeFocus { ligne: element }
             }
         }
+        Texte {
+            id: consigne
+            visible: Jetons.canape && vuePlaylists.choisie !== 0 && (vuePlaylists.surExtraits ? listeExtraits.count > 0 : listeElements.count > 0)
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 1.4 * Jetons.u }
+            topPadding: 0.8 * Jetons.u
+            taille: 0.87 * Jetons.u; color: Jetons.texte2
+            text: vuePlaylists.enDeplacement ? "▲ ▼ : déplacer · OK : poser · Retour : annuler"
+                : (vuePlaylists.surExtraits ? "OK : lire" : "OK : lire à partir d'ici") + " · Menu : autres gestes"
+        }
+    }
+    // Dans la ligne et non autour : la liste rogne ce qui dépasse.
+    component CadreDeFocus: Rectangle {
+        required property Item ligne
+        anchors.fill: parent
+        visible: ligne.activeFocus
+        color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete
     }
 }

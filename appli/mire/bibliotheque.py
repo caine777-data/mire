@@ -1863,6 +1863,24 @@ class Bibliotheque(QObject):
         chemins.insert(vers, chemins.pop(depuis))
         self._ecrire_elements(chemins)
 
+    # Déplacement à la télécommande : la ligne suit les flèches dans la liste affichée, et rien n'est écrit avant qu'on la
+    # pose. Retour doit pouvoir annuler, et chaque pas écrit aurait daté la playlist pour les autres postes.
+    @Slot(int, int)
+    def glisserElement(self, depuis: int, vers: int) -> None:
+        if not self._regle_brute(self._playlist_ouverte):
+            self.modele_elements.deplacer(depuis, vers)
+
+    @Slot()
+    def poserElements(self) -> None:
+        """Écrit l'ordre affiché de la playlist ouverte."""
+        if not self._regle_brute(self._playlist_ouverte):
+            self._ecrire_elements(self.modele_elements.chemins())
+
+    @Slot()
+    def annulerGlissement(self) -> None:
+        """Rend à la playlist ouverte l'ordre qu'elle a dans la base."""
+        self._charger_elements()
+
     @Slot(int)
     def retirerElement(self, rang: int) -> None:
         chemins = self.modele_elements.chemins()

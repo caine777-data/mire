@@ -699,7 +699,8 @@ ApplicationWindow {
     // Les mêmes sans « En écoute », qui peut rester ouvert sous l'un d'eux.
     readonly property bool voileSurTout: nomPlaylist.ouverte || cartouche.ouverte || departOuvert || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint
     // --- Cartouche d'un titre (voir Cartouche.qml) ---
-    function ouvrirCartouche(chemin, element, volet) { cartouche.ouvrir(chemin, element, volet) }
+    function ouvrirCartouche(chemin, element, volet, ajouts) { cartouche.ouvrir(chemin, element, volet, ajouts) }
+    function ouvrirCartoucheActions(decrit, element, rendreFocus) { cartouche.ouvrirActions(decrit, element, rendreFocus) }
     function ouvrirCartoucheAntenne(programme, element) { cartouche.ouvrirProgramme(programme, element) }
     function nomDePlaylistPropose() { return nomPlaylist.proposition() }
     // Ce que la touche Menu désigne : l'élément qui a le focus, ou la carte choisie de la liste qui l'a. Tous ont un « menu ».

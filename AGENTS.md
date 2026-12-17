@@ -2006,3 +2006,18 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - `ImageCadree.qml` (nouveau) porte le cadrage de C17 : une affiche dressée dans un cadre couché se cale sur son tiers haut. Employée par `TuileAntenne.qml` et `Carte.qml`.
 - Vérifié : 43 essais, accueil capturé en Bureau et en Canapé. NON vérifié : vraies affiches.
 - En préparation : maquette des lignes de playlist en Canapé (le cartouche à la place des boutons). Rien à coder avant l'accord de Cédric.
+
+## 0.69.0 (2026-12-17) : lignes d'une playlist en Canapé, sans boutons (maquette validée)
+
+- **Lignes** (`PagePlaylists.qml`, Canapé seulement) : titre entier, rayon et durée. OK lit la playlist à partir de là, Menu ouvre le cartouche. Extraits : de même, « Lire » et
+  « Retirer ». Le Bureau garde ses boutons. Un nom de playlist trop long rétrécit, puis se coupe.
+- **Cartouche** : `ouvrir(..., ajouts)` insère les gestes de la page (« Déplacer », « Retirer de la playlist ») sous la première ligne, `ouvrirActions` sert ce qui n'est pas un titre.
+- **Déplacer** : la ligne en main (`rangEnMain`) suit haut et bas. `glisserElement` ne bouge que la liste affichée, `poserElements` écrit (OK), `annulerGlissement` relit la base (Retour,
+  ou focus parti ailleurs). Ni « Déplacer » ni « Retirer » pour une playlist par règles ou un profil enfant.
+- **Piège, `ListView`** : quand une ligne change de place, la liste rend le focus à son `currentIndex`. Il doit suivre la ligne qui a le focus, sinon le déplacement la lâche.
+- Outil : `rejouer_touches.py` dit aussi le titre, le rang et « EN MAIN » de l'élément qui a le focus.
+- Vérifié : 43 essais (`test_series` complété) ; touches rejouées hors écran (lire, déplacer et poser, annuler, retirer le dernier, sous-volets, extraits, playlist par règles, profil
+  enfant), l'ordre relu dans la base ; captures Canapé et Bureau.
+- NON vérifié : vraie télécommande, Narrateur, clic droit et appui long sur une ligne en Canapé.
+- **Défaut plus ancien, reproduit, non corrigé : au Bureau, un profil enfant garde « Monter », « Descendre », « Retirer », et `_ecrire_elements` efface alors de la playlist tous les titres
+  qu'il ne voit pas** (essai : quatre titres, un visible, « Retirer » vide la playlist). Décision de Cédric attendue.

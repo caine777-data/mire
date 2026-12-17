@@ -36,14 +36,25 @@ Item {
     Connections { target: cartouche.hote; function onVideoOuverteChanged() { if (cartouche.hote.videoOuverte) cartouche.fermer(true) } }
 
     // --- Ouverture et fermeture ---
-    function ouvrir(nouveauChemin, element, nouveauVolet) {
+    // « ajouts » (facultatif), quand la carte est une ligne de playlist : { lire, actions, rendreFocus }. « lire » remplace la
+    // lecture du titre seul, « actions » se rangent dessous, « rendreFocus » sert à la fermeture (la liste a pu être relue).
+    property var ajouts: null
+    function ouvrir(nouveauChemin, element, nouveauVolet, nouveauxAjouts) {
+        ajouts = nouveauxAjouts || null
         const decrit = decrire(nouveauChemin)
         if (!decrit) return
         chemin = nouveauChemin
         montrer(decrit, element, nouveauVolet || "")
     }
+    // Des actions fournies telles quelles, pour ce qui n'est pas un titre de la bibliothèque (un extrait).
+    function ouvrirActions(decrit, element, rendreFocus) {
+        chemin = ""
+        ajouts = { rendreFocus: rendreFocus }
+        montrer(decrit, element, "")
+    }
     function ouvrirProgramme(programme, element) {
         chemin = ""
+        ajouts = null
         const chaine = programme.numero
         montrer({ titre: programme.titre, etat: "Chaîne " + chaine + " · " + programme.nom, encre: Jetons.rayon(programme.encre).encre, actions: [
             { mots: "Prendre en cours de route", quitte: true, faire: () => hote.ouvrirChaine(chaine, -1) },
@@ -73,6 +84,7 @@ Item {
         if (sansFocus) { if (element && element.visible) element.forceActiveFocus(); return }
         Qt.callLater(() => {
             if (hote.videoOuverte || hote.voileSurTout) return
+            if (ajouts && ajouts.rendreFocus) { ajouts.rendreFocus(); return }
             if (!element || !element.visible) { hote.rendreFocusALaPage(); return }
             // Un geste sur toute une série relit la grille, qui oublie alors la carte choisie.
             if (rang >= 0 && element.count > 0) element.currentIndex = Math.min(rang, element.count - 1)
@@ -124,7 +136,8 @@ Item {
         return { titre: infos.titre, encre: Jetons.rayon(infos.rayon).encre, etat: [origine, infos.repere ? "" : duree, avancement].filter(Boolean).join(" · "),
             actions: propre([
                 { mots: radio ? "Écouter" : avancement.startsWith("reste") ? "Reprendre" : "Lire", droite: avancement.startsWith("reste") ? "à " + Jetons.minutage(infos.reprise, infos.duree) : "",
-                  quitte: true, faire: () => hote.lire([c], 0) },
+                  quitte: true, faire: ajouts && ajouts.lire ? ajouts.lire : () => hote.lire([c], 0) },
+                ...(ajouts && ajouts.actions || []),
                 avecPage ? { mots: "Page du film", quitte: true, 
                     // Déjà dans ce rayon : la grille dessous garde ses filtres et sa place.
                     faire: () => { if (hote.vue !== infos.rayon) { hote.ouvrirFicheDe(c, infos.rayon); return } hote.rangFiche = Math.max(0, rangARendre); hote.ficheOuverte = c } } : null,

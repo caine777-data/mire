@@ -33,10 +33,12 @@ from mire import essais_gestes  # noqa: E402
 
 
 def decrire(element) -> str:
-    """Le type QML d'un élément, son texte s'il en a un, et s'il est invisible."""
+    """Le type QML d'un élément, son texte, son rang dans une liste, et s'il est en déplacement ou invisible."""
     nom = element.metaObject().className().split("_QML")[0]
-    texte = element.property("texte") or element.property("text")
-    return nom + (f' "{texte}"' if isinstance(texte, str) and texte else "") + ("" if element.property("visible") else " (INVISIBLE)")
+    texte = next((v for v in map(element.property, ("texte", "text", "mots", "titre", "nom")) if isinstance(v, str) and v), "")
+    rang = element.property("index")
+    suite = (f" n°{rang}" if isinstance(rang, int) else "") + (" EN MAIN" if element.property("enMain") else "")
+    return nom + (f' "{texte}"' if texte else "") + suite + ("" if element.property("visible") else " (INVISIBLE)")
 
 
 def montrer(fenetre, quoi: str) -> None:

@@ -91,6 +91,23 @@ def essais_de_la_base(dossier: Path) -> None:
     controler("playlists manuelles seules, cochées où le titre est", coches == {"Dimanche soir": (True, 2), "Route des vacances": (False, 1)})
     b.retirerDePlaylist(soir, crue)
     controler("décocher retire toutes ses places", {p["nom"]: p["nombre"] for p in b.playlistsDe(crue)} == {"Dimanche soir": 0, "Route des vacances": 1})
+
+    # Déplacer à la télécommande : la ligne bouge à l'écran, la base attend qu'on la pose.
+    un, deux, trois = crue, "X:\\Séries\\s1e2.mkv", "X:\\Séries\\s2e2.mkv"
+    for titre in (un, deux, trois):
+        b.ajouterAPlaylist(soir, titre)
+    en_base = lambda: [l[0] for l in b.base.execute("SELECT chemin FROM elements WHERE playlist = ? ORDER BY rang", (soir,))]  # noqa: E731
+    b.ouvrirPlaylist(soir)
+    b.glisserElement(0, 1)
+    b.glisserElement(1, 2)
+    controler("descendre de deux places ne change que l'écran", (b.cheminsPlaylist(), en_base()) == ([deux, trois, un], [un, deux, trois]))
+    b.annulerGlissement()
+    controler("annuler rend l'ordre d'avant", b.cheminsPlaylist() == [un, deux, trois])
+    b.glisserElement(2, 1)
+    b.glisserElement(0, -1)
+    b.glisserElement(2, 3)
+    b.poserElements()
+    controler("poser écrit l'ordre ; au bout de la liste, rien ne bouge", b.cheminsPlaylist() == en_base() == [un, trois, deux])
     controler("infos dit le repère et l'état", (b.infos(crue)["repere"], b.infos(crue)["vu"]) == ("S1 É1", False))
 
 

@@ -63,7 +63,9 @@ Item {
     Shortcut { sequences: Jetons.canape ? ["Menu", "M"] : ["Menu"]; enabled: !hote.voileOuvert && !hote.videoOuverte && !hote.panneLecture && !hote.aideOuverte && hote.elementAMenu !== null
         onActivated: hote.elementAMenu.menu() }
     // Télécommande : Retour remonte d'un cran dans la bibliothèque (voir retour()). Un champ de saisie garde son Retour arrière.
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && !(reglagesPage.visible && reglagesPage.aVerifierOuvert) && (Jetons.canape && !hote.videoOuverte && hote.ficheOuverte === "" && !hote.sansFicheOuverte && !champRecherche.activeFocus && !etiquettesVolet.visible && !playlistsPage.menuRegle.visible); onActivated: hote.remonter() }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && !(reglagesPage.visible && reglagesPage.aVerifierOuvert) && (Jetons.canape && !hote.videoOuverte && hote.ficheOuverte === "" && !hote.sansFicheOuverte && !champRecherche.activeFocus && !etiquettesVolet.visible && !playlistsPage.menuRegle.visible && !playlistsPage.enDeplacement); onActivated: hote.remonter() }
+    // Un titre de playlist en cours de déplacement revient à sa place.
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: playlistsPage.enDeplacement && !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture; onActivated: playlistsPage.annulerDeplacement() }
     // Un menu ouvert se referme à Retour, comme à Échap.
     Shortcut { sequence: "Backspace"; enabled: !hote.aideOuverte && (Jetons.canape && playlistsPage.menuRegle.visible); onActivated: playlistsPage.menuRegle.close() }
     Shortcut { sequence: "Escape"; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && (!hote.videoOuverte && hote.sansFicheOuverte); onActivated: hote.sansFicheOuverte = false }

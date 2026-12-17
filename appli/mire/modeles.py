@@ -49,6 +49,16 @@ class ModeleMedias(QAbstractListModel):
                 self._lignes[rang] = self._ligne(enregistrement)
                 self.dataChanged.emit(self.index(rang), self.index(rang))
 
+    def deplacer(self, depuis: int, vers: int) -> None:
+        """Change une ligne de place, dans la liste seulement. Annoncé comme un déplacement et non comme une relecture :
+        l'élément affiché est gardé, donc le focus aussi."""
+        if not (0 <= depuis < len(self._lignes) and 0 <= vers < len(self._lignes)) or depuis == vers:
+            return
+        # Qt veut la place d'avant retrait : pour descendre d'un cran, c'est une place de plus.
+        self.beginMoveRows(QModelIndex(), depuis, depuis, QModelIndex(), vers + 1 if vers > depuis else vers)
+        self._lignes.insert(vers, self._lignes.pop(depuis))
+        self.endMoveRows()
+
     def chemins(self) -> list[str]:
         return [ligne["chemin"] for ligne in self._lignes]
 
