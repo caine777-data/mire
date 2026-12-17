@@ -1771,3 +1771,18 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - Mesuré, grande base (92 000 titres), slots : Films 3 808 → 58 ms, Séries 3 846 → 72 ms, accueil 592 → 37 ms, note de position 598 → 44 ms. Dans l'appli (`MIRE_CHRONO=1`) : plus aucun gel pendant 50 s de lecture (avant : 0,6 s toutes les 5 s) ; ouvrir un rayon en Canapé 0,4 à 0,5 s (avant 1 à 4 s), Musique 1 s ; première image 5,0 s (avant 5,4 à 6,2).
 - Reste, actions 4 à 10 du rapport : lancement avec plusieurs sources (14,7 s avant la première image avec quatre sources), composition des chaînes sur le fil d'interface (2 s avant la première image), rafales de fiches, recherche à chaque lettre, musique en albums, cache des morceaux, réunion des versions au lancement, banc de rapidité dans le dépôt.
 - 37 essais conformes. NON vérifié : un vrai disque ou NAS (bases factices sans fichiers), la vidéo à l'œil pendant la lecture.
+
+## 0.65.6 (2026-12-17) : banc de rapidité rangé dans le dépôt (audit de rapidité, action 10)
+
+- Les scripts de l'audit avaient disparu avec le dossier temporaire : réécrits dans `essais/`.
+- `essais/banc_fabriquer.py <dossier> [--facteur 0.25] [--fichiers]` : base factice par insertion directe (facteur 1 = 3 000 films dont 137 sagas,
+  7 000 épisodes, 80 000 morceaux, 2 000 vidéos perso ; 92 000 titres, 2 s). Tout est « sondé », « fiche à jour », « écouté », et
+  `reglages.json` coupe fiches en ligne et écoute : rien ne part à TMDB, aucun fichier n'est ouvert. `--fichiers` crée un fichier vide
+  par titre (dates distinctes) et déclare les quatre sources (40 s).
+- `essais/banc_mesurer.py <donnees>` : slots joués trois fois sur une copie, médiane, seuil par slot (grande base, alerte sans échec) ;
+  `--lancement [--secondes 30]` : appli réelle sur une copie (`MIRE_CHRONO=1`), première image et gels de plus de 250 ms.
+  **Une fenêtre de Mire s'ouvre à l'écran pendant `--lancement`.** Pas un `test_*.py` : `tout.py` ne le joue pas, il se joue à la main.
+- Mesures de départ (0.65.5, grande base, poste chargé : modules en 1,2 s au lieu de 0,4 s dans l'audit) : lancement sans source,
+  première image 8,9 s (gel de 2,1 s des chaînes juste avant) ; quatre sources, 17,0 s, puis gels de 6,4 s et 4,7 s. Slots au-delà du
+  seuil : Musique 547 ms, album ouvert 488, fiche d'album 484, stations 375, fond du Guide 387, lignée 209, refus de lignée 212,
+  lecture des chaînes 1 369, composition 1 850, **50 fiches notées rayon Films ouvert : 13 204 ms**.
