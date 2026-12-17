@@ -14,8 +14,26 @@ PISTE_INCONNUE = 10_000         # un morceau sans numéro de piste passe après 
 
 def dossier_de(chemin: str) -> str:
     """Le dossier d'un morceau. Les chemins rangés mêlent « / » et « \\ » : on les lit à la façon de Windows,
-    qui accepte les deux, puis on les rend tels que la base les écrit (barres obliques inverses)."""
-    return str(PureWindowsPath(chemin).parent)
+    qui accepte les deux, et on rend le dossier avec des barres obliques inverses.
+
+    Même résultat que str(PureWindowsPath(chemin).parent), voir test_albums.py, mais par découpe de chaîne :
+    PureWindowsPath coûtait 1,6 s pour 80 000 morceaux à chaque ouverture du rayon (audit de rapidité 0.65, I3).
+    Une racine garde sa barre finale, comme chez PureWindowsPath : « C:\\ », « \\\\nas\\partage\\ », « \\ ».
+    """
+    tete = chemin.replace("/", "\\").rpartition("\\")[0]
+    if not tete:
+        return "\\" if chemin[:1] in "/\\" and chemin else "."
+    if tete.endswith(":") and len(tete) == 2:
+        return tete + "\\"
+    if tete.startswith("\\\\") and tete.count("\\") == 3:
+        return tete + "\\"
+    return tete
+
+
+def sous_le_dossier(dossier: str) -> tuple[str, str]:
+    """Bornes d'une comparaison « replace(chemin, '/', '\\') BETWEEN ? AND ? » : tout ce qui est sous ce dossier."""
+    prefixe = dossier if dossier.endswith("\\") else dossier + "\\"
+    return prefixe, prefixe + chr(0x10FFFF)
 
 
 def ordre_des_pistes(morceau: dict) -> tuple:

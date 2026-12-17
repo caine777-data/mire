@@ -4,7 +4,7 @@ Essais du regroupement des morceaux en albums (albums.py) : lignes fabriquées, 
 Lancement : python test_albums.py   (code de sortie 1 si un cas échoue)
 """
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "appli"))
 from mire import albums  # noqa: E402
@@ -23,6 +23,11 @@ MORCEAUX = [
     morceau("D:\\Musique\\Compil\\b.mp3", "Deux", "Jeanne Lortal", "Été 82", vu=True),
     morceau("D:\\Musique\\Concert de juin\\x.mp3", "Ouverture", vu=True),
 ]
+
+# Formes de chemins qu'on trouve en base : lecteur, partage réseau, Mac, racines, barres mêlées.
+CHEMINS = ["D:\\Musique\\Aubrac\\Boulevards\\02.mp3", "D:/Musique/Aubrac/Boulevards/03.mp3", "C:/Users/x\\Artiste\\Album\\01.flac",
+           "C:\\a.mp3", "C:/a.mp3", "\\\\nas\\musique\\a.mp3", "\\\\nas\\musique\\Album\\a.mp3", "//nas/musique/Album/a.mp3",
+           "/Volumes/musique/Album/a.mp3", "/a.mp3", "a.mp3", "Album/a.mp3"]
 
 
 def main() -> int:
@@ -46,6 +51,10 @@ def main() -> int:
         ("pistes : numéro d'abord, sans numéro ensuite",
          [m["titre"] for m in sorted(MORCEAUX[:3], key=albums.ordre_des_pistes)], ["Nuit blanche", "Rue des Martyrs", "Sans numéro"]),
         ("rien à regrouper", albums.regrouper([]), []),
+        # dossier_de découpe la chaîne au lieu de passer par PureWindowsPath (audit de rapidité 0.65) : même résultat.
+        ("dossier : comme PureWindowsPath", [albums.dossier_de(c) for c in CHEMINS], [str(PureWindowsPath(c).parent) for c in CHEMINS]),
+        ("bornes d'un album : le dossier suivi d'une barre", albums.sous_le_dossier("D:\\Musique\\Compil")[0], "D:\\Musique\\Compil\\"),
+        ("bornes d'une racine : sans barre doublée", albums.sous_le_dossier("C:\\")[0], "C:\\"),
     ]
     echecs = 0
     for nom, obtenu, attendu in cas:

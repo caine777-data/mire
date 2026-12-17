@@ -1833,3 +1833,15 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - Vu à l'écran (grande base, Bureau) : « filme » tapé lettre à lettre à 80 ms d'écart, aucun gel pendant la frappe, page Recherche
   et mire « Aucun titre ne correspond ». Avant : une recherche par lettre (« f » seul : 0,3 s à 92 000 titres). 38 essais conformes.
 - NON VÉRIFIÉ : Entrée pendant le délai, mode Canapé (clavier du téléphone compris : il passe par `telecommande`, pas par ce champ).
+
+## 0.65.11 (2026-12-17) : rayon Musique en albums (audit de rapidité, action 8)
+
+- `albums.dossier_de` découpe la chaîne au lieu de passer par `PureWindowsPath` (même résultat, racines comprises : « C:\ »,
+  « \\nas\partage\ », « \ » ; contrôlé contre `PureWindowsPath` sur douze formes de chemins dans `test_albums.py`).
+- Album ouvert et en-tête d'album : `_morceaux_du_rayon(dossier)` ne lit que les morceaux sous ce dossier
+  (`replace(chemin, '/', '\') BETWEEN ? AND ?`, bornes par `albums.sous_le_dossier`), puis garde ceux du dossier lui-même.
+  La comparaison est faite par SQLite sur toute la table (les chemins mêlent les deux barres, l'index ne sert pas), mais sans
+  créer 80 000 lignes Python.
+- Mesuré (grande base, poste chargé) : album ouvert 488 → 114 ms, fiche d'album 484 → 112 ms ; `dossier_de` sur 80 000 morceaux
+  1,6 s (profil de l'audit) → 0,2 s. Rayon Musique toujours 0,7 s : la lecture des 80 000 morceaux, traitée par l'action 9.
+- 38 essais conformes.

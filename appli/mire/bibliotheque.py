@@ -1701,20 +1701,29 @@ class Bibliotheque(QObject):
 
     # --- Albums du rayon Musique (voir albums.py) ---
 
-    def _morceaux_du_rayon(self) -> list[dict]:
-        """Les morceaux du rayon Musique que les filtres laissent passer, avec ce qu'il faut pour en faire des albums."""
+    def _morceaux_du_rayon(self, dossier: str = "") -> list[dict]:
+        """Les morceaux du rayon Musique que les filtres laissent passer, avec ce qu'il faut pour en faire des albums.
+
+        Avec « dossier » (un album, tel que albums.dossier_de l'écrit) : ceux de ce dossier seulement. La base les
+        écarte d'abord par une comparaison de chaînes faite par SQLite (les chemins rangés mêlent « / » et « \\ ») ;
+        lire les 80 000 morceaux pour un album coûtait 0,5 s (audit de rapidité 0.65, I3).
+        """
         conditions, valeurs = self._conditions_filtres()
-        return [dict(m) for m in self._base.execute(
+        if dossier:
+            conditions += " AND replace(chemin, '/', '\\') BETWEEN ? AND ?"
+            valeurs = (*valeurs, *albums.sous_le_dossier(dossier))
+        morceaux_ = [dict(m) for m in self._base.execute(
             f"SELECT {', '.join(COLONNES)}, artiste, album, annee, piste FROM presents "
             f"WHERE rayon = ? AND genre = 'audio'{conditions}", (RAYON_MUSIQUE, *valeurs))]
+        # Les sous-dossiers passent la comparaison : seuls les morceaux du dossier lui-même font l'album.
+        return [m for m in morceaux_ if albums.dossier_de(m["chemin"]) == dossier] if dossier else morceaux_
 
     def _pistes_ou_albums(self) -> list[dict]:
         """La grille du rayon Musique : les albums, ou les pistes de l'album ouvert dans l'ordre du disque.
         Les stations n'y sont plus : elles ont leur rangée au-dessus (voir stationsMusique)."""
-        morceaux_ = self._morceaux_du_rayon()
         if not self._album_ouvert:
-            return albums.regrouper(morceaux_)
-        return sorted((m for m in morceaux_ if albums.dossier_de(m["chemin"]) == self._album_ouvert), key=albums.ordre_des_pistes)
+            return albums.regrouper(self._morceaux_du_rayon())
+        return sorted(self._morceaux_du_rayon(self._album_ouvert), key=albums.ordre_des_pistes)
 
     @Slot(str)
     def montrerAlbum(self, carte: str) -> None:
@@ -1727,7 +1736,7 @@ class Bibliotheque(QObject):
     def ficheAlbum(self, carte: str) -> dict:
         """Ce que l'en-tête d'un album affiche : nom, artiste, année, nombre de morceaux, durée, pochette."""
         dossier = carte.removeprefix(albums.PREFIXE)
-        trouves = albums.regrouper([m for m in self._morceaux_du_rayon() if albums.dossier_de(m["chemin"]) == dossier])
+        trouves = albums.regrouper(self._morceaux_du_rayon(dossier))
         if not trouves:
             return {}
         album = trouves[0]
