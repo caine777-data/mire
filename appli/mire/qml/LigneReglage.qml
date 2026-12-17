@@ -35,7 +35,7 @@ Item {
         anchors { left: carre.right; leftMargin: carre.visible ? 0.7 * Jetons.u : 0; right: ligne.empile ? parent.right : choix.left; rightMargin: ligne.empile ? 0 : Jetons.u }
         y: ligne.empile ? 0.7 * Jetons.u : (ligne.height - height) / 2
         spacing: 0.15 * Jetons.u
-        Texte { width: parent.width; text: ligne.titre; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        Texte { Accessible.ignored: true; width: parent.width; text: ligne.titre; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         Texte { width: parent.width; visible: ligne.aide !== ""; text: ligne.aide; color: Jetons.texte2; taille: 0.87 * Jetons.u; wrapMode: Text.WordWrap; elide: Text.ElideNone }
     }
     Choix {

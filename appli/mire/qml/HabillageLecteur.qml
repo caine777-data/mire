@@ -14,6 +14,7 @@ Item {
     property alias retour: retour
     property alias commandesGauche: commandesGauche
     property alias boutonLecture: boutonLecture
+    property alias lignesFin: repetiteurFin     // les choix du panneau « Fin des programmes », pour la télécommande
     property alias commandesDroite: commandesDroite
     property alias barreLecture: barreLecture
     property alias boutonSoiree: boutonSoiree
@@ -35,13 +36,13 @@ Item {
     }
     function montrer() { montre = true; cacher.restart(); veillePause.restart() }
     // L'habillage s'efface après trois secondes sans geste, pour laisser l'image seule.
-    Timer { id: cacher; interval: habillage.barreEnMain ? 8000 : 3000; onTriggered: if (!lecteur.enPause && !voletReglages.visible) habillage.montre = false }
+    Timer { id: cacher; interval: habillage.barreEnMain ? 8000 : 3000; onTriggered: if (!lecteur.enPause && !voletReglages.visible && !hote.choixFinOuvert) habillage.montre = false }
     // En pause, il reste plus longtemps, puis laisse l'image au cartouche de pause et à l'horloge.
     readonly property int delaiVeillePauseMs: 5000
     Timer {
         id: veillePause
         interval: habillage.barreEnMain ? 8000 : habillage.delaiVeillePauseMs
-        onTriggered: if (lecteur.enPause && !voletReglages.visible && !voletSuite.visible && hote.episodePropose === "") habillage.montre = false
+        onTriggered: if (lecteur.enPause && !voletReglages.visible && !voletSuite.visible && !hote.choixFinOuvert && hote.episodePropose === "") habillage.montre = false
     }
     // Pas pendant l'annonce de l'épisode suivant ni la mire de fin : en fin de titre, le lecteur reste en pause
     // sur la dernière image, et « En pause » se superposait à ce qui se passe vraiment (audit 0.61, B3).
@@ -231,7 +232,7 @@ Item {
                 x: 2.2 * Jetons.u; y: 1.8 * Jetons.u; width: parent.width - 4 * Jetons.u
                 spacing: 0.5 * Jetons.u
                 Texte { text: "ÉPISODE SUIVANT"; color: Jetons.rayon("Séries").encre; graisse: 600; taille: 0.85 * Jetons.u }
-                Titre { width: parent.width; taille: 1.9 * Jetons.u; text: carton.nomEpisode(carton.suivant); wrapMode: Text.WordWrap }
+                Titre { width: parent.width; taille: 1.9 * Jetons.u; text: Jetons.sansOrphelin(carton.nomEpisode(carton.suivant)); wrapMode: Text.WordWrap }
                 Texte { width: parent.width; visible: text !== ""; taille: 1.3 * Jetons.u; graisse: 600; text: carton.titreEpisode(carton.suivant) }
                 Texte {
                     color: Jetons.texte2
@@ -369,6 +370,7 @@ Item {
                 texte: hote.titresAvantFin > 1 ? "Fin des programmes : dans " + hote.titresAvantFin + " épisodes"
                      : hote.finDesProgrammes ? "Fin des programmes : en service" : hote.finParEpisodes ? "Fin des programmes" : "Fin des programmes après ce titre"
                 actif: hote.finDesProgrammes
+                sansBulle: hote.choixFinOuvert      // elle couvrirait le panneau, qui porte déjà son titre
                 onClique: hote.demanderFin()
                 // Pendant un épisode : après celui-ci, après deux, après trois, ou pas du tout.
                 Rectangle {
@@ -386,6 +388,7 @@ Item {
                         width: parent.width - 1.2 * Jetons.u
                         Titre { text: "Fin des programmes"; taille: 0.9 * Jetons.u; bottomPadding: 0.4 * Jetons.u; leftPadding: 0.5 * Jetons.u }
                         Repeater {
+                            id: repetiteurFin
                             model: hote.choixDeFin
                             Rectangle {
                                 id: ligneFin
@@ -402,7 +405,7 @@ Item {
                                 Rectangle { x: 0.5 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.8 * Jetons.u; height: width
                                     color: ligneFin.choisie ? (ligneFin.activeFocus ? Jetons.fond : Jetons.crete) : "transparent"
                                     border.width: 1; border.color: ligneFin.activeFocus ? Jetons.fond : ligneFin.choisie ? Jetons.crete : Jetons.texte2 }
-                                Texte { id: libelleFin; x: 1.9 * Jetons.u; anchors.verticalCenter: parent.verticalCenter
+                                Texte { id: libelleFin; Accessible.ignored: true; x: 1.9 * Jetons.u; anchors.verticalCenter: parent.verticalCenter
                                     color: ligneFin.activeFocus ? Jetons.fond : ligneFin.choisie ? Jetons.crete : Jetons.texte; graisse: ligneFin.choisie ? 700 : 400
                                     text: ligneFin.modelData === 0 ? "Ne pas arrêter" : ligneFin.modelData === 1 ? "Après cet épisode" : "Après " + ligneFin.modelData + " épisodes" }
                                 HoverHandler { id: survolFin; cursorShape: Qt.PointingHandCursor }

@@ -553,7 +553,13 @@ ApplicationWindow {
         if (finParEpisodes) choixFinOuvert = !choixFinOuvert
         else titresAvantFin = titresAvantFin > 0 ? 0 : 1
     }
-    function choisirFin(titres) { titresAvantFin = titres; choixFinOuvert = false }
+    function choisirFin(titres) {
+        const aLaTelecommande = choixFinEnMain
+        titresAvantFin = titres
+        choixFinOuvert = false
+        // Le focus était dans le panneau, qui vient de se fermer : il revient au bouton qui l'avait ouvert.
+        if (aLaTelecommande) prendreBarre(habillage.boutonFin)
+    }
     property bool finAffichee: false        // la mire de fin, pendant le compte à rebours
     property bool eteint: false             // l'écran noir qui la suit
     // Une minute : le temps de regarder la mire et de se raviser sans se presser (allongé à la demande de Cédric).
@@ -1117,6 +1123,16 @@ ApplicationWindow {
         liste[i].forceActiveFocus()
     }
     onCartonEnMainChanged: if (cartonEnMain) Qt.callLater(() => habillage.boutonsCarton[0].forceActiveFocus())
+    // Panneau « Fin des programmes » en Canapé : haut et bas parcourent ses lignes, OK choisit, Retour le ferme
+    // (retourLecteur). La barre se tait : Haut y menait à « Retour », et OK arrêtait l'épisode.
+    readonly property bool choixFinEnMain: Jetons.canape && choixFinOuvert && videoOuverte && !cartonEnMain
+    function focusChoixFin(pas) {
+        const rang = choixDeFin.findIndex((_, i) => habillage.lignesFin.itemAt(i).activeFocus)
+        const cible = rang < 0 ? choixDeFin.indexOf(titresAvantFin) : Math.max(0, Math.min(choixDeFin.length - 1, rang + pas))
+        habillage.lignesFin.itemAt(cible).forceActiveFocus()
+        habillage.montrer()
+    }
+    onChoixFinEnMainChanged: if (choixFinEnMain) Qt.callLater(focusChoixFin, 0)
     // Télécommande, dans le lecteur (mode canapé). La règle est dans AGENTS.md ; les fonctions sont plus haut.
     readonly property bool telecommandeSurBarre: Jetons.canape && habillage.barreEnMain && habillage.montre
     // Volet « À suivre » posé sur la page (pendant un morceau) : Échap et Retour arrière le ferment (audit 0.61, I9).

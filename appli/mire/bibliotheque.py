@@ -1571,8 +1571,9 @@ class Bibliotheque(QObject):
 
     def _charger_playlists(self) -> None:
         lignes = [dict(ligne) for ligne in self._base.execute(
-            "SELECT p.id AS identifiant, p.nom AS nom, COUNT(e.chemin) AS nombre, p.regle != '' AS parRegles FROM playlists p "
-            "LEFT JOIN elements e ON e.playlist = p.id GROUP BY p.id ORDER BY p.nom COLLATE NOCASE")]
+            # Compté dans « presents », comme la liste ouverte : un profil enfant lisait « 3 éléments » devant une page vide.
+            "SELECT p.id AS identifiant, p.nom AS nom, COUNT(m.chemin) AS nombre, p.regle != '' AS parRegles FROM playlists p "
+            "LEFT JOIN elements e ON e.playlist = p.id LEFT JOIN presents m ON m.chemin = e.chemin GROUP BY p.id ORDER BY p.nom COLLATE NOCASE")]
         par_regles = [ligne for ligne in lignes if ligne["parRegles"]]
         if par_regles:
             # Une playlist par règles n'a pas d'éléments rangés : son compte est celui des titres que sa phrase retient aujourd'hui.

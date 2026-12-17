@@ -242,7 +242,10 @@ Item {
             visible: vuePlaylists.choisie > 0 && listeElements.count === 0
             anchors { top: phraseRegle.visible ? phraseRegle.bottom : titrePlaylist.bottom; topMargin: Jetons.u; left: parent.left; right: parent.right }
             wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Jetons.texte2
-            text: vuePlaylists.parRegles ? "Aucun titre ne répond à cette phrase pour l'instant. La playlist se remplira seule dès qu'un titre y répondra." : "Cette playlist est vide. Dans un rayon, faites glisser un titre vers le volet qui apparaît à droite, ou faites un clic droit sur le titre."
+            text: vuePlaylists.parRegles ? "Aucun titre ne répond à cette phrase pour l'instant. La playlist se remplira seule dès qu'un titre y répondra."
+                // Un profil enfant ne voit que ses rayons et ne remplit pas les playlists : la consigne ne vaut pas pour lui.
+                : Jetons.lectureSeule ? "Rien à lire ici avec ce profil."
+                : "Cette playlist est vide. Dans un rayon, faites glisser un titre vers le volet qui apparaît à droite, ou faites un clic droit sur le titre."
         }
         ListView {
             id: listeElements

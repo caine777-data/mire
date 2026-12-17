@@ -147,12 +147,12 @@ Item {
             x: 0.8 * Jetons.u; y: 2.7 * Jetons.u
             Repeater { model: Jetons.rayons.length; Rectangle { width: 0.4 * Jetons.u; height: 0.4 * Jetons.u; color: index % 2 ? "transparent" : Jetons.trait } }
         }
-        Titre { visible: !tuile.ajout; x: 4.2 * Jetons.u; y: 0.6 * Jetons.u; width: parent.width - 4.9 * Jetons.u; color: Jetons.crete; taille: 0.95 * Jetons.u; text: tuile.nom }
+        Titre { Accessible.ignored: true; visible: !tuile.ajout; x: 4.2 * Jetons.u; y: 0.6 * Jetons.u; width: parent.width - 4.9 * Jetons.u; color: Jetons.crete; taille: 0.95 * Jetons.u; text: tuile.nom }
         // Sous le nom : le genre, ou « À l'écoute » pour celle qu'on entend.
-        Texte { visible: !tuile.ajout; x: 4.2 * Jetons.u; y: 2.15 * Jetons.u; width: parent.width - 4.9 * Jetons.u
+        Texte { Accessible.ignored: true; visible: !tuile.ajout; x: 4.2 * Jetons.u; y: 2.15 * Jetons.u; width: parent.width - 4.9 * Jetons.u
             color: tuile.ecoute ? Jetons.crete : Jetons.texte2; graisse: tuile.ecoute ? 600 : 400
             taille: (Jetons.canape ? 0.8 : 0.85) * Jetons.u; text: tuile.ecoute ? "À l'écoute" : tuile.genre }
-        Texte { visible: tuile.ajout; anchors.centerIn: parent; graisse: 600; text: "+  Ajouter une radio" }
+        Texte { Accessible.ignored: true; visible: tuile.ajout; anchors.centerIn: parent; graisse: 600; text: "+  Ajouter une radio" }
         HoverHandler { id: survolTuile; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: tuile.active() }
         TapHandler { acceptedButtons: Qt.RightButton; onTapped: tuile.menu() }
@@ -381,13 +381,13 @@ Item {
                 Accessible.role: Accessible.Button
                 Accessible.name: "Chaîne 0, le Guide : toute la soirée, chaîne par chaîne"
                 Accessible.onPressAction: page.ouvrirGuide()
-                Texte { id: numeroGuide; x: 0.9 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 1.7 * Jetons.u
+                Texte { Accessible.ignored: true; id: numeroGuide; x: 0.9 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 1.7 * Jetons.u
                     color: Jetons.texte2; font.features: ({ "tnum": 1 }); text: "0" }
                 Rectangle { id: carreGuide; anchors { left: numeroGuide.right; leftMargin: 0.5 * Jetons.u; verticalCenter: parent.verticalCenter }
                     width: 0.7 * Jetons.u; height: width; color: Jetons.crete }
-                Texte { anchors { left: carreGuide.right; leftMargin: 0.7 * Jetons.u; verticalCenter: parent.verticalCenter }
+                Texte { Accessible.ignored: true; anchors { left: carreGuide.right; leftMargin: 0.7 * Jetons.u; verticalCenter: parent.verticalCenter }
                     width: page.colonne - x - 0.6 * Jetons.u; graisse: 700; color: Jetons.crete; text: "Le Guide" }
-                Texte { x: page.colonne + 0.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - Jetons.u
+                Texte { Accessible.ignored: true; x: page.colonne + 0.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - Jetons.u
                     color: Jetons.texte2; taille: 0.9 * Jetons.u; text: "Toute la soirée, chaîne par chaîne" }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                 HoverHandler { id: survolGuide; cursorShape: Qt.PointingHandCursor }
@@ -536,8 +536,8 @@ Item {
                             Column {
                                 visible: bloc.width > 2.4 * Jetons.u
                                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: (ligne.melee ? 0.9 : 0.6) * Jetons.u; rightMargin: 0.4 * Jetons.u }
-                                Texte { width: parent.width; taille: (Jetons.canape ? 1 : 0.9) * Jetons.u; graisse: bloc.enCours ? 700 : 400; text: bloc.modelData.titre }
-                                Texte { width: parent.width; visible: bloc.width > 4.4 * Jetons.u; color: Jetons.texte2; taille: 0.8 * Jetons.u
+                                Texte { Accessible.ignored: true; width: parent.width; taille: (Jetons.canape ? 1 : 0.9) * Jetons.u; graisse: bloc.enCours ? 700 : 400; text: bloc.modelData.titre }
+                                Texte { Accessible.ignored: true; width: parent.width; visible: bloc.width > 4.4 * Jetons.u; color: Jetons.texte2; taille: 0.8 * Jetons.u
                                     font.features: ({ "tnum": 1 }); text: Jetons.heureCourte(bloc.modelData.debut) }
                             }
                             // Temps écoulé du programme en cours : la jauge s'arrête sous le trait « maintenant ».

@@ -30,21 +30,24 @@ Item {
     Shortcut { sequences: ["Return", "Enter"]; enabled: hote.episodePropose !== "" && !hote.aideOuverte && !hote.cartonEnMain; onActivated: hote.lancerEpisodePropose() }
     Shortcut { sequences: ["Left", "Up"]; enabled: hote.cartonEnMain && !hote.aideOuverte; onActivated: hote.focusCarton(-1) }
     Shortcut { sequences: ["Right", "Down"]; enabled: hote.cartonEnMain && !hote.aideOuverte; onActivated: hote.focusCarton(1) }
+    // Panneau « Fin des programmes » : seules ses lignes répondent aux flèches (gauche et droite sont sans effet).
+    Shortcut { sequence: "Up"; enabled: hote.choixFinEnMain && !hote.aideOuverte; onActivated: hote.focusChoixFin(-1) }
+    Shortcut { sequence: "Down"; enabled: hote.choixFinEnMain && !hote.aideOuverte; onActivated: hote.focusChoixFin(1) }
     Shortcut { sequence: "Space"; enabled: lecteur.chemin !== "" && !champRecherche.activeFocus && !hote.panneLecture; onActivated: lecteur.basculerPause() }
-    Shortcut { sequence: "Left"; enabled: !hote.panneLecture && hote.videoOuverte && !hote.telecommandeSurBarre && !hote.cartonEnMain && !(Jetons.canape && voletImage.visible); onActivated: { lecteur.sauter(-hote.sautArriere); lecteurHabille.montrer() } }
-    Shortcut { sequence: "Right"; enabled: !hote.panneLecture && hote.videoOuverte && !hote.telecommandeSurBarre && !hote.cartonEnMain && !(Jetons.canape && voletImage.visible); onActivated: { lecteur.sauter(hote.sautAvant); lecteurHabille.montrer() } }
+    Shortcut { sequence: "Left"; enabled: !hote.panneLecture && hote.videoOuverte && !hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !(Jetons.canape && voletImage.visible); onActivated: { lecteur.sauter(-hote.sautArriere); lecteurHabille.montrer() } }
+    Shortcut { sequence: "Right"; enabled: !hote.panneLecture && hote.videoOuverte && !hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !(Jetons.canape && voletImage.visible); onActivated: { lecteur.sauter(hote.sautAvant); lecteurHabille.montrer() } }
     Shortcut { sequence: "Escape"; enabled: !hote.aideOuverte && !hote.panneLecture && (hote.videoOuverte && !Jetons.canape)
         // En plein écran, Échap en sort d'abord et la vidéo continue ; un second appui arrête la lecture.
         // Le panneau « fin après N épisodes » ouvert, Échap le referme seulement (audit 0.61, C5).
         onActivated: hote.choixFinOuvert ? hote.choixFinOuvert = false
                    : hote.visibility === Window.FullScreen ? hote.basculerPleinEcran() : hote.arreterLecture() }
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: !hote.aideOuverte && !hote.panneLecture && (hote.videoOuverte && Jetons.canape); onActivated: hote.retourLecteur() }
-    Shortcut { sequence: "Left"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !voletImage.visible; onActivated: hote.focusBarre(-1) }
-    Shortcut { sequence: "Right"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !voletImage.visible; onActivated: hote.focusBarre(1) }
-    Shortcut { sequence: "Up"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !voletImage.visible; onActivated: hote.prendreBarre(lecteurHabille.retour) }
-    Shortcut { sequence: "Down"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !voletImage.visible; onActivated: hote.prendreBarre(null) }
+    Shortcut { sequence: "Left"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !voletImage.visible; onActivated: hote.focusBarre(-1) }
+    Shortcut { sequence: "Right"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !voletImage.visible; onActivated: hote.focusBarre(1) }
+    Shortcut { sequence: "Up"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !voletImage.visible; onActivated: hote.prendreBarre(lecteurHabille.retour) }
+    Shortcut { sequence: "Down"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !voletImage.visible; onActivated: hote.prendreBarre(null) }
     // Barre rangée, hors chaîne (où haut et bas zappent) : haut ou bas l'appellent, Entrée met en pause ou relance.
-    Shortcut { sequences: ["Up", "Down"]; enabled: !hote.panneLecture && hote.videoOuverte && Jetons.canape && !hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.enChaine && !voletImage.visible; onActivated: hote.prendreBarre(null) }
+    Shortcut { sequences: ["Up", "Down"]; enabled: !hote.panneLecture && hote.videoOuverte && Jetons.canape && !hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !hote.enChaine && !voletImage.visible; onActivated: hote.prendreBarre(null) }
     Shortcut { sequences: ["Return", "Enter"]; enabled: !hote.panneLecture && hote.videoOuverte && Jetons.canape && !hote.telecommandeSurBarre && !hote.dansGenerique && !voletImage.visible && hote.episodePropose === ""
         onActivated: { lecteur.basculerPause(); lecteurHabille.montrer() } }
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: hote.suiteSurPage && !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !champRecherche.activeFocus

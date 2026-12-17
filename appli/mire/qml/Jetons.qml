@@ -62,6 +62,9 @@ QtObject {
     property bool glisse: false
 
     // Un chemin écrit comme le système l'écrit : des barres obliques inversées sous Windows, partout dans l'appli.
+    // « Saison 1 · Épisode 2 » : le chiffre ne se détache jamais de son mot au passage à la ligne. À l'affichage
+    // seulement : en base, une espace insécable ferait échouer la recherche.
+    function sansOrphelin(titre) { return titre.replace(/(Saison|Épisode) (\d)/g, "$1\u00a0$2") }
     function cheminNatif(chemin) { return Qt.platform.os === "windows" ? String(chemin || "").replace(/\//g, "\\") : String(chemin || "") }
     // --- Grammaire du temps (audit designer 0.61, I2), la même que chaines.duree_dite et chaines.heure_dite :
     // une durée se dit « 1 h 57 » ou « 52 min » ; une position de lecture se lit en minutage « 0:42:10 » ;

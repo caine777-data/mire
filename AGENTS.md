@@ -1930,3 +1930,19 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - NON vérifié : le conteneur Docker, l'arrêt par `docker stop`.
 - **Audit designer 0.65** rendu (`etudes/AUDIT_DESIGNER_0.65.md`, non suivi) : 3 bloquants (volume, « vu » non corrigeable, playlist ni supprimée ni renommée),
   14 importants, 15 de confort, 3 propositions. Rien n'en est corrigé : choix de Cédric, maquettes d'abord.
+
+## 0.65.17 (2026-12-17) : audit designer 0.65, corrections sans choix de conception
+
+- Rapport : `etudes/AUDIT_DESIGNER_0.65.md` (3 bloquants, 15 importants, 17 de confort), captures dans `etudes/captures_0.65/` (non suivis).
+- **I15, panneau « Fin des programmes » en Canapé** : il s'ouvrait sans prendre le focus, et Haut puis OK arrêtait l'épisode. `Principal.choixFinEnMain`
+  et `focusChoixFin` : haut et bas parcourent les lignes, OK choisit, Retour ferme, le focus revient au bouton. **Tout raccourci de flèche du
+  lecteur porte `!hote.choixFinEnMain`**, comme `!hote.cartonEnMain`. La barre ne se range plus panneau ouvert. `BoutonPicto.sansBulle`.
+- **C1** : la page d'accueil commence 1,2 u avant son contenu (`PageAccueil.debord`), la première carte grossie au focus n'est plus rognée.
+- **C7** : `Jetons.sansOrphelin` (espace insécable de « Saison 1 · Épisode 2 »), à l'affichage seulement : en base, la recherche ne trouverait plus.
+- **C9** : section des Réglages reculée d'un pixel, le filet gauche des boutons était mangé.
+- **C16** : un texte déjà dit par le bouton qui le porte est `Accessible.ignored` (cartes, choix, colonne, tuiles, frise, fiche, grille).
+  **Règle pour tout nouveau bouton composé** : le nom accessible sur le bouton, ses textes ignorés. Une carte commencée dit « reste 30 min ».
+- **I14** : le compte d'une playlist est fait dans `presents`, donc juste pour un profil enfant ; vide, elle lui dit « Rien à lire ici avec ce profil. »
+- `test_accueil` échouait une fois sur huit à l'arrêt de Python (fil des sondes) : il sort par `os._exit`, 25 réussites de suite.
+- Vérifié : 41 essais (`test_constats` a échoué une fois dans la série complète, poste chargé, puis 13 réussites seul : à surveiller) ; à l'écran, panneau (choix, Retour, reprise de la barre), accueil en Canapé, carton de fin, Réglages, playlist d'un profil enfant ;
+  arbre relevé par UI Automation sur l'accueil. NON vérifié : Narrateur à l'oreille, vraie télécommande.

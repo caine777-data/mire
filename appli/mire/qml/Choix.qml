@@ -35,6 +35,7 @@ Flow {
             border.color: activeFocus || actif ? Jetons.crete : Jetons.trait
             Texte {
                 id: libelle
+                Accessible.ignored: true
                 anchors.centerIn: parent
                 text: option.modelData.t
                 graisse: option.actif ? 700 : 500

@@ -200,6 +200,7 @@ Item {
                                         x: 0.8 * Jetons.u
                                         width: parent.width - 1.6 * Jetons.u
                                         Texte {
+                                            Accessible.ignored: true
                                             id: texte1
                                             width: parent.width
                                             elide: Text.ElideRight
@@ -208,6 +209,7 @@ Item {
                                             color: caseVersion.activeFocus ? Jetons.fond : Jetons.texte
                                         }
                                         Texte {
+                                            Accessible.ignored: true
                                             id: texte2
                                             visible: text !== ""
                                             width: parent.width
@@ -315,8 +317,8 @@ Item {
                             Accessible.onPressAction: page.lireBonus(modelData.chemin)
                             Keys.onReturnPressed: page.lireBonus(modelData.chemin)
                             Keys.onEnterPressed: page.lireBonus(modelData.chemin)
-                            Texte { x: 0.9 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.8 * Jetons.u; graisse: 600; text: unBonus.modelData.titre }
-                            Texte { x: 0.9 * Jetons.u; y: 1.8 * Jetons.u; width: parent.width - 1.8 * Jetons.u; visible: unBonus.modelData.duree > 0
+                            Texte { Accessible.ignored: true; x: 0.9 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.8 * Jetons.u; graisse: 600; text: unBonus.modelData.titre }
+                            Texte { Accessible.ignored: true; x: 0.9 * Jetons.u; y: 1.8 * Jetons.u; width: parent.width - 1.8 * Jetons.u; visible: unBonus.modelData.duree > 0
                                 color: Jetons.texte2; taille: 0.87 * Jetons.u; text: Jetons.dureeDite(unBonus.modelData.duree) }
                             HoverHandler { id: survolBonus; cursorShape: Qt.PointingHandCursor }
                             TapHandler { onTapped: page.lireBonus(unBonus.modelData.chemin) }
@@ -366,8 +368,8 @@ Item {
                                 }
                                 Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: lie.activeFocus || survolLie.hovered }
                             }
-                            Texte { anchors.top: jaquetteLiee.bottom; anchors.topMargin: 0.4 * Jetons.u; width: parent.width; text: lie.modelData.titre; taille: 0.9 * Jetons.u }
-                            Texte { anchors.top: jaquetteLiee.bottom; anchors.topMargin: 1.7 * Jetons.u; width: parent.width; visible: lie.modelData.annee > 0
+                            Texte { Accessible.ignored: true; anchors.top: jaquetteLiee.bottom; anchors.topMargin: 0.4 * Jetons.u; width: parent.width; text: lie.modelData.titre; taille: 0.9 * Jetons.u }
+                            Texte { Accessible.ignored: true; anchors.top: jaquetteLiee.bottom; anchors.topMargin: 1.7 * Jetons.u; width: parent.width; visible: lie.modelData.annee > 0
                                 text: lie.modelData.annee; color: Jetons.texte2; taille: 0.87 * Jetons.u }
                             HoverHandler { id: survolLie; cursorShape: Qt.PointingHandCursor }
                             TapHandler { onTapped: page.ouvrir(lie.modelData.chemin) }

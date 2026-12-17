@@ -18,7 +18,10 @@ Item {
     // Bouton, pas élément de liste : le lecteur d'écran annonce ainsi qu'on peut l'ouvrir.
     Accessible.role: Accessible.Button
     Accessible.onPressAction: ouvrir()
-    Accessible.name: [titre, sousTitre, vu ? "vu" : ""].filter(Boolean).join(", ")
+    Accessible.name: [titre, estSaga ? "saga" : "", sousTitre, reste, vu ? "vu" : ""].filter(Boolean).join(", ")
+
+    // Le temps restant d'un titre commencé : écrit sous la carte, et dit par le lecteur d'écran.
+    readonly property string reste: avance > 0 ? "reste " + Jetons.dureeDite(duree * (1 - avance)) : ""
 
     property bool paysage: false
     // Un épisode pas encore commencé, quand le réglage le demande : son image, tirée de la vidéo, peut en dire trop.
@@ -76,6 +79,7 @@ Item {
             layer.effect: MultiEffect { blurEnabled: true; blur: 1; blurMax: carte.flouMax }
         }
         Texte {
+            Accessible.ignored: true
             visible: carte.surprise && image.visible
             anchors { left: parent.left; bottom: parent.bottom; margins: 0.6 * Jetons.u }
             color: Jetons.crete; graisse: 600; taille: (Jetons.canape ? 0.8 : 0.85) * Jetons.u; text: "Pas encore vu"
@@ -99,6 +103,7 @@ Item {
             }
         }
         Titre {
+            Accessible.ignored: true
             visible: miniMire.visible
             anchors { left: parent.left; right: parent.right; top: miniMire.bottom; bottom: parent.bottom }
             horizontalAlignment: Text.AlignHCenter
@@ -109,6 +114,7 @@ Item {
         }
         // Une vidéo sans image : le titre tient lieu de jaquette.
         Titre {
+            Accessible.ignored: true
             visible: !image.visible && !miniMire.visible
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 0.7 * Jetons.u; bottomMargin: 1.1 * Jetons.u }
             text: carte.titre
@@ -122,14 +128,14 @@ Item {
             anchors { top: parent.top; left: parent.left }
             width: motSaga.implicitWidth + 0.9 * Jetons.u; height: 1.5 * Jetons.u
             color: Jetons.crete
-            Texte { id: motSaga; anchors.centerIn: parent; text: "SAGA"; color: Jetons.fond; taille: 0.75 * Jetons.u; graisse: 700; font.letterSpacing: 0.08 * Jetons.u }
+            Texte { id: motSaga; Accessible.ignored: true; anchors.centerIn: parent; text: "SAGA"; color: Jetons.fond; taille: 0.75 * Jetons.u; graisse: 700; font.letterSpacing: 0.08 * Jetons.u }
         }
         Rectangle {
             visible: carte.vu
             anchors { top: parent.top; right: parent.right; margins: 0.4 * Jetons.u }
             width: marque.implicitWidth + 0.7 * Jetons.u; height: 1.5 * Jetons.u
             color: Jetons.fond
-            Texte { id: marque; anchors.centerIn: parent; text: "Vu"; taille: 0.8 * Jetons.u; graisse: 600 }
+            Texte { id: marque; Accessible.ignored: true; anchors.centerIn: parent; text: "Vu"; taille: 0.8 * Jetons.u; graisse: 600 }
         }
         // Jauge de reprise : blanc de crête, sur sa propre piste sombre.
         Rectangle {
@@ -153,15 +159,17 @@ Item {
         width: parent.width
         // En Canapé, deux lignes : à trois mètres, un titre coupé se lit comme une faute.
         Texte {
-            width: parent.width; text: carte.titre; taille: (Jetons.canape ? 1 : 0.9) * Jetons.u
+            Accessible.ignored: true
+            width: parent.width; text: Jetons.sansOrphelin(carte.titre); taille: (Jetons.canape ? 1 : 0.9) * Jetons.u
             wrapMode: Jetons.canape ? Text.WordWrap : Text.NoWrap
             maximumLineCount: Jetons.canape ? 2 : 1
         }
         Texte {
+            Accessible.ignored: true
             width: parent.width
             color: Jetons.texte2
             taille: (Jetons.canape ? 1 : 0.87) * Jetons.u
-            text: carte.avance > 0 ? "reste " + Jetons.dureeDite(carte.duree * (1 - carte.avance))
+            text: carte.reste !== "" ? carte.reste
                 // Un film à versions dit « 3 versions » sans durée : chaque version a la sienne, et la ligne se coupait.
                 : carte.duree > 0 && !/ \d+ versions$/.test(carte.sousTitre) ? [carte.sousTitre, Jetons.dureeDite(carte.duree)].filter(Boolean).join(" · ")
                 : carte.sousTitre

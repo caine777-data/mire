@@ -15,7 +15,10 @@ Flickable {
     required property var menuDeCarte
     id: pageAccueil
     visible: hote.vue === "accueil"
-    anchors { left: parent.left; right: parent.right; top: barreOutils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
+    anchors { left: parent.left; right: parent.right; top: barreOutils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u - debord; topMargin: 1.2 * Jetons.u }
+    // La page rogne ce qui la dépasse : elle commence donc un peu avant son contenu, pour laisser entier le contour
+    // de la première carte d'une rangée, grossie au focus.
+    readonly property real debord: 1.2 * Jetons.u
     contentHeight: accueil.height + 2 * Jetons.u
     clip: true
 
@@ -140,8 +143,7 @@ Flickable {
         height: (paysage ? largeurPaysage * 9 / 16 : hauteurAffiche) + (Jetons.canape ? 5.5 : 4.2) * Jetons.u
         orientation: ListView.Horizontal
         spacing: Jetons.u
-        // La page rogne ce qui dépasse à gauche : sans ce retrait, la première carte, grossie au focus, perdait son
-        // contour et le début de sa légende (même recul que la grille d'un rayon, PageRayon.retraitCarte).
+        // Même recul que la grille d'un rayon (PageRayon.retraitCarte).
         leftMargin: 0.5 * Jetons.u
         delegate: Carte {
             readonly property bool paysageMelee: rangee.melee && rayon === "Vidéos perso"
@@ -163,7 +165,8 @@ Flickable {
 
     Column {
         id: accueil
-        width: parent.width
+        x: pageAccueil.debord
+        width: parent.width - x
         spacing: 1.2 * Jetons.u
 
         // L'horloge d'antenne : le seul titre de l'écran. À sa droite, le soir, l'annonce du film du soir.
@@ -223,9 +226,9 @@ Flickable {
                 id: textesSoir
                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 1.3 * Jetons.u; rightMargin: Jetons.u }
                 spacing: 0.25 * Jetons.u
-                Titre { width: parent.width; elide: Text.ElideRight; text: (annonceSoir.rdv.surtitre || "").toUpperCase(); taille: 0.72 * Jetons.u; graisse: 600; color: Jetons.texte2 }
-                Titre { width: parent.width; elide: Text.ElideRight; text: annonceSoir.rdv.titre || ""; taille: 1.4 * Jetons.u; color: Jetons.crete }
-                Texte { width: parent.width; text: annonceSoir.rdv.detail || "" }
+                Titre { Accessible.ignored: true; width: parent.width; elide: Text.ElideRight; text: (annonceSoir.rdv.surtitre || "").toUpperCase(); taille: 0.72 * Jetons.u; graisse: 600; color: Jetons.texte2 }
+                Titre { Accessible.ignored: true; width: parent.width; elide: Text.ElideRight; text: annonceSoir.rdv.titre || ""; taille: 1.4 * Jetons.u; color: Jetons.crete }
+                Texte { Accessible.ignored: true; width: parent.width; text: annonceSoir.rdv.detail || "" }
             }
             TapHandler { onTapped: annonceSoir.ouvrir() }
             HoverHandler { cursorShape: Qt.PointingHandCursor }

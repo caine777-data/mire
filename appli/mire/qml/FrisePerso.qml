@@ -244,7 +244,7 @@ Item {
                                         anchors { left: parent.left; bottom: parent.bottom }
                                         width: compte.implicitWidth + Jetons.u; height: compte.implicitHeight + 0.3 * Jetons.u
                                         color: frise.encre
-                                        Texte { id: compte; anchors.centerIn: parent; text: frise.nombreDit(carte.clips.length); color: Jetons.fond; graisse: 700; taille: frise.petit }
+                                        Texte { Accessible.ignored: true; id: compte; anchors.centerIn: parent; text: frise.nombreDit(carte.clips.length); color: Jetons.fond; graisse: 700; taille: frise.petit }
                                     }
                                     Cadre { visible: carte.activeFocus || carte.estOuvert }
                                 }
@@ -252,8 +252,8 @@ Item {
                                     id: legende
                                     anchors { top: mosaique.bottom; topMargin: 0.5 * Jetons.u }
                                     width: parent.width
-                                    Texte { width: parent.width; text: carte.modelData.jour; graisse: 600 }
-                                    Texte { width: parent.width; color: Jetons.texte2; taille: frise.petit; text: Jetons.dureeDite(carte.modelData.duree) + (carte.modelData.etiquettes.length ? " · " + carte.modelData.etiquettes.join(", ") : "") }
+                                    Texte { Accessible.ignored: true; width: parent.width; text: carte.modelData.jour; graisse: 600 }
+                                    Texte { Accessible.ignored: true; width: parent.width; color: Jetons.texte2; taille: frise.petit; text: Jetons.dureeDite(carte.modelData.duree) + (carte.modelData.etiquettes.length ? " · " + carte.modelData.etiquettes.join(", ") : "") }
                                 }
                                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                                 TapHandler { onTapped: frise.activer(carte.modelData) }
@@ -333,8 +333,8 @@ Item {
                                             id: legendeClip
                                             anchors { top: imageClip.bottom; topMargin: 0.4 * Jetons.u }
                                             width: parent.width
-                                            Texte { width: parent.width; text: clip.modelData.heure || clip.modelData.titre; graisse: 600 }
-                                            Texte { width: parent.width; color: Jetons.texte2; taille: frise.petit; text: Jetons.dureeDite(clip.modelData.duree) + (clip.modelData.etiquettes.length ? " · " + clip.modelData.etiquettes.join(", ") : "") }
+                                            Texte { Accessible.ignored: true; width: parent.width; text: clip.modelData.heure || clip.modelData.titre; graisse: 600 }
+                                            Texte { Accessible.ignored: true; width: parent.width; color: Jetons.texte2; taille: frise.petit; text: Jetons.dureeDite(clip.modelData.duree) + (clip.modelData.etiquettes.length ? " · " + clip.modelData.etiquettes.join(", ") : "") }
                                         }
                                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                                         TapHandler { onTapped: clip.lancer() }

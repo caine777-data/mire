@@ -201,4 +201,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main()
+    sys.stdout.flush()
+    # Sortie directe, comme l'appli : le fil des sondes tourne encore, et l'arrêt ordinaire de Python le faisait parfois
+    # tomber en pleine écriture, après que tous les contrôles avaient réussi.
+    os._exit(code)

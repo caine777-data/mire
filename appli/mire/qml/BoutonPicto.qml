@@ -13,6 +13,7 @@ Rectangle {
     property real cote: 2.9 * Jetons.u
     property string calage: "centre"     // où la bulle se cale sur le bouton : « gauche », « centre » ou « droite »
     property bool bulleDessous: false    // pour un bouton du haut de l'écran
+    property bool sansBulle: false
     property real ecartBulle: 0.7 * Jetons.u   // entre le bouton et sa bulle ; la barre l'agrandit pour dégager le fil et les temps
     signal clique()
     Accessible.role: Accessible.Button
@@ -53,7 +54,7 @@ Rectangle {
         visible: bouton.activeFocus
     }
     Rectangle {
-        visible: bouton.texte !== "" && (survol.hovered || bouton.activeFocus)
+        visible: bouton.texte !== "" && !bouton.sansBulle && (survol.hovered || bouton.activeFocus)
         z: 10
         x: bouton.calage === "gauche" ? 0 : bouton.calage === "droite" ? bouton.width - width : (bouton.width - width) / 2
         y: bouton.bulleDessous ? bouton.height + bouton.ecartBulle : -height - bouton.ecartBulle

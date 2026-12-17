@@ -109,6 +109,7 @@ Rectangle {
                         onActiveChanged: if (!active) hote.deposerEntree(entree.modelData.cle, hote.entreeSousLaGlissee(entree))
                     }
                     Texte {
+                        Accessible.ignored: true
                         anchors { left: pastille.right; leftMargin: 0.7 * Jetons.u; right: parent.right; verticalCenter: parent.verticalCenter }
                         text: entree.modelData.nom
                         graisse: entree.actif ? 700 : 500
@@ -139,7 +140,7 @@ Rectangle {
                 onActiveFocusChanged: if (activeFocus) defile.montrer(entreeChaines)
                 color: actif || survolChaines.hovered ? Jetons.surface2 : "transparent"
                 Barres { id: pastilleChaines; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width }
-                Texte { anchors { left: pastilleChaines.right; leftMargin: 0.7 * Jetons.u; right: parent.right; verticalCenter: parent.verticalCenter }
+                Texte { Accessible.ignored: true; anchors { left: pastilleChaines.right; leftMargin: 0.7 * Jetons.u; right: parent.right; verticalCenter: parent.verticalCenter }
                     text: "Chaînes"; graisse: entreeChaines.actif ? 700 : 500 }
                 Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: entreeChaines.activeFocus }
                 HoverHandler { id: survolChaines; cursorShape: Qt.PointingHandCursor }
@@ -163,7 +164,7 @@ Rectangle {
                 activeFocusOnTab: !saisieOuverte
                 onActiveFocusChanged: if (activeFocus) defile.montrer(entreeCategorie)
                 color: survolCategorie.hovered && !saisieOuverte ? Jetons.surface2 : "transparent"
-                Texte { visible: !entreeCategorie.saisieOuverte; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; text: "+  Catégorie"; color: Jetons.texte2 }
+                Texte { Accessible.ignored: true; visible: !entreeCategorie.saisieOuverte; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; text: "+  Catégorie"; color: Jetons.texte2 }
                 TextField {
                     id: saisieCategorie
                     visible: entreeCategorie.saisieOuverte
@@ -242,7 +243,7 @@ Rectangle {
         border.width: activeFocus ? 0.2 * Jetons.u : 0
         border.color: Jetons.crete
         Rectangle { id: carreReglages; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: "transparent"; border.width: 1; border.color: Jetons.texte2 }
-        Texte { anchors { left: carreReglages.right; leftMargin: 0.7 * Jetons.u; verticalCenter: parent.verticalCenter }
+        Texte { Accessible.ignored: true; anchors { left: carreReglages.right; leftMargin: 0.7 * Jetons.u; verticalCenter: parent.verticalCenter }
             text: "Réglages"; graisse: entreeReglages.actif ? 700 : 500 }
         HoverHandler { id: survolReglages; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: hote.aller("reglages") }
@@ -264,7 +265,7 @@ Rectangle {
         border.width: activeFocus ? 0.2 * Jetons.u : 0
         border.color: Jetons.crete
         Rectangle { id: carreProfil; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; radius: width / 2; color: Jetons.texte2 }
-        Texte { anchors { left: carreProfil.right; leftMargin: 0.7 * Jetons.u; right: parent.right; rightMargin: 0.4 * Jetons.u; verticalCenter: parent.verticalCenter }
+        Texte { Accessible.ignored: true; anchors { left: carreProfil.right; leftMargin: 0.7 * Jetons.u; right: parent.right; rightMargin: 0.4 * Jetons.u; verticalCenter: parent.verticalCenter }
             text: hote.profil.nom || ""; graisse: 500 }
         HoverHandler { id: survolProfil; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: hote.quiRegardeOuvert = true }

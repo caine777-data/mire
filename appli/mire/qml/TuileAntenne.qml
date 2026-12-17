@@ -65,9 +65,9 @@ Item {
             Column {
                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 0.9 * Jetons.u; rightMargin: 0.6 * Jetons.u }
                 spacing: 0.25 * Jetons.u
-                Titre { width: parent.width; text: "Chaîne 0"; taille: 0.75 * Jetons.u; graisse: 600; color: Jetons.texte2; font.capitalization: Font.AllUppercase }
-                Titre { width: parent.width; text: "Le Guide"; taille: 1.5 * Jetons.u; color: Jetons.crete }
-                Texte { width: parent.width; text: tuile.phraseDuGuide(); color: Jetons.texte2; taille: 0.9 * Jetons.u }
+                Titre { Accessible.ignored: true; width: parent.width; text: "Chaîne 0"; taille: 0.75 * Jetons.u; graisse: 600; color: Jetons.texte2; font.capitalization: Font.AllUppercase }
+                Titre { Accessible.ignored: true; width: parent.width; text: "Le Guide"; taille: 1.5 * Jetons.u; color: Jetons.crete }
+                Texte { Accessible.ignored: true; width: parent.width; text: tuile.phraseDuGuide(); color: Jetons.texte2; taille: 0.9 * Jetons.u }
             }
         }
         Rectangle {
@@ -82,17 +82,18 @@ Item {
                 id: textes
                 anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 0.9 * Jetons.u; rightMargin: 0.6 * Jetons.u; topMargin: 0.4 * Jetons.u }
                 spacing: 0.1 * Jetons.u
-                Titre { width: parent.width; text: tuile.programme.numero + " · " + tuile.programme.nom; taille: 0.78 * Jetons.u; graisse: 500 }
+                Titre { Accessible.ignored: true; width: parent.width; text: tuile.programme.numero + " · " + tuile.programme.nom; taille: 0.78 * Jetons.u; graisse: 500 }
                 Item {
                     width: parent.width
                     height: titre.height
                     Texte {
+                        Accessible.ignored: true
                         id: titre
                         anchors { left: parent.left; right: fin.left; rightMargin: 0.5 * Jetons.u }
                         text: tuile.programme.titre
                         color: Jetons.crete
                     }
-                    Texte { id: fin; anchors.right: parent.right; anchors.baseline: titre.baseline; text: "fin à " + Jetons.heureDite(tuile.programme.fin); color: Jetons.texte2; taille: 0.85 * Jetons.u }
+                    Texte { Accessible.ignored: true; id: fin; anchors.right: parent.right; anchors.baseline: titre.baseline; text: "fin à " + Jetons.heureDite(tuile.programme.fin); color: Jetons.texte2; taille: 0.85 * Jetons.u }
                 }
             }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width * tuile.ecoule; height: 0.28 * Jetons.u; color: Jetons.crete }

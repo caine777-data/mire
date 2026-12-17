@@ -153,7 +153,7 @@ Item {
                     color: actif || survolEntree.hovered ? Jetons.surface2 : "transparent"
                     border.width: activeFocus ? 0.2 * Jetons.u : 0
                     border.color: Jetons.crete
-                    Texte { anchors { left: parent.left; leftMargin: 0.9 * Jetons.u; verticalCenter: parent.verticalCenter }
+                    Texte { Accessible.ignored: true; anchors { left: parent.left; leftMargin: 0.9 * Jetons.u; verticalCenter: parent.verticalCenter }
                         text: entree.modelData.nom; graisse: entree.actif ? 700 : 500; color: entree.actif ? Jetons.texte : Jetons.texte2 }
                     HoverHandler { id: survolEntree; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: page.section = entree.modelData.cle }
@@ -171,6 +171,9 @@ Item {
         visible: !page.aVerifierOuvert
         Column {
             id: corps
+            // Un pixel de recul : la colonne de gauche a une largeur fractionnaire, et le rognage mangeait le filet
+            // gauche des boutons et des champs.
+            x: 1
             width: Math.min(48 * Jetons.u, parent.width - page.marge)
 
             // ---------- Sources ----------

@@ -53,6 +53,16 @@ def main() -> int:
         controler(biblio.profilActif().get("nom") == "Cédric", "le premier profil créé est actif")
         controler(position(FILM) == 1200.0, "le premier profil garde l'historique du poste")
 
+        # Une playlist commune de deux titres, dont un seul dans les rayons que verra l'enfant.
+        playlist = biblio.creerPlaylist("Dimanche")
+        for chemin in (FILM, DESSIN_ANIME):
+            biblio.ajouterAPlaylist(playlist, chemin)
+
+        def compte_annonce() -> int:
+            """Le nombre de titres écrit à côté de la playlist."""
+            role = next(cle for cle, nom in biblio.modele_playlists.ROLES.items() if nom == b"nombre")
+            return biblio.modele_playlists.data(biblio.modele_playlists.index(0, 0), role)
+
         # Chacun ses reprises et sa file.
         file_de_cedric = {"a_suivre": [FILM], "soiree": True}
         controler(biblio.choisirProfil(lea, file_de_cedric) == {}, "le nouveau profil n'a pas de file")
@@ -80,8 +90,10 @@ def main() -> int:
         base.commit()
         biblio.chercher("a")
         controler(biblio.modele_rayon.rowCount() == 1, "la recherche d'un enfant ne sort pas de ses rayons")
+        controler(compte_annonce() == 1, f"une playlist n'annonce à un enfant que ce qu'il peut y lire (vu : {compte_annonce()})")
         biblio.choisirProfil(cedric, {})
         controler(visibles() == {"Alpha", "Beta", "E1"}, "un adulte voit tout")
+        controler(compte_annonce() == 2, "un adulte voit la playlist entière")
 
         # Un fichier déplacé emmène les reprises des profils au repos.
         profils.suivre_deplacement(base, EPISODE, "S:\\Dallas\\S01E01.mkv")
