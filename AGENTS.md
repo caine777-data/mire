@@ -1904,3 +1904,20 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - Outil `essais/rejouer_touches.py` : rejoue des touches sans fenêtre visible (raccourcis compris) et écrit où est le focus après chacune.
 - Vérifié : neuf scénarios de télécommande rejoués avec cet outil (fin de film, Guide pendant une vidéo, lignée, fiche et panne sous « En écoute », carton).
 - NON vérifié : une vraie fin de vidéo, une vraie panne de radio, une vraie télécommande ; l'étape de plantage et l'essai de lancement dans une vraie compilation.
+
+## 0.65.15 (2026-12-17) : chaînes en fond et base, défauts trouvés à la relecture
+
+- **Chaînes en fond** (`chaines.py`, au-delà de 5 000 titres) :
+  - l'accueil garde la dernière grille (`_derniere`) pendant que la suivante se compose ; avant, ses tuiles se vidaient à chaque rafale de fiches, pas seulement au lancement ;
+  - un seul fil à la fois ; un résultat périmé ne devient pas la grille du jour mais s'affiche en attendant, sinon un poste lent ne montrait jamais rien ;
+  - **changer de profil ou restaurer une base passe par `_tout_oublier`** (nouvelle « époque ») : rien de l'ancien profil ne se montre plus ;
+  - un échec du fil fait composer la demande suivante sur place ; avant, il relançait un fil sans fin (272 fois en 3 s) ;
+  - la base s'ouvre par son chemin, puis `PRAGMA query_only` : l'adresse `file:` cassait avec un `#`, un `%41` ou un chemin réseau ;
+  - une composition sur place pendant l'attente prévient l'accueil ; playlists par règles : bibliothèque lue une fois pour toutes (`medias_pour_regles`, devenue publique).
+- **`noter_fiche`** : un film sans fiche ne fait plus relire toute la musique (27 ms → 0,1 ms par fiche à 92 000 titres) ; une fiche refusée retire la carte de saga de la grille ouverte.
+- **`noterPosition`** : un titre déjà vu ne relit plus l'accueil toutes les 5 s (`PAUSE_ENTRE_LECTURES_S`).
+- **`sagas.regrouper`** : un nom sans année ne relie plus deux films d'années différentes (« King Kong », 1933, 2005).
+- Vérifié : 40 essais conformes ; grande base (92 000 titres), rafale de 20 s : aucune tuile vide.
+- Pas fait : pendant que le fil lit une grande base, une écriture attend 0,2 à 0,4 s sur le fil d'interface (une fois par composition).
+- NON vérifié : à l'écran sur une vraie grande bibliothèque ; un vrai NAS ; Mac.
+- **Audit développeur 0.61 clos.** Reste hors audit, chez Cédric : compilation, mise à jour en un clic entre deux versions publiées, séance avec le Narrateur, INPI et TMDB.

@@ -20,7 +20,7 @@ os.environ["PATH"] = str(ICI.parent / "banc_qml" / "libmpv") + os.pathsep + os.e
 from PySide6.QtCore import QCoreApplication  # noqa: E402
 
 from mire import chaines, fiches, sagas  # noqa: E402
-from mire.bibliotheque import FICHE_TROUVEE, RAYON_FILMS, Bibliotheque  # noqa: E402
+from mire.bibliotheque import FICHE_REFUSEE, FICHE_TROUVEE, RAYON_FILMS, Bibliotheque  # noqa: E402
 from mire.noms import definition_de, edition_de, est_une_partie  # noqa: E402
 
 SAGA_ALIEN, SAGA_MAD_MAX = 8091, 8945
@@ -34,6 +34,7 @@ BLADE_DC = "D:\\Films\\Blade.Runner.1982.DC.720p.mkv"
 VENT_1 = "D:\\Films\\Autant en emporte le vent Partie 1 1939.mkv"
 VENT_2 = "D:\\Films\\Autant en emporte le vent Partie 2 1939.mkv"
 # Fiches fausses (audit 0.61, I6) : deux films différents rapprochés de la même fiche TMDB.
+KONG = "D:\\Films\\King Kong.mkv"
 KONG_1933 = "D:\\Films\\King.Kong.1933.mkv"
 KONG_2005 = "D:\\Films\\King.Kong.2005.1080p.mkv"
 ATLANTIDE = "D:\\Films\\atlantide.avi"
@@ -41,6 +42,7 @@ ATLANTIS = "D:\\Films\\Atlantis.2001.mkv"
 ATLANTIS_HD = "D:\\Films\\Atlantis (2001) 1080p.mkv"
 SAMEDI = date(2026, 12, 19)
 HEURE_S = 3600
+ATTENTE_RELECTURE_S = 10      # la grille se relit par rafales, en différé (voir cadence.py)
 echecs: list[str] = []
 
 
@@ -123,6 +125,9 @@ def essais_des_fiches_fausses(biblio: Bibliotheque) -> None:
               sagas.meme_film(("blade runner", 1982), ("blade runner", 1982)) and not sagas.meme_film(("king kong", 1933), ("king kong", 2005)))
     controler("noms : sans année, le titre doit être le même",
               sagas.meme_film(("alien", 0), ("alien", 1979)) and not sagas.meme_film(("atlantide", 0), ("atlantis", 2001)))
+    trois = [{"chemin": chemin, "a_part": 0} for chemin in (KONG, KONG_1933, KONG_2005)]
+    controler("noms : un « King Kong » sans année ne relie pas celui de 1933 à celui de 2005", len(sagas.regrouper(trois)) == 3)
+    controler("... mais reste une version du seul qui porte son titre", len(sagas.regrouper(trois[:2])) == 1)
     ranger(biblio, KONG_1933, "King Kong", 244)
     ranger(biblio, KONG_2005, "King Kong", 244)
     ranger(biblio, ATLANTIDE, "Atlantide", 10865)
@@ -189,6 +194,16 @@ def essais_des_sagas(biblio: Bibliotheque) -> None:
     biblio.filtrer("", 0, True)
     controler("filtre « pas encore vus » : la saga reste, il lui reste des films", carte_saga in biblio.modele_rayon.chemins())
     biblio.filtrer("", 0, False)
+
+    # Deux fiches refusées sur trois : la saga n'a plus qu'un film, sa carte s'en va de la grille déjà ouverte.
+    for chemin in (ALIENS, ALIEN_3):
+        biblio.noter_fiche(chemin, {"etat": FICHE_REFUSEE})
+    fin = time.monotonic() + ATTENTE_RELECTURE_S
+    while carte_saga in biblio.modele_rayon.chemins() and time.monotonic() < fin:
+        QCoreApplication.processEvents()
+        time.sleep(0.02)
+    cartes = biblio.modele_rayon.chemins()
+    controler("fiches refusées : la carte de saga laisse la place aux films", carte_saga not in cartes and {ALIEN, ALIENS, ALIEN_3} <= set(cartes))
 
 
 def essais_du_marathon() -> None:

@@ -25,6 +25,7 @@ from PySide6.QtCore import QCoreApplication  # noqa: E402
 
 from mire import sauvegarde  # noqa: E402
 from mire.reglages import VOLUME_D_USINE, Reglages  # noqa: E402
+from mire import accueil  # noqa: E402
 from mire.bibliotheque import PREFIXE_SERIE, RECENTS_MAX, Bibliotheque  # noqa: E402
 
 JOUR_S = 24 * 3600
@@ -71,6 +72,20 @@ def main() -> int:
         assert chemins(biblio.modele_reprendre)[0] == "S:\\Dallas\\S01E04.mkv", chemins(biblio.modele_reprendre)
         biblio.noterPosition("S:\\Dallas\\S01E04.mkv", 2990.0, 3000.0)
         assert chemins(biblio.modele_reprendre) == ["F:\\Film commencé.mkv"], chemins(biblio.modele_reprendre)
+
+        # La position est notée toutes les cinq secondes : revoir un titre déjà vu ne doit pas relire l'accueil à chaque fois.
+        relectures = []
+        lire_accueil = accueil.charger_accueil
+        accueil.charger_accueil = lambda b: (relectures.append(1), lire_accueil(b))
+        for position in range(100, 140, 5):
+            biblio.noterPosition("S:\\Dallas\\S01E02.mkv", float(position), 3000.0)
+        assert len(relectures) == 1, f"titre déjà vu : {len(relectures)} relectures de l'accueil pour 8 notes"
+        for position in (2960.0, 2965.0, 2970.0):
+            biblio.noterPosition("S:\\Dallas\\S01E02.mkv", position, 3000.0)
+        assert len(relectures) == 2, f"fin d'un titre déjà vu : {len(relectures) - 1} relectures pour 3 notes"
+        accueil.charger_accueil = lire_accueil
+        base.execute("UPDATE medias SET lu_le = ? WHERE chemin LIKE '%Dallas%E02.mkv'", (maintenant - 200,))
+        biblio.relire_tout()
 
         # --- Ajoutés récemment : une saison d'un coup, une seule carte ---
         for numero in range(1, 9):

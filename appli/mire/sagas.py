@@ -72,17 +72,20 @@ def regrouper(fichiers: list[dict]) -> list[list[dict]]:
     Un fichier relie un groupe dès qu'il est le même film qu'un de ses membres. Un fichier mis « à part » par
     l'utilisateur (« Ce n'est pas le même film ») reste seul. Les groupes d'un seul fichier sont rendus aussi.
     """
-    groupes: list[list[dict]] = []
-    identites: dict[str, tuple[str, int]] = {}
-    for fichier in sorted(fichiers, key=lambda f: f["chemin"]):
-        if fichier["a_part"]:
-            groupes.append([fichier])
-            continue
-        identite = identites[fichier["chemin"]] = identite_du_fichier(fichier["chemin"])
-        lies = [g for g in groupes if not g[0]["a_part"] and any(meme_film(identite, identites[f["chemin"]]) for f in g)]
-        nouveau = [fichier] + [f for g in lies for f in g]
-        groupes = [g for g in groupes if all(g is not lie for lie in lies)] + [nouveau]
-    return groupes
+    groupes = [[fichier] for fichier in fichiers if fichier["a_part"]]
+    a_relier = [fichier for fichier in fichiers if not fichier["a_part"]]
+    identites = {fichier["chemin"]: identite_du_fichier(fichier["chemin"]) for fichier in a_relier}
+    annee = lambda fichier: identites[fichier["chemin"]][1]  # noqa: E731
+    relies: list[list[dict]] = []
+    # Les noms datés d'abord : un nom sans année ne doit pas faire le pont entre deux films du même titre
+    # (« King Kong », « King Kong 1933 », « King Kong 2005 » sur une même fiche fausse).
+    for fichier in sorted(a_relier, key=lambda f: (annee(f) == 0, f["chemin"])):
+        lies = [g for g in relies if any(meme_film(identites[fichier["chemin"]], identites[f["chemin"]]) for f in g)]
+        if len({annee(f) for g in lies for f in g if annee(f)}) > 1:
+            # Rien ne dit duquel il est une version : il n'en cache aucun, et garde sa carte.
+            lies = [g for g in lies if not any(annee(f) for f in g)]
+        relies = [g for g in relies if all(g is not lie for lie in lies)] + [[fichier] + [f for g in lies for f in g]]
+    return groupes + relies
 
 
 def principale(versions: list[dict]) -> str:

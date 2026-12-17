@@ -21,6 +21,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
@@ -65,6 +66,7 @@ EXTENSIONS_IMAGE = (".jpg", ".jpeg", ".png", ".webp")
 NOM_SAUVEGARDE = "Sauvegarde Mire"
 
 # Nouveaux fichiers pendant que Mire tourne (voir Bibliotheque.actualiser).
+PAUSE_ENTRE_LECTURES_S = 60    # la position est notée toutes les 5 s : un titre sans note depuis une minute a été arrêté, puis repris
 PAUSE_ENTRE_PARCOURS_S = 20   # deux retours rapprochés à la fenêtre ne relancent pas deux parcours
 # Fins de parcours regroupées (voir _conclure_parcours) : on attend les autres sources au plus ce temps-là,
 # pour qu'une source lente (NAS qui se réveille) ne retienne pas longtemps les titres arrivés sur les autres.
@@ -857,7 +859,7 @@ class Bibliotheque(QObject):
             self._relecture_fiches.demander()
             self.ficheNotee.emit()
             return
-        ligne = self._base.execute("SELECT affiche, vignette, titre, fiche_id FROM medias WHERE chemin = ?", (cible,)).fetchone()
+        ligne = self._base.execute("SELECT affiche, vignette, titre, fiche_id, saga_id FROM medias WHERE chemin = ?", (cible,)).fetchone()
         if ligne is None:
             return
         image = ligne["vignette"]
@@ -880,11 +882,15 @@ class Bibliotheque(QObject):
                            (*valeurs, image, fiche.get("realisateur", ""), titre_fiche, saga_id,
                             fiche.get("saga", "") if a_une_fiche else "", fiche.get("sortie", "") if a_une_fiche else "", cible))
         # Cette fiche est peut-être celle d'un film déjà rangé (deux versions), ou ne l'est plus (fiche corrigée).
-        cartes_changees = self._reunir_versions((ligne["fiche_id"], fiche.get("identifiant", 0)))
+        # Un film qui n'avait pas de fiche (0) n'était la version d'aucun autre : chercher les « 0 » relisait toute la
+        # musique et les vidéos perso, à chaque fiche d'une première recherche (27 ms à 92 000 titres).
+        concernees = (ligne["fiche_id"], fiche.get("identifiant", 0)) if ligne["fiche_id"] else (fiche.get("identifiant", 0),)
+        cartes_changees = any(concernees) and self._reunir_versions(concernees)
         self._valider_bientot()
         # Un film de saga peut faire apparaître sa carte : on relit sans chercher à le savoir. Le savoir
         # (sagas_montrees) lisait toute la table à chaque fiche ; la relecture, elle, est regroupée par la cadence.
-        if cartes_changees or saga_id:
+        # L'ancienne saga compte aussi : une fiche refusée laissait sa carte de saga dans la grille.
+        if cartes_changees or saga_id or ligne["saga_id"]:
             self._relecture_fiches.demander()
         else:
             self._rafraichir_media(cible)
@@ -989,7 +995,7 @@ class Bibliotheque(QObject):
         # Une lecture de plus, comptée une seule fois : la position est notée plusieurs fois pendant les dernières
         # secondes, mais dès la première elle est remise à zéro. Un titre très court n'est noté qu'à sa fin : pour lui,
         # c'est le temps passé depuis la dernière note qui dit qu'il s'agit bien d'une nouvelle écoute.
-        avant = self._base.execute("SELECT position, lu_le FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        avant = self._base.execute("SELECT position, lu_le, vu FROM medias WHERE chemin = ?", (chemin,)).fetchone()
         nouvelle_lecture = vu and avant is not None and (avant["position"] > 0 or time.time() - avant["lu_le"] > duree)
         self._base.execute(
             "UPDATE medias SET position = ?, duree = ?, vu = MAX(vu, ?), lu_le = ?, lectures = lectures + ? WHERE chemin = ?",
@@ -1009,11 +1015,16 @@ class Bibliotheque(QObject):
         # figeait l'image 0,6 s à 90 000 titres (audit de rapidité 0.65, B1). La carte affichée vient d'être
         # rafraîchie ; l'accueil n'est relu que si ses rangées changent : titre vu, titre qui entre dans
         # « Reprendre » ou en sort, ou titre qui n'y est pas déjà en tête (l'ordre suit la dernière lecture).
-        commence = position > SEUIL_REPRISE_S
+        # Un titre déjà vu n'entre pas dans « Reprendre » et n'y serait jamais « en tête » : pour lui, seul le début
+        # d'une lecture compte (l'épisode ou le film proposé ensuite en dépend).
+        commence = not vu and position > SEUIL_REPRISE_S
         commencait = avant is not None and avant["position"] > SEUIL_REPRISE_S
         reprise = self.modele_reprendre.chemins()
         deja_en_tete = bool(reprise) and reprise[0] == chemin
-        if vu or commence != commencait or (commence and not deja_en_tete):
+        deja_vu = avant is not None and bool(avant["vu"])
+        vient_de_finir = vu and (nouvelle_lecture or not deja_vu)
+        ordre_change = commence and (time.time() - avant["lu_le"] > PAUSE_ENTRE_LECTURES_S if deja_vu else not deja_en_tete)
+        if vient_de_finir or commence != commencait or ordre_change:
             accueil.charger_accueil(self)
 
     @Slot(str, result="QVariant")
@@ -1565,7 +1576,7 @@ class Bibliotheque(QObject):
         par_regles = [ligne for ligne in lignes if ligne["parRegles"]]
         if par_regles:
             # Une playlist par règles n'a pas d'éléments rangés : son compte est celui des titres que sa phrase retient aujourd'hui.
-            medias, posees = self._medias_pour_regles()
+            medias, posees = self.medias_pour_regles()
             for ligne in par_regles:
                 ligne["nombre"] = len(regles.choisir(medias, self._regle(ligne["identifiant"]), posees, time.time()))
         self.modele_playlists.charger(lignes)
@@ -1573,7 +1584,7 @@ class Bibliotheque(QObject):
 
     def _charger_elements(self) -> None:
         if self._regle_brute(self._playlist_ouverte):
-            medias, posees = self._medias_pour_regles()
+            medias, posees = self.medias_pour_regles()
             self.modele_elements.charger(regles.choisir(medias, self._regle(self._playlist_ouverte), posees, time.time()))
         else:
             colonnes = ", ".join("m." + c for c in COLONNES)
@@ -1592,15 +1603,19 @@ class Bibliotheque(QObject):
     def _regle(self, identifiant: int) -> dict[str, str]:
         return regles.lire(self._regle_brute(identifiant))
 
-    def _medias_pour_regles(self) -> tuple[list[dict], dict[str, list[str]]]:
+    def medias_pour_regles(self) -> tuple[list[dict], dict[str, list[str]]]:
         """Tous les titres présents et leurs étiquettes : ce que les règles trient."""
         # Sans les radios : un flux ne finit jamais, il bloquerait la playlist qui le retiendrait.
         return [dict(m) for m in self._base.execute(f"SELECT * FROM presents WHERE genre != '{GENRE_RADIO}'")], etiquettes.par_chemin(self._base)
 
-    def chemins_de_playlist(self, identifiant: int) -> list[str]:
-        """Les titres d'une playlist, dans l'ordre, qu'elle soit manuelle ou par règles (pour les chaînes et les exports)."""
+    def chemins_de_playlist(self, identifiant: int, titres: Callable[[], tuple] | None = None) -> list[str]:
+        """Les titres d'une playlist, dans l'ordre, qu'elle soit manuelle ou par règles (pour les chaînes et les exports).
+
+        « titres » tient lieu de medias_pour_regles : qui lit plusieurs playlists de suite évite ainsi de relire la
+        bibliothèque pour chacune.
+        """
         if self._regle_brute(identifiant):
-            medias, posees = self._medias_pour_regles()
+            medias, posees = (titres or self.medias_pour_regles)()
             return [m["chemin"] for m in regles.choisir(medias, self._regle(identifiant), posees, time.time())]
         return [e["chemin"] for e in self._base.execute("SELECT chemin FROM elements WHERE playlist = ? ORDER BY rang", (identifiant,))]
 

@@ -16,6 +16,7 @@ Limites connues :
   - Un fichier dont la durée n'a pas encore été mesurée n'entre dans aucune chaîne.
 """
 
+import functools
 import logging
 import random
 import sqlite3
@@ -546,7 +547,7 @@ class Chaines(QObject):
     au-delà de 1440, il s'agit du lendemain.
 
     Composition en fond : l'accueil (enCeMoment, rendezVous) ne l'attend pas sur une grande bibliothèque, il montre
-    des tuiles vides le temps qu'elle se fasse (antennePrete). Tout le reste (page Chaînes, lecture d'une chaîne,
+    la grille précédente, ou des tuiles vides s'il n'y en a pas (antennePrete), le temps qu'elle se fasse. Tout le reste (page Chaînes, lecture d'une chaîne,
     zapping, Guide, téléphone) a besoin de la grille sur-le-champ et la compose lui-même si elle n'est pas prête.
     """
 
@@ -567,19 +568,26 @@ class Chaines(QObject):
         # Le film du soir une fois annoncé (jour, chemin) : il reste celui de la soirée, même si la grille est recomposée.
         self._film_annonce: tuple[date, str] | None = None
         # Chaque oubli et chaque composition faite ici ouvrent une génération : un résultat du fil de fond d'une
-        # génération passée décrit une bibliothèque qui a changé depuis, il est jeté.
+        # génération passée décrit une bibliothèque qui a changé depuis, il ne devient pas la grille du jour.
         self._generation = 0
-        self._en_fond: tuple[int, date] | None = None   # composition en cours dans le fil (génération, jour)
+        # Changer de profil ou restaurer une base ouvre une époque : rien de ce qui la précède ne se montre plus,
+        # même un instant (un profil enfant verrait les titres des grands).
+        self._epoque = 0
+        self._en_fond: date | None = None       # jour que le fil compose ; un seul fil à la fois
+        self._fond_en_echec = False             # la dernière composition en fond a échoué : la suivante se fait sur place
+        # Dernière grille connue (jour, chaînes), montrée à l'accueil pendant qu'on en compose une autre : sans elle, ses
+        # tuiles se vidaient toutes les deux secondes pendant une recherche de fiches (relecture 0.65.13).
+        self._derniere: tuple[date, list[Chaine]] | None = None
         # Au lancement, le fil de composition attend la première image (voir attendre_premiere_image) ; ailleurs
         # (essais, mode serveur), il part tout de suite.
         self._image_montree = True
-        self._fils_retenus: list[threading.Thread] = []
+        self._jour_retenu: date | None = None   # composition demandée avant la première image
         self._composition_finie.connect(self._recevoir_composition)
         bibliotheque.parcoursFini.connect(self._oublier)
         bibliotheque.playlistChanged.connect(self._oublier)
-        bibliotheque.restauree.connect(self._oublier)
+        bibliotheque.restauree.connect(self._tout_oublier)
         # Changer de profil change les titres visibles : la grille est refaite tout de suite.
-        bibliotheque.profilsChanged.connect(self._oublier)
+        bibliotheque.profilsChanged.connect(self._tout_oublier)
         # Genres, réalisateurs et durées arrivent un par un pendant la recherche en ligne ou l'indexation :
         # on attend la fin de la rafale, plutôt que de relire toute la base à chaque fichier.
         self._attente_fiches = QTimer(self, singleShot=True, interval=DELAI_FICHES_MS)
@@ -626,8 +634,13 @@ class Chaines(QObject):
         self._retenir_film_du_soir()
         self._composees.clear()
         self._generation += 1
-        self._en_fond = None
         self.change.emit()
+
+    def _tout_oublier(self, *_) -> None:
+        """Comme _oublier, sans même garder la dernière grille pour l'accueil (profil changé, base restaurée)."""
+        self._epoque += 1
+        self._derniere = None
+        self._oublier()
 
     def _retenir_film_du_soir(self) -> None:
         """À partir de l'heure où il s'annonce, le film du soir ne change plus de la journée.
@@ -651,73 +664,90 @@ class Chaines(QObject):
 
     def _lire_playlists(self) -> list[tuple[str, list[str]]]:
         playlists = []
+        # Lus une fois pour toutes les playlists par règles : chacune relisait toute la bibliothèque sur le fil
+        # d'interface (2,8 s pour deux playlists à 92 000 titres).
+        titres = functools.cache(self._bibliotheque.medias_pour_regles)
         for playlist in self._bibliotheque.base.execute("SELECT id, nom FROM playlists ORDER BY nom COLLATE NOCASE, id").fetchall():
             # Par la bibliothèque : une playlist par règles n'a pas d'éléments rangés, elle se compose à la demande.
-            playlists.append((playlist["nom"], self._bibliotheque.chemins_de_playlist(playlist["id"])))
+            playlists.append((playlist["nom"], self._bibliotheque.chemins_de_playlist(playlist["id"], titres)))
         return playlists
 
     def du_jour(self, jour: date) -> list[Chaine]:
         if jour not in self._composees:
-            # Composée ici : une composition du même jour encore en cours dans le fil arrivera trop tard, elle sera jetée.
+            # Composée ici : une composition encore en cours dans le fil arrivera trop tard (voir _recevoir_composition).
             self._generation += 1
-            self._en_fond = None
             self._installer(jour, composer(*self._lire_base(), jour))
+            if jour in (self._en_fond, self._jour_retenu):
+                # L'accueil attend le fil avec ses tuiles vides, et personne d'autre ne lui dirait que c'est prêt.
+                # En différé : celui qui demande la grille est peut-être déjà en train de répondre à « change ».
+                QTimer.singleShot(0, self.change.emit)
         return self._composees[jour]
 
     def _du_jour_sans_attendre(self, jour: date) -> list[Chaine] | None:
-        """Les chaînes du jour si elles sont prêtes ; sinon None, et la composition part dans un fil à part.
+        """Les chaînes du jour si elles sont prêtes ; sinon la composition part dans un fil à part, et l'on rend en
+        attendant la grille précédente du même jour, ou None s'il n'y en a pas.
 
         Sur une petite bibliothèque, ou une base sans fichier (essais en mémoire), elle est faite tout de suite.
         """
         if jour in self._composees:
             return self._composees[jour]
         base = self._bibliotheque.base
-        fichier = base.execute("PRAGMA database_list").fetchone()[2]
-        if not fichier or base.execute("SELECT COUNT(*) FROM medias").fetchone()[0] < TITRES_COMPOSITION_EN_FOND:
+        sans_fichier = not base.execute("PRAGMA database_list").fetchone()[2]
+        if sans_fichier or self._fond_en_echec or base.execute("SELECT COUNT(*) FROM medias").fetchone()[0] < TITRES_COMPOSITION_EN_FOND:
+            self._fond_en_echec = False
             return self.du_jour(jour)
-        if self._en_fond != (self._generation, jour):
-            self._en_fond = (self._generation, jour)
-            # Le fil lit la base par sa propre connexion : les écritures en attente de validation doivent y être.
-            self._bibliotheque._valider()
-            # Les playlists par règles se composent par la bibliothèque, qui ne se lit que depuis ce fil-ci (rare et court).
-            playlists = self._lire_playlists()
-            fil = threading.Thread(target=self._composer_en_fond, args=(self._generation, jour, fichier, playlists),
-                                   name="composition des chaînes", daemon=True)
-            if self._image_montree:
-                fil.start()
-            else:
-                self._fils_retenus.append(fil)
-        return None
+        if not self._image_montree:
+            self._jour_retenu = jour
+        elif self._en_fond is None:
+            self._lancer_en_fond(jour)
+        # Un fil déjà en route : sa fin sera annoncée, et l'accueil redemandera alors la grille à jour.
+        return self._derniere[1] if self._derniere is not None and self._derniere[0] == jour else None
 
-    def _composer_en_fond(self, generation: int, jour: date, fichier: str, playlists: list) -> None:
-        """Dans le fil à part : lit les titres par une connexion en lecture seule, compose, rend le résultat."""
+    def _lancer_en_fond(self, jour: date) -> None:
+        self._en_fond = jour
+        # Le fil lit la base par sa propre connexion : les écritures en attente de validation doivent y être.
+        self._bibliotheque._valider()
+        fichier = self._bibliotheque.base.execute("PRAGMA database_list").fetchone()[2]
+        # Les playlists par règles se composent par la bibliothèque, qui ne se lit que depuis ce fil-ci.
+        threading.Thread(target=self._composer_en_fond, args=(self._generation, self._epoque, jour, fichier, self._lire_playlists()),
+                         name="composition des chaînes", daemon=True).start()
+
+    def _composer_en_fond(self, generation: int, epoque: int, jour: date, fichier: str, playlists: list) -> None:
+        """Dans le fil à part : lit les titres par sa propre connexion, compose, rend le résultat."""
         try:
-            base = sqlite3.connect(f"file:{Path(fichier).as_posix()}?mode=ro", uri=True, timeout=10)
+            # Le chemin tel quel, et non une adresse « file:...?mode=ro » : un « # », un « %41 » ou un partage réseau
+            # dans le dossier des données y désignait un autre fichier. La lecture seule se demande ensuite.
+            base = sqlite3.connect(fichier, timeout=10)
             try:
+                base.execute("PRAGMA query_only = ON")
                 base.row_factory = sqlite3.Row
                 medias = _lire_medias(base)
             finally:
                 base.close()
             chaines = composer(medias, playlists, jour)
         except Exception:
-            # Lecture impossible (base verrouillée trop longtemps) : la composition se fera à la demande suivante,
-            # sur le fil d'interface. Le journal garde la trace.
+            # Lecture impossible (base verrouillée trop longtemps) : la demande suivante composera sur le fil
+            # d'interface. Le journal garde la trace.
             logging.getLogger(__name__).exception("Composition des chaînes en fond impossible")
             chaines = None
-        self._composition_finie.emit((generation, jour, chaines))
+        self._composition_finie.emit((generation, epoque, jour, chaines))
 
     def _recevoir_composition(self, resultat: tuple) -> None:
-        generation, jour, chaines = resultat
-        if self._en_fond != (generation, jour):
-            return
+        generation, epoque, jour, chaines = resultat
         self._en_fond = None
-        if chaines is None:
-            # Pas de nouvelle génération : la demande suivante de l'accueil relancera le fil, une seule fois.
-            self.change.emit()
+        if jour in self._composees:
             return
-        if jour not in self._composees:
+        if chaines is None:
+            self._fond_en_echec = True
+        elif generation == self._generation:
             self._installer(jour, chaines)
-            self.change.emit()
+        elif epoque == self._epoque:
+            # La bibliothèque a changé pendant la composition : la grille n'est plus tout à fait juste, mais l'accueil
+            # la montre en attendant la suivante. Sans cela, une rafale de fiches le laissait vide jusqu'à la fin.
+            self._poser_reglages(jour, chaines)
+            self._derniere = (jour, chaines)
+        # L'accueil relit, et lance par là même la composition suivante si celle-ci n'a pas suffi.
+        self.change.emit()
 
     def attendre_premiere_image(self, fenetre) -> None:
         """Retient la composition en fond jusqu'à la première image de la fenêtre.
@@ -739,9 +769,9 @@ class Chaines(QObject):
         if self._image_montree:
             return
         self._image_montree = True
-        for fil in self._fils_retenus:
-            fil.start()
-        self._fils_retenus.clear()
+        jour, self._jour_retenu = self._jour_retenu, None
+        if jour is not None and jour not in self._composees and self._en_fond is None:
+            self._lancer_en_fond(jour)
 
     @Slot(result=bool)
     def antennePrete(self) -> bool:
@@ -752,8 +782,13 @@ class Chaines(QObject):
         """Range les chaînes composées d'un jour et y pose les réglages de ce poste (Jeunesse, rendez-vous)."""
         # On ne garde que le jour demandé et ses voisins : la veille ne sert plus.
         self._composees = {j: c for j, c in self._composees.items() if abs((j - jour).days) <= 1}
+        self._poser_reglages(jour, chaines)
         self._composees[jour] = chaines
-        for chaine in self._composees[jour]:
+        if jour == self._horloge().date():
+            self._derniere = (jour, chaines)
+
+    def _poser_reglages(self, jour: date, chaines: list[Chaine]) -> None:
+        for chaine in chaines:
             if chaine.numero == NUMERO_JEUNESSE and self._heures_jeunesse:
                 chaine.ouverture_s, chaine.fermeture_s = self._heures_jeunesse
             if chaine.numero == NUMERO_CINE:

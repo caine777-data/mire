@@ -69,7 +69,7 @@ def essais_de_la_bibliotheque(biblio: Bibliotheque) -> None:
     biblio.noterPosition(FLUX, 500.0, 510.0)
     ligne = biblio.base.execute("SELECT position, vu FROM medias WHERE chemin = ?", (FLUX,)).fetchone()
     controler("un flux ne garde ni point de reprise ni marque « vu »", (ligne["position"], ligne["vu"]) == (0, 0))
-    controler("les règles des playlists ne voient pas les radios", biblio._medias_pour_regles()[0] == [])
+    controler("les règles des playlists ne voient pas les radios", biblio.medias_pour_regles()[0] == [])
     controler("la recherche la trouve", [r["chemin"] for r in biblio.trouver("radio une", 5)] == [FLUX])
     # Les radios ont leur rangée dans la page Chaînes : la grille du rayon Musique ne les montre pas.
     service.ajouter("Radio Deux", FLUX + "2", "  Jazz ")

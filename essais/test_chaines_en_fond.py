@@ -4,15 +4,18 @@ Essai de la composition des chaînes en fond (audit de rapidité 0.65, B4).
 Sur une grande bibliothèque, l'accueil ne compose plus les chaînes sur le fil d'interface : antennePrete() rend
 faux, un fil compose par sa propre connexion en lecture seule, puis le service annonce « change ». On vérifie que
 le résultat est le même qu'une composition faite sur place, qu'un résultat devenu périmé (la bibliothèque a changé
-pendant la composition) est jeté, et que tout ce qui a besoin de la grille tout de suite (page Chaînes, lecture)
+pendant la composition) ne devient pas la grille du jour, qu'une grille d'un autre profil ne se montre jamais, qu'un
+échec du fil ne boucle pas, et que tout ce qui a besoin de la grille tout de suite (page Chaînes, lecture)
 la compose sans attendre le fil.
 Le seuil de « grande bibliothèque » est abaissé à zéro pour l'essai : trente films suffisent.
 Lancement : python essais/test_chaines_en_fond.py   (code de sortie 1 si un contrôle échoue)
 """
 
 import os
+import sqlite3
 import sys
 import tempfile
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -64,7 +67,10 @@ def main() -> int:
     appli = QCoreApplication.instance() or QCoreApplication(sys.argv)
     chaines.TITRES_COMPOSITION_EN_FOND = 0
     with tempfile.TemporaryDirectory() as dossier:
-        biblio = Bibliotheque(Path(dossier))
+        # Un nom de session Windows peut porter ces signes : l'adresse « file: » d'avant les interprétait.
+        donnees = Path(dossier) / "Films #1 50%41"
+        donnees.mkdir()
+        biblio = Bibliotheque(donnees)
         ranger_films(biblio.base)
         service = chaines.Chaines(biblio, lambda: LUNDI_21H)
         annonces = []
@@ -81,17 +87,56 @@ def main() -> int:
         controler(f"même programme qu'une composition sur place ({len(attendu)} chaînes)", en_fond == attendu and len(attendu) > 0)
 
         print("Résultat périmé")
-        annonces.clear()
+        jour = LUNDI_21H.date()
         service._oublier()
-        annonces.clear()
-        controler("après un changement, l'antenne repart en composition", not service.antennePrete())
+        controler("après un changement, l'accueil garde la grille précédente", service.antennePrete() and len(service.enCeMoment()) > 0)
+        controler("pendant que la suivante se compose", service._en_fond == jour and jour not in service._composees)
         service._oublier()      # la bibliothèque change encore pendant la composition
         annonces.clear()
-        time.sleep(1)
-        appli.processEvents()
-        controler("le résultat de la composition périmée est jeté", not annonces and LUNDI_21H.date() not in service._composees)
+        controler("le résultat périmé arrive et l'annonce", attendre(lambda: annonces, appli))
+        controler("il ne devient pas la grille du jour", jour not in service._composees)
+        service.antennePrete()
+        controler("la composition suivante, elle, le devient", attendre(lambda: jour in service._composees, appli))
+
+        print("Changement de profil")
+        service._oublier()
+        service.antennePrete()      # un fil part avec les titres de l'ancien profil
+        service._tout_oublier()
+        controler("la grille de l'ancien profil ne se montre plus", not service.antennePrete() and service.enCeMoment() == [])
+        attendre(lambda: service._en_fond is None, appli)
+        controler("ni celle que le fil composait encore pour lui", service._derniere is None)
+        service.antennePrete()
+        controler("celle du nouveau profil arrive", attendre(lambda: jour in service._composees, appli))
+
+        print("Échec du fil")
+        lire = chaines._lire_medias
+        fils = []
+
+        def lecture_impossible(base):
+            # Seul le fil échoue : sur le fil d'interface, la base se lit.
+            if threading.current_thread() is threading.main_thread():
+                return lire(base)
+            fils.append(1)
+            raise sqlite3.OperationalError("database is locked")
+
+        chaines._lire_medias = lecture_impossible
+        service.change.connect(service.antennePrete)        # ce que fait l'accueil à chaque annonce
+        service._tout_oublier()
+        controler("l'antenne finit par être prête", attendre(lambda: jour in service._composees, appli))
+        controler("après une seule tentative en fond", len(fils) == 1)
+        chaines._lire_medias = lire
+
+        print("Composition sur place pendant l'attente")
+        service.change.disconnect(service.antennePrete)
+        service._tout_oublier()
+        service.antennePrete()
+        annonces.clear()
+        service.du_jour(jour)
+        controler("l'accueil en est prévenu", attendre(lambda: annonces, appli))
+        attendre(lambda: service._en_fond is None, appli)
 
         print("Ce qui n'attend pas")
+        service._tout_oublier()
         controler("la page Chaînes compose sur place, sans attendre le fil", len(service.antenne(20 * 60, 120)) > 0)
         controler("l'accueil voit alors l'antenne prête", service.antennePrete())
         biblio.fermer()
