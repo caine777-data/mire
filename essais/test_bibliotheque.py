@@ -144,9 +144,12 @@ def main() -> int:
     echecs = []
 
     def controler() -> None:
-        if len(recus) < 2:
+        # Les deux parcours, lancés ensemble, se concluent ensemble : un seul « parcoursFini » (voir _conclure_parcours).
+        if not recus or biblio._parcours_en_cours or biblio._parcours_a_conclure:
             return
         minuterie.stop()
+        if len(recus) != 1:
+            echecs.append(f"deux sources parcourues ensemble, {len(recus)} annonces de fin au lieu d'une")
         biblio.montrerRayon("Films")
         films = sorted(l["titre"] for l in biblio.modele_rayon._lignes)
         if films != ["Alien", "Blade Runner 2049"]:

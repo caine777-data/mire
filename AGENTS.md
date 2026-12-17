@@ -1786,3 +1786,18 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
   première image 8,9 s (gel de 2,1 s des chaînes juste avant) ; quatre sources, 17,0 s, puis gels de 6,4 s et 4,7 s. Slots au-delà du
   seuil : Musique 547 ms, album ouvert 488, fiche d'album 484, stations 375, fond du Guide 387, lignée 209, refus de lignée 212,
   lecture des chaînes 1 369, composition 1 850, **50 fiches notées rayon Films ouvert : 13 204 ms**.
+
+## 0.65.7 (2026-12-17) : lancement avec des sources (audit de rapidité, action 4)
+
+- `_ranger_fichiers` ne fait plus la fin de parcours lui-même : il range les titres nouveaux, puis `_conclure_parcours` fait une seule
+  fois, pour toutes les sources parcourues ensemble, bonus, séries, versions, `_recharger` et `parcoursFini`. Il attend que le dernier
+  parcours en cours se termine, au plus `ATTENTE_MAX_REGROUPEMENT_MS` (5 s, pour qu'un NAS lent ne retienne pas les autres sources).
+- Un parcours sans titre nouveau ni changement (le cas de presque chaque lancement) ne relit rien et n'annonce rien, qu'il soit léger ou
+  complet. `parcoursFini` porte maintenant le nombre de titres NOUVEAUX (avant : fichiers trouvés) ; ses trois abonnés ignorent ce nombre.
+- `_parcourir` ne décrit plus les fichiers déjà connus, même en parcours complet : seules leur taille et leur date servaient, et
+  `suivre_fichiers` les tient à jour depuis le relevé. Décrire 92 000 fichiers connus prenait le verrou de Python et retardait le QML.
+- Essais : `test_bibliotheque` attend une seule annonce pour deux sources ajoutées ensemble ; `test_actualisation` vérifie qu'un parcours
+  complet sans nouveauté n'annonce rien. 37 conformes.
+- Mesuré (grande base, quatre sources, `banc_mesurer.py --lancement`) : première image 17,0 s → 10,0 s ; gels après la première image
+  6,4 s + 4,7 s → aucun. Reste un gel de 2,8 s juste avant la première image : la composition des chaînes (action 5). Sans source : 8,6 s.
+- NON VÉRIFIÉ : la conclusion forcée au bout de 5 s (source lente) n'a pas d'essai ; un vrai NAS.

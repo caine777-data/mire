@@ -64,6 +64,9 @@ NOM_SAUVEGARDE = "Sauvegarde Mire"
 
 # Nouveaux fichiers pendant que Mire tourne (voir Bibliotheque.actualiser).
 PAUSE_ENTRE_PARCOURS_S = 20   # deux retours rapprochés à la fenêtre ne relancent pas deux parcours
+# Fins de parcours regroupées (voir _conclure_parcours) : on attend les autres sources au plus ce temps-là,
+# pour qu'une source lente (NAS qui se réveille) ne retienne pas longtemps les titres arrivés sur les autres.
+ATTENTE_MAX_REGROUPEMENT_MS = 5000
 REPOS_FICHIER_S = 30          # un fichier modifié depuis moins longtemps est sans doute en cours de copie : on attend le passage suivant
 
 # Page d'un film, rangée des titres liés : combien on en montre, et au-delà de combien de films un dossier
@@ -156,7 +159,7 @@ SAISONS_ECOUTABLES = (
 class Bibliotheque(QObject):
     """Point d'entrée de l'interface vers les dossiers, les médias et les playlists."""
 
-    parcoursFini = Signal(str, int)                 # dossier, nombre de fichiers trouvés
+    parcoursFini = Signal(str, int)                 # dernier dossier conclu, nombre de titres nouveaux (voir _conclure_parcours)
     dossiersChanged = Signal()
     restauree = Signal()                            # une sauvegarde vient d'être relue : les réglages sont à relire
     _fichiers_trouves = Signal(str, str, list, bool, object)    # dossier, rayon, fichiers décrits, parcours léger (nouveautés seules), relevé (vus, complet)
@@ -220,6 +223,9 @@ class Bibliotheque(QObject):
         self._dernier_parcours = time.time()
         self._introuvables: dict[str, int] = {}     # source -> titres disparus en masse, en attente d'une confirmation
         self._retraits_confirmes: set[str] = set()  # sources dont l'utilisateur a confirmé la disparition massive
+        self._parcours_a_conclure: dict[str, int] = {}  # source -> titres nouveaux, en attente de la fin des autres parcours
+        self._minuterie_conclusion = QTimer(self, singleShot=True, interval=ATTENTE_MAX_REGROUPEMENT_MS)
+        self._minuterie_conclusion.timeout.connect(self._conclure_parcours)
 
         self._ecritures_en_attente = 0
         self._minuterie_validation = QTimer(self)
@@ -352,23 +358,23 @@ class Bibliotheque(QObject):
             return
         self._parcours_en_cours.add(dossier)
         self.activiteChanged.emit()
-        connus = None
-        if leger:
-            connus = frozenset(ligne["chemin"] for ligne in self._base.execute(f"SELECT chemin FROM medias WHERE {SOUS_DOSSIER}", self._bornes_sous(dossier)))
-        threading.Thread(target=self._parcourir, args=(dossier, rayon, connus), daemon=True).start()
+        connus = frozenset(ligne["chemin"] for ligne in self._base.execute(f"SELECT chemin FROM medias WHERE {SOUS_DOSSIER}", self._bornes_sous(dossier)))
+        threading.Thread(target=self._parcourir, args=(dossier, rayon, connus, leger), daemon=True).start()
 
-    def _parcourir(self, dossier: str, rayon: str, connus: frozenset[str] | None = None) -> None:
+    def _parcourir(self, dossier: str, rayon: str, connus: frozenset[str], leger: bool) -> None:
         """Fil de fond : liste les fichiers lisibles. Un dossier injoignable donne une liste vide, sans erreur.
 
-        Avec « connus » (parcours léger), seuls les fichiers nouveaux et au repos sont décrits.
+        Seuls les fichiers inconnus sont décrits : la taille et la date des autres, seules utiles, sont dans le relevé
+        (voir suivi_fichiers.suivre_fichiers). Décrire 90 000 fichiers connus à chaque lancement prenait le verrou de
+        Python des secondes durant et ralentissait l'interface. Le parcours léger écarte en plus les fichiers en cours de copie.
         """
         vus, complet = relever(dossier)
         trouves = []
         for chemin, (taille, date_fichier) in vus.items():
-            if connus is not None and (chemin in connus or en_cours_de_copie(chemin)):
+            if chemin in connus or (leger and en_cours_de_copie(chemin)):
                 continue
             trouves.append({**decrire(chemin, rayon), "taille": taille, "date_fichier": date_fichier})
-        self._fichiers_trouves.emit(dossier, rayon, trouves, connus is not None, {"vus": vus, "complet": complet})
+        self._fichiers_trouves.emit(dossier, rayon, trouves, leger, {"vus": vus, "complet": complet})
 
     @Slot(str, str, list, bool, object)
     def _ranger_fichiers(self, dossier: str, rayon: str, fiches: list, leger: bool, releve: dict) -> None:
@@ -379,18 +385,13 @@ class Bibliotheque(QObject):
         change, fiches = suivi_fichiers.suivre_fichiers(self, dossier, fiches, releve["vus"], releve["complet"])
         if signales != self._introuvables:
             self.dossiersChanged.emit()
-        if leger and not fiches and not change:
-            # Rien de neuf : on ne dérange ni l'affichage, ni les chaînes, ni la recherche des fiches.
-            self._base.commit()
-            self._lancer_ecoute()
-            return
+        # Les fichiers connus ne sont pas décrits (voir _parcourir) ; leur taille et leur date ont été tenues à jour par
+        # suivre_fichiers. Un fichier rangé entre-temps (deux parcours qui se croisent) n'est pas rangé deux fois.
         connus = {ligne["chemin"] for ligne in self._base.execute("SELECT chemin FROM medias")}
         maintenant = time.time()
+        nouveaux = 0
         for fiche in fiches:
             if fiche["chemin"] in connus:
-                # Un titre rangé par une version qui ne notait pas la date du fichier la reçoit ici.
-                if fiche.get("date_fichier"):
-                    self._base.execute("UPDATE medias SET date_fichier = ? WHERE chemin = ? AND date_fichier = 0", (fiche["date_fichier"], fiche["chemin"]))
                 continue
             self._base.execute(
                 "INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, annee, serie, saison, episode, vignette, affiche, date_fichier, taille, "
@@ -400,14 +401,37 @@ class Bibliotheque(QObject):
                 {"date_fichier": 0.0, "taille": 0, "tournage": 0.0, "tournage_origine": "", **fiche, "ajoute": maintenant, "affiche": int(bool(fiche["vignette"]))},
             )
             self._file_sondes.put(fiche["chemin"])
-        self._rattacher_bonus()
-        self._reunir_series()
-        # Après le suivi des fichiers : une version disparue rend sa place à celle qui reste.
-        self._reunir_versions()
+            nouveaux += 1
         self._base.commit()
-        self._recharger()
-        self.parcoursFini.emit(dossier, len(fiches))
-        self.dossiersChanged.emit()
+        # Rien de neuf (le cas de presque chaque lancement) : on ne dérange ni l'affichage, ni les chaînes, ni la
+        # recherche des fiches. Avant, chaque source relisait tout et faisait recomposer les chaînes (audit de rapidité 0.65, B3).
+        if nouveaux or change:
+            self._parcours_a_conclure[dossier] = self._parcours_a_conclure.get(dossier, 0) + nouveaux
+        if not self._parcours_en_cours:
+            self._conclure_parcours()
+        elif self._parcours_a_conclure and not self._minuterie_conclusion.isActive():
+            self._minuterie_conclusion.start()
+
+    def _conclure_parcours(self) -> None:
+        """Un seul passage pour toutes les sources parcourues ensemble (le lancement en parcourt quatre d'un coup).
+
+        Rattachement des bonus, réunion des séries et des versions, relecture de l'affichage et « parcoursFini »
+        (chaînes, fiches en ligne, synchronisation) : chacun relit toute la bibliothèque, une fois suffit.
+        Appelée quand le dernier parcours en cours se termine, ou après ATTENTE_MAX_REGROUPEMENT_MS.
+        """
+        self._minuterie_conclusion.stop()
+        if self._parcours_a_conclure:
+            dernier = next(reversed(self._parcours_a_conclure))
+            nouveaux = sum(self._parcours_a_conclure.values())
+            self._parcours_a_conclure.clear()
+            self._rattacher_bonus()
+            self._reunir_series()
+            # Après le suivi des fichiers : une version disparue rend sa place à celle qui reste.
+            self._reunir_versions()
+            self._base.commit()
+            self._recharger()
+            self.parcoursFini.emit(dernier, nouveaux)
+            self.dossiersChanged.emit()
         self._lancer_ecoute()
 
     def _rattacher_bonus(self) -> None:

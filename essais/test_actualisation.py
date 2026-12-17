@@ -68,6 +68,10 @@ def main() -> int:
 
     actualiser()
     controler("sans nouveauté : rien n'est annoncé", len(parcours) == 1)
+    # Parcours complet, comme au lancement : sans nouveauté, il ne relit rien non plus (audit de rapidité 0.65, B3).
+    biblio.relireDossiers()
+    attendre(lambda: not biblio._parcours_en_cours)
+    controler("parcours complet sans nouveauté : rien n'est annoncé", len(parcours) == 1)
 
     poser("Second (1995).mkv", ancien)
     poser("En copie (2000).mkv", time.time())
