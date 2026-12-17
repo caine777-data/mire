@@ -73,14 +73,10 @@ Item {
         color: Jetons.surface2
         clip: true
 
-        Image {
+        ImageCadree {
             id: image
-            anchors.fill: parent
             source: carte.vignette
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
             sourceSize.width: 480
-            visible: status === Image.Ready
             layer.enabled: carte.surprise
             layer.effect: MultiEffect { blurEnabled: true; blur: 1; blurMax: carte.flouMax }
         }

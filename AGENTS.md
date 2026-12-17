@@ -2000,3 +2000,9 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
   base (92 000 titres) relu en 40 ms.
 - NON vérifié : vraies affiches, vraie télécommande, volet d'étiquettes de la frise et « En écoute » à l'écran.
 - Constaté, non corrigé : les grandes cartes de « Reprendre » coupent encore les affiches au milieu, comme les tuiles d'antenne avant C17.
+
+## 0.68.1 (2026-12-17) : affiches de « Reprendre » cadrées sur leur tiers haut
+
+- `ImageCadree.qml` (nouveau) porte le cadrage de C17 : une affiche dressée dans un cadre couché se cale sur son tiers haut. Employée par `TuileAntenne.qml` et `Carte.qml`.
+- Vérifié : 43 essais, accueil capturé en Bureau et en Canapé. NON vérifié : vraies affiches.
+- En préparation : maquette des lignes de playlist en Canapé (le cartouche à la place des boutons). Rien à coder avant l'accord de Cédric.

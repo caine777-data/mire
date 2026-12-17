@@ -17,7 +17,6 @@ Item {
     readonly property bool estVide: programme.vide === true
     readonly property string image: estGuide || estVide ? "" : bibliotheque.fiche(programme.chemin).vignette || ""
     readonly property real ecoule: estGuide || estVide ? 0 : Math.max(0, Math.min(1, (minute - programme.debut) / Math.max(1, programme.fin - programme.debut)))
-    readonly property real partHaute: 1 / 3      // hauteur de l'affiche sur laquelle la tuile se cadre
     signal ouvrir()
     signal menu()
     // La phrase de la tuile du Guide suit l'heure d'antenne et ne pose pas de question : « Que regarder ce soir ? »
@@ -40,19 +39,10 @@ Item {
         anchors.fill: parent
         color: Jetons.surface2
         clip: true
-        Image {
-            // Une affiche, dressée, ne laisse voir qu'une bande : centrée, elle coupait les fronts et perdait le titre. La bande
-            // visible, au-dessus du cartouche, se cale au tiers haut de l'affiche ; une image couchée garde tout le cadre.
-            readonly property bool dressee: implicitHeight > implicitWidth && implicitWidth > 0
-            readonly property real bande: parent.height - cartouche.height
-            width: parent.width
-            height: dressee ? width * implicitHeight / implicitWidth : parent.height
-            y: dressee ? -Math.max(0, Math.min(height - parent.height, height * tuile.partHaute - bande / 2)) : 0
+        ImageCadree {
+            bande: parent.height - cartouche.height
             source: tuile.image
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
             sourceSize.width: 640
-            visible: status === Image.Ready
         }
         // Le Guide : les sept encres en filet, puis son nom ; c'est la seule tuile sans image.
         Rectangle {
