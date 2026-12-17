@@ -1801,3 +1801,11 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - Mesuré (grande base, quatre sources, `banc_mesurer.py --lancement`) : première image 17,0 s → 10,0 s ; gels après la première image
   6,4 s + 4,7 s → aucun. Reste un gel de 2,8 s juste avant la première image : la composition des chaînes (action 5). Sans source : 8,6 s.
 - NON VÉRIFIÉ : la conclusion forcée au bout de 5 s (source lente) n'a pas d'essai ; un vrai NAS.
+
+## 0.65.8 (2026-12-17) : chaînes, lecture de la base limitée aux colonnes utiles (audit de rapidité, action 5, première moitié)
+
+- `chaines._lire_base` ne lit plus `SELECT *` mais les colonnes de `COLONNES_COMPOSEES` (20 colonnes, en tuples). **Une colonne que
+  `composer` ou ses aides se mettent à lire s'ajoute à `COLONNES_COMPOSEES`**, sinon elle manque à l'antenne seulement.
+- Mesuré (grande base, `banc_mesurer.py`) : lecture 1 369 → 1 017 ms ; composition complète 1 850 → environ 2 000 ms (poste chargé,
+  la composition elle-même pèse environ 1 s). Le `SELECT` de 92 000 lignes coûte à lui seul 0,7 s sur ce poste, même sur la table.
+- Seconde moitié (composer hors du fil d'interface) : elle change ce que l'accueil montre au lancement, proposée à Cédric avant le code.

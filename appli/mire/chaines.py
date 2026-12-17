@@ -259,6 +259,12 @@ def _sagas(films: list[dict]) -> list[list[dict]]:
             for saga in sorted(par_saga) if len(par_saga[saga]) >= FILMS_MIN_SAGA]
 
 
+# Les colonnes de « presents » que composer lit (et ses aides : _albums, _souvenir, hors_ordre_de_saga...).
+# Une colonne qu'il se met à lire s'ajoute ici, sinon elle manquera à l'antenne et seulement là.
+COLONNES_COMPOSEES = ("chemin", "titre", "sous_titre", "rayon", "genre", "duree", "position", "vu", "lu_le", "ajoute", "annee",
+                      "serie", "saison", "episode", "date_fichier", "tournage", "genres", "realisateur", "saga_id", "sortie")
+
+
 def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: date) -> list[Chaine]:
     """Les chaînes du jour, dans l'ordre de leurs numéros, chacune avec ses émissions dans l'ordre de passage.
 
@@ -606,12 +612,13 @@ class Chaines(QObject):
     def _lire_base(self) -> tuple[list[dict], list[tuple[str, list[str]]]]:
         base: sqlite3.Connection = self._bibliotheque.base
         sources = sources_suivies(base)
-        medias = []
-        # Vue « presents » : un titre dont le fichier a disparu ne passe pas à l'antenne.
-        for ligne in base.execute("SELECT * FROM presents"):
-            media = dict(ligne)
+        # Vue « presents » : un titre dont le fichier a disparu ne passe pas à l'antenne. Seules les colonnes dont
+        # composer se sert : « SELECT * » sur 90 000 titres coûtait plus d'une seconde (audit de rapidité 0.65, B4).
+        curseur = base.execute(f"SELECT {', '.join(COLONNES_COMPOSEES)} FROM presents")
+        curseur.row_factory = None
+        medias = [dict(zip(COLONNES_COMPOSEES, ligne)) for ligne in curseur]
+        for media in medias:
             media["cle"] = cle_portable(media["chemin"], sources)
-            medias.append(media)
         playlists = []
         for playlist in base.execute("SELECT id, nom FROM playlists ORDER BY nom COLLATE NOCASE, id").fetchall():
             # Par la bibliothèque : une playlist par règles n'a pas d'éléments rangés, elle se compose à la demande.
