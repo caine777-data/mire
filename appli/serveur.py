@@ -32,9 +32,10 @@ if DOSSIER_LIBMPV.is_dir():
 from PySide6.QtCore import QCoreApplication, QTimer, QUrl  # noqa: E402  (après la modification du PATH)
 
 from mire.bibliotheque import Bibliotheque  # noqa: E402
+from mire.categories import RAYONS_DE_FICHIERS  # noqa: E402
 from mire.chaines import Chaines  # noqa: E402
 from mire.fiches import Fiches  # noqa: E402
-from mire.partage import RAYONS, Partage  # noqa: E402
+from mire.partage import Partage  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
 from mire.synchro import Synchro  # noqa: E402
 from mire.telecommande import Telecommande, chaines_pour_telephone, resultats_pour_telephone  # noqa: E402
@@ -49,7 +50,7 @@ def lire_arguments() -> argparse.Namespace:
     lecteur = argparse.ArgumentParser(description=f"Mire serveur {VERSION} : la bibliothèque servie sur le réseau local.")
     lecteur.add_argument("--donnees", required=True, type=Path, help="dossier où le serveur range sa base, ses vignettes et ses réglages")
     lecteur.add_argument("--dossier", action="append", default=[], metavar="RAYON=CHEMIN",
-                         help=f"un dossier à servir et son rayon ({', '.join(RAYONS)}) ; à répéter")
+                         help=f"un dossier à servir et son rayon ({', '.join(RAYONS_DE_FICHIERS)}) ; à répéter")
     lecteur.add_argument("--synchro", default="", help="dossier de synchronisation partagé avec les postes Mire (facultatif)")
     lecteur.add_argument("--hote", default="", help="adresse d'écoute (0.0.0.0 dans un conteneur) ; par défaut, celle de ce poste sur le réseau local")
     return lecteur.parse_args()
@@ -60,8 +61,8 @@ def dossiers_demandes(arguments: list[str]) -> list[tuple[str, str]]:
     dossiers = []
     for argument in arguments:
         rayon, separateur, chemin = argument.partition("=")
-        if not separateur or rayon not in RAYONS or not chemin:
-            sys.exit(f"--dossier attend RAYON=CHEMIN, avec un rayon parmi : {', '.join(RAYONS)}. Reçu : {argument!r}")
+        if not separateur or rayon not in RAYONS_DE_FICHIERS or not chemin:
+            sys.exit(f"--dossier attend RAYON=CHEMIN, avec un rayon parmi : {', '.join(RAYONS_DE_FICHIERS)}. Reçu : {argument!r}")
         if not Path(chemin).is_dir():
             sys.exit(f"Dossier introuvable : {chemin}")
         dossiers.append((rayon, chemin))
@@ -97,8 +98,8 @@ def main() -> int:
     synchro = Synchro(bibliotheque, reglages, arguments.donnees)
     telecommande = Telecommande(arguments.donnees, DOSSIER / "mire", reglages, hote=arguments.hote)
     partage = Partage(bibliotheque.base, bibliotheque.noterPosition, lambda: True)
-    for signal in (bibliotheque.profilsChanged, bibliotheque.restauree):
-        signal.connect(partage.oublier)
+    for changement in (bibliotheque.profilsChanged, bibliotheque.restauree):
+        changement.connect(partage.oublier)
     telecommande.fournisseurs = {"chaines": lambda _texte: {"chaines": chaines_pour_telephone(chaines)},
                                  "recherche": lambda texte: {"resultats": resultats_pour_telephone(bibliotheque, texte)},
                                  # Pas de lecteur ici, donc pas de file « À suivre ».

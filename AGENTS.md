@@ -1921,3 +1921,12 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - Pas fait : pendant que le fil lit une grande base, une écriture attend 0,2 à 0,4 s sur le fil d'interface (une fois par composition).
 - NON vérifié : à l'écran sur une vraie grande bibliothèque ; un vrai NAS ; Mac.
 - **Audit développeur 0.61 clos.** Reste hors audit, chez Cédric : compilation, mise à jour en un clic entre deux versions publiées, séance avec le Narrateur, INPI et TMDB.
+
+## 0.65.16 (2026-12-17) : le mode serveur redémarre
+
+- `appli/serveur.py` ne démarrait plus depuis le 2026-12-13 (`d8b1454` : `RAYONS` retiré de `partage.py`), et une boucle `for signal in` ajoutée en 0.44.5
+  masquait le module `signal`. Manqué par l'audit développeur, trouvé par l'audit designer 0.65. Rayons acceptés : `categories.RAYONS_DE_FICHIERS`.
+- Essai `essais/test_serveur.py` : démarre le vrai serveur sur 127.0.0.1, lit sa page, vérifie le refus d'un rayon inconnu. 41 essais conformes.
+- NON vérifié : le conteneur Docker, l'arrêt par `docker stop`.
+- **Audit designer 0.65** rendu (`etudes/AUDIT_DESIGNER_0.65.md`, non suivi) : 3 bloquants (volume, « vu » non corrigeable, playlist ni supprimée ni renommée),
+  14 importants, 15 de confort, 3 propositions. Rien n'en est corrigé : choix de Cédric, maquettes d'abord.
