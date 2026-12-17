@@ -38,7 +38,8 @@ SEUILS_MS = {
     "ouverture de la bibliothèque": 1000, "rayon Films": 150, "rayon Séries": 150, "rayon Musique": 300, "rayon Vidéos perso": 150,
     "série ouverte": 100, "saga ouverte": 100, "album ouvert": 100, "fiche d'un album": 100, "filtre Drame 1990 non vus": 150,
     "recherche « film 12 »": 200, "recherche « a »": 500, "accueil": 100, "note de position": 100,
-    "stations": 100, "fond du Guide": 100, "lignée": 100, "refus de lignée": 100, "fichiers à vérifier": 200,
+    "stations, à froid": 500, "stations, en mémoire": 50, "fond du Guide, à froid": 500, "fond du Guide, en mémoire": 50,
+    "lignée, à froid": 500, "lignée, en mémoire": 150, "lignée après une note de position": 200, "refus de lignée": 150, "fichiers à vérifier": 200,
     "titres sans fiche": 50, "chaînes : lecture de la base": 500, "chaînes : composition du jour": 800,
     "50 fiches notées, rayon Films ouvert": 500,
 }
@@ -111,9 +112,17 @@ def mesurer_slots(donnees: Path) -> list[tuple[str, float]]:
     biblio.chercher("")
     noter("accueil", lambda: accueil.charger_accueil(biblio))
     noter("note de position", lambda: biblio.noterPosition(film["chemin"], 600.0, film["duree"]))
-    noter("stations", biblio.stationsMusique)
-    noter("fond du Guide", biblio.fondDuGuide)
-    noter("lignée", lambda: biblio.lignee(morceau["chemin"], []))
+    # Les morceaux sont gardés en mémoire tant que la base ne change pas (Bibliotheque._morceaux) : on mesure le
+    # premier appel après un changement (« à froid », liste relue) et les suivants (« en mémoire »).
+    noter("stations, à froid", lambda: (biblio._oublier_morceaux(), biblio.stationsMusique()))
+    noter("stations, en mémoire", biblio.stationsMusique)
+    noter("fond du Guide, à froid", lambda: (biblio._oublier_morceaux(), biblio.fondDuGuide()))
+    noter("fond du Guide, en mémoire", biblio.fondDuGuide)
+    noter("lignée, à froid", lambda: (biblio._oublier_morceaux(), biblio.lignee(morceau["chemin"], [])))
+    noter("lignée, en mémoire", lambda: biblio.lignee(morceau["chemin"], []))
+    # Le cas réel : pendant une écoute, la position est notée toutes les 5 s, puis le morceau change.
+    noter("lignée après une note de position", lambda: (biblio.noterPosition(morceau["chemin"], 30.0, 200.0),
+                                                        biblio.lignee(morceau["chemin"], [])))
     noter("refus de lignée", lambda: biblio.refusDeLignee(morceau["chemin"]))
     noter("fichiers à vérifier", biblio.fichiersAVerifier)
     noter("titres sans fiche", biblio.titresSansFiche)

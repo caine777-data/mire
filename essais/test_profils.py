@@ -64,8 +64,20 @@ def main() -> int:
         controler(position(EPISODE) == 300.0 and position(FILM) == 0.0, "le deuxième profil retrouve les siennes")
 
         # Profil enfant : seuls les rayons cochés existent pour lui, y compris à la recherche.
+        # Les morceaux gardés en mémoire (Bibliotheque._morceaux) : une écriture les périme, un profil enfant aussi.
+        controler(biblio._morceaux() == [], "aucun morceau au départ")
+        base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, duree, ajoute, sonde) "
+                     "VALUES ('M:\\Album\\01.mp3', 'Morceau', '', 'Musique', 'audio', 200, 1, 3)")
+        controler(len(biblio._morceaux()) == 1, "un morceau écrit en base se voit dans la liste gardée en mémoire")
+        liste = biblio._morceaux()
+        biblio.noterPosition("M:\\Album\\01.mp3", 42.0, 200.0)
+        controler(biblio._morceaux() is liste and liste[0]["position"] == 42.0,
+                  "une position notée est reportée dans la liste en mémoire, sans la relire")
         controler(biblio.reglerProfil(lea, "Léa", True, ["Jeunesse"]) == "", "passage en profil enfant")
         controler(visibles() == {"Beta"}, f"un enfant ne voit que ses rayons (vu : {sorted(visibles())})")
+        controler(biblio._morceaux() == [], "un enfant sans le rayon Musique n'a plus de morceaux en mémoire")
+        base.execute("DELETE FROM medias WHERE genre = 'audio'")
+        base.commit()
         biblio.chercher("a")
         controler(biblio.modele_rayon.rowCount() == 1, "la recherche d'un enfant ne sort pas de ses rayons")
         biblio.choisirProfil(cedric, {})

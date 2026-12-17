@@ -9,6 +9,7 @@ Ce module ne touche ni à la base ni à l'interface. Un morceau y est un diction
 genres (liste de textes), annee (entier, 0 si inconnue). bibliotheque.py lui passe les morceaux du rayon.
 """
 
+import functools
 import random
 
 TAILLE = 25                        # morceaux ajoutés d'un coup à « À suivre »
@@ -22,8 +23,13 @@ REFUS_SANS_ETIQUETTE = "Ni artiste ni genre dans ce fichier"
 REFUS_SANS_PROCHE = "Rien de proche dans ce rayon"
 
 
+@functools.lru_cache(maxsize=8192)
 def _cle(nom: str) -> str:
-    """« The  Beatles » et « the beatles » sont le même artiste."""
+    """« The  Beatles » et « the beatles » sont le même artiste.
+
+    Gardée en mémoire : la lignée compare l'origine à chaque morceau du rayon, dont les artistes et les genres se
+    répètent ; recalculer la clé de chacun coûtait 0,7 s à 80 000 morceaux (audit de rapidité 0.65, I4).
+    """
     return " ".join(nom.split()).casefold()
 
 

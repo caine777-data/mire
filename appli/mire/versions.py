@@ -40,7 +40,9 @@ def reunir_versions(biblio: "Bibliotheque", fiches_tmdb: tuple[int, ...] = ()) -
         if sagas.peut_etre_une_version(film["chemin"]):
             groupes.setdefault((film["fiche_id"], film["rayon"]), []).append(dict(film))
     apres: dict[str, tuple[str, int]] = {}
-    for versions in (groupe for fiche in groupes.values() for groupe in sagas.regrouper(fiche)):
+    # Une fiche portée par un seul fichier ne fait pas de versions : inutile de lire son nom (sagas.identite_du_fichier),
+    # ce qui coûtait l'essentiel des 0,2 à 0,8 s de ce passage à chaque lancement (audit de rapidité 0.65, I5).
+    for versions in (groupe for fiche in groupes.values() if len(fiche) > 1 for groupe in sagas.regrouper(fiche)):
         if len(versions) < 2:
             continue
         principale = sagas.principale(versions)

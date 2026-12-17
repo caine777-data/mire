@@ -1845,3 +1845,20 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - Mesuré (grande base, poste chargé) : album ouvert 488 → 114 ms, fiche d'album 484 → 112 ms ; `dossier_de` sur 80 000 morceaux
   1,6 s (profil de l'audit) → 0,2 s. Rayon Musique toujours 0,7 s : la lecture des 80 000 morceaux, traitée par l'action 9.
 - 38 essais conformes.
+
+## 0.65.12 (2026-12-17) : morceaux gardés en mémoire (audit de rapidité, action 9)
+
+- `Bibliotheque._morceaux()` : les morceaux visibles (vue `presents`, colonnes `COLONNES_MORCEAUX`) lus une fois et gardés tant que
+  `total_changes` ne bouge pas. Servent au rayon Musique sans filtre, aux stations, au fond du Guide et à la lignée. Oubliés au changement
+  de profil et à la restauration (ils changent la vue sans écrire). La position notée pendant une écoute est reportée sur place
+  (`_suivre_note_en_memoire`) : sinon chaque note, toutes les 5 s, aurait vidé la liste et la lignée serait toujours partie « à froid ».
+- `stations.py` : `famille_de` gardée en mémoire (`lru_cache`), décennies en un passage, calcul gardé tant que la liste est la même
+  et que l'heure n'a pas tourné. `lignee._cle` et `bibliotheque._genres_de` en `lru_cache`.
+- `versions.reunir_versions` ne relit plus le nom des fichiers d'une fiche qui n'a qu'un fichier (le cas de presque tous).
+- Banc : stations, fond du Guide et lignée mesurés « à froid » (liste relue) et « en mémoire », plus « lignée après une note de position ».
+- Mesuré (grande base, poste chargé) : stations 375 → 0 ms en mémoire (893 à froid) ; fond du Guide 387 → 17 ms (904 à froid) ;
+  lignée 209 → 201 ms après une note de position (243 en mémoire, 912 à froid) ; rayon Musique 547 → 301 ms ; ouverture 701 → 640 ms.
+- Limites : « à froid » (première demande après un parcours, une sonde, une fiche) coûte plus qu'avant (0,9 s au lieu de 0,4 s : la
+  liste lit 14 colonnes pour tous les usages). Les stations voient un morceau écouté au plus une heure après. La liste en mémoire pèse
+  quelques dizaines de Mo à 80 000 morceaux (non mesuré). Refus de lignée inchangé (234 ms).
+- 38 essais conformes (`test_profils` : report de la position ; `test_stations` : calcul gardé, recalcul à l'heure ou sur autre liste).

@@ -10,6 +10,7 @@ La base n'est lue et écrite que dans le fil d'interface. Les deux fils de fond
 résultats par signal.
 """
 
+import functools
 import hashlib
 import logging
 import os
@@ -68,6 +69,8 @@ PAUSE_ENTRE_PARCOURS_S = 20   # deux retours rapprochés à la fenêtre ne relan
 # Fins de parcours regroupées (voir _conclure_parcours) : on attend les autres sources au plus ce temps-là,
 # pour qu'une source lente (NAS qui se réveille) ne retienne pas longtemps les titres arrivés sur les autres.
 ATTENTE_MAX_REGROUPEMENT_MS = 5000
+# Colonnes des morceaux gardés en mémoire (voir _morceaux) : celles des cartes, des albums, des stations et de la lignée.
+COLONNES_MORCEAUX = (*COLONNES, "artiste", "album", "annee", "piste", "genres", "lectures", "lu_le")
 # Une rafale de fiches en ligne relit l'affichage au plus deux fois par seconde (audit de rapidité 0.65, B5).
 INTERVALLE_RELECTURE_FICHES_MS = 500
 REPOS_FICHIER_S = 30          # un fichier modifié depuis moins longtemps est sans doute en cours de copie : on attend le passage suivant
@@ -117,6 +120,13 @@ def en_cours_de_copie(chemin: str) -> bool:
         return time.time() - os.path.getmtime(chemin) < REPOS_FICHIER_S
     except OSError:
         return True
+
+
+@functools.lru_cache(maxsize=4096)
+def _genres_de(texte: str) -> tuple[str, ...]:
+    """Les genres d'un morceau, tels que lignee.py les lit. Gardés en mémoire : la lignée découpe ceux de tout le
+    rayon à chaque fournée, et une discothèque n'a que quelques centaines de textes de genres différents."""
+    return tuple(genre for genre in texte.split(SEPARATEUR_NOMS) if genre)
 
 
 def decrire(chemin: str, rayon: str) -> dict:
@@ -230,6 +240,7 @@ class Bibliotheque(QObject):
         self._minuterie_conclusion = QTimer(self, singleShot=True, interval=ATTENTE_MAX_REGROUPEMENT_MS)
         self._minuterie_conclusion.timeout.connect(self._conclure_parcours)
         self._relecture_fiches = Cadence(self._recharger, INTERVALLE_RELECTURE_FICHES_MS, self)
+        self._cache_morceaux: tuple[int, list[dict]] | None = None     # voir _morceaux
 
         self._ecritures_en_attente = 0
         self._minuterie_validation = QTimer(self)
@@ -518,7 +529,7 @@ class Bibliotheque(QObject):
 
         def morceau(ligne) -> dict:
             return {"chemin": ligne["chemin"], "artiste": ligne["artiste"], "annee": ligne["annee"],
-                    "genres": [genre for genre in ligne["genres"].split(SEPARATEUR_NOMS) if genre]}
+                    "genres": _genres_de(ligne["genres"])}
 
         ligne = self._base.execute(f"SELECT {colonnes} FROM presents WHERE chemin = ? AND genre = 'audio'", (chemin,)).fetchone()
         if ligne is None:
@@ -526,8 +537,7 @@ class Bibliotheque(QObject):
         origine = morceau(ligne)
         if not lignee.peut_partir(origine):
             return origine, []
-        candidats = [morceau(autre) for autre in self._base.execute(
-            f"SELECT {colonnes} FROM presents WHERE rayon = ? AND genre = 'audio' AND chemin != ?", (ligne["rayon"], chemin))]
+        candidats = [morceau(autre) for autre in self._morceaux() if autre["rayon"] == ligne["rayon"] and autre["chemin"] != chemin]
         return origine, lignee.composer(origine, candidats, set(deja), self._hasard)
 
     @Slot(str, "QVariantList", result="QVariantList")
@@ -974,6 +984,8 @@ class Bibliotheque(QObject):
             # Un flux n'a ni point de reprise ni fin : la « durée » que mpv lui donne n'est que ce qu'il a déjà reçu.
             return
         vu = duree > 0 and position >= self.part_vu * duree
+        # Le cache des morceaux suit cette note au lieu d'être jeté (voir _morceaux) : relevé avant toute écriture.
+        cache_a_jour = self._cache_morceaux is not None and self._cache_morceaux[0] == self._base.total_changes
         # Une lecture de plus, comptée une seule fois : la position est notée plusieurs fois pendant les dernières
         # secondes, mais dès la première elle est remise à zéro. Un titre très court n'est noté qu'à sa fin : pour lui,
         # c'est le temps passé depuis la dernière note qui dit qu'il s'agit bien d'une nouvelle écoute.
@@ -990,6 +1002,8 @@ class Bibliotheque(QObject):
             principale = (film["version_de"] if film else "") or chemin
             self._base.execute("UPDATE medias SET vu = 1 WHERE version_de = ? OR chemin = ?", (principale, principale))
         self._base.commit()
+        if cache_a_jour:
+            self._suivre_note_en_memoire(chemin)
         self._rafraichir_media(chemin)
         # La position est notée toutes les cinq secondes pendant une lecture : relire tout l'accueil à chaque fois
         # figeait l'image 0,6 s à 90 000 titres (audit de rapidité 0.65, B1). La carte affichée vient d'être
@@ -1307,6 +1321,7 @@ class Bibliotheque(QObject):
 
     def _appliquer_profil(self) -> None:
         """Après tout changement de profil : la vue des titres visibles est refaite, puis tout ce qui s'affiche est relu."""
+        self._oublier_morceaux()
         schema.refaire_vues(self)
         self._base.commit()
         self._recharger()
@@ -1709,6 +1724,8 @@ class Bibliotheque(QObject):
         lire les 80 000 morceaux pour un album coûtait 0,5 s (audit de rapidité 0.65, I3).
         """
         conditions, valeurs = self._conditions_filtres()
+        if not dossier and not conditions:
+            return [m for m in self._morceaux() if m["rayon"] == RAYON_MUSIQUE]
         if dossier:
             conditions += " AND replace(chemin, '/', '\\') BETWEEN ? AND ?"
             valeurs = (*valeurs, *albums.sous_le_dossier(dossier))
@@ -1752,7 +1769,40 @@ class Bibliotheque(QObject):
     # --- Stations maison (voir stations.py) ---
 
     def _morceaux(self) -> list[dict]:
-        return [dict(m) for m in self._base.execute("SELECT chemin, genres, annee, vu, lectures, lu_le FROM presents WHERE genre = 'audio'")]
+        """Tous les morceaux visibles (vue « presents »), gardés en mémoire tant que la base n'a pas changé.
+
+        Stations, fond du Guide, lignée et albums du rayon Musique les lisent : relire 80 000 morceaux coûtait 0,4 s
+        à chacun (audit de rapidité 0.65, I4). « total_changes » compte les lignes écrites par cette connexion : toute
+        écriture (une sonde, un parcours) rend la liste périmée, relue à la demande suivante, sauf la position notée
+        pendant une écoute, reportée sur place (_suivre_note_en_memoire). Les stations, qui gardent leur calcul tant
+        que la liste est la même et que l'heure n'a pas tourné, voient donc un morceau écouté au plus une heure après. Une
+        restauration (Connection.backup) et un changement de profil (vue refaite) changent ce que la vue montre sans
+        compter dans « total_changes » : ils oublient la liste eux-mêmes. Les lignes rendues sont partagées : ne pas les modifier.
+        """
+        if self._cache_morceaux is None or self._cache_morceaux[0] != self._base.total_changes:
+            curseur = self._base.execute(f"SELECT {', '.join(COLONNES_MORCEAUX)} FROM presents WHERE genre = 'audio'")
+            curseur.row_factory = None
+            self._cache_morceaux = (self._base.total_changes, [dict(zip(COLONNES_MORCEAUX, ligne)) for ligne in curseur])
+        return self._cache_morceaux[1]
+
+    def _suivre_note_en_memoire(self, chemin: str) -> None:
+        """Reporte dans le cache des morceaux la position que noterPosition vient d'écrire, sans relire les autres.
+
+        La position est notée toutes les cinq secondes pendant une écoute : sans ce report, chaque note videra le
+        cache et la lignée, demandée au changement de morceau, relirait toujours les 80 000 morceaux (0,9 s mesurée).
+        Une note ne change qu'une ligne ; celle d'un film n'est pas dans le cache et n'y entre pas.
+        """
+        cle, morceaux = self._cache_morceaux
+        ligne = self._base.execute("SELECT duree, position, vu, lu_le, lectures FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        for morceau in morceaux:
+            if morceau["chemin"] == chemin:
+                if ligne is not None:
+                    morceau.update(dict(ligne))
+                break
+        self._cache_morceaux = (self._base.total_changes, morceaux)
+
+    def _oublier_morceaux(self) -> None:
+        self._cache_morceaux = None
 
     def _stations(self) -> list[dict]:
         """Une carte par station qui a de quoi jouer, en tête du rayon Musique."""
@@ -1858,6 +1908,7 @@ class Bibliotheque(QObject):
             return f"La restauration a échoué : {erreur}"
         try:
             schema.preparer_schema(self)
+            self._oublier_morceaux()
         except sqlite3.Error as erreur:
             # La base est déjà recopiée : on le dit, et la base d'avant reste proposée dans les Réglages.
             journal.exception("Mise à niveau de la sauvegarde restaurée impossible")

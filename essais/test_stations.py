@@ -59,6 +59,12 @@ def main() -> int:
               != stations.chemins_de("genre:Jazz", tous, MAINTENANT, random.Random(2)), True)
     controler("station inconnue : liste vide", stations.chemins_de("genre:Polka", tous, MAINTENANT), [])
 
+    # Calcul gardé pour la même liste et la même heure (audit de rapidité 0.65) ; une autre liste le refait.
+    controler("même liste, même heure : calcul repris", stations._toutes(tous, MAINTENANT) is stations._toutes(tous, MAINTENANT + 60), True)
+    controler("une heure plus tard : recalculé", stations._toutes(tous, MAINTENANT) is stations._toutes(tous, MAINTENANT + 3600), False)
+    autre = list(tous) + [morceau(f"j{i}", "Jazz", 1959) for i in range(6, 9)]
+    controler("autre liste : recalculée", {s["cle"]: s["nombre"] for s in stations.composer(autre, MAINTENANT)}["genre:Jazz"], 9)
+
     print(f"{sum(RESULTATS)}/{len(RESULTATS)} contrôles réussis")
     return 0 if all(RESULTATS) else 1
 

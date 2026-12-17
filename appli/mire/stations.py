@@ -10,6 +10,7 @@ Ce module ne lit ni fichier ni base : il trie la liste de morceaux qu'on lui pas
 genres, annee, vu, lectures, lu_le), ce qui le rend testable seul. bibliotheque.py lui fournit cette liste.
 """
 
+import functools
 import random
 
 JOUR_S = 24 * 3600
@@ -47,8 +48,13 @@ AMBIANCES = (
 )
 
 
+@functools.lru_cache(maxsize=4096)
 def famille_de(genre: str) -> str:
-    """La famille de genre d'un morceau, d'après le genre inscrit dans son fichier ; vide s'il n'en dit rien de reconnu."""
+    """La famille de genre d'un morceau, d'après le genre inscrit dans son fichier ; vide s'il n'en dit rien de reconnu.
+
+    Gardée en mémoire par genre : une discothèque n'a que quelques centaines de genres écrits pour des dizaines de
+    milliers de morceaux, et chercher les mots de chaque famille dans chacun coûtait 1,6 s à 80 000 morceaux.
+    """
     genre = (genre or "").lower()
     return next((nom for nom, mots in GENRES if any(mot in genre for mot in mots)), "")
 
@@ -62,8 +68,28 @@ def _decennie(morceau: dict) -> int:
     return annee // 10 * 10 if DECENNIE_MIN <= annee <= DECENNIE_MAX + 9 else 0
 
 
+# Dernier calcul de _toutes : (liste de morceaux, heure, résultat). bibliotheque.py garde la même liste de morceaux
+# tant que la base n'a pas changé (Bibliotheque._morceaux) : ouvrir le rayon Musique, le Guide ou une station ne
+# recompose alors pas tout. La liste est comparée par identité et gardée ici : son adresse ne peut pas resservir.
+_dernier_calcul: tuple[list[dict], int, list] | None = None
+SECONDES_PAR_HEURE = 3600
+
+
 def _toutes(morceaux: list[dict], maintenant: float) -> list[tuple[str, str, str, list[dict]]]:
-    """Toutes les stations possibles, vides comprises : (clé, nom, détail, morceaux), dans l'ordre d'affichage."""
+    """Toutes les stations possibles, vides comprises : (clé, nom, détail, morceaux), dans l'ordre d'affichage.
+
+    Le résultat vaut une heure pour la même liste (seule « Perdus de vue » dépend de l'heure, à un an près).
+    """
+    global _dernier_calcul
+    heure = int(maintenant // SECONDES_PAR_HEURE)
+    if _dernier_calcul is not None and _dernier_calcul[0] is morceaux and _dernier_calcul[1] == heure:
+        return _dernier_calcul[2]
+    stations = _composer_toutes(morceaux, maintenant)
+    _dernier_calcul = (morceaux, heure, stations)
+    return stations
+
+
+def _composer_toutes(morceaux: list[dict], maintenant: float) -> list[tuple[str, str, str, list[dict]]]:
     stations = [
         ("jamais", "Jamais entendus", "Ce que vous n'avez pas encore écouté", [m for m in morceaux if not _a_ete_joue(m)]),
         ("perdus", "Perdus de vue", "Pas écoutés depuis un an",
@@ -73,12 +99,15 @@ def _toutes(morceaux: list[dict], maintenant: float) -> list[tuple[str, str, str
     ]
     par_famille: dict[str, list[dict]] = {}
     for morceau in morceaux:
-        par_famille.setdefault(famille_de(morceau.get("genres", "")), []).append(morceau)
+        par_famille.setdefault(famille_de(morceau.get("genres") or ""), []).append(morceau)
     stations += [("genre:" + nom, nom, "Par genre", par_famille.get(nom, [])) for nom, _mots in GENRES]
     stations += [("ambiance:" + nom, nom, detail, [m for famille in familles for m in par_famille.get(famille, [])])
                  for nom, detail, familles in AMBIANCES]
-    decennies = sorted({_decennie(m) for m in morceaux} - {0})
-    stations += [(f"decennie:{d}", f"Années {d}", "Par décennie", [m for m in morceaux if _decennie(m) == d]) for d in decennies]
+    # Un seul passage pour toutes les décennies (avant : un passage par décennie sur tous les morceaux).
+    par_decennie: dict[int, list[dict]] = {}
+    for morceau in morceaux:
+        par_decennie.setdefault(_decennie(morceau), []).append(morceau)
+    stations += [(f"decennie:{d}", f"Années {d}", "Par décennie", par_decennie[d]) for d in sorted(par_decennie.keys() - {0})]
     return stations
 
 
