@@ -18,6 +18,8 @@ Variables d'essai (facultatives) :
   MIRE_LIGNEE=1            avec MIRE_LIRE=1 (et MIRE_RANG=n, le titre à lire dans le rayon) : lance la lignée du morceau
   MIRE_FICHE=1             ouvre la page d'un film du rayon affiché (2 : avec « Ce n'est pas le bon film ») ; MIRE_RANG=3 choisit lequel
   MIRE_OUVERTURE=aucune    saute l'animation d'ouverture (ou « reduite » : logo fixe, « complete »)
+  MIRE_PLANTER=1           fait tomber Mire dès l'ouverture du journal, pour constater plantage.log
+  MIRE_ESSAI=1             appli compilée seulement : sans elle, les variables d'essai y sont ignorées
 """
 
 import faulthandler
@@ -41,13 +43,14 @@ EST_COMPILEE = getattr(sys, "frozen", False)
 # Dans l'appli compilée, les leviers d'essai MIRE_* n'ont pas cours : un utilisateur qui en aurait un dans son
 # environnement (copié d'un tuto, laissé par un essai) ouvrirait Mire sur une vue d'essai, sur un autre dossier de
 # données, ou la ferait quitter seule (audit 0.61, C5). Restent permis les diagnostics, qui ne changent rien à
-# l'usage, et la clé TMDB.
+# l'usage, et la clé TMDB. MIRE_ESSAI=1 les rend tous : la compilation ouvre l'appli qu'elle vient de fabriquer
+# avec MIRE_CAPTURE et MIRE_QUITTER, et n'aurait sans cela aucun moyen de l'essayer.
 LEVIERS_PERMIS_COMPILEE = {"MIRE_CHRONO", "MIRE_TRACE_FIGE", "MIRE_CLE_TMDB"}
 
 
 def ecarter_leviers_d_essai() -> None:
-    """Retire de l'environnement les variables MIRE_* d'essai quand Mire tourne compilée. Sans effet depuis les sources."""
-    if not EST_COMPILEE:
+    """Retire de l'environnement les variables MIRE_* d'essai quand Mire tourne compilée. Sans effet depuis les sources ni avec MIRE_ESSAI=1."""
+    if not EST_COMPILEE or os.environ.get("MIRE_ESSAI") == "1":
         return
     for nom in [n for n in os.environ if n.upper().startswith("MIRE_") and n.upper() not in LEVIERS_PERMIS_COMPILEE]:
         del os.environ[nom]
@@ -224,6 +227,10 @@ def main() -> int:
     # Avant tout le reste : ce qui échoue au démarrage est ce qu'on a le plus besoin de lire (voir mire/journal.py).
     dossier_journal = journal.installer(DOSSIER_DONNEES / "journal", VERSION)
     chrono("modules chargés")
+    if os.environ.get("MIRE_PLANTER") == "1":
+        # Une vraie violation d'accès, que Python ne rattrape pas : seul moyen de voir si plantage.log se remplit
+        # dans l'appli compilée. Avant toute fenêtre : le contrôle marche aussi sur une machine sans OpenGL.
+        faulthandler._sigsegv()
     # mpv ne sait dessiner dans la scène que par OpenGL : on impose ce moteur
     # à Qt Quick, qui prendrait Direct3D par défaut sous Windows.
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_UseDesktopOpenGL)

@@ -393,7 +393,7 @@ ApplicationWindow {
     function fermerAttente() {
         attente = ({})
         // Le focus était à l'écran d'attente, qui vient de disparaître : en Canapé il retourne à la page.
-        if (Jetons.canape) Qt.callLater(entrerContenu)
+        Qt.callLater(rendreFocusALaPage)
     }
     function zapperDepuisAttente(pas) {
         const numero = chaines.voisineAvecGuide(attente.chaine, pas)
@@ -423,7 +423,7 @@ ApplicationWindow {
     function fermerGuide() {
         guideOuvert = false
         // Le focus était au Guide, qui vient de disparaître : en Canapé il retourne à la page.
-        if (Jetons.canape) Qt.callLater(entrerContenu)
+        Qt.callLater(rendreFocusALaPage)
     }
     function zapperDepuisGuide(pas) {
         const numero = chaines.voisineAvecGuide(0, pas)
@@ -498,7 +498,12 @@ ApplicationWindow {
     property bool refusMontre: false
     onEnCoursChanged: { refusMontre = false; refusDeLignee = "" }
     Timer { interval: 4000; running: fenetre.refusMontre; onTriggered: fenetre.refusMontre = false }
-    function montrerLaSuite() { voletReglages.visible = false; voletSuite.ouvert = true }
+    function montrerLaSuite() {
+        // « En écoute » montre déjà la file : le volet s'ouvrirait dessous, invisible, et prendrait le focus.
+        if (enEcoute) return
+        voletReglages.visible = false
+        voletSuite.ouvert = true
+    }
     function lancerLignee() {
         // Déjà en route : le bouton rouvre le volet, il ne relance rien.
         if (ligneeEnRoute) { montrerLaSuite(); return }
@@ -559,7 +564,7 @@ ApplicationWindow {
     onChaineSuivieChanged: seances.situer(chaineSuivie.numero !== undefined ? "Chaîne " + chaineSuivie.numero + " · " + chaineSuivie.nom : "")
     function resterEncore() {
         finAffichee = false
-        if (Jetons.canape) Qt.callLater(entrerContenu)
+        Qt.callLater(rendreFocusALaPage)
     }
     function eteindre() { finAffichee = false; eteint = true }
     function rallumer() {
@@ -670,7 +675,18 @@ ApplicationWindow {
     readonly property bool profilEnfant: profil.enfant === true
     property bool quiRegardeOuvert: false
     // Un écran plein cadre est ouvert (tour de départ, choix du profil) : l'interface dessous ne prend ni focus ni Retour.
-    readonly property bool voileOuvert: departOuvert || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint || enEcoute
+    readonly property bool voileOuvert: voileSurTout || enEcoute
+    // Les mêmes sans « En écoute », qui peut rester ouvert sous l'un d'eux.
+    readonly property bool voileSurTout: departOuvert || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint
+    // Rend le focus à ce qui est vraiment à l'écran, en Canapé. Toujours appelée en différé : entre-temps un écran plein
+    // cadre (mire de fin, Guide, « Pas de signal »...) a pu s'ouvrir et prendre le focus ; le lui retirer enverrait OK
+    // à la page cachée dessous.
+    function rendreFocusALaPage() {
+        if (!Jetons.canape || videoOuverte || voileSurTout || panneLecture) return
+        if (enEcoute) enEcouteEcran.entrer()
+        else if (ficheOuverte !== "") ficheTitre.reprendreFocus()
+        else entrerContenu()
+    }
     function relireProfils() {
         profils = bibliotheque.profils()
         profil = bibliotheque.profilActif()
@@ -928,6 +944,7 @@ ApplicationWindow {
     property bool enEcoute: false
     function ouvrirEnEcoute() {
         if (!Jetons.canape || !pied.visible || videoOuverte) return false
+        if (enEcoute) return true      // Bas depuis l'écran lui-même : ne pas oublier d'où l'on venait
         focusAvantPied = fenetre.activeFocusItem
         enEcoute = true
         Qt.callLater(enEcouteEcran.entrer)
@@ -1353,7 +1370,7 @@ ApplicationWindow {
     }
 
     // ================= Lecteur vidéo : habillage par-dessus l'image =================
-    HabillageLecteur { id: habillage; hote: fenetre; parent: scene; voletReglages: voletReglages; voletSuite: voletSuite; ficheTitre: ficheTitre }
+    HabillageLecteur { id: habillage; hote: fenetre; parent: scene; voletReglages: voletReglages; voletSuite: voletSuite }
 
     // Volet « À suivre » : la file, à droite de l'image comme le volet Image et son (l'un ferme l'autre).
     VoletSuite { id: voletSuite; hote: fenetre; lecteurHabille: habillage; couche: scene; barreClaire: pied }
@@ -1526,7 +1543,7 @@ ApplicationWindow {
         // et sans lui plus aucune flèche ne répondrait. (Pendant une vidéo, les raccourcis du lecteur suffisent.)
         onVisibleChanged: {
             if (visible) boutonReessayer.forceActiveFocus()
-            else if (Jetons.canape && !fenetre.videoOuverte) Qt.callLater(fenetre.entrerContenu)
+            else Qt.callLater(fenetre.rendreFocusALaPage)
         }
         function toucheRetour(event) { return event.key === Qt.Key_Escape || event.key === Qt.Key_Back || event.key === Qt.Key_Backspace }
         // La mire couvre la page : un clic à côté du cartouche ne doit pas atteindre ce qui est dessous.

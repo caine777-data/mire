@@ -194,12 +194,23 @@ jobs:
       - name: Essai de lancement
         continue-on-error: true
         run: |
-          $env:MIRE_QUITTER = "1"; $env:MIRE_OUVERTURE = "aucune"
+          $env:MIRE_ESSAI = "1"; $env:MIRE_QUITTER = "1"; $env:MIRE_OUVERTURE = "aucune"
           $env:MIRE_CAPTURE = "$env:RUNNER_TEMP\capture.png"; $env:MIRE_DONNEES = "$env:RUNNER_TEMP\donnees"
           $appli = Start-Process dist\Mire\Mire.exe -PassThru -RedirectStandardError "$env:RUNNER_TEMP\mire.err"
           if (-not $appli.WaitForExit(120000)) { $appli.Kill(); Write-Warning "Mire ne s'est pas fermée seule en deux minutes." }
           Get-Content "$env:RUNNER_TEMP\mire.err" -ErrorAction SilentlyContinue | Select-Object -First 30
           if (-not (Test-Path $env:MIRE_CAPTURE)) { Write-Warning "Pas de capture : l'appli ne s'est pas ouverte."; exit 1 }
+
+      # Un plantage dur laisse-t-il une trace chez l'utilisateur ? On en provoque un vrai : plantage.log doit se remplir.
+      # Bloquant, à la différence de l'essai précédent : il n'a pas besoin de carte graphique.
+      - name: Essai du journal de plantage
+        run: |
+          $env:MIRE_ESSAI = "1"; $env:MIRE_PLANTER = "1"; $env:MIRE_DONNEES = "$env:RUNNER_TEMP\donnees_plantage"
+          $appli = Start-Process dist\Mire\Mire.exe -PassThru
+          if (-not $appli.WaitForExit(60000)) { $appli.Kill(); Write-Error "Mire n'est pas tombée avec MIRE_PLANTER=1."; exit 1 }
+          $trace = "$env:MIRE_DONNEES\journal\plantage.log"
+          if (-not (Test-Path $trace) -or (Get-Item $trace).Length -eq 0) { Write-Error "Plantage provoqué, mais plantage.log est vide ou absent."; exit 1 }
+          Get-Content $trace | Select-Object -First 15
 
       - name: Installer Inno Setup
         run: choco install innosetup -y --no-progress
@@ -389,7 +400,7 @@ jobs:
           # En français, comme chez l'utilisateur : mpv refuse de démarrer si les nombres s'écrivent avec une virgule,
           # et la machine de compilation, réglée en anglais, ne le montrerait pas.
           sudo locale-gen fr_FR.UTF-8 > /dev/null
-          LANG=fr_FR.UTF-8 LC_ALL=fr_FR.UTF-8 MIRE_QUITTER=1 MIRE_OUVERTURE=aucune MIRE_CAPTURE="$RUNNER_TEMP/capture.png" MIRE_DONNEES="$RUNNER_TEMP/donnees" \
+          LANG=fr_FR.UTF-8 LC_ALL=fr_FR.UTF-8 MIRE_ESSAI=1 MIRE_QUITTER=1 MIRE_OUVERTURE=aucune MIRE_CAPTURE="$RUNNER_TEMP/capture.png" MIRE_DONNEES="$RUNNER_TEMP/donnees" \
             timeout 120 xvfb-run -a -s "-screen 0 1440x900x24" dist/Mire/Mire
           test -s "$RUNNER_TEMP/capture.png"
 
@@ -508,7 +519,7 @@ jobs:
       - name: Essai de lancement
         continue-on-error: true
         run: |
-          LANG=fr_FR.UTF-8 LC_ALL=fr_FR.UTF-8 MIRE_QUITTER=1 MIRE_OUVERTURE=aucune MIRE_CAPTURE="$RUNNER_TEMP/capture.png" MIRE_DONNEES="$RUNNER_TEMP/donnees" \
+          LANG=fr_FR.UTF-8 LC_ALL=fr_FR.UTF-8 MIRE_ESSAI=1 MIRE_QUITTER=1 MIRE_OUVERTURE=aucune MIRE_CAPTURE="$RUNNER_TEMP/capture.png" MIRE_DONNEES="$RUNNER_TEMP/donnees" \
             dist/Mire.app/Contents/MacOS/Mire &
           appli=$!
           for _ in $(seq 60); do

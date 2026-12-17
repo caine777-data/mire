@@ -39,37 +39,39 @@ Item {
         onActivated: hote.choixFinOuvert ? hote.choixFinOuvert = false
                    : hote.visibility === Window.FullScreen ? hote.basculerPleinEcran() : hote.arreterLecture() }
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: !hote.aideOuverte && !hote.panneLecture && (hote.videoOuverte && Jetons.canape); onActivated: hote.retourLecteur() }
-    Shortcut { sequence: "Left"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !voletImage.visible; onActivated: hote.focusBarre(-1) }
-    Shortcut { sequence: "Right"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !voletImage.visible; onActivated: hote.focusBarre(1) }
-    Shortcut { sequence: "Up"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !voletImage.visible; onActivated: hote.prendreBarre(lecteurHabille.retour) }
-    Shortcut { sequence: "Down"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !voletImage.visible; onActivated: hote.prendreBarre(null) }
+    Shortcut { sequence: "Left"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !voletImage.visible; onActivated: hote.focusBarre(-1) }
+    Shortcut { sequence: "Right"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !voletImage.visible; onActivated: hote.focusBarre(1) }
+    Shortcut { sequence: "Up"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !voletImage.visible; onActivated: hote.prendreBarre(lecteurHabille.retour) }
+    Shortcut { sequence: "Down"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !voletImage.visible; onActivated: hote.prendreBarre(null) }
     // Barre rangée, hors chaîne (où haut et bas zappent) : haut ou bas l'appellent, Entrée met en pause ou relance.
     Shortcut { sequences: ["Up", "Down"]; enabled: !hote.panneLecture && hote.videoOuverte && Jetons.canape && !hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.enChaine && !voletImage.visible; onActivated: hote.prendreBarre(null) }
     Shortcut { sequences: ["Return", "Enter"]; enabled: !hote.panneLecture && hote.videoOuverte && Jetons.canape && !hote.telecommandeSurBarre && !hote.dansGenerique && !voletImage.visible && hote.episodePropose === ""
         onActivated: { lecteur.basculerPause(); lecteurHabille.montrer() } }
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: hote.suiteSurPage && !hote.aideOuverte && !hote.voileOuvert && !champRecherche.activeFocus
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: hote.suiteSurPage && !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !champRecherche.activeFocus
         onActivated: hote.fermerSuiteSurPage() }
     // « Fichiers à vérifier » : Échap (et Retour arrière en Canapé) rend la page des réglages.
     Shortcut { sequences: Jetons.canape ? ["Escape", "Backspace"] : ["Escape"]
-        enabled: reglagesPage.visible && reglagesPage.aVerifierOuvert && !hote.suiteSurPage && !hote.aideOuverte && !hote.voileOuvert
+        enabled: reglagesPage.visible && reglagesPage.aVerifierOuvert && !hote.suiteSurPage && !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture
         onActivated: reglagesPage.aVerifierOuvert = false }
-    Shortcut { sequence: "Escape"; enabled: !hote.aideOuverte && !hote.suiteSurPage && (!hote.videoOuverte && hote.ficheOuverte !== ""); onActivated: hote.fermerFiche() }
-    Shortcut { sequence: "Backspace"; enabled: !hote.aideOuverte && !hote.suiteSurPage && (Jetons.canape && !hote.videoOuverte && hote.ficheOuverte !== ""); onActivated: hote.fermerFiche() }
-    Shortcut { sequence: "Backspace"; enabled: !hote.aideOuverte && !hote.suiteSurPage && (Jetons.canape && !hote.videoOuverte && hote.ficheOuverte === "" && hote.sansFicheOuverte)
+    Shortcut { sequence: "Escape"; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && (!hote.videoOuverte && hote.ficheOuverte !== ""); onActivated: hote.fermerFiche() }
+    Shortcut { sequence: "Backspace"; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && (Jetons.canape && !hote.videoOuverte && hote.ficheOuverte !== ""); onActivated: hote.fermerFiche() }
+    Shortcut { sequence: "Backspace"; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && (Jetons.canape && !hote.videoOuverte && hote.ficheOuverte === "" && hote.sansFicheOuverte)
         onActivated: { hote.sansFicheOuverte = false; Qt.callLater(hote.entrerContenu) } }
     // Touche Menu (ou M) : le menu de la carte qui a le focus, pour l'ajouter à une playlist sans souris.
-    Shortcut { sequences: ["Menu", "M"]; enabled: Jetons.canape && rayonPage.grille.activeFocus && rayonPage.grille.currentItem !== null
+    // Une série, une saga, un album ou une station n'est pas un titre : rien de ce menu ne s'y applique.
+    Shortcut { sequences: ["Menu", "M"]; enabled: Jetons.canape && !hote.voileOuvert && rayonPage.grille.activeFocus && !rayonPage.grille.enTeteAFocus
+                   && rayonPage.grille.currentItem !== null && !/^(serie|saga|album|station):/.test(rayonPage.grille.currentItem.model.chemin)
         onActivated: { menuDeCarte.chemin = rayonPage.grille.currentItem.model.chemin; menuDeCarte.popup(rayonPage.grille.currentItem, Jetons.u, Jetons.u) } }
     // Télécommande : Retour remonte d'un cran dans la bibliothèque (voir retour()). Un champ de saisie garde son Retour arrière.
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && !(reglagesPage.visible && reglagesPage.aVerifierOuvert) && (Jetons.canape && !hote.videoOuverte && hote.ficheOuverte === "" && !hote.sansFicheOuverte && !champRecherche.activeFocus && !etiquettesVolet.visible && !playlistsPage.menuRegle.visible); onActivated: hote.remonter() }
     // Un menu ouvert se referme à Retour, comme à Échap.
     Shortcut { sequence: "Backspace"; enabled: !hote.aideOuverte && (Jetons.canape && playlistsPage.menuRegle.visible); onActivated: playlistsPage.menuRegle.close() }
-    Shortcut { sequence: "Escape"; enabled: !hote.aideOuverte && !hote.suiteSurPage && (!hote.videoOuverte && hote.sansFicheOuverte); onActivated: hote.sansFicheOuverte = false }
+    Shortcut { sequence: "Escape"; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && (!hote.videoOuverte && hote.sansFicheOuverte); onActivated: hote.sansFicheOuverte = false }
     // Au bureau, Échap referme la page d'une saga et rend le rayon (en Canapé, c'est « remonter » qui s'en charge).
-    Shortcut { sequence: "Escape"; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.suiteSurPage && !Jetons.canape && !hote.videoOuverte && hote.sagaOuverte !== 0
+    Shortcut { sequence: "Escape"; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && !Jetons.canape && !hote.videoOuverte && hote.sagaOuverte !== 0
                    && hote.ficheOuverte === "" && !hote.sansFicheOuverte && !champRecherche.activeFocus && !etiquettesVolet.visible; onActivated: hote.fermerSaga() }
     // De même pour un album ouvert.
-    Shortcut { sequence: "Escape"; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.suiteSurPage && !Jetons.canape && !hote.videoOuverte && hote.albumOuvert !== ""
+    Shortcut { sequence: "Escape"; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && !Jetons.canape && !hote.videoOuverte && hote.albumOuvert !== ""
                    && !champRecherche.activeFocus && !etiquettesVolet.visible; onActivated: hote.fermerAlbum() }
     // Volet ouvert, les flèches gardent leur rôle habituel : on doit pouvoir parcourir ses réglages.
     Shortcut { sequence: "Up"; enabled: hote.videoOuverte && hote.enChaine && !voletImage.visible && !hote.telecommandeSurBarre; onActivated: hote.zapper(1) }

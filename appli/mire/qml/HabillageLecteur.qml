@@ -11,7 +11,6 @@ Item {
     required property var hote
     required property var voletReglages   // volet Image et son : un volet ouvert empêche l'effacement de l'habillage
     required property var voletSuite      // volet « À suivre »
-    required property var ficheTitre      // à la fin de la lecture, la télécommande y reprend le focus
     property alias retour: retour
     property alias commandesGauche: commandesGauche
     property alias boutonLecture: boutonLecture
@@ -32,7 +31,7 @@ Item {
     onVisibleChanged: {
         barreEnMain = false
         // Lecture finie ou arrêtée : le focus retourne à la bibliothèque, sinon plus aucune flèche ne répond.
-        if (!visible && Jetons.canape) Qt.callLater(hote.ficheOuverte === "" ? hote.entrerContenu : ficheTitre.reprendreFocus)
+        if (!visible) Qt.callLater(hote.rendreFocusALaPage)
     }
     function montrer() { montre = true; cacher.restart(); veillePause.restart() }
     // L'habillage s'efface après trois secondes sans geste, pour laisser l'image seule.

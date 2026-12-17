@@ -1885,3 +1885,22 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - NON VÉRIFIÉ : un jour sans film du soir après 18 h (la place gardée se referme, la page remonte d'un cran) ; la base verrouillée
   pendant la lecture du fil (repli : composition sur place à la demande suivante, seulement lu) ; la lignée à l'écran sur la grande
   base (pas de vrais fichiers, seul le banc la mesure) ; un vrai NAS ; Mac.
+
+## 0.65.14 (2026-12-17) : fin de l'audit développeur 0.61, plantage provoqué, télécommande
+
+- **Contrôle de clôture** : chaque constat de `etudes/AUDIT_DEVELOPPEUR_0.61.md` (B1, I1 à I7, C1 à C6) relu dans le code : corrigé. Puis relecture
+  de tout ce qui a changé de la 0.61.0 à la 0.65.13 (deux sous-agents, un pour le QML, un pour le Python) : 18 défauts, corrigés en 0.65.14 et 0.65.15.
+- **Régression de la 0.61.1** : l'appli compilée ignorant toute variable `MIRE_*`, l'essai de lancement de la compilation ne pouvait plus ni capturer ni quitter
+  (il passait sur Mac et Linux, c'était le seul contrôle de Mire sur Mac ; sous Windows il échoue depuis toujours, faute d'OpenGL). `MIRE_ESSAI=1` rend ces variables.
+- **D-I7** : `MIRE_PLANTER=1` (avec `MIRE_ESSAI=1` dans l'appli compilée) provoque une violation d'accès juste après l'ouverture du journal. Nouvelle étape
+  « Essai du journal de plantage » dans `build-windows`, **bloquante** : `plantage.log` doit se remplir. Essai `essais/test_leviers.py` (appli compilée simulée par `sys.frozen`).
+- **Focus en Canapé** : `Principal.rendreFocusALaPage()` est la seule façon de rendre le focus en différé après la fermeture d'un écran ; elle ne fait rien si un
+  écran plein cadre ou « Pas de signal » est ouvert, et vise « En écoute » ou la page d'un film s'ils sont là. Avant : OK sur la mire de fin relançait le film
+  caché dessous, OK dans le Guide ouvert pendant une vidéo ouvrait une fiche, « Réessayer » dans « En écoute » perdait la télécommande.
+- `voileSurTout` = `voileOuvert` sans « En écoute ». **Tout raccourci Échap ou Retour de `Raccourcis.qml` teste `!voileOuvert && !panneLecture`** : deux Shortcut actifs sur la même
+  touche s'annulent, et plus rien ne répond.
+- « Dans la lignée » depuis « En écoute » n'ouvre plus le volet « À suivre » dessous (la file y est déjà). Carton de fin d'épisode : ses flèches marchent même si la barre était en main.
+  Touche Menu ou M sans effet sur une série, une saga, un album ou une station.
+- Outil `essais/rejouer_touches.py` : rejoue des touches sans fenêtre visible (raccourcis compris) et écrit où est le focus après chacune.
+- Vérifié : neuf scénarios de télécommande rejoués avec cet outil (fin de film, Guide pendant une vidéo, lignée, fiche et panne sous « En écoute », carton).
+- NON vérifié : une vraie fin de vidéo, une vraie panne de radio, une vraie télécommande ; l'étape de plantage et l'essai de lancement dans une vraie compilation.
