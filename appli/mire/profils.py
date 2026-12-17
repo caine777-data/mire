@@ -20,6 +20,8 @@ import secrets
 import sqlite3
 import time
 
+from mire import vus
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS profils (
     id INTEGER PRIMARY KEY, nom TEXT NOT NULL, enfant INTEGER NOT NULL DEFAULT 0,
@@ -92,6 +94,8 @@ def creer(base: sqlite3.Connection, nom: str) -> int:
     if nombre >= PROFILS_MAX:
         raise ErreurProfil(f"Mire garde {PROFILS_MAX} profils au plus.")
     identifiant = base.execute("INSERT INTO profils (nom, actif) VALUES (?, ?)", (nom, int(nombre == 0))).lastrowid
+    if nombre == 0:
+        vus.changer_de_profil(base, vus.SANS_PROFIL, identifiant)
     base.commit()
     return identifiant
 
@@ -116,6 +120,9 @@ def retirer(base: sqlite3.Connection, identifiant: int) -> None:
         return
     if profil["actif"] and base.execute("SELECT COUNT(*) FROM profils").fetchone()[0] > 1:
         raise ErreurProfil("Ce profil est en cours d'utilisation : changez de profil avant de le retirer.")
+    if profil["actif"]:
+        vus.changer_de_profil(base, identifiant, vus.SANS_PROFIL)
+    base.execute("DELETE FROM dates_vu WHERE profil = ?", (identifiant,))
     base.execute("DELETE FROM suivis WHERE profil = ?", (identifiant,))
     base.execute("DELETE FROM profils WHERE id = ?", (identifiant,))
     base.commit()
@@ -150,6 +157,7 @@ def basculer(base: sqlite3.Connection, identifiant: int, seance_en_cours: dict) 
 def suivre_deplacement(base: sqlite3.Connection, ancien_chemin: str, nouveau_chemin: str) -> None:
     """Un fichier a changé de place : les reprises des profils au repos le suivent. Ne valide pas : l'appelant le fait."""
     base.execute("UPDATE OR REPLACE suivis SET chemin = ? WHERE chemin = ?", (nouveau_chemin, ancien_chemin))
+    vus.suivre_deplacement(base, ancien_chemin, nouveau_chemin)
 
 
 # --- Code parental : il garde la sortie d'un profil enfant et la page des profils ---

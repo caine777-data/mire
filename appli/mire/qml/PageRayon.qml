@@ -154,6 +154,7 @@ Item {
             function onDataChanged() { hote.sagaDecrite = bibliotheque.ficheSaga(hote.sagaOuverte) }
             function onNombreChanged() { hote.sagaDecrite = bibliotheque.ficheSaga(hote.sagaOuverte) }
         }
+        Connections { target: bibliotheque; function onMarquageChanged() { if (hote.sagaOuverte !== 0) hote.sagaDecrite = bibliotheque.ficheSaga(hote.sagaOuverte) } }
         // En tête des épisodes d'une série : sa jaquette, ses genres et son résumé. Défile avec la grille.
         header: Item {
             readonly property var serie: hote.serieDecrite
@@ -162,6 +163,7 @@ Item {
             readonly property int etatTrouvee: 1
             readonly property int etatChoisie: 3
             property alias boutonAutreSerie: boutonAutreSerie      // atteint depuis la grille et le bouton « Toutes les séries »
+            property alias boutonVuSerie: boutonVuSerie            // atteint quand la série n'a pas de bouton de fiche
             property alias boutonLireSaga: boutonLireSaga          // de même, dans la page d'une saga
             readonly property var saga: hote.sagaDecrite
             readonly property bool enSaga: hote.sagaOuverte !== 0 && !!saga.films
@@ -197,15 +199,25 @@ Item {
                         enTete.saga.debut > 0 ? (enTete.saga.fin > enTete.saga.debut ? enTete.saga.debut + " à " + enTete.saga.fin : String(enTete.saga.debut)) : "",
                         enTete.saga.vus > 1 ? enTete.saga.vus + " vus" : enTete.saga.vus === 1 ? "1 vu" : ""].filter(Boolean).join(" · ") : ""
                 }
+                Row {
+                spacing: 0.6 * Jetons.u
                 Bouton {
                     id: boutonLireSaga
-                    Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, haut: boutonDossier, bas: hote.entrerContenu })
+                    Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, droite: boutonVuSaga, haut: boutonDossier, bas: hote.entrerContenu })
                     principal: true
                     encre: hote.rayonCourant.encre; surEncre: hote.rayonCourant.surEncre
-                    largeurMax: parent.width
+                    largeurMax: enTeteSaga.width - boutonVuSaga.width - 0.6 * Jetons.u
                     // Tout vu : on repart du premier. Sinon le premier film pas encore vu.
                     texte: !enTete.enSaga ? "" : (enTete.saga.vus === enTete.saga.films ? "Revoir · " : enTete.saga.commencee ? "Lire la suite · " : "Lire · ") + enTete.saga.titreSuivant
                     onClique: hote.lireSaga()
+                }
+                Bouton {
+                    id: boutonVuSaga
+                    readonly property bool toutVu: enTete.enSaga && enTete.saga.vus === enTete.saga.films
+                    Keys.onPressed: event => hote.toucheVoisins(event, { gauche: boutonLireSaga, haut: boutonDossier, bas: hote.entrerContenu })
+                    texte: toutVu ? "Tout remettre à voir" : "Tout marquer comme vu"
+                    onClique: hote.basculerVu("saga:" + hote.sagaOuverte, !toutVu)
+                }
                 }
             }
             Row {
@@ -238,6 +250,19 @@ Item {
                         maximumLineCount: Jetons.canape ? 4 : 7
                         lineHeight: 1.45
                     }
+                    Bouton {
+                        id: boutonVuSerie
+                        property var etat: ({ nombre: 0, vus: 0 })
+                        function relire() { etat = hote.serieOuverte !== "" ? bibliotheque.etatVu("serie:" + hote.serieOuverte) : ({ nombre: 0, vus: 0 }) }
+                        readonly property bool toutVu: etat.vus === etat.nombre
+                        Component.onCompleted: relire()
+                        Connections { target: hote; function onSerieOuverteChanged() { boutonVuSerie.relire() } function onVideoOuverteChanged() { boutonVuSerie.relire() } }
+                        Connections { target: bibliotheque; function onMarquageChanged() { boutonVuSerie.relire() } }
+                        visible: etat.nombre > 0
+                        Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, haut: boutonDossier, bas: [boutonAutreSerie, hote.entrerContenu] })
+                        texte: toutVu ? "Tout remettre à voir" : "Tout marquer comme vu"
+                        onClique: hote.basculerVu("serie:" + hote.serieOuverte, !toutVu)
+                    }
                     // --- Fiche en ligne : d'où elle vient, et de quoi la corriger (« Ce n'est pas la bonne série ») ---
                     Flow {
                         visible: enTete.enLigne
@@ -253,7 +278,7 @@ Item {
                         }
                         Bouton {
                             id: boutonAutreSerie
-                            Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, haut: boutonDossier, bas: hote.entrerContenu })
+                            Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, haut: [boutonVuSerie, boutonDossier], bas: hote.entrerContenu })
                             visible: !choixSerie.visible && enTete.serie.ficheEtat !== enTete.etatACherche
                             texte: enTete.aUneFiche ? "Ce n'est pas la bonne série" : "Chercher une fiche"
                             onClique: { choixSerie.visible = true; choixSerie.ouvrir(hote.serieOuverte) }
@@ -313,8 +338,8 @@ Item {
                 montrerEncre: hote.vue === "recherche"
                 enFocus: case_.GridView.isCurrentItem && grille.activeFocus && !grille.enTeteAFocus
                 onOuvrir: hote.ouvrirCarte(chemin, case_.index)
-                // Une saga n'est pas un titre : elle ne va ni dans une playlist ni sous une étiquette.
-                onMenu: if (!chemin.startsWith("saga:") && !chemin.startsWith("album:")) { menuDeCarte.chemin = chemin; menuDeCarte.popup() }
+                // Le menu d'une série ou d'une saga n'a que ses lignes « vu » : ce n'est pas un titre.
+                onMenu: if (!chemin.startsWith("album:")) { menuDeCarte.chemin = chemin; menuDeCarte.popup() }
             }
         }
         Keys.onReturnPressed: if (currentItem) hote.ouvrirCarte(currentItem.model.chemin, currentIndex)

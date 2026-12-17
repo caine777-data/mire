@@ -99,6 +99,7 @@ FocusScope {
             BoutonPicto { picto: "precedent"; texte: "Précédent"; cote: 3.2 * Jetons.u; visible: !ecoute.radio && ecoute.hote.file.length > 1; onClique: ecoute.hote.precedent() }
             BoutonPicto { id: boutonLecture; picto: lecteur.enPause ? "lecture" : "pause"; texte: lecteur.enPause ? "Lecture" : "Pause"; principal: true
                 cote: 3.2 * Jetons.u; onClique: lecteur.basculerPause() }
+            ReglageVolume { cote: 3.2 * Jetons.u }
             BoutonPicto { picto: "suivant"; texte: "Suivant"; cote: 3.2 * Jetons.u; visible: !ecoute.radio && ecoute.hote.file.length > 1; onClique: ecoute.hote.suivant() }
             BoutonPicto {
                 picto: "lignee"; texte: ecoute.hote.refusMontre ? ecoute.hote.refusDeLignee : "Dans la lignée"; cote: 3.2 * Jetons.u
@@ -179,8 +180,7 @@ FocusScope {
     Texte {
         x: hote.marge; anchors { bottom: parent.bottom; bottomMargin: hote.margeV }
         color: Jetons.texte2; taille: 0.95 * Jetons.u
-        // Une radio n'a que Pause : pas de commandes à parcourir.
-        text: ecoute.radio ? "OK : pause · Retour : revenir à la page"
+        text: ecoute.radio ? "OK : choisir · Gauche, Droite : commandes · Retour : revenir à la page"
                            : "OK : choisir · Gauche, Droite : commandes" + (file.count > 0 ? " · Haut : la file" : "") + " · Retour : revenir à la page"
     }
 }

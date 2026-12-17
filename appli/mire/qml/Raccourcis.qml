@@ -61,9 +61,9 @@ Item {
     Shortcut { sequence: "Backspace"; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && (Jetons.canape && !hote.videoOuverte && hote.ficheOuverte === "" && hote.sansFicheOuverte)
         onActivated: { hote.sansFicheOuverte = false; Qt.callLater(hote.entrerContenu) } }
     // Touche Menu (ou M) : le menu de la carte qui a le focus, pour l'ajouter à une playlist sans souris.
-    // Une série, une saga, un album ou une station n'est pas un titre : rien de ce menu ne s'y applique.
+    // Un album ou une station n'est pas un titre : rien de ce menu ne s'y applique.
     Shortcut { sequences: ["Menu", "M"]; enabled: Jetons.canape && !hote.voileOuvert && rayonPage.grille.activeFocus && !rayonPage.grille.enTeteAFocus
-                   && rayonPage.grille.currentItem !== null && !/^(serie|saga|album|station):/.test(rayonPage.grille.currentItem.model.chemin)
+                   && rayonPage.grille.currentItem !== null && !/^(album|station):/.test(rayonPage.grille.currentItem.model.chemin)
         onActivated: { menuDeCarte.chemin = rayonPage.grille.currentItem.model.chemin; menuDeCarte.popup(rayonPage.grille.currentItem, Jetons.u, Jetons.u) } }
     // Télécommande : Retour remonte d'un cran dans la bibliothèque (voir retour()). Un champ de saisie garde son Retour arrière.
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && !(reglagesPage.visible && reglagesPage.aVerifierOuvert) && (Jetons.canape && !hote.videoOuverte && hote.ficheOuverte === "" && !hote.sansFicheOuverte && !champRecherche.activeFocus && !etiquettesVolet.visible && !playlistsPage.menuRegle.visible); onActivated: hote.remonter() }
@@ -85,5 +85,9 @@ Item {
     Shortcut { sequence: "Down"; enabled: hote.videoOuverte && hote.enChaine && !voletImage.visible && !hote.telecommandeSurBarre; onActivated: hote.zapper(-1) }
     // Entrée (OK de la télécommande) passe le générique tant que le bouton est à l'écran.
     Shortcut { sequences: ["Return", "Enter"]; enabled: hote.dansGenerique && !voletImage.visible && !hote.telecommandeSurBarre; onActivated: hote.passerGenerique() }
+    // Volume. Dans la colonne de gauche, Ctrl+Haut et Ctrl+Bas gardent leur rôle : déplacer l'entrée (voir Rail.qml).
+    Shortcut { sequence: "Ctrl+Up"; enabled: lecteur.chemin !== "" && !hote.railEnMain; onActivated: hote.changerVolume(1) }
+    Shortcut { sequence: "Ctrl+Down"; enabled: lecteur.chemin !== "" && !hote.railEnMain; onActivated: hote.changerVolume(-1) }
+    Shortcut { sequence: "Ctrl+M"; enabled: lecteur.chemin !== ""; autoRepeat: false; onActivated: hote.couperSon() }
     Shortcut { sequence: "F11"; onActivated: hote.basculerPleinEcran() }
 }

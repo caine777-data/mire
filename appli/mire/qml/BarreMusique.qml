@@ -37,7 +37,7 @@ Rectangle {
         readonly property real ecart: 1.2 * Jetons.u
         // Place laissée aux boutons entre le titre (au moins 12 u) et la durée ; s'ils n'y tiennent pas, seconde ligne
         // (audit designer 0.61, B1 : centrés sur toute la barre, ils recouvraient titre et durée en Canapé).
-        readonly property real placeBoutons: width - origineEnCours.width - 0.8 * Jetons.u - 12 * Jetons.u - dureePied.implicitWidth - 2 * ecart
+        readonly property real placeBoutons: width - origineEnCours.width - 0.8 * Jetons.u - 12 * Jetons.u - dureePied.implicitWidth - 2 * ecart - (volumePied.visible ? volumePied.width + ecart : 0)
         readonly property bool serre: boutonsPied.implicitWidth > placeBoutons
         height: serre ? 2 * hauteurLigne : hauteurLigne
         // Pastille à l'encre du rayon de ce qui joue.
@@ -91,9 +91,39 @@ Rectangle {
                 onClique: volet.ouvert = !volet.ouvert
             }
         }
+        // Réglette du volume, toujours dépliée. À la télécommande, on la trouve dans « En écoute » : ici, les flèches
+        // gauche et droite passent d'un bouton à l'autre et ne pourraient pas la régler.
+        Row {
+            id: volumePied
+            visible: !Jetons.canape
+            width: visible ? implicitWidth : 0
+            anchors.right: parent.right
+            y: (piedContenu.hauteurLigne - height) / 2
+            spacing: 0.7 * Jetons.u
+            Picto {
+                anchors.verticalCenter: parent.verticalCenter
+                nom: lecteur.muet ? "muet" : "son"; width: 1.5 * Jetons.u; couleur: Jetons.fond
+                Accessible.role: Accessible.Button
+                Accessible.name: lecteur.muet ? "Remettre le son" : "Couper le son"
+                Accessible.onPressAction: lecteur.basculerMuet()
+                MouseArea { anchors { fill: parent; margins: -0.5 * Jetons.u } cursorShape: Qt.PointingHandCursor; onClicked: lecteur.basculerMuet() }
+            }
+            Fil {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 6.5 * Jetons.u
+                clair: true
+                opacity: lecteur.muet ? 0.45 : 1
+                part: lecteur.volume / 100
+                tirable: true
+                Accessible.name: "Volume"
+                Accessible.description: lecteur.volume + " pour cent"
+                onChercher: part => { if (lecteur.muet) lecteur.basculerMuet(); lecteur.reglerVolume(Math.round(part * 100)) }
+                WheelHandler { onWheel: molette => lecteur.changerVolume(molette.angleDelta.y > 0 ? hote.pasVolume : -hote.pasVolume) }
+            }
+        }
         Texte {
             id: dureePied
-            anchors.right: parent.right
+            anchors { right: volumePied.left; rightMargin: volumePied.visible ? piedContenu.ecart : 0 }
             y: (piedContenu.hauteurLigne - height) / 2
             color: Jetons.fond
             font.features: ({ "tnum": 1 })

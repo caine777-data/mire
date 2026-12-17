@@ -5,6 +5,7 @@ Item {
     id: fil
     property real part: 0            // entre 0 et 1
     property bool clair: false       // vrai sur la barre blanche du bas
+    property bool tirable: false     // vrai pour un volume : le réglage suit la souris. Sur un film, chaque pas rechargerait l'image
     signal chercher(real part)
     implicitHeight: 1.2 * Jetons.u
     // Pour les lecteurs d'écran : un curseur, dont la valeur est la part du titre déjà lue.
@@ -27,6 +28,8 @@ Item {
         anchors.fill: parent
         anchors.margins: -0.5 * Jetons.u
         cursorShape: Qt.PointingHandCursor
-        onClicked: mouse => fil.chercher(Math.max(0, Math.min(1, (mouse.x - 0.5 * Jetons.u) / fil.width)))
+        function aller(x) { fil.chercher(Math.max(0, Math.min(1, (x - 0.5 * Jetons.u) / fil.width))) }
+        onClicked: mouse => aller(mouse.x)
+        onPositionChanged: mouse => { if (fil.tirable) aller(mouse.x) }
     }
 }

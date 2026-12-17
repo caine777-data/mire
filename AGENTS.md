@@ -1946,3 +1946,23 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - `test_accueil` échouait une fois sur huit à l'arrêt de Python (fil des sondes) : il sort par `os._exit`, 25 réussites de suite.
 - Vérifié : 41 essais (`test_constats` a échoué une fois dans la série complète, poste chargé, puis 13 réussites seul : à surveiller) ; à l'écran, panneau (choix, Retour, reprise de la barre), accueil en Canapé, carton de fin, Réglages, playlist d'un profil enfant ;
   arbre relevé par UI Automation sur l'accueil. NON vérifié : Narrateur à l'oreille, vraie télécommande.
+
+## 0.66.0 (2026-12-17) : volume, vu / à voir, playlists (audit designer 0.65, B1 à B3, maquettes validées)
+
+- **Volume (B1)** : `ReglageVolume.qml` (haut-parleur et réglette verticale) dans la barre du film et dans « En écoute » ; haut et bas règlent, OK coupe,
+  Retour referme, pas de 5. `RepereVolume.qml` en haut à droite de l'image (molette, Ctrl+↑ ↓, Ctrl+M) ; « Son coupé » reste affiché. Réglette
+  horizontale dans `BarreMusique`, en Bureau. La piste son a son propre dessin (`Picto` `langue`). `Principal.changerVolume` et `couperSon`.
+  Ctrl+↑ ↓ garde son rôle (déplacer l'entrée) quand la colonne de gauche a le focus : `Principal.railEnMain`.
+- **Vu / à voir (B2)** : `bibliotheque.marquerVu(cible, vu)`, `etatVu(cible)`, `annulerMarquage()`, signal `marquageChanged`. Cible : un chemin, `serie:` ou
+  `saga:`. Depuis l'interface, passer par `Principal.basculerVu` : il porte l'annulation par le geste inverse. Bandeau `BandeauMarquage.qml`, 6 s.
+  `vus.py`, table `dates_vu` (pas de colonne en plus : une Mire plus ancienne ouvre encore la base). À la synchronisation, le dernier geste l'emporte.
+- **Playlists (B3)** : renommer et supprimer (deux appuis en 6 s) dans `PagePlaylists`, nom demandé à la création (`NomPlaylist.qml`), table
+  `playlists_retirees` pour qu'un autre poste ne fasse pas revenir une playlist supprimée. Contrôle du nom : `bibliotheque.refusDuNom`.
+- **Piège, `Menu` de Qt** : une ligne `visible: false` garde sa place aux flèches. `activeFocusOnTab: visible` la fait sauter (`menuCarte`).
+- Outils : `MIRE_GESTES` et `rejouer_touches.py` acceptent `Ctrl+Up` ; `essais/test_vus.py` (30 contrôles).
+- **Écarts avec les maquettes** : pas de bouton pour une saison entière (il viendra avec la page d'une série par saisons) ; en Canapé, le volume de la
+  musique se règle dans « En écoute », pas dans la barre du bas ; en Canapé, le bandeau ne prend pas le focus, le geste inverse annule ; au renommage en
+  Canapé, les boutons passent sous le champ ; confirmation de suppression : « Ses titres restent dans Mire. », sans le nombre.
+- Vérifié : 42 essais ; télécommande rejouée hors écran (menu, fiche, série, saga, playlists, réglette en film et en musique) ; captures Bureau et Canapé à 1440 × 900.
+- NON vérifié : vraie télécommande, Narrateur, deux vrais postes synchronisés, glisser à la souris sur les réglettes, dépôt d'une carte sur « nouvelle playlist », fenêtre de 1280.
+- Défaut plus ancien, non corrigé : **en Canapé, dans une playlist, les boutons Lire, Monter, Descendre et Retirer cachent le titre de chaque ligne**, et un nom long sort de l'écran.

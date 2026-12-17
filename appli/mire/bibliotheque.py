@@ -28,7 +28,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
-from mire import albums, bonus, categories, constats, ecoute_fond, etiquettes, generiques, guide, lignee, morceaux, profils, regles, sagas, sauvegarde, sonde, stations
+from mire import albums, bonus, categories, constats, ecoute_fond, etiquettes, generiques, guide, lignee, morceaux, profils, regles, sagas, sauvegarde, sonde, stations, vus
 from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
@@ -67,6 +67,7 @@ NOM_SAUVEGARDE = "Sauvegarde Mire"
 
 # Nouveaux fichiers pendant que Mire tourne (voir Bibliotheque.actualiser).
 PAUSE_ENTRE_LECTURES_S = 60    # la position est notée toutes les 5 s : un titre sans note depuis une minute a été arrêté, puis repris
+MARQUES_SUR_PLACE_MAX = 20     # au-delà, rafraîchir les cartes une à une coûte plus que relire la grille
 PAUSE_ENTRE_PARCOURS_S = 20   # deux retours rapprochés à la fenêtre ne relancent pas deux parcours
 # Fins de parcours regroupées (voir _conclure_parcours) : on attend les autres sources au plus ce temps-là,
 # pour qu'une source lente (NAS qui se réveille) ne retienne pas longtemps les titres arrivés sur les autres.
@@ -189,6 +190,7 @@ class Bibliotheque(QObject):
     activiteChanged = Signal()                      # un travail de fond commence, avance ou finit : les barres de l'en-tête le montrent
     ecouteChanged = Signal()                        # l'écoute des génériques a avancé : la page Réglages relit ce qu'il reste
     playlistChanged = Signal()
+    marquageChanged = Signal()                      # un titre marqué vu ou remis à voir à la main, ou l'annulation n'est plus possible
     radiosChanged = Signal()                        # une radio rangée ou retirée : la page Chaînes relit sa rangée
     extraitsChanged = Signal()                      # un extrait noté ou retiré
     mediaMesure = Signal()                          # la durée d'un fichier vient d'être lue : les chaînes sont à recomposer
@@ -234,6 +236,10 @@ class Bibliotheque(QObject):
         self.part_vu = PART_VU      # réglable : part du titre à partir de laquelle il compte comme vu
         self._recherche = ""
         self._playlist_ouverte = 0
+        self._avant_marquage: list[tuple] = []      # de quoi annuler le dernier marquage à la main (voir vus.marquer)
+        self._dit_du_marquage = ""
+        for signal in (self.profilsChanged, self.restauree):
+            signal.connect(self.oublierMarquage)
         self._parcours_en_cours: set[str] = set()   # dossiers dont le parcours n'est pas fini (un NAS éteint répond très tard)
         self._dernier_parcours = time.time()
         self._introuvables: dict[str, int] = {}     # source -> titres disparus en masse, en attente d'une confirmation
@@ -996,17 +1002,21 @@ class Bibliotheque(QObject):
         # secondes, mais dès la première elle est remise à zéro. Un titre très court n'est noté qu'à sa fin : pour lui,
         # c'est le temps passé depuis la dernière note qui dit qu'il s'agit bien d'une nouvelle écoute.
         avant = self._base.execute("SELECT position, lu_le, vu FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        maintenant = time.time()
         nouvelle_lecture = vu and avant is not None and (avant["position"] > 0 or time.time() - avant["lu_le"] > duree)
         self._base.execute(
             "UPDATE medias SET position = ?, duree = ?, vu = MAX(vu, ?), lu_le = ?, lectures = lectures + ? WHERE chemin = ?",
             # Un titre terminé repart du début la fois suivante.
-            (0.0 if vu else position, duree, int(vu), time.time(), int(nouvelle_lecture), chemin),
+            (0.0 if vu else position, duree, int(vu), maintenant, int(nouvelle_lecture), chemin),
         )
         if vu:
             # « Vu » vaut pour le film entier : ses autres versions le sont aussi.
             film = self._base.execute("SELECT version_de FROM medias WHERE chemin = ?", (chemin,)).fetchone()
             principale = (film["version_de"] if film else "") or chemin
             self._base.execute("UPDATE medias SET vu = 1 WHERE version_de = ? OR chemin = ?", (principale, principale))
+            vus.noter_lecture(self._base, vus.versions_comprises(self._base, [chemin]), True, maintenant)
+        elif avant is not None and avant["vu"]:
+            vus.noter_lecture(self._base, [chemin], False, avant["lu_le"])
         self._base.commit()
         if cache_a_jour:
             self._suivre_note_en_memoire(chemin)
@@ -1026,6 +1036,79 @@ class Bibliotheque(QObject):
         ordre_change = commence and (time.time() - avant["lu_le"] > PAUSE_ENTRE_LECTURES_S if deja_vu else not deja_en_tete)
         if vient_de_finir or commence != commencait or ordre_change:
             accueil.charger_accueil(self)
+
+    # --- Marquer comme vu, remettre à voir (voir vus.py) ---
+
+    def _titres_de(self, cible: str) -> list[str]:
+        """Les titres que désigne une carte : les épisodes d'une série, les films d'une saga, ou le titre lui-même."""
+        if cible.startswith(PREFIXE_SERIE):
+            return [e["chemin"] for e in self._base.execute(
+                "SELECT chemin FROM presents WHERE serie = ? COLLATE NOCASE", (cible[len(PREFIXE_SERIE):],))]
+        if cible.startswith(sagas.PREFIXE):
+            return [film["chemin"] for film in versions.films_de_saga(self, int(cible[len(sagas.PREFIXE):]))]
+        present = self._base.execute("SELECT 1 FROM presents WHERE chemin = ? AND genre = 'video'", (cible,)).fetchone()
+        return [cible] if present else []
+
+    @Slot(str, result="QVariantMap")
+    def etatVu(self, cible: str) -> dict:
+        """{nombre, vus} des titres que désigne une carte : de quoi choisir entre « Marquer comme vu » et « Remettre à voir »."""
+        titres = self._titres_de(cible)
+        combien = sum(self._base.execute("SELECT vu FROM medias WHERE chemin = ?", (chemin,)).fetchone()["vu"] for chemin in titres)
+        return {"nombre": len(titres), "vus": combien}
+
+    @Slot(str, bool)
+    def marquerVu(self, cible: str, vu: bool) -> None:
+        """Marque un titre, une série ou une saga comme vu, ou le remet à voir. Annulable (voir annulerMarquage)."""
+        titres = self._titres_de(cible)
+        # Seuls ceux qui changent : remettre à voir un titre jamais ouvert, ou marquer un titre déjà vu, effacerait sa date pour rien.
+        titres = [chemin for chemin in titres if bool(self._base.execute("SELECT vu FROM medias WHERE chemin = ?", (chemin,)).fetchone()["vu"]) != vu]
+        if not titres:
+            return
+        self._avant_marquage = vus.marquer(self._base, vus.versions_comprises(self._base, titres), vu)
+        self._base.commit()
+        if len(titres) == 1:
+            nom = f"« {self.infos(titres[0]).get('titre', '')} »"
+            self._dit_du_marquage = f"{nom} est marqué comme vu" if vu else f"{nom} est à voir"
+        else:
+            # Le mot suit ce que l'on a marqué : « 4 films », « 12 épisodes ».
+            mot = "épisodes" if cible.startswith(PREFIXE_SERIE) else "films"
+            self._dit_du_marquage = f"{len(titres)} {mot} marqués comme vus" if vu else f"{len(titres)} {mot} à voir"
+        self._montrer_marquage()
+
+    @Slot(result=str)
+    def marquageDit(self) -> str:
+        """Ce que le dernier marquage a fait, en une phrase ; "" quand il n'est plus annulable."""
+        return self._dit_du_marquage
+
+    @Slot()
+    def annulerMarquage(self) -> None:
+        """Rend aux titres du dernier marquage l'état qu'ils avaient, point de reprise compris."""
+        if not self._avant_marquage:
+            return
+        vus.retablir(self._base, self._avant_marquage)
+        self._base.commit()
+        self._montrer_marquage()
+        self.oublierMarquage()
+
+    @Slot()
+    def oublierMarquage(self) -> None:
+        """Le délai d'annulation est passé, ou l'état a changé de mains (profil, sauvegarde)."""
+        self._avant_marquage, self._dit_du_marquage = [], ""
+        self.marquageChanged.emit()
+
+    def _montrer_marquage(self) -> None:
+        # Les cartes d'un seul film se rafraîchissent sur place : recharger la grille y ferait perdre le focus.
+        # Au-delà, ou quand la grille dépend de l'état (filtre « pas vus », carte de saga), elle est relue.
+        touches = {ligne[0] for ligne in self._avant_marquage}
+        affiches = [chemin for chemin in self.modele_rayon.chemins() if chemin in touches]
+        if len(touches) <= MARQUES_SUR_PLACE_MAX and affiches and not self._filtres["non_vus"]:
+            for chemin in affiches:
+                self._rafraichir_media(chemin)
+            accueil.charger_accueil(self)
+        else:
+            self._recharger()
+        self._charger_playlists()      # une playlist par règles peut dépendre de « vu »
+        self.marquageChanged.emit()
 
     @Slot(str, result="QVariant")
     def frisePerso(self, filtre: str) -> dict:
@@ -1670,6 +1753,43 @@ class Bibliotheque(QObject):
         self._playlist_ouverte = identifiant
         self._charger_playlists()
         return identifiant
+
+    @Slot(int, str, result=str)
+    def refusDuNom(self, identifiant: int, nom: str) -> str:
+        """Pourquoi cette playlist (0 : une nouvelle) ne peut pas porter ce nom ; "" si elle le peut."""
+        nom = " ".join(nom.split())
+        if not nom:
+            return "Donnez un nom à cette playlist."
+        # casefold plutôt que NOCASE : SQLite ne rapproche que les lettres sans accent.
+        autres = self._base.execute("SELECT nom FROM playlists WHERE id != ?", (identifiant,))
+        return "Une playlist porte déjà ce nom." if any(autre["nom"].casefold() == nom.casefold() for autre in autres) else ""
+
+    @Slot(int, str, result=str)
+    def renommerPlaylist(self, identifiant: int, nom: str) -> str:
+        """Change le nom d'une playlist. Rend le refus à montrer, ou "" si c'est fait."""
+        refus = self.refusDuNom(identifiant, nom)
+        if refus:
+            return refus
+        nom = " ".join(nom.split())
+        self._base.execute("UPDATE playlists SET nom = ? WHERE id = ?", (nom, identifiant))
+        self._toucher_playlist(identifiant)
+        self._base.commit()
+        self._charger_playlists()
+        return ""
+
+    @Slot(int)
+    def supprimerPlaylist(self, identifiant: int) -> None:
+        """Supprime une playlist, ici et sur les postes synchronisés. Ses titres restent dans la bibliothèque."""
+        ligne = self._base.execute("SELECT cle FROM playlists WHERE id = ?", (identifiant,)).fetchone()
+        if ligne is None:
+            return
+        self._base.execute("INSERT OR REPLACE INTO playlists_retirees VALUES (?, ?)", (ligne["cle"], time.time()))
+        self._base.execute("DELETE FROM elements WHERE playlist = ?", (identifiant,))
+        self._base.execute("DELETE FROM playlists WHERE id = ?", (identifiant,))
+        self._base.commit()
+        if self._playlist_ouverte == identifiant:
+            self._playlist_ouverte = 0
+        self._charger_playlists()
 
     @Slot(int)
     def ouvrirPlaylist(self, identifiant: int) -> None:

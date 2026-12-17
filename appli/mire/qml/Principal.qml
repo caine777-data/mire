@@ -447,6 +447,20 @@ ApplicationWindow {
     // --- File « À suivre » : des titres mis de côté pour passer après celui qui joue. Elle ne vit que le temps de la séance. ---
     property var aSuivre: []
     onASuivreChanged: telecommande.publierSuite(aSuivre)
+    // --- Volume, au clavier et à la molette (la réglette est dans ReglageVolume.qml) ---
+    readonly property bool railEnMain: { let e = activeFocusItem; while (e && e !== rail) e = e.parent; return e === rail }
+    function changerVolume(sens) { lecteur.changerVolume(sens * pasVolume); habillage.montrerVolume() }
+    function couperSon() { lecteur.basculerMuet(); habillage.montrerVolume() }
+    // --- Marquer comme vu, remettre à voir ---
+    property string cibleMarquee: ""
+    property bool marqueeVue: false
+    // Le geste inverse, tant que le bandeau est là, annule vraiment : point de reprise et date de lecture reviennent.
+    function basculerVu(cible, vu) {
+        if (bandeauMarquage.visible && cible === cibleMarquee && vu !== marqueeVue) { bibliotheque.annulerMarquage(); return }
+        cibleMarquee = cible
+        marqueeVue = vu
+        bibliotheque.marquerVu(cible, vu)
+    }
     function mettreALaSuite(chemin) {
         if (!bibliotheque.permis(chemin)) return
         // Rien ne joue : « à la suite » de rien, c'est maintenant.
@@ -683,7 +697,7 @@ ApplicationWindow {
     // Un écran plein cadre est ouvert (tour de départ, choix du profil) : l'interface dessous ne prend ni focus ni Retour.
     readonly property bool voileOuvert: voileSurTout || enEcoute
     // Les mêmes sans « En écoute », qui peut rester ouvert sous l'un d'eux.
-    readonly property bool voileSurTout: departOuvert || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint
+    readonly property bool voileSurTout: nomPlaylist.ouverte || departOuvert || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint
     // Rend le focus à ce qui est vraiment à l'écran, en Canapé. Toujours appelée en différé : entre-temps un écran plein
     // cadre (mire de fin, Guide, « Pas de signal »...) a pu s'ouvrir et prendre le focus ; le lui retirer enverrait OK
     // à la page cachée dessous.
@@ -992,7 +1006,7 @@ ApplicationWindow {
     function boutonSerie() {
         const enTete = pageRayon.grille.headerItem
         if (!enTete) return null
-        return serieOuverte !== "" ? enTete.boutonAutreSerie : sagaOuverte ? enTete.boutonLireSaga : null
+        return serieOuverte !== "" ? (enTete.boutonVuSerie.visible ? enTete.boutonVuSerie : enTete.boutonAutreSerie) : sagaOuverte ? enTete.boutonLireSaga : null
     }
     function remonter() {
         if (piedEnMain) { sortirPied(); return }
@@ -1172,11 +1186,27 @@ ApplicationWindow {
     }
     Menu {
         id: menuCarte
+        // « activeFocusOnTab: visible » : sans lui, les flèches s'arrêtent aussi sur les lignes cachées.
         property string chemin: ""
         // Profil enfant : seul « Mettre à la suite » reste. Les autres lignes modifient la bibliothèque de toute
         // la maison (playlists, étiquettes), et une radio retirée ne se retrouve pas depuis ce profil.
         // La carte d'une station n'est pas un titre : rien de ce menu ne s'y applique.
-        onAboutToShow: if (chemin.startsWith("station:")) Qt.callLater(close)
+        // La carte d'une série ou d'une saga n'en a que les lignes « vu ».
+        readonly property bool groupe: /^(serie|saga):/.test(chemin)
+        property var etatVu: ({ nombre: 0, vus: 0 })
+        onAboutToShow: { etatVu = bibliotheque.etatVu(chemin); if (chemin.startsWith("station:")) Qt.callLater(close) }
+        MenuItem {
+            visible: menuCarte.etatVu.vus < menuCarte.etatVu.nombre
+            height: visible ? implicitHeight : 0; activeFocusOnTab: visible
+            text: !menuCarte.groupe ? "Marquer comme vu" : menuCarte.chemin.startsWith("saga:") ? "Marquer la saga comme vue" : "Marquer la série comme vue"
+            onTriggered: fenetre.basculerVu(menuCarte.chemin, true)
+        }
+        MenuItem {
+            visible: menuCarte.etatVu.vus > 0
+            height: visible ? implicitHeight : 0; activeFocusOnTab: visible
+            text: !menuCarte.groupe ? "Remettre à voir" : menuCarte.chemin.startsWith("saga:") ? "Remettre la saga à voir" : "Remettre la série à voir"
+            onTriggered: fenetre.basculerVu(menuCarte.chemin, false)
+        }
         Instantiator {
             model: modelePlaylists
             delegate: MenuItem {
@@ -1184,36 +1214,39 @@ ApplicationWindow {
                 required property string nom
                 required property bool parRegles
                 // Une playlist par règles choisit seule ses titres : on ne peut rien y ajouter à la main.
-                visible: !parRegles && !fenetre.profilEnfant
-                height: visible ? implicitHeight : 0
+                visible: !parRegles && !fenetre.profilEnfant && !menuCarte.groupe
+                height: visible ? implicitHeight : 0; activeFocusOnTab: visible
                 text: "Ajouter à « " + nom + " »"
                 onTriggered: bibliotheque.ajouterAPlaylist(identifiant, menuCarte.chemin)
             }
-            onObjectAdded: (rang, objet) => menuCarte.insertItem(rang, objet)
+            onObjectAdded: (rang, objet) => menuCarte.insertItem(rang + 2, objet)      // après les deux lignes « vu »
             onObjectRemoved: (rang, objet) => menuCarte.removeItem(objet)
         }
         MenuItem {
+            visible: !menuCarte.groupe
+            height: visible ? implicitHeight : 0; activeFocusOnTab: visible
             text: "Mettre à la suite"
             onTriggered: fenetre.mettreALaSuite(menuCarte.chemin)
         }
         MenuItem {
-            visible: !fenetre.profilEnfant
-            height: visible ? implicitHeight : 0
+            visible: !fenetre.profilEnfant && !menuCarte.groupe
+            height: visible ? implicitHeight : 0; activeFocusOnTab: visible
             text: "Étiquettes…"
             onTriggered: voletEtiquettes.ouvrir([menuCarte.chemin], bibliotheque.infos(menuCarte.chemin).titre || "")
         }
         MenuItem {
             // Seule une radio se retire d'ici : un fichier se retire en retirant son dossier, dans les réglages.
             visible: radios.estUneAdresse(menuCarte.chemin) && !fenetre.profilEnfant
-            height: visible ? implicitHeight : 0
+            height: visible ? implicitHeight : 0; activeFocusOnTab: visible
             text: "Retirer cette radio"
             onTriggered: radios.retirer(menuCarte.chemin)
         }
         MenuItem {
-            visible: !fenetre.profilEnfant
-            height: visible ? implicitHeight : 0
-            text: "Nouvelle playlist avec ce titre"
-            onTriggered: bibliotheque.ajouterAPlaylist(bibliotheque.creerPlaylist("Nouvelle playlist"), menuCarte.chemin)
+            visible: !fenetre.profilEnfant && !menuCarte.groupe
+            height: visible ? implicitHeight : 0; activeFocusOnTab: visible
+            text: "Nouvelle playlist…"
+            // Différé : le menu rend le focus en se fermant, après ce clic.
+            onTriggered: Qt.callLater(nomPlaylist.demander, menuCarte.chemin)
         }
     }
 
@@ -1288,6 +1321,7 @@ ApplicationWindow {
                 onLireBonus: chemin => fenetre.lire([chemin], 0)
                 onFermer: fenetre.fermerFiche()
                 onMenu: { menuCarte.chemin = fenetre.ficheOuverte; menuCarte.popup() }
+                onMarquer: vu => fenetre.basculerVu(fenetre.ficheOuverte, vu)
             }
             PageSansFiche {
                 id: pageSansFiche
@@ -1374,7 +1408,7 @@ ApplicationWindow {
                         DropArea {
                             id: depotNeuf
                             anchors.fill: parent
-                            onDropped: drop => { bibliotheque.ajouterAPlaylist(bibliotheque.creerPlaylist("Nouvelle playlist"), drop.text); drop.accept(); Jetons.glisse = false }
+                            onDropped: drop => { nomPlaylist.demander(drop.text); drop.accept(); Jetons.glisse = false }
                         }
                     }
                 }
@@ -1384,6 +1418,15 @@ ApplicationWindow {
         // --- Barre de lecture : la seule grande surface claire, pour ce qui joue ---
         BarreMusique { id: pied; hote: fenetre; volet: voletSuite }
     }
+
+    BandeauMarquage {
+        id: bandeauMarquage
+        parent: scene
+        z: 2      // au-dessus de la bibliothèque (1), sous les demandes et les volets
+        visible: phrase !== "" && !fenetre.videoOuverte
+        anchors { left: parent.left; leftMargin: rail.width; right: parent.right; bottom: parent.bottom; bottomMargin: pied.height }
+    }
+    NomPlaylist { id: nomPlaylist; hote: fenetre; parent: scene; anchors.fill: parent; z: 3 }
 
     // ================= Lecteur vidéo : habillage par-dessus l'image =================
     HabillageLecteur { id: habillage; hote: fenetre; parent: scene; voletReglages: voletReglages; voletSuite: voletSuite }

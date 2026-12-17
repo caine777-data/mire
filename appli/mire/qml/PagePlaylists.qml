@@ -25,7 +25,7 @@ Item {
     function relireExtraits() { extraits = bibliotheque.extraits(); if (surExtraits && extraits.length === 0) choisie = 0 }
     Connections { target: bibliotheque; function onExtraitsChanged() { vuePlaylists.relireExtraits() } function onParcoursFini() { vuePlaylists.relireExtraits() } }
     function relirePhrase() { phrase = choisie > 0 ? bibliotheque.phrasePlaylist(choisie) : [] }
-    onChoisieChanged: relirePhrase()
+    onChoisieChanged: { renommage = false; refus = ""; aConfirmer = false; relirePhrase() }
     Connections { target: bibliotheque; function onPlaylistChanged() { vuePlaylists.relirePhrase() } function onEtiquettesChanged() { vuePlaylists.relirePhrase() } }
     // Ni playlist ni extrait : pas de colonne, la mire porte le champ du nom et les deux créations
     // (audit designer 0.61, I11 : le même mot trois fois et la même action deux fois).
@@ -36,6 +36,28 @@ Item {
         choisie = parRegles ? bibliotheque.creerPlaylistParRegles(nom) : bibliotheque.creerPlaylist(nom)
         nomChoisie = nom
         champ.text = ""
+    }
+    // --- Renommer, supprimer ---
+    property bool renommage: false
+    property string refus: ""
+    property bool aConfirmer: false     // « Supprimer » attend un second appui
+    readonly property int delaiConfirmationMs: 6000     // comme pour retirer une source, dans les réglages
+    Timer { id: finConfirmation; interval: vuePlaylists.delaiConfirmationMs; onTriggered: vuePlaylists.aConfirmer = false }
+    onVisibleChanged: if (!visible) { renommage = false; aConfirmer = false }
+    function finirRenommage() { renommage = false; refus = ""; boutonRenommer.forceActiveFocus() }
+    function renommer() {
+        refus = bibliotheque.renommerPlaylist(choisie, champNom.text)
+        if (refus !== "") { champNom.forceActiveFocus(); return }
+        nomChoisie = champNom.text.trim().replace(/\s+/g, " ")
+        finirRenommage()
+    }
+    function supprimer() {
+        if (!aConfirmer) { aConfirmer = true; finConfirmation.restart(); return }
+        const retiree = choisie
+        aConfirmer = false
+        choisie = 0
+        bibliotheque.supprimerPlaylist(retiree)
+        Qt.callLater(hote.rendreFocusALaPage)
     }
     visible: hote.vue === "playlists"
     anchors { left: parent.left; right: parent.right; top: barreOutils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; rightMargin: hote.marge; topMargin: 1.2 * Jetons.u }
@@ -110,7 +132,29 @@ Item {
 
     Item {
         anchors { left: colonnePlaylists.right; leftMargin: vuePlaylists.vide ? 0 : 2.2 * Jetons.u; right: parent.right; top: parent.top; bottom: parent.bottom }
-        Titre { id: titrePlaylist; text: vuePlaylists.choisie ? vuePlaylists.nomChoisie : listePlaylists.count ? "Choisissez une playlist" : "Playlists"; taille: 2.6 * Jetons.u }
+        // Flow : en Canapé, les boutons passent sous le champ.
+        Flow {
+            id: zoneRenommage
+            visible: vuePlaylists.renommage
+            width: parent.width
+            z: 1
+            spacing: 0.6 * Jetons.u
+            TextField {
+                id: champNom
+                width: Math.min(20 * Jetons.u, parent.width); height: 2.9 * Jetons.u
+                Accessible.name: "Nouveau nom de la playlist"
+                font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
+                color: Jetons.texte; leftPadding: 0.9 * Jetons.u
+                background: Rectangle { color: Jetons.surface; border.width: champNom.activeFocus ? 0.2 * Jetons.u : 1; border.color: champNom.activeFocus ? Jetons.crete : Jetons.trait }
+                onAccepted: vuePlaylists.renommer()
+                // Sans cela, le raccourci Échap du Canapé quitterait la page.
+                Keys.onShortcutOverride: event => { if (event.key === Qt.Key_Escape) event.accepted = true }
+                Keys.onEscapePressed: vuePlaylists.finirRenommage()
+            }
+            Bouton { texte: "Garder ce nom"; principal: true; onClique: vuePlaylists.renommer() }
+            Bouton { texte: "Annuler"; onClique: vuePlaylists.finirRenommage() }
+        }
+        Titre { id: titrePlaylist; opacity: vuePlaylists.renommage ? 0 : 1; height: vuePlaylists.renommage ? zoneRenommage.height : implicitHeight; text: vuePlaylists.choisie ? vuePlaylists.nomChoisie : listePlaylists.count ? "Choisissez une playlist" : "Playlists"; taille: 2.6 * Jetons.u }
         Texte {
             id: aidePlaylists
             visible: !vuePlaylists.choisie && listePlaylists.count === 0
@@ -193,12 +237,28 @@ Item {
                 }
             }
         }
-        Row {
+        Flow {
             id: actionsPlaylist
-            anchors { top: phraseRegle.visible ? phraseRegle.bottom : titrePlaylist.bottom; topMargin: Jetons.u }
+            anchors { top: phraseRegle.visible ? phraseRegle.bottom : titrePlaylist.bottom; topMargin: Jetons.u; left: parent.left; right: parent.right }
             spacing: 0.6 * Jetons.u
-            visible: listeElements.count > 0 && !vuePlaylists.surExtraits
-            Bouton { texte: "Lire"; principal: true; encre: hote.rayonCourant.encre; onClique: hote.lire(bibliotheque.cheminsPlaylist(), 0) }
+            visible: vuePlaylists.choisie > 0
+            Texte {
+                visible: vuePlaylists.renommage
+                height: 2.9 * Jetons.u; verticalAlignment: Text.AlignVCenter
+                color: vuePlaylists.refus !== "" ? Jetons.crete : Jetons.texte2
+                text: vuePlaylists.refus !== "" ? vuePlaylists.refus : "Entrée garde, Échap annule."
+            }
+            Bouton { visible: listeElements.count > 0 && !vuePlaylists.renommage; texte: "Lire"; principal: true; encre: hote.rayonCourant.encre; onClique: hote.lire(bibliotheque.cheminsPlaylist(), 0) }
+            Bouton { id: boutonRenommer; visible: !Jetons.lectureSeule && !vuePlaylists.renommage; texte: "Renommer"
+                onClique: { vuePlaylists.aConfirmer = false; champNom.text = vuePlaylists.nomChoisie; vuePlaylists.renommage = true; champNom.forceActiveFocus(); champNom.selectAll() } }
+            Bouton { visible: !Jetons.lectureSeule && !vuePlaylists.renommage; principal: vuePlaylists.aConfirmer
+                texte: vuePlaylists.aConfirmer ? "Supprimer pour de bon" : "Supprimer"; onClique: vuePlaylists.supprimer() }
+            Texte {
+                visible: vuePlaylists.aConfirmer
+                height: 2.9 * Jetons.u; verticalAlignment: Text.AlignVCenter
+                color: Jetons.texte2
+                text: "Ses titres restent dans Mire."
+            }
         }
         Row {
             id: actionsExtraits

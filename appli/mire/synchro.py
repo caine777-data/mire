@@ -26,7 +26,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 
-from mire import etiquettes, profils
+from mire import etiquettes, profils, vus
 
 FORMAT = 1                       # change si le contenu du fichier change de sens : un autre format est ignoré
 PREFIXE_FICHIER = "mire-"
@@ -66,7 +66,7 @@ def _index(base: sqlite3.Connection) -> dict[str, sqlite3.Row]:
     """Titres de ce poste, rangés par clé portable."""
     sources = sources_suivies(base)
     index = {}
-    for ligne in base.execute("SELECT chemin, lu_le FROM medias"):
+    for ligne in base.execute("SELECT chemin, lu_le, vu FROM medias"):
         cle = cle_portable(ligne["chemin"], sources)
         if cle:
             index[cle] = ligne
@@ -93,7 +93,10 @@ def exporter(base: sqlite3.Connection) -> dict:
     # Les positions sont celles du profil actif ici (voir profils.py) : un autre poste ne les retient que s'il est
     # sur le profil du même prénom, sinon les reprises de l'un se mêleraient à celles de l'autre.
     return {"format": FORMAT, "profil": _profil_actif(base), "positions": positions, "playlists": playlists,
-            "etiquettes": etiquettes.exporter(base, lambda chemin: cle_portable(chemin, sources))}
+            "etiquettes": etiquettes.exporter(base, lambda chemin: cle_portable(chemin, sources)),
+            # À part des positions : un poste plus ancien refuserait une position à cinq valeurs. Il ignore ces deux clés.
+            "vus": vus.exporter(base, lambda chemin: cle_portable(chemin, sources)),
+            "playlists_retirees": {ligne["cle"]: ligne["date"] for ligne in base.execute("SELECT cle, date FROM playlists_retirees")}}
 
 
 def _profil_actif(base: sqlite3.Connection) -> str:
@@ -129,20 +132,31 @@ def integrer(base: sqlite3.Connection, etat: dict) -> int:
         if not isinstance(positions, dict):
             ignorees += 1
             positions = {}
+        vus_recus = etat.get("vus", {}) if meme_profil else {}
+        dates, changes, refusees = _integrer_vus(base, vus_recus, index)
+        changements += changes
+        ignorees += refusees
         for cle, entree in positions.items():
             if not _position_valide(entree):
                 ignorees += 1
                 continue
             position, duree, vu, lu_le = entree
             local = index.get(cle)
-            if local is None or lu_le <= local["lu_le"] + TOLERANCE_S:
+            if local is None:
                 continue
+            date_vu = dates.get(local["chemin"], 0)
+            # Une lecture d'avant le dernier « vu » ou « remettre à voir » n'apprend plus rien.
+            if lu_le <= local["lu_le"] + TOLERANCE_S or lu_le < date_vu:
+                continue
+            if cle in vus_recus:
+                vu = 0      # ce poste date ses « vu » : ils viennent d'être repris par _integrer_vus
             base.execute(
                 # La durée d'ici, quand elle est connue, vient du fichier lui-même : on la garde.
                 "UPDATE medias SET position = ?, vu = MAX(vu, ?), lu_le = ?, duree = CASE WHEN duree > 0 THEN duree ELSE ? END WHERE chemin = ?",
                 (position, vu, lu_le, duree, local["chemin"]),
             )
             changements += 1
+        changements += _integrer_retraits(base, etat.get("playlists_retirees", {}))
         for playlist in etat.get("playlists", []):
             changements += _integrer_playlist(base, playlist, index)
         # Un poste d'une version sans étiquettes n'en envoie pas : la clé manque, rien ne change.
@@ -162,11 +176,62 @@ def _nom_du_poste(etat) -> str:
     return str(etat.get("nom", "?")) if isinstance(etat, dict) else "?"
 
 
+def _date_valide(date) -> bool:
+    return isinstance(date, (int, float)) and not isinstance(date, bool) and 0 < date <= time.time() + AVANCE_MAX_S
+
+
+def _integrer_vus(base: sqlite3.Connection, recus: dict, index: dict[str, sqlite3.Row]) -> tuple[dict[str, float], int, int]:
+    """Reprend les « vu » changés plus récemment qu'ici, dans un sens comme dans l'autre : le dernier geste l'emporte.
+
+    Rend les dates d'ici une fois à jour, le nombre de changements et celui des entrées refusées.
+    """
+    dates = vus.dates(base)
+    changements = refusees = 0
+    for cle, entree in recus.items():
+        if not (isinstance(entree, (list, tuple)) and len(entree) == 2 and entree[0] in (0, 1) and _date_valide(entree[1])):
+            refusees += 1
+            continue
+        local = index.get(cle)
+        if local is None:
+            continue
+        vu, date = int(entree[0]), entree[1]
+        # Vu ici avant que Mire ne date ce geste : la dernière lecture en tient lieu.
+        if date <= dates.get(local["chemin"], local["lu_le"] if local["vu"] else 0):
+            continue
+        vus.retenir(base, local["chemin"], vu, date)
+        dates[local["chemin"]] = date
+        changements += vu != local["vu"]
+    return dates, changements, refusees
+
+
+def _integrer_retraits(base: sqlite3.Connection, retraits: dict) -> int:
+    """Supprime les playlists supprimées sur un autre poste, sauf si elles ont été changées ici depuis."""
+    changements = 0
+    for cle, date in retraits.items():
+        if not _date_valide(date):
+            continue
+        locale = base.execute("SELECT id, modifie FROM playlists WHERE cle = ?", (cle,)).fetchone()
+        if locale is not None:
+            if locale["modifie"] > date:
+                continue
+            base.execute("DELETE FROM elements WHERE playlist = ?", (locale["id"],))
+            base.execute("DELETE FROM playlists WHERE id = ?", (locale["id"],))
+            changements += 1
+        # Retenu ici aussi : un troisième poste peut n'avoir que celui-ci pour l'apprendre.
+        base.execute("INSERT INTO playlists_retirees VALUES (?, ?) ON CONFLICT (cle) DO UPDATE SET date = MAX(date, excluded.date)", (cle, date))
+    return changements
+
+
 def _integrer_playlist(base: sqlite3.Connection, playlist: dict, index: dict[str, sqlite3.Row]) -> int:
     regle = playlist.get("regle", "") if isinstance(playlist.get("regle", ""), str) else ""
     chemins = [index[cle]["chemin"] for cle in playlist["titres"] if cle in index]
     if playlist["titres"] and not chemins and not regle:
         return 0    # aucun de ses titres n'existe sur ce poste : une playlist vide n'apprendrait rien
+    retrait = base.execute("SELECT date FROM playlists_retirees WHERE cle = ?", (playlist["cle"],)).fetchone()
+    if retrait is not None:
+        if playlist["modifie"] <= retrait["date"]:
+            return 0    # supprimée ici depuis : l'autre poste ne le sait pas encore
+        base.execute("DELETE FROM playlists_retirees WHERE cle = ?", (playlist["cle"],))
     locale = base.execute("SELECT id, modifie FROM playlists WHERE cle = ?", (playlist["cle"],)).fetchone()
     if locale is not None and playlist["modifie"] <= locale["modifie"] + TOLERANCE_S:
         return 0

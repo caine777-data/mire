@@ -56,6 +56,15 @@ Canvas {
             ligne(ctx, [[3, 9], [8, 9], [13, 4], [13, 20], [8, 15], [3, 15]], true)
             ligne(ctx, [[17, 9], [17, 15]], false); ligne(ctx, [[21, 6], [21, 18]], false)
             break
+        case "muet":
+            ligne(ctx, [[3, 9], [8, 9], [13, 4], [13, 20], [8, 15], [3, 15]], true)
+            ligne(ctx, [[17, 9], [22, 15]], false); ligne(ctx, [[22, 9], [17, 15]], false)
+            break
+        // Une bulle de parole et une voix : la langue du son.
+        case "langue":
+            ligne(ctx, [[3, 4], [21, 4], [21, 16], [12, 16], [7, 20], [7, 16], [3, 16]], true)
+            ligne(ctx, [[8, 9], [8, 11]], false); ligne(ctx, [[12, 8], [12, 12]], false); ligne(ctx, [[16, 9], [16, 11]], false)
+            break
         case "sous_titres":
             ctx.strokeRect(3, 5, 18, 14)
             ligne(ctx, [[7, 11], [17, 11]], false); ligne(ctx, [[7, 15], [13, 15]], false)

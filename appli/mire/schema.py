@@ -11,7 +11,7 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from mire import categories, etiquettes, profils, seances, versions
+from mire import categories, etiquettes, profils, seances, versions, vus
 from mire.constantes import FICHE_CHOISIE, FICHE_TROUVEE, RAYON_PERSO, RAYON_SERIES
 from mire.dates import date_de_tournage
 
@@ -131,6 +131,8 @@ CREATE TABLE IF NOT EXISTS medias (
     episode INTEGER NOT NULL DEFAULT 0, affiche INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS playlists (id INTEGER PRIMARY KEY, nom TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS elements (playlist INTEGER NOT NULL, rang INTEGER NOT NULL, chemin TEXT NOT NULL);
+-- Playlists supprimées, par leur nom universel : sans cette trace, la synchronisation les ferait revenir d'un autre poste.
+CREATE TABLE IF NOT EXISTS playlists_retirees (cle TEXT PRIMARY KEY, date REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS generiques (
     serie TEXT NOT NULL COLLATE NOCASE, saison INTEGER NOT NULL, debut REAL NOT NULL, fin REAL NOT NULL,
     PRIMARY KEY (serie, saison));
@@ -149,7 +151,7 @@ def preparer_schema(biblio: "Bibliotheque") -> None:
     n'a pas toutes les tables (journal des lectures, étiquettes, profils), et ce qui suit en a besoin.
     Chaque ordre est sans effet sur une base déjà à jour.
     """
-    for schema in (SCHEMA, etiquettes.SCHEMA, categories.SCHEMA, profils.SCHEMA):
+    for schema in (SCHEMA, etiquettes.SCHEMA, categories.SCHEMA, profils.SCHEMA, vus.SCHEMA):
         biblio._base.executescript(schema)
     seances.creer_table(biblio._base)
     ajouter_colonnes_manquantes(biblio)

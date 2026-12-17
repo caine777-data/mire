@@ -14,6 +14,8 @@ Item {
     signal lireBonus(string chemin)      // un bonus du film a été choisi : la fenêtre le lit seul
     signal versionChoisie(string chemin) // une autre version du film a été retenue : la fenêtre la range et rouvre la page
     property var versions: []            // ce que rend bibliotheque.versionsDe ; vide pour un film qui n'en a qu'une
+    signal marquer(bool vu)              // « Marquer comme vu » ou « Remettre à voir »
+    property var etatVu: ({ nombre: 0, vus: 0 })     // ce que rend bibliotheque.etatVu
     property var bonus: []               // ce que rend bibliotheque.bonusDe : [{ chemin, titre, duree }]
     property var lies: ({ titre: "", cartes: [] })   // ce que rend bibliotheque.titresLies
 
@@ -37,6 +39,7 @@ Item {
     function relire() {
         f = chemin ? bibliotheque.fiche(chemin) : ({})
         lies = chemin ? bibliotheque.titresLies(chemin) : ({ titre: "", cartes: [] })
+        etatVu = chemin ? bibliotheque.etatVu(chemin) : ({ nombre: 0, vus: 0 })
         bonus = chemin ? bibliotheque.bonusDe(chemin) : []
         versions = chemin ? bibliotheque.versionsDe(chemin) : []
         enLigne = Jetons.aFiches(f.rayon) && fiches.actives()
@@ -53,6 +56,7 @@ Item {
     }
     // Au retour du lecteur, l'avancement a changé.
     onVisibleChanged: if (visible) relire()
+    Connections { target: bibliotheque; function onMarquageChanged() { if (page.visible) page.relire() } }
     Connections {
         target: fiches
         function onChange() { page.relire() }
@@ -135,7 +139,9 @@ Item {
                         maximumLineCount: Jetons.canape ? page.lignesResumeCanape : page.lignesResumeBureau
                         lineHeight: 1.45
                     }
-                    Row {
+                    // Flow : en Canapé, trois boutons ne tiennent pas toujours sur une ligne.
+                    Flow {
+                        width: parent.width
                         spacing: 0.6 * Jetons.u
                         topPadding: 0.4 * Jetons.u
                         bottomPadding: 0.8 * Jetons.u
@@ -147,6 +153,11 @@ Item {
                             onClique: page.lire()
                         }
                         Bouton { visible: !Jetons.lectureSeule; texte: "Ajouter à une playlist"; onClique: page.menu() }
+                        Bouton {
+                            visible: page.etatVu.nombre > 0
+                            texte: page.etatVu.vus > 0 ? "Remettre à voir" : "Marquer comme vu"
+                            onClique: page.marquer(page.etatVu.vus === 0)
+                        }
                     }
 
                     Grid {

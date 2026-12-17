@@ -20,6 +20,7 @@ Item {
     property alias boutonSoiree: boutonSoiree
     property alias boutonImageSon: boutonImageSon
     property alias boutonFin: boutonFin
+    property alias boutonVolume: boutonVolume
     // Boutons du carton de fin d'épisode, dans l'ordre de l'écran : la télécommande les parcourt (Principal.cartonEnMain).
     readonly property var boutonsCarton: [boutonLireSuivant, boutonArreterLa, boutonFinApres]
     id: habillage
@@ -36,13 +37,13 @@ Item {
     }
     function montrer() { montre = true; cacher.restart(); veillePause.restart() }
     // L'habillage s'efface après trois secondes sans geste, pour laisser l'image seule.
-    Timer { id: cacher; interval: habillage.barreEnMain ? 8000 : 3000; onTriggered: if (!lecteur.enPause && !voletReglages.visible && !hote.choixFinOuvert) habillage.montre = false }
+    Timer { id: cacher; interval: habillage.barreEnMain ? 8000 : 3000; onTriggered: if (!lecteur.enPause && !voletReglages.visible && !hote.choixFinOuvert && !boutonVolume.ouvert) habillage.montre = false }
     // En pause, il reste plus longtemps, puis laisse l'image au cartouche de pause et à l'horloge.
     readonly property int delaiVeillePauseMs: 5000
     Timer {
         id: veillePause
         interval: habillage.barreEnMain ? 8000 : habillage.delaiVeillePauseMs
-        onTriggered: if (lecteur.enPause && !voletReglages.visible && !voletSuite.visible && !hote.choixFinOuvert && hote.episodePropose === "") habillage.montre = false
+        onTriggered: if (lecteur.enPause && !voletReglages.visible && !voletSuite.visible && !hote.choixFinOuvert && !boutonVolume.ouvert && hote.episodePropose === "") habillage.montre = false
     }
     // Pas pendant l'annonce de l'épisode suivant ni la mire de fin : en fin de titre, le lecteur reste en pause
     // sur la dernière image, et « En pause » se superposait à ce qui se passe vraiment (audit 0.61, B3).
@@ -96,7 +97,16 @@ Item {
         onPositionChanged: habillage.montrer()
         onClicked: { lecteur.basculerPause(); habillage.montrer() }
         onDoubleClicked: hote.basculerPleinEcran()
+        onWheel: molette => { molette.accepted = true; hote.changerVolume(molette.angleDelta.y > 0 ? 1 : -1) }
     }
+    RepereVolume {
+        id: repereVolume
+        // La réglette ouverte dit déjà le volume.
+        visible: (enCours || lecteur.muet) && !boutonVolume.ouvert
+        z: 3
+        anchors { right: parent.right; rightMargin: hote.marge; top: parent.top; topMargin: hote.margeV + (habillage.montre ? 3.6 * Jetons.u : 0) }
+    }
+    function montrerVolume() { repereVolume.montrer() }
 
     // Haut : le retour à gauche, le logo d'antenne à droite. Le titre est dit par le synthé, à l'ouverture.
     BoutonPicto {
@@ -328,10 +338,16 @@ Item {
             id: commandesDroite
             anchors { right: filVideo.right; top: filVideo.bottom; topMargin: 2 * Jetons.u }
             spacing: barreLecture.ecart
+            ReglageVolume {
+                id: boutonVolume
+                calage: "droite"; ecartBulle: barreLecture.leveeBulle
+                onTouche: habillage.montrer()
+            }
+            // La langue du son a son propre dessin : sous un haut-parleur, qui voulait baisser le son changeait de piste.
             BoutonPicto {
                 readonly property var choisie: lecteur.pistesSon.find(p => p.choisie)
                 visible: lecteur.pistesSon.length > 0
-                picto: "son"; calage: "droite"; ecartBulle: barreLecture.leveeBulle
+                picto: "langue"; calage: "droite"; ecartBulle: barreLecture.leveeBulle
                 texte: "Son : " + (choisie ? choisie.libelle : "coupé") + (lecteur.pistesSon.length > 1 ? "  (" + lecteur.pistesSon.length + " pistes)" : "")
                 onClique: lecteur.pisteSonSuivante()
             }

@@ -14,6 +14,8 @@ Rectangle {
             ["←  →", "Reculer, avancer (durées dans Réglages, Lecture)"],
             ["Entrée", "Passer le générique ; lancer tout de suite l'épisode annoncé"],
             ["Échap", "Quitter le plein écran, puis arrêter la lecture"],
+            ["Ctrl + ↑  ↓", "Volume ; la molette aussi, sur l'image"],
+            ["Ctrl + M", "Couper ou remettre le son"],
             ["F11", "Plein écran"]] },
         { titre: "Chaînes", lignes: [
             ["↑  ↓", "Chaîne suivante, chaîne précédente"],
@@ -28,7 +30,8 @@ Rectangle {
             ["Flèches", "Se déplacer"],
             ["OK", "Ouvrir ; pendant la lecture : pause, ou le bouton choisi"],
             ["Retour", "Remonter d'un cran ; pendant la lecture : la barre, puis arrêter"],
-            ["Menu  M", "Menu de la carte"]] }
+            ["Menu  M", "Menu de la carte"],
+            ["OK sur le volume", "Haut et bas règlent le son, OK le coupe"]] }
     ]
 
     visible: ouverte

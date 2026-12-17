@@ -13,7 +13,7 @@ pile relevée par faulthandler).
 
 Format : « délai_ms:geste:x,y » séparés par des points-virgules, gestes
 « clic », « appui » et « relache ». Une touche s'écrit « délai_ms:touche:Nom », avec le nom
-que lui donne Qt (Up, Down, Space, Return...). La molette s'écrit « délai_ms:molette:x,y,crans »
+que lui donne Qt (Up, Down, Space, Return, Ctrl+Up...). La molette s'écrit « délai_ms:molette:x,y,crans »
 (crans négatifs pour descendre). Une action de la télécommande sur téléphone s'écrit « délai_ms:telecommande:action » (ou « action=valeur »), un clic droit « délai_ms:clicdroit:x,y », un texte tapé « délai_ms:texte:mot »,
 un glisser « délai_ms:glisse:x1,y1,x2,y2 » (appui, déplacement par petits pas, relâchement),
 une photo de toute la fenêtre « délai_ms:photo:nom » (rangée à côté de MIRE_CAPTURE) :
@@ -62,10 +62,16 @@ def _glisser(fenetre, depart: QPoint, arrivee: QPoint) -> None:
     QTimer.singleShot((PAS_DE_GLISSE + 1) * DELAI_PAS_MS, lambda: QTest.mouseRelease(fenetre, gauche, aucune, arrivee))
 
 
-def _touche(fenetre, touche: Qt.Key) -> None:
+def lire_touche(nom: str) -> tuple[Qt.Key, Qt.KeyboardModifier]:
+    """« Up » ou « Ctrl+Up » : la touche et ce qui est tenu avec elle."""
+    avec, _, touche = nom.rpartition("+")
+    return getattr(Qt.Key, "Key_" + touche), Qt.KeyboardModifier.ControlModifier if avec == "Ctrl" else Qt.KeyboardModifier.NoModifier
+
+
+def _touche(fenetre, touche: Qt.Key, avec: Qt.KeyboardModifier) -> None:
     """Dépose l'appui puis le relâchement d'une touche."""
     for nature in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
-        QCoreApplication.postEvent(fenetre, QKeyEvent(nature, touche, Qt.KeyboardModifier.NoModifier))
+        QCoreApplication.postEvent(fenetre, QKeyEvent(nature, touche, avec))
 
 
 def _ecrire(fenetre, texte: str) -> None:
@@ -90,7 +96,7 @@ def programmer_gestes(fenetre, description: str, telecommande=None) -> None:
             # Un raccourci ne répond que dans la fenêtre active : on la demande d'abord, car une appli
             # lancée par un script ne l'est pas toujours.
             QTimer.singleShot(int(delai) - DELAI_ACTIVATION_MS, fenetre.requestActivate)
-            QTimer.singleShot(int(delai), lambda t=getattr(Qt.Key, "Key_" + position): _touche(fenetre, t))
+            QTimer.singleShot(int(delai), lambda t=lire_touche(position): _touche(fenetre, *t))
             continue
         if geste == "telecommande":
             # « action=valeur » pour celles qui en portent une (chaine=3).

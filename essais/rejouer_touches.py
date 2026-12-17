@@ -52,7 +52,7 @@ def montrer(fenetre, quoi: str) -> None:
 
 def jouer(fenetre, telecommande, geste: str, valeur: str) -> None:
     if geste == "touche":
-        QTest.keyClick(fenetre, getattr(Qt.Key, "Key_" + valeur))
+        QTest.keyClick(fenetre, *essais_gestes.lire_touche(valeur))
     elif geste == "appel":
         QMetaObject.invokeMethod(fenetre, valeur)
     elif geste == "etat":

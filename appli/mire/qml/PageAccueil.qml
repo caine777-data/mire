@@ -153,7 +153,7 @@ Flickable {
             y: 0.6 * Jetons.u
             enFocus: ListView.isCurrentItem && rangee.activeFocus
             onOuvrir: rangee.ouverte(chemin)
-            onMenu: if (!chemin.startsWith("serie:") && !chemin.startsWith("saga:")) { menuDeCarte.chemin = chemin; menuDeCarte.popup() }
+            onMenu: { menuDeCarte.chemin = chemin; menuDeCarte.popup() }
         }
         activeFocusOnTab: true
         Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
