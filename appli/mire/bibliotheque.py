@@ -10,7 +10,6 @@ La base n'est lue et écrite que dans le fil d'interface. Les deux fils de fond
 résultats par signal.
 """
 
-import functools
 import hashlib
 import logging
 import os
@@ -24,26 +23,26 @@ from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
-from mire import albums, bonus, categories, constats, ecoute_fond, etiquettes, generiques, guide, lignee, morceaux, profils, sagas, sauvegarde, series, sonde, stations, vus
+from mire import albums, bonus, categories, constats, ecoute_fond, etiquettes, generiques, morceaux, profils, sagas, sauvegarde, series, sonde, stations, vus
 from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
 from mire.noms import analyser, series_a_reunir
-from mire import accueil, famille, playlists, recherche, schema, suivi_fichiers, tri, versions
+from mire import accueil, famille, musique, playlists, recherche, schema, suivi_fichiers, tri, versions
 from mire.cadence import Cadence
 from mire.constantes import (
     A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_TROUVEE, FIN_DE_PREFIXE,
-    GENRE_RADIO, PREFIXE_SAISON, PREFIXE_SERIE, RAYON_FILMS, RAYON_PERSO, RAYON_SERIES, SEUIL_REPRISE_S, SOUS_DOSSIER)
+    GENRE_RADIO, PREFIXE_SAISON, PREFIXE_SERIE, RAYON_FILMS, RAYON_MUSIQUE, RAYON_PERSO, RAYON_SERIES, SEPARATEUR_NOMS, SEUIL_REPRISE_S, SOUS_DOSSIER)
 from mire.modeles import ModeleMedias, ModelePlaylists
 from mire.schema import REVISION_COURANTE, BaseTropRecente
 # Noms sortis de ce module au découpage (0.65.2) et encore importés depuis lui par lancer.py ou les essais.
 from mire.accueil import RECENTS_MAX  # noqa: F401
+from mire.musique import lire_morceaux  # noqa: F401
 from mire.suivi_fichiers import EXTENSIONS_VIDEO, OUBLI_APRES_S, RETRAIT_MASSIF_MIN, relever  # noqa: F401
 
-RAYON_MUSIQUE = "Musique"
 RAYONS_VIDEO = ("Films", "Séries", "Vidéos perso")
 RAYONS_SANS_FILM = ("Séries", "Vidéos perso", "Musique")     # ceux que A_FICHES_DE_FILM écarte (constantes.py), pour décider hors d'une requête
 # Filtres d'un rayon. Les genres sont rangés « A, B » : on encadre la liste pour ne trouver que le genre entier.
@@ -70,22 +69,14 @@ PAUSE_ENTRE_PARCOURS_S = 20   # deux retours rapprochés à la fenêtre ne relan
 # Fins de parcours regroupées (voir _conclure_parcours) : on attend les autres sources au plus ce temps-là,
 # pour qu'une source lente (NAS qui se réveille) ne retienne pas longtemps les titres arrivés sur les autres.
 ATTENTE_MAX_REGROUPEMENT_MS = 5000
-# Colonnes des morceaux gardés en mémoire (voir _morceaux) : celles des cartes, des albums, des stations et de la lignée.
-COLONNES_MORCEAUX = (*COLONNES, "artiste", "album", "annee", "piste", "genres", "lectures", "lu_le")
 # Une rafale de fiches en ligne relit l'affichage au plus deux fois par seconde (audit de rapidité 0.65, B5).
 INTERVALLE_RELECTURE_FICHES_MS = 500
-# Liste des morceaux relue en fond après le lancement (décision de Cédric, 2026-12-18) : quelques secondes après la
-# première image, pour ne pas disputer le verrou de Python au rendu ni à la composition des chaînes ; de nouveau si
-# la base a bougé pendant la lecture, au plus trois fois.
-DELAI_PRECHARGEMENT_MS = 3000
-ESSAIS_PRECHARGEMENT = 3
 REPOS_FICHIER_S = 30          # un fichier modifié depuis moins longtemps est sans doute en cours de copie : on attend le passage suivant
 
 # Page d'un film, rangée des titres liés : combien on en montre, et au-delà de combien de films un dossier
 # n'est plus qu'un fourre-tout. Les réalisateurs d'un film sont écrits « A, B » (voir fiches.realisateur_de).
 LIES_MAX = 12
 DOSSIER_PARLANT_MAX = 30
-SEPARATEUR_NOMS = ", "
 
 # Origine du générique noté pour un épisode (table ecoutes). Vide : écouté, rien trouvé pour l'instant.
 GENERIQUE_SON = "son"           # trouvé par le son commun aux épisodes de la saison
@@ -125,29 +116,6 @@ def en_cours_de_copie(chemin: str) -> bool:
         return time.time() - os.path.getmtime(chemin) < REPOS_FICHIER_S
     except OSError:
         return True
-
-
-def lire_morceaux(base: sqlite3.Connection) -> list[dict]:
-    """Tous les morceaux visibles (vue « presents »), au format que gardent stations, fond du Guide, lignée et albums.
-
-    Sert au fil d'interface (Bibliotheque._morceaux) comme au fil de préchargement, chacun par sa connexion :
-    la même requête des deux côtés, donc la même liste.
-    """
-    curseur = base.execute(f"SELECT {', '.join(COLONNES_MORCEAUX)} FROM presents WHERE genre = 'audio'")
-    curseur.row_factory = None
-    return [dict(zip(COLONNES_MORCEAUX, ligne)) for ligne in curseur]
-
-
-@functools.lru_cache(maxsize=4096)
-def _genres_de(texte: str) -> tuple[str, ...]:
-    """Les genres d'un morceau, tels que lignee.py les lit. Gardés en mémoire : la lignée découpe ceux de tout le
-    rayon à chaque fournée, et une discothèque n'a que quelques centaines de textes de genres différents."""
-    return tuple(genre for genre in texte.split(SEPARATEUR_NOMS) if genre)
-
-
-def _morceau_de_lignee(ligne) -> dict:
-    """Un morceau tel que lignee.py le lit, à partir d'une ligne de la base ou de la liste des morceaux."""
-    return {"chemin": ligne["chemin"], "artiste": ligne["artiste"], "annee": ligne["annee"], "genres": _genres_de(ligne["genres"])}
 
 
 def decrire(chemin: str, rayon: str) -> dict:
@@ -557,69 +525,16 @@ class Bibliotheque(QObject):
 
     # --- « Dans la lignée de ce morceau » (voir lignee.py) ---
 
-    def _fournee_de_lignee(self, chemin: str, deja: list[str]) -> tuple[dict | None, list[tuple[str, str]]]:
-        """L'origine telle que lignee.py la lit (None si ce n'est pas un morceau visible) et la fournée qui suit « deja ».
-
-        Les candidats sont les morceaux du même rayon : la lignée ne sort pas de ce qu'un profil enfant a le droit
-        d'entendre, et ne mêle pas la musique à un rayon de livres lus ou de comptines.
-        """
-        ligne = self._base.execute("SELECT chemin, artiste, genres, annee, rayon FROM presents WHERE chemin = ? AND genre = 'audio'",
-                                   (chemin,)).fetchone()
-        if ligne is None:
-            return None, []
-        origine = _morceau_de_lignee(ligne)
-        if not lignee.peut_partir(origine):
-            return origine, []
-        # Seuls les morceaux qui partagent l'artiste ou un genre peuvent tomber dans un cercle (lignee.cles) : on ne
-        # passe qu'eux à lignee.composer, dans leur ordre d'origine, ce qui garde la même fournée pour le même tirage.
-        morceaux_, par_cle = self._candidats_de_lignee(ligne["rayon"])
-        artiste, genres = lignee.cles(origine)
-        rangs = set(par_cle.get(("artiste", artiste), ())) if artiste else set()
-        for genre in genres:
-            rangs.update(par_cle.get(("genre", genre), ()))
-        candidats = [morceaux_[rang] for rang in sorted(rangs) if morceaux_[rang]["chemin"] != chemin]
-        return origine, lignee.composer(origine, candidats, set(deja), self._hasard)
-
     def _candidats_de_lignee(self, rayon: str) -> tuple[list[dict], dict[tuple[str, str], list[int]]]:
-        """Les morceaux du rayon tels que lignee.py les lit, et leurs rangs par clé d'artiste et de genre.
-
-        Gardés tant que la liste des morceaux est la même (_morceaux) : relire et comparer les 80 000 morceaux à
-        chaque fournée et à chaque refus coûtait 0,2 s au clic (audit de rapidité 0.65, I4). La liste rendue par
-        _morceaux est remplacée, jamais vidée, quand la base change : son identité suffit à dater ce calcul. On garde
-        la liste elle-même et non son id() : une liste libérée peut laisser son adresse à la suivante.
-        """
-        source = self._morceaux()
-        if self._cache_lignee is None or self._cache_lignee[0] is not source:
-            self._cache_lignee = (source, {})
-        par_rayon = self._cache_lignee[1]
-        if rayon not in par_rayon:
-            morceaux_ = [_morceau_de_lignee(autre) for autre in source if autre["rayon"] == rayon]
-            par_cle: dict[tuple[str, str], list[int]] = {}
-            for rang, morceau in enumerate(morceaux_):
-                artiste, genres = lignee.cles(morceau)
-                if artiste:
-                    par_cle.setdefault(("artiste", artiste), []).append(rang)
-                for genre in genres:
-                    par_cle.setdefault(("genre", genre), []).append(rang)
-            par_rayon[rayon] = (morceaux_, par_cle)
-        return par_rayon[rayon]
+        return musique.candidats_de_lignee(self, rayon)
 
     @Slot(str, "QVariantList", result="QVariantList")
     def lignee(self, chemin: str, deja: list) -> list[dict]:
-        """La fournée suivante de la lignée de ce morceau : des lignes {chemin, raison}. Vide : la lignée est épuisée.
-
-        « deja » porte les chemins que cette lignée a déjà donnés : aucun morceau n'y passe deux fois.
-        """
-        _, fournee = self._fournee_de_lignee(chemin, [str(c) for c in deja])
-        return [{"chemin": proche, "raison": raison} for proche, raison in fournee]
+        return musique.suite_de_lignee(self, chemin, deja)
 
     @Slot(str, result=str)
     def refusDeLignee(self, chemin: str) -> str:
-        """"" si une lignée peut partir de ce morceau ; sinon la raison, à montrer telle quelle à la place du bouton."""
-        origine, fournee = self._fournee_de_lignee(chemin, [])
-        if origine is None or fournee:
-            return ""
-        return lignee.REFUS_SANS_PROCHE if lignee.peut_partir(origine) else lignee.REFUS_SANS_ETIQUETTE
+        return musique.refus_de_lignee(self, chemin)
 
     # --- Fichiers à vérifier (voir constats.py) ---
 
@@ -1081,7 +996,7 @@ class Bibliotheque(QObject):
             vus.noter_lecture(self._base, [chemin], False, avant["lu_le"])
         self._base.commit()
         if cache_a_jour:
-            self._suivre_note_en_memoire(chemin)
+            musique.suivre_note_en_memoire(self, chemin)
         self._rafraichir_media(chemin)
         # La position est notée toutes les cinq secondes pendant une lecture : relire tout l'accueil à chaque fois
         # figeait l'image 0,6 s à 90 000 titres (audit de rapidité 0.65, B1). La carte affichée vient d'être
@@ -1640,13 +1555,13 @@ class Bibliotheque(QObject):
             ).fetchall()
             lignes = self._ranger(lignes)
         elif self._rayon_affiche == RAYON_MUSIQUE:
-            lignes = self._pistes_ou_albums()
+            lignes = musique.pistes_ou_albums(self)
         else:
             # Les radios ne sont pas dans la grille du rayon Musique : elles ont leur rangée dans la page Chaînes.
             # Les morceaux se rangent par artiste, album et piste : un disque reste d'un seul tenant (ailleurs ces colonnes sont vides).
             conditions, valeurs = self._conditions_filtres()
             # Sous un filtre, les stations maison s'effacent : elles ne sont d'aucun genre ni d'aucune année.
-            lignes = (self._stations() if self._rayon_affiche == RAYON_MUSIQUE and not conditions else []) + self._base.execute(
+            lignes = (musique.stations_maison(self) if self._rayon_affiche == RAYON_MUSIQUE and not conditions else []) + self._base.execute(
                 f"SELECT {colonnes}, saga_id, ajoute, annee FROM presents WHERE rayon = ? AND genre != '{GENRE_RADIO}'{conditions}", (self._rayon_affiche, *valeurs)
             ).fetchall()
             if self._rayon_affiche not in RAYONS_SANS_FILM:
@@ -1809,178 +1724,52 @@ class Bibliotheque(QObject):
 
     # --- Albums du rayon Musique (voir albums.py) ---
 
-    def _morceaux_du_rayon(self, dossier: str = "") -> list[dict]:
-        """Les morceaux du rayon Musique que les filtres laissent passer, avec ce qu'il faut pour en faire des albums.
-
-        Avec « dossier » (un album, tel que albums.dossier_de l'écrit) : ceux de ce dossier seulement. La base les
-        écarte d'abord par une comparaison de chaînes faite par SQLite (les chemins rangés mêlent « / » et « \\ ») ;
-        lire les 80 000 morceaux pour un album coûtait 0,5 s (audit de rapidité 0.65, I3).
-        """
-        conditions, valeurs = self._conditions_filtres()
-        if not dossier and not conditions:
-            return [m for m in self._morceaux() if m["rayon"] == RAYON_MUSIQUE]
-        if dossier:
-            conditions += " AND replace(chemin, '/', '\\') BETWEEN ? AND ?"
-            valeurs = (*valeurs, *albums.sous_le_dossier(dossier))
-        morceaux_ = [dict(m) for m in self._base.execute(
-            f"SELECT {', '.join(COLONNES)}, artiste, album, annee, piste FROM presents "
-            f"WHERE rayon = ? AND genre = 'audio'{conditions}", (RAYON_MUSIQUE, *valeurs))]
-        # Les sous-dossiers passent la comparaison : seuls les morceaux du dossier lui-même font l'album.
-        return [m for m in morceaux_ if albums.dossier_de(m["chemin"]) == dossier] if dossier else morceaux_
-
-    def _pistes_ou_albums(self) -> list[dict]:
-        """La grille du rayon Musique : les albums, ou les pistes de l'album ouvert dans l'ordre du disque.
-        Les stations n'y sont plus : elles ont leur rangée au-dessus (voir stationsMusique)."""
-        if not self._album_ouvert:
-            return albums.regrouper(self._morceaux_du_rayon())
-        return sorted(self._morceaux_du_rayon(self._album_ouvert), key=albums.ordre_des_pistes)
-
     @Slot(str)
     def montrerAlbum(self, carte: str) -> None:
-        """Ouvre un album (carte « album:<dossier> ») : ses pistes, dans l'ordre du disque."""
-        self._rayon_affiche, self._recherche, self._saga_ouverte = RAYON_MUSIQUE, "", 0
-        self._album_ouvert = carte.removeprefix(albums.PREFIXE)
-        self._recharger_grille()
+        musique.montrer_album(self, carte)
 
     @Slot(str, result="QVariantMap")
     def ficheAlbum(self, carte: str) -> dict:
-        """Ce que l'en-tête d'un album affiche : nom, artiste, année, nombre de morceaux, durée, pochette."""
-        dossier = carte.removeprefix(albums.PREFIXE)
-        trouves = albums.regrouper(self._morceaux_du_rayon(dossier))
-        if not trouves:
-            return {}
-        album = trouves[0]
-        return {"nom": album["titre"], "artiste": album["sous_titre"], "annee": album["annee"], "nombre": album["nombre"],
-                "duree": album["duree"], "vignette": QUrl.fromLocalFile(album["vignette"]).toString() if album["vignette"] else ""}
+        return musique.fiche_album(self, carte)
 
     @Slot(result="QVariantList")
     def stationsMusique(self) -> list[dict]:
-        """Les stations maison, pour leur rangée en tête du rayon Musique : chemin de carte, nom, ligne."""
-        return [{"chemin": s["chemin"], "titre": s["titre"], "ligne": s["sous_titre"].removeprefix("Station · ")}
-                for s in self._stations()]
+        return musique.stations_musique(self)
 
     # --- Stations maison (voir stations.py) ---
 
     def _morceaux(self) -> list[dict]:
-        """Tous les morceaux visibles (vue « presents »), gardés en mémoire tant que la base n'a pas changé.
-
-        Stations, fond du Guide, lignée et albums du rayon Musique les lisent : relire 80 000 morceaux coûtait 0,4 s
-        à chacun (audit de rapidité 0.65, I4). « total_changes » compte les lignes écrites par cette connexion : toute
-        écriture (une sonde, un parcours) rend la liste périmée, relue à la demande suivante, sauf la position notée
-        pendant une écoute, reportée sur place (_suivre_note_en_memoire). Les stations, qui gardent leur calcul tant
-        que la liste est la même et que l'heure n'a pas tourné, voient donc un morceau écouté au plus une heure après. Une
-        restauration (Connection.backup) et un changement de profil (vue refaite) changent ce que la vue montre sans
-        compter dans « total_changes » : ils oublient la liste eux-mêmes. Les lignes rendues sont partagées : ne pas les modifier.
-        """
-        if not self._morceaux_a_jour():
-            self._cache_morceaux = (self._base.total_changes, lire_morceaux(self._base))
-        return self._cache_morceaux[1]
+        return musique.morceaux_en_memoire(self)
 
     def _morceaux_a_jour(self) -> bool:
-        return self._cache_morceaux is not None and self._cache_morceaux[0] == self._base.total_changes
+        return musique.morceaux_a_jour(self)
 
     def precharger_morceaux_apres(self, fenetre) -> None:
-        """Relit la liste des morceaux en fond, peu après la première image de la fenêtre.
-
-        Sans cela, le premier geste musical (rayon Musique, station, Guide, lignée) relisait 80 000 morceaux sur le fil
-        d'interface : 0,9 s de gel (audit de rapidité 0.65, I4, décision de Cédric du 2026-12-18). Après une écriture
-        (sonde, fiche, parcours), la liste redevient périmée et le geste suivant la relit comme avant.
-        """
-        # Mise en file : frameSwapped est émis par le fil de rendu, la bibliothèque ne se touche que depuis le fil d'interface.
-        fenetre.frameSwapped.connect(self._image_vue_pour_morceaux, Qt.ConnectionType.QueuedConnection)
+        musique.precharger_apres(self, fenetre)
 
     @Slot()
     def _image_vue_pour_morceaux(self) -> None:
-        fenetre = self.sender()
-        if fenetre is not None:
-            # Une seule fois : ne pas faire passer du Python à chaque image (voir AGENTS.md, 0.18.1).
-            fenetre.frameSwapped.disconnect(self._image_vue_pour_morceaux)
-        if self._essais_prechargement == 0 and not self._lecture_morceaux_en_cours:
-            QTimer.singleShot(DELAI_PRECHARGEMENT_MS, self._precharger_morceaux)
+        musique.image_vue(self)
 
     def _precharger_morceaux(self) -> None:
-        """Lance la lecture des morceaux dans un fil à part, par sa propre connexion en lecture seule."""
-        if self._ferme or self._lecture_morceaux_en_cours or self._morceaux_a_jour():
-            return
-        self._essais_prechargement += 1
-        # L'autre connexion ne voit que ce qui est validé : on valide d'abord, et le jalon dit l'état lu.
-        self._valider()
-        fichier = self._base.execute("PRAGMA database_list").fetchone()[2]
-        self._lecture_morceaux_en_cours = True
-        threading.Thread(target=self._lire_morceaux_en_fond, args=(fichier, self._base.total_changes, self._epoque_morceaux),
-                         name="préchargement des morceaux", daemon=True).start()
+        musique.precharger(self)
 
     def _lire_morceaux_en_fond(self, fichier: str, jalon: int, epoque: int) -> None:
-        """Dans le fil à part : rend la liste, ou None si la base n'a pas pu être lue (le geste la relira alors)."""
-        try:
-            # Le chemin tel quel, puis la lecture seule : même précaution que chaines._composer_en_fond.
-            base = sqlite3.connect(fichier, timeout=10)
-            try:
-                base.execute("PRAGMA query_only = ON")
-                morceaux = lire_morceaux(base)
-            finally:
-                base.close()
-        except sqlite3.Error:
-            journal.exception("Préchargement des morceaux impossible")
-            morceaux = None
-        self._morceaux_lus.emit((jalon, epoque, morceaux))
+        musique.lire_en_fond(self, fichier, jalon, epoque)
 
     def _recevoir_morceaux(self, resultat: tuple) -> None:
-        """Retient la liste lue en fond si rien n'a changé depuis le jalon ; sinon réessaie plus tard, ou y renonce."""
-        jalon, epoque, morceaux = resultat
-        self._lecture_morceaux_en_cours = False
-        if morceaux is None or self._ferme:
-            return
-        if jalon == self._base.total_changes and epoque == self._epoque_morceaux:
-            if not self._morceaux_a_jour():
-                self._cache_morceaux = (jalon, morceaux)
-        elif self._essais_prechargement < ESSAIS_PRECHARGEMENT:
-            QTimer.singleShot(DELAI_PRECHARGEMENT_MS, self._precharger_morceaux)
-
-    def _suivre_note_en_memoire(self, chemin: str) -> None:
-        """Reporte dans le cache des morceaux la position que noterPosition vient d'écrire, sans relire les autres.
-
-        La position est notée toutes les cinq secondes pendant une écoute : sans ce report, chaque note videra le
-        cache et la lignée, demandée au changement de morceau, relirait toujours les 80 000 morceaux (0,9 s mesurée).
-        Une note ne change qu'une ligne ; celle d'un film n'est pas dans le cache et n'y entre pas.
-        """
-        cle, morceaux = self._cache_morceaux
-        ligne = self._base.execute("SELECT duree, position, vu, lu_le, lectures FROM medias WHERE chemin = ?", (chemin,)).fetchone()
-        for morceau in morceaux:
-            if morceau["chemin"] == chemin:
-                if ligne is not None:
-                    morceau.update(dict(ligne))
-                break
-        self._cache_morceaux = (self._base.total_changes, morceaux)
+        musique.recevoir(self, resultat)
 
     def _oublier_morceaux(self) -> None:
-        self._cache_morceaux = None
-        self._epoque_morceaux += 1      # une liste lue en fond avant cet oubli ne vaut plus (voir _recevoir_morceaux)
-
-    def _stations(self) -> list[dict]:
-        """Une carte par station qui a de quoi jouer, en tête du rayon Musique."""
-        return [{"chemin": stations.PREFIXE + s["cle"], "titre": s["nom"], "sous_titre": f"Station · {s['nombre']} morceaux",
-                 "rayon": RAYON_MUSIQUE, "genre": "station", "duree": 0.0, "position": 0.0, "vu": False, "vignette": ""}
-                for s in stations.composer(self._morceaux(), time.time())]
+        musique.oublier(self)
 
     @Slot(str, result="QStringList")
     def cheminsStation(self, carte: str) -> list[str]:
-        """Les morceaux de la station dont on a ouvert la carte, dans un ordre tiré au sort à chaque ouverture."""
-        return stations.chemins_de(carte.removeprefix(stations.PREFIXE), self._morceaux(), time.time())
+        return musique.chemins_station(self, carte)
 
     @Slot(result="QVariantList")
     def fondDuGuide(self) -> list[dict]:
-        """Les morceaux du fond sonore du Guide (station « Détente »), mêlés : chemin, titre, artiste.
-
-        Liste vide sans musique rangée, ou si la station n'a pas assez de morceaux : le Guide reste alors muet.
-        """
-        chemins = guide.chemins_du_fond(self._morceaux(), time.time())
-        if not chemins:
-            return []
-        marques = ",".join("?" * len(chemins))
-        noms = {e["chemin"]: (e["titre"], e["artiste"] or "")
-                for e in self._base.execute(f"SELECT chemin, titre, artiste FROM presents WHERE chemin IN ({marques})", chemins)}
-        return [{"chemin": c, "titre": noms[c][0], "artiste": noms[c][1]} for c in chemins if c in noms]
+        return musique.fond_du_guide(self)
 
     # --- Sauvegarde, restauration, playlists en fichiers ---
 
