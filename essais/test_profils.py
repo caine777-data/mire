@@ -88,8 +88,12 @@ def main() -> int:
         controler(biblio._morceaux() == [], "un enfant sans le rayon Musique n'a plus de morceaux en mémoire")
         base.execute("DELETE FROM medias WHERE genre = 'audio'")
         base.commit()
-        biblio.chercher("a")
-        controler(biblio.modele_rayon.rowCount() == 1, "la recherche d'un enfant ne sort pas de ses rayons")
+        # Deux lettres au moins (recherche.LETTRES_MIN) : « be » trouve son titre, « al » et « e1 » visent des rayons cachés.
+        biblio.chercher("be")
+        controler(biblio.modele_rayon.rowCount() == 1, "la recherche d'un enfant trouve ses titres")
+        for texte in ("al", "e1"):
+            biblio.chercher(texte)
+            controler(biblio.modele_rayon.rowCount() == 0, f"la recherche d'un enfant ne sort pas de ses rayons (« {texte} »)")
         controler(compte_annonce() == 1, f"une playlist n'annonce à un enfant que ce qu'il peut y lire (vu : {compte_annonce()})")
         # Réécrire la playlist sous ce profil (ici : en retirer le seul titre qu'il voit) ne touche pas aux titres cachés.
         biblio.ajouterAPlaylist(playlist, EPISODE)
