@@ -37,12 +37,13 @@ def reunir_versions(biblio: "Bibliotheque", fiches_tmdb: tuple[int, ...] = ()) -
             f"SELECT chemin, fiche_id, rayon, taille, vu, version_choisie AS choisie, version_a_part AS a_part FROM medias WHERE {A_FICHES_DE_FILM} "
             f"AND fiche_id > 0 AND fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND absent_depuis = 0 AND bonus_de = ''{cible}",
             fiches_tmdb):
-        if sagas.peut_etre_une_version(film["chemin"]):
-            groupes.setdefault((film["fiche_id"], film["rayon"]), []).append(dict(film))
+        groupes.setdefault((film["fiche_id"], film["rayon"]), []).append(dict(film))
     apres: dict[str, tuple[str, int]] = {}
-    # Une fiche portée par un seul fichier ne fait pas de versions : inutile de lire son nom (sagas.identite_du_fichier),
-    # ce qui coûtait l'essentiel des 0,2 à 0,8 s de ce passage à chaque lancement (audit de rapidité 0.65, I5).
-    for versions in (groupe for fiche in groupes.values() if len(fiche) > 1 for groupe in sagas.regrouper(fiche)):
+    # Une fiche portée par un seul fichier ne fait pas de versions : inutile de lire son nom (sagas.peut_etre_une_version,
+    # sagas.identite_du_fichier), ce qui coûtait l'essentiel de ce passage à chaque lancement (audit de rapidité 0.65, I5).
+    # Les morceaux de film (« Partie 1 ») ne sont écartés qu'ensuite : seuls, ils ne faisaient de toute façon pas de groupe.
+    plusieurs = ([film for film in fiche if sagas.peut_etre_une_version(film["chemin"])] for fiche in groupes.values() if len(fiche) > 1)
+    for versions in (groupe for fiche in plusieurs if len(fiche) > 1 for groupe in sagas.regrouper(fiche)):
         if len(versions) < 2:
             continue
         principale = sagas.principale(versions)

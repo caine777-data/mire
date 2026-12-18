@@ -48,6 +48,10 @@ INDEX = (
     # Lu à chaque fiche en ligne rangée (versions.reunir_versions, « fiche_id IN (...) ») : sans lui, chaque fiche d'une
     # rafale parcourait deux fois toute la table (165 ms la fiche à 90 000 titres, audit de rapidité 0.65, B5).
     "CREATE INDEX IF NOT EXISTS medias_par_fiche ON medias (fiche_id)",
+    # Les rares titres qui sont ou ont une version (reunir_versions les relit à chaque lancement et à chaque fiche) :
+    # index partiel, presque vide, que SQLite ne prend que pour cette condition écrite à l'identique. Sans lui, la
+    # relecture parcourait toute la table pour n'en garder que quelques lignes (65 ms à 90 000 titres).
+    "CREATE INDEX IF NOT EXISTS medias_en_versions ON medias (chemin) WHERE (version_de != '' OR versions > 0)",
     "CREATE INDEX IF NOT EXISTS elements_par_playlist ON elements (playlist, rang)",
     "CREATE INDEX IF NOT EXISTS extraits_par_chemin ON extraits (chemin)",
 )
