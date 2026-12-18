@@ -37,6 +37,15 @@ def _decennie(annee: int) -> int:
     return annee // ANNEES_PAR_DECENNIE * ANNEES_PAR_DECENNIE if annee else 0
 
 
+def cles(morceau: dict) -> tuple[str, set[str]]:
+    """La clé de l'artiste et celles des genres d'un morceau. Une clé de genre vide est gardée : genre_commun la compare.
+
+    Deux morceaux tombent dans un cercle seulement s'ils partagent l'une de ces clés : l'appelant peut donc
+    écarter d'avance, par un index, tous les candidats qui n'en partagent aucune (voir cercle).
+    """
+    return _cle(morceau["artiste"]), set(map(_cle, morceau["genres"]))
+
+
 def genre_commun(origine: dict, candidat: dict) -> str:
     """Le premier genre de l'origine que le candidat porte aussi, écrit comme dans l'origine ; "" s'il n'y en a pas."""
     portes = {_cle(genre) for genre in candidat["genres"]}

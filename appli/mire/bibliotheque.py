@@ -131,6 +131,11 @@ def _genres_de(texte: str) -> tuple[str, ...]:
     return tuple(genre for genre in texte.split(SEPARATEUR_NOMS) if genre)
 
 
+def _morceau_de_lignee(ligne) -> dict:
+    """Un morceau tel que lignee.py le lit, à partir d'une ligne de la base ou de la liste des morceaux."""
+    return {"chemin": ligne["chemin"], "artiste": ligne["artiste"], "annee": ligne["annee"], "genres": _genres_de(ligne["genres"])}
+
+
 def decrire(chemin: str, rayon: str) -> dict:
     """Fil de fond : tire d'un chemin tout ce qu'on peut savoir sans ouvrir le fichier."""
     fichier = Path(chemin)
@@ -248,6 +253,7 @@ class Bibliotheque(QObject):
         self._minuterie_conclusion.timeout.connect(self._conclure_parcours)
         self._relecture_fiches = Cadence(self._recharger, INTERVALLE_RELECTURE_FICHES_MS, self)
         self._cache_morceaux: tuple[int, list[dict]] | None = None     # voir _morceaux
+        self._cache_lignee: tuple[list[dict], dict] | None = None       # voir _candidats_de_lignee
 
         self._ecritures_en_attente = 0
         self._minuterie_validation = QTimer(self)
@@ -532,20 +538,46 @@ class Bibliotheque(QObject):
         Les candidats sont les morceaux du même rayon : la lignée ne sort pas de ce qu'un profil enfant a le droit
         d'entendre, et ne mêle pas la musique à un rayon de livres lus ou de comptines.
         """
-        colonnes = "chemin, artiste, genres, annee, rayon"
-
-        def morceau(ligne) -> dict:
-            return {"chemin": ligne["chemin"], "artiste": ligne["artiste"], "annee": ligne["annee"],
-                    "genres": _genres_de(ligne["genres"])}
-
-        ligne = self._base.execute(f"SELECT {colonnes} FROM presents WHERE chemin = ? AND genre = 'audio'", (chemin,)).fetchone()
+        ligne = self._base.execute("SELECT chemin, artiste, genres, annee, rayon FROM presents WHERE chemin = ? AND genre = 'audio'",
+                                   (chemin,)).fetchone()
         if ligne is None:
             return None, []
-        origine = morceau(ligne)
+        origine = _morceau_de_lignee(ligne)
         if not lignee.peut_partir(origine):
             return origine, []
-        candidats = [morceau(autre) for autre in self._morceaux() if autre["rayon"] == ligne["rayon"] and autre["chemin"] != chemin]
+        # Seuls les morceaux qui partagent l'artiste ou un genre peuvent tomber dans un cercle (lignee.cles) : on ne
+        # passe qu'eux à lignee.composer, dans leur ordre d'origine, ce qui garde la même fournée pour le même tirage.
+        morceaux_, par_cle = self._candidats_de_lignee(ligne["rayon"])
+        artiste, genres = lignee.cles(origine)
+        rangs = set(par_cle.get(("artiste", artiste), ())) if artiste else set()
+        for genre in genres:
+            rangs.update(par_cle.get(("genre", genre), ()))
+        candidats = [morceaux_[rang] for rang in sorted(rangs) if morceaux_[rang]["chemin"] != chemin]
         return origine, lignee.composer(origine, candidats, set(deja), self._hasard)
+
+    def _candidats_de_lignee(self, rayon: str) -> tuple[list[dict], dict[tuple[str, str], list[int]]]:
+        """Les morceaux du rayon tels que lignee.py les lit, et leurs rangs par clé d'artiste et de genre.
+
+        Gardés tant que la liste des morceaux est la même (_morceaux) : relire et comparer les 80 000 morceaux à
+        chaque fournée et à chaque refus coûtait 0,2 s au clic (audit de rapidité 0.65, I4). La liste rendue par
+        _morceaux est remplacée, jamais vidée, quand la base change : son identité suffit à dater ce calcul. On garde
+        la liste elle-même et non son id() : une liste libérée peut laisser son adresse à la suivante.
+        """
+        source = self._morceaux()
+        if self._cache_lignee is None or self._cache_lignee[0] is not source:
+            self._cache_lignee = (source, {})
+        par_rayon = self._cache_lignee[1]
+        if rayon not in par_rayon:
+            morceaux_ = [_morceau_de_lignee(autre) for autre in source if autre["rayon"] == rayon]
+            par_cle: dict[tuple[str, str], list[int]] = {}
+            for rang, morceau in enumerate(morceaux_):
+                artiste, genres = lignee.cles(morceau)
+                if artiste:
+                    par_cle.setdefault(("artiste", artiste), []).append(rang)
+                for genre in genres:
+                    par_cle.setdefault(("genre", genre), []).append(rang)
+            par_rayon[rayon] = (morceaux_, par_cle)
+        return par_rayon[rayon]
 
     @Slot(str, "QVariantList", result="QVariantList")
     def lignee(self, chemin: str, deja: list) -> list[dict]:
