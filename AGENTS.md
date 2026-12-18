@@ -2192,3 +2192,19 @@ Limites :
 - Vérifié : captures « À propos » en Bureau et en Canapé (1440 × 900), image de l'assistant regénérée et regardée.
 - NON vérifié : l'installeur réel (à la prochaine compilation) ; un écran à forte densité ; le Narrateur.
 - Limite : le détourage laisse un léger halo sombre sur les bords si la source change de fond ; mieux vaudrait un logo à fond transparent fourni par Cédric.
+
+## 0.75.1 (2026-12-18) : logo d'Icare & Dédale à fond transparent (planche validée par Cédric)
+
+- `appli/mire/icone/icare_dedale.png` (1174 × 1198) et `icare_dedale.svg` refaits depuis le SVG du studio
+  (`Downloads\IcareEtDedale\logo\logo-vertical-sombre.svg`, lu seulement) par `essais/fabriquer_logo_editeur.py`, réécrit :
+  fond retiré, et le contour couleur du fond qui séparait les plumes devient une découpe (masques SVG : chaque plume est masquée
+  par le contour des plumes posées après elle, le labyrinthe par toutes). Rendu PNG par Edge sans fenêtre (Windows seulement :
+  le module SVG de Qt ne gère pas les masques). `--clair` fait la variante encre foncée, pour une planche seulement.
+- Même nom de fichier : « À propos » et `outils/visuels_installeur.py` n'ont pas changé. L'image de l'assistant de l'installeur
+  est un BMP, sans transparence : le logo y est posé sur le noir de Mire à la compilation (fond plein, voulu par le format).
+- Vérifié : planche avant / après sur fond noir et sur fond clair (plus de halo sombre) ; captures de « À propos » en Bureau et en
+  Canapé (1440 × 900) ; `assistant.bmp` regénéré et regardé.
+- NON vérifié : l'installeur réel (prochaine compilation) ; un écran à forte densité ; le SVG produit n'est employé nulle part
+  (gardé comme source vectorielle).
+- Limites : refaire le logo demande Edge et le dossier du studio ; si le studio change la structure de son SVG (`#labyrinthe`, `#aile`),
+  l'outil s'arrête avec un message.
