@@ -52,6 +52,10 @@ Item {
     property int fichesRestantes: fiches.restant()
     property string etatFiches: fiches.etat()
     property bool fichesActives: fiches.actives()
+    // La clé TMDB : refusée par TMDB (il en faut une autre), ou saisie par l'utilisateur. La clé elle-même ne vient jamais ici.
+    property bool cleRefusee: fiches.cleRefusee()
+    property bool clePerso: fiches.aUneClePerso()
+    property string refusCle: ""            // pourquoi la clé saisie n'a pas été gardée (forme), "" sinon
     function relireSources() { sources = bibliotheque.dossiers(); verifierSources(); compterAVerifier() }
     // Mire garde ses chemins avec des barres obliques ; sous Windows, on les montre comme l'Explorateur.
     function verifierSources() { reseau.verifierSources(sources.map(s => s.chemin)) }
@@ -757,8 +761,18 @@ Item {
                     spacing: 0.9 * Jetons.u
                     topPadding: 0.6 * Jetons.u
                     bottomPadding: 0.6 * Jetons.u
-                    Bouton { id: boutonRelancer; texte: "Relancer la recherche"; onClique: fiches.relancer() }
+                    Bouton { id: boutonRelancer; texte: "Relancer la recherche"; onClique: fiches.relancer()
+                        // Le texte d'aide de la clé sépare ce bouton du champ : sans ce lien, la télécommande irait au sommaire.
+                        KeyNavigation.down: votreCle.visible ? (page.cleRefusee ? champCle : boutonRevenir) : null }
+                    // Une clé refusée se dit comme un refus (filet blanc, gras) ; « pas de réseau » reste une phrase ordinaire.
+                    Refus {
+                        anchors.verticalCenter: boutonRelancer.verticalCenter
+                        width: corps.width - boutonRelancer.width - parent.spacing
+                        visible: page.cleRefusee && page.etatFiches !== ""
+                        text: visible ? page.etatFiches : ""
+                    }
                     Texte {
+                        visible: !(page.cleRefusee && page.etatFiches !== "")
                         anchors.verticalCenter: boutonRelancer.verticalCenter
                         text: page.fichesRestantes > 1 ? "Recherche en cours : " + page.fichesRestantes + " fiches restantes."
                             : page.fichesRestantes === 1 ? "Recherche en cours : une fiche restante."
@@ -767,9 +781,80 @@ Item {
                 }
                 Connections {
                     target: fiches
-                    function onAvance() { page.fichesRestantes = fiches.restant(); page.etatFiches = fiches.etat(); page.fichesActives = fiches.actives() }
+                    function onAvance() {
+                        page.fichesRestantes = fiches.restant(); page.etatFiches = fiches.etat(); page.fichesActives = fiches.actives()
+                        page.cleRefusee = fiches.cleRefusee(); page.clePerso = fiches.aUneClePerso()
+                    }
                 }
-                Note { width: parent.width; text: "En dehors de cette recherche, Mire n'envoie rien, sauf le nom que vous tapez pour chercher une radio, envoyé à l'annuaire libre Radio Browser. Elle lit seulement, au démarrage, si une nouvelle version est disponible. Une image posée près de vos fichiers (poster.jpg, folder.jpg) passe toujours avant celle trouvée en ligne ; à défaut des deux, l'image est tirée de la vidéo." }
+                // Votre clé TMDB : n'apparaît que si TMDB refuse la clé employée, ou si l'utilisateur en a saisi une.
+                // Le champ masque ce qu'on y colle et n'a pas de bouton pour l'afficher : la clé ne se lit jamais à l'écran.
+                Column {
+                    id: votreCle
+                    visible: fiches.aUneCle() && (page.cleRefusee || page.clePerso)
+                    width: parent.width
+                    topPadding: 0.6 * Jetons.u
+                    bottomPadding: 0.6 * Jetons.u
+                    spacing: 0.3 * Jetons.u
+                    Rectangle { width: parent.width; height: 1; color: Jetons.trait }
+                    Item {
+                        width: parent.width
+                        height: Math.max(texteCle.height, boutonRevenir.visible ? boutonRevenir.height : 0)
+                        Column {
+                            id: texteCle
+                            anchors { left: parent.left; right: boutonRevenir.visible ? boutonRevenir.left : parent.right; rightMargin: Jetons.u }
+                            topPadding: 0.6 * Jetons.u
+                            Texte { text: "Votre clé TMDB"; graisse: 600; color: Jetons.crete }
+                            Note {
+                                width: parent.width; topPadding: 0.2 * Jetons.u
+                                text: page.clePerso && !page.cleRefusee
+                                    ? "Mire emploie la clé que vous avez saisie."
+                                    : "Créez un compte gratuit sur themoviedb.org, puis copiez votre « API Read Access Token » (paramètres du compte, rubrique API). Mire la garde sur ce poste seulement, ne l'envoie qu'à TMDB et ne l'affiche jamais."
+                            }
+                        }
+                        Bouton {
+                            id: boutonRevenir
+                            visible: page.clePerso
+                            anchors { right: parent.right; top: parent.top; topMargin: 0.6 * Jetons.u }
+                            texte: "Revenir à la clé de Mire"
+                            onClique: { page.refusCle = ""; fiches.oublierClePerso() }
+                            KeyNavigation.up: boutonRelancer
+                        }
+                    }
+                    Row {
+                        visible: page.cleRefusee
+                        spacing: 0.6 * Jetons.u
+                        topPadding: 0.3 * Jetons.u
+                        TextField {
+                            id: champCle
+                            activeFocusOnTab: true          // atteint aux flèches en Canapé (Principal.atteignables)
+                            width: Math.min(26 * Jetons.u, corps.width - boutonUtiliser.width - parent.spacing); height: 2.9 * Jetons.u
+                            echoMode: TextInput.Password
+                            passwordCharacter: "•"
+                            // Ni correction, ni suggestion, ni mémoire du clavier : c'est un secret.
+                            inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                            placeholderText: "Collez votre clé ici"
+                            placeholderTextColor: Jetons.texte2
+                            font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
+                            color: Jetons.texte; leftPadding: 0.9 * Jetons.u
+                            Accessible.name: "Votre clé TMDB, masquée"
+                            background: Rectangle { color: Jetons.fond; border.width: champCle.activeFocus ? 0.2 * Jetons.u : 1; border.color: champCle.activeFocus ? Jetons.crete : Jetons.traitChamp }
+                            onAccepted: boutonUtiliser.clique()
+                            KeyNavigation.up: boutonRelancer
+                            onTextChanged: page.refusCle = ""
+                        }
+                        Bouton {
+                            id: boutonUtiliser
+                            texte: "Utiliser cette clé"; principal: true
+                            onClique: {
+                                if (!champCle.text.trim()) return
+                                page.refusCle = fiches.poserClePerso(champCle.text)
+                                if (page.refusCle === "") champCle.clear()      // gardée : rien ne reste dans le champ
+                            }
+                        }
+                    }
+                    Refus { width: parent.width; text: page.refusCle }
+                }
+                Note { width: parent.width; text: "En dehors de cette recherche, Mire n'envoie rien, sauf le nom que vous tapez pour chercher une radio, envoyé à l'annuaire libre Radio Browser. Au démarrage, elle lit deux petits fichiers publics de son éditeur : le numéro de la dernière version, et un interrupteur qui permet à l'éditeur de suspendre Mire sur tous les postes, en cas de défaut grave. Les lire n'envoie rien vous concernant. Si l'interrupteur est actionné, Mire le dit au lancement et reste suspendue, même hors ligne, jusqu'à ce qu'il soit relâché. Une image posée près de vos fichiers (poster.jpg, folder.jpg) passe toujours avant celle trouvée en ligne ; à défaut des deux, l'image est tirée de la vidéo." }
                 // Attribution demandée par TMDB : son logo, non modifié et plus discret que celui de Mire, avec sa mention.
                 Row {
                     visible: fiches.aUneCle()

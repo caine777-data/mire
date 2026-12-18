@@ -15,6 +15,7 @@ Variables d'essai (facultatives) :
   MIRE_CHAINE=1            lance cette chaîne en cours de route
   MIRE_SAGA=8091           ouvre la page de cette saga (identifiant TMDB de la collection) dans le rayon affiché
   MIRE_A_VERIFIER=1        avec MIRE_VUE=reglages : ouvre la page « Fichiers à vérifier »
+  MIRE_CLE_REFUSEE=1       fait comme si TMDB avait refusé la clé (section « Vie privée » des réglages), sans rien demander à TMDB
   MIRE_LIGNEE=1            avec MIRE_LIRE=1 (et MIRE_RANG=n, le titre à lire dans le rayon) : lance la lignée du morceau
   MIRE_FICHE=1             ouvre la page d'un film du rayon affiché (2 : avec « Ce n'est pas le bon film ») ; MIRE_RANG=3 choisit lequel
   MIRE_OUVERTURE=aucune    saute l'animation d'ouverture (ou « reduite » : logo fixe, « complete »)
@@ -274,6 +275,9 @@ def main() -> int:
     veille = Veille(VERSION, DOSSIER_DONNEES)
     chaines = Chaines(bibliotheque, horloge_des_chaines)
     fiches = Fiches(bibliotheque, reglages, DOSSIER_DONNEES)
+    if os.environ.get("MIRE_CLE_REFUSEE") == "1":
+        # Montre l'état « clé refusée » sans faire refuser une vraie clé par TMDB.
+        fiches._noter_echec("essai", True)
     radios = Radios(bibliotheque)
     telecommande = Telecommande(DOSSIER_DONNEES, DOSSIER / "mire", reglages)
     telecommande.fournisseurs = {"chaines": lambda _texte: {"chaines": chaines_pour_telephone(chaines)},
