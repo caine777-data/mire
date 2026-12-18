@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from mire import categories, etiquettes, profils, seances, versions, vus
-from mire.constantes import FICHE_CHOISIE, FICHE_TROUVEE, RAYON_PERSO, RAYON_SERIES
+from mire.constantes import FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_TROUVEE, RAYON_PERSO, RAYON_SERIES
 from mire.dates import date_de_tournage
 
 if TYPE_CHECKING:
@@ -55,6 +55,9 @@ INDEX = (
     # Tailles partagées, pour repérer les fichiers en double (Bibliotheque.fichiersAVerifier) sans relire la table.
     # Partiel : SQLite ne le prend que pour cette condition, il ne détourne aucune autre requête.
     "CREATE INDEX IF NOT EXISTS medias_par_taille ON medias (taille, duree) WHERE taille > 0 AND duree > 0",
+    # Titres sans fiche (Bibliotheque.titresSansFiche, relu à chaque rafale de fiches) : peu nombreux, lus sans relire
+    # la table. SQLite le prend même quand l'état arrive en paramètre (valeur liée lue à la préparation, vu avec SQLite 3.50).
+    f"CREATE INDEX IF NOT EXISTS medias_sans_fiche ON medias (rayon) WHERE fiche_etat = {FICHE_INTROUVABLE}",
     "CREATE INDEX IF NOT EXISTS elements_par_playlist ON elements (playlist, rang)",
     "CREATE INDEX IF NOT EXISTS extraits_par_chemin ON extraits (chemin)",
 )
