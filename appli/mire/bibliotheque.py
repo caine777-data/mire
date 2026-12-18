@@ -32,7 +32,7 @@ from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
 from mire.noms import analyser, series_a_reunir
-from mire import accueil, playlists, recherche, schema, suivi_fichiers, tri, versions
+from mire import accueil, famille, playlists, recherche, schema, suivi_fichiers, tri, versions
 from mire.cadence import Cadence
 from mire.constantes import (
     A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_TROUVEE, FIN_DE_PREFIXE,
@@ -1437,95 +1437,47 @@ class Bibliotheque(QObject):
 
     @Slot(result="QVariantList")
     def profils(self) -> list[dict]:
-        return profils.liste(self._base)
+        return famille.liste_profils(self)
 
     @Slot(result="QVariantMap")
     def profilActif(self) -> dict:
-        """Le profil en cours, ou un objet vide tant qu'aucun profil n'existe."""
-        return profils.actif(self._base) or {}
+        return famille.profil_actif(self)
 
     @Slot(str, result=str)
     def creerProfil(self, nom: str) -> str:
-        """Crée le profil ; rend "" si c'est fait, sinon la raison du refus, à montrer telle quelle."""
-        try:
-            profils.creer(self._base, nom)
-        except profils.ErreurProfil as erreur:
-            return str(erreur)
-        self.profilsChanged.emit()
-        return ""
+        return famille.creer_profil(self, nom)
 
     @Slot(int, str, bool, "QVariantList", result=str)
     def reglerProfil(self, identifiant: int, nom: str, enfant: bool, rayons: list) -> str:
-        try:
-            profils.regler(self._base, identifiant, nom, enfant, [str(r) for r in rayons])
-        except profils.ErreurProfil as erreur:
-            return str(erreur)
-        self._appliquer_profil()
-        return ""
+        return famille.regler_profil(self, identifiant, nom, enfant, rayons)
 
     @Slot(int, result=str)
     def retirerProfil(self, identifiant: int) -> str:
-        try:
-            profils.retirer(self._base, identifiant)
-        except profils.ErreurProfil as erreur:
-            return str(erreur)
-        self._appliquer_profil()
-        return ""
+        return famille.retirer_profil(self, identifiant)
 
     @Slot(int, "QVariantMap", result="QVariantMap")
     def choisirProfil(self, identifiant: int, seance_en_cours: dict) -> dict:
-        """Passe à ce profil. On lui confie la file en cours, il rend celle que le nouveau profil avait laissée."""
-        self._valider()
-        seance = profils.basculer(self._base, identifiant, dict(seance_en_cours))
-        self._appliquer_profil()
-        return seance
-
-    def _appliquer_profil(self) -> None:
-        """Après tout changement de profil : la vue des titres visibles est refaite, puis tout ce qui s'affiche est relu."""
-        self._oublier_morceaux()
-        schema.refaire_vues(self)
-        self._base.commit()
-        self._recharger()
-        self._charger_playlists()
-        self.profilsChanged.emit()
-        # Les chaînes se composent avec les titres visibles : elles sont à refaire.
-        self.mediaMesure.emit()
+        return famille.choisir_profil(self, identifiant, seance_en_cours)
 
     @Slot(result=bool)
     def aUnCodeParental(self) -> bool:
-        return profils.a_un_code(self._base)
+        return famille.a_un_code(self)
 
     @Slot(str, result=bool)
     def codeParentalJuste(self, code: str) -> bool:
-        """Vrai si le code est le bon. Pendant une attente (voir attenteCodeParental), tout code est refusé sans être examiné."""
-        if self._garde_code.attente():
-            return False
-        juste = profils.code_juste(self._base, code)
-        self._garde_code.noter(juste)
-        return juste
+        return famille.code_juste(self, code)
 
     @Slot(result=int)
     def attenteCodeParental(self) -> int:
-        """Secondes à attendre avant de pouvoir essayer un code, après plusieurs codes faux ; 0 sinon."""
-        return self._garde_code.attente()
+        return famille.attente_code(self)
 
     @Slot(str, result=bool)
     def permis(self, chemin: str) -> bool:
-        """Vrai si le profil en cours a le droit de lire ce titre. À demander avant toute lecture venue du réseau.
-
-        « infos » décrit tout titre connu, rayons interdits compris : elle ne doit pas servir de permission.
-        """
-        return self._base.execute("SELECT 1 FROM presents WHERE chemin = ?", (chemin,)).fetchone() is not None
+        return famille.permis(self, chemin)
 
     @Slot(str, result=str)
     def poserCodeParental(self, code: str) -> str:
-        """Enregistre le code (ou l'efface s'il est vide) ; rend "" ou la raison du refus."""
-        try:
-            profils.poser_code(self._base, code)
-        except profils.ErreurProfil as erreur:
-            return str(erreur)
-        self.profilsChanged.emit()
-        return ""
+        return famille.poser_code(self, code)
 
     # --- Catégories personnelles et ordre de la colonne de gauche (voir categories.py) ---
 
@@ -1533,42 +1485,27 @@ class Bibliotheque(QObject):
 
     @Slot(result="QVariantList")
     def categories(self) -> list[dict]:
-        return categories.liste(self._base)
+        return famille.liste_categories(self)
 
     @Slot(result="QVariantList")
     def ordreRail(self) -> list[str]:
-        return categories.ordre(self._base)
+        return famille.ordre_rail(self)
 
     @Slot("QVariantList")
     def rangerRail(self, cles: list) -> None:
-        categories.ranger(self._base, [str(c) for c in cles])
-        self.categoriesChanged.emit()
+        famille.ranger_rail(self, cles)
 
     @Slot(str, result=str)
     def creerCategorie(self, nom: str) -> str:
-        """Crée la catégorie ; rend "" si c'est fait, sinon la raison du refus, à montrer telle quelle."""
-        try:
-            categories.creer(self._base, nom)
-        except categories.ErreurCategorie as erreur:
-            return str(erreur)
-        self.categoriesChanged.emit()
-        return ""
+        return famille.creer_categorie(self, nom)
 
     @Slot(str, str, result=str)
     def renommerCategorie(self, ancien: str, nouveau: str) -> str:
-        try:
-            categories.renommer(self._base, ancien, nouveau)
-        except categories.ErreurCategorie as erreur:
-            return str(erreur)
-        self.categoriesChanged.emit()
-        return ""
+        return famille.renommer_categorie(self, ancien, nouveau)
 
     @Slot(str)
     def retirerCategorie(self, nom: str) -> None:
-        """Retire la catégorie ; ses titres rejoignent le rayon Films."""
-        categories.retirer(self._base, nom)
-        self.categoriesChanged.emit()
-        self._recharger()
+        famille.retirer_categorie(self, nom)
 
     @Slot(str)
     def montrerSerie(self, serie: str) -> None:
