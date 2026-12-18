@@ -16,8 +16,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "appli"))
 
-from mire.maj import (ErreurInstallation, adresse_installeur, comparer_versions, etat_blocage, etat_mise_a_jour,  # noqa: E402
-                      telecharger_installeur, telecharger_json)
+from mire.maj import (ErreurInstallation, Veille, adresse_installeur, comparer_versions, etat_blocage, etat_mise_a_jour,  # noqa: E402
+                      telecharger_installeur, telecharger_json, versions_annoncees)
 
 PUBLIEE = {"version": "1.4.0", "notes": "Chaînes thématiques.", "version_minimale": "1.2.0", "obligatoire": True}
 
@@ -92,6 +92,25 @@ def main() -> int:
     verifier("pas d'empreinte", etat_mise_a_jour("1.3.0", PUBLIEE)["sha256"], "")
     verifier("adresse de l'installeur", adresse_installeur("1.4.0"), "https://github.com/caine777-data/mire-releases/releases/download/v1.4.0/Mire-Windows-Setup.exe")
     verifier("numéro piégé : pas d'adresse", adresse_installeur("1.4.0/../../autre"), "")
+
+    # Linux ne reçoit plus l'annonce des versions (aucun fichier publié pour lui) ; le blocage y vaut toujours.
+    verifier("Windows : versions annoncées", versions_annoncees("win32"), True)
+    verifier("Mac : versions annoncées", versions_annoncees("darwin"), True)
+    verifier("Linux : versions non annoncées", versions_annoncees("linux"), False)
+    from PySide6.QtCore import QCoreApplication
+    application = QCoreApplication.instance() or QCoreApplication(sys.argv)  # noqa: F841  (Veille est un QObject)
+    with tempfile.TemporaryDirectory() as dossier:
+        veille = Veille.__new__(Veille)
+        # Construite sans son __init__ : il interrogerait le dépôt public. On ne pose que ce que _appliquer lit.
+        super(Veille, veille).__init__()
+        veille._version, veille._fichier, veille._bloquee, veille._mise_a_jour = "1.1.0", Path(dossier) / "etat.json", False, {}
+        veille._annonce = False
+        veille._appliquer(PUBLIEE, {"bloque": True})
+        verifier("Linux : rien d'annoncé, même une version obligatoire", veille.miseAJour, {})
+        verifier("Linux : le blocage vaut quand même", veille.bloquee, True)
+        veille._annonce = True
+        veille._appliquer(PUBLIEE, {"bloque": False})
+        verifier("Windows : la version est annoncée", veille.miseAJour.get("version"), "1.4.0")
 
     for echec in echecs:
         print("ÉCHEC :", echec)

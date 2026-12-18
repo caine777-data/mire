@@ -135,6 +135,16 @@ def adresse_installeur(version: str) -> str:
     return f"https://github.com/{DEPOT_PUBLIC}/releases/download/v{version}/{NOM_INSTALLEUR}"
 
 
+# Systèmes dont une version est publiée sur le dépôt public : Windows (installeur) et Mac (.dmg). Ailleurs (Linux),
+# annoncer une version enverrait vers une page sans fichier pour ce système (décision de Cédric, 2026-12-18).
+SYSTEMES_PUBLIES = ("win32", "darwin")
+
+
+def versions_annoncees(systeme: str = sys.platform) -> bool:
+    """Vrai si ce système reçoit l'annonce des nouvelles versions. Le blocage à distance, lui, vaut partout."""
+    return systeme in SYSTEMES_PUBLIES
+
+
 def installation_possible() -> bool:
     """Vrai pour l'appli Windows installée : c'est le seul cas où un installeur peut la remplacer."""
     return sys.platform == "win32" and getattr(sys, "frozen", False)
@@ -210,6 +220,7 @@ class Veille(QObject):
         self._avancement = 0.0
         self._erreur_installation = ""
         self._essai_installable = False
+        self._annonce = versions_annoncees()
         self._recu.connect(self._appliquer)
         self._avance.connect(self._noter_avancement)
         self._telecharge.connect(self._finir_telechargement)
@@ -244,7 +255,9 @@ class Veille(QObject):
     @Slot()
     def verifier(self) -> None:
         def lire() -> None:
-            self._recu.emit(telecharger_json(ADRESSE_VERSION), telecharger_json(ADRESSE_ETAT))
+            # Sans annonce pour ce système, version.json n'est même pas demandé : seul etat.json compte.
+            infos = telecharger_json(ADRESSE_VERSION) if self._annonce else None
+            self._recu.emit(infos, telecharger_json(ADRESSE_ETAT))
 
         threading.Thread(target=lire, daemon=True).start()
 
@@ -257,7 +270,7 @@ class Veille(QObject):
                 self._fichier.write_text(json.dumps({"bloque": bloque}), encoding="utf-8")
             except OSError as erreur:
                 print(f"État du blocage non retenu sur le poste : {erreur}", file=sys.stderr)
-        if infos is not None:      # sans réponse, une mise à jour déjà annoncée reste annoncée
+        if infos is not None and self._annonce:     # sans réponse, une mise à jour déjà annoncée reste annoncée
             self._mise_a_jour = etat_mise_a_jour(self._version, infos) or {}
         self.change.emit()
 
