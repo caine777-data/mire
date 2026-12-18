@@ -20,6 +20,7 @@ Item {
     property alias boutonDossier: boutonDossier
     property alias barreFiltres: barreFiltres
     property alias frisePerso: frisePerso
+    property alias resultats: resultats   // recherche : une rangée par rayon
     id: pageRayon
     visible: (hote.vueRayon || hote.vue === "recherche") && hote.ficheOuverte === "" && !hote.sansFicheOuverte
     anchors { left: parent.left; right: parent.right; top: barreOutils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
@@ -140,7 +141,8 @@ Item {
                   // Chaque carte laisse 0,5 u à sa gauche pour son cadre de focus : la grille recule d'autant, et le bord
                   // des cartes tombe sous celui du titre du rayon.
                   leftMargin: -grille.retraitCarte }
-        visible: count > 0 && !hote.enFrise && hote.serieOuverte === ""
+        // Pendant une recherche, la grille garde les cartes trouvées (lecture à la suite) mais ce sont les rangées qui se voient.
+        visible: count > 0 && !hote.enFrise && hote.serieOuverte === "" && hote.vue !== "recherche"
         clip: true
         // Album ouvert : une piste par ligne, sur toute la largeur (audit designer 0.61, P3).
         readonly property bool enPistes: hote.albumOuvert !== ""
@@ -286,6 +288,13 @@ Item {
             if (Jetons.canape && currentIndex % Math.max(1, Math.floor(width / cellWidth)) === 0) hote.focusRail()
             else event.accepted = false
         }
+    }
+    ResultatsRecherche {
+        id: resultats
+        hote: pageRayon.hote
+        boutonHaut: champRecherche
+        visible: hote.vue === "recherche" && grille.count > 0
+        anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u; leftMargin: -0.5 * Jetons.u }
     }
     // À droite de la grille d'un rayon trié par titre : sauter à une lettre (voir RegletteLettres.qml).
     RegletteLettres {

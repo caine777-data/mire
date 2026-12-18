@@ -1,0 +1,111 @@
+// Résultats d'une recherche, une rangée par rayon (audit designer 0.65, I11) : la plus fournie d'abord, chacune au
+// format de son rayon (affiche, 16/9, carré), avec en tête ce qui regroupe (saga, série, album). Le rangement est fait
+// par la bibliothèque (recherche.py) ; ici on ne fait que dessiner et circuler.
+// Gestes : un clic ou OK ouvre la carte, Menu ouvre son cartouche ; en Canapé, Haut et Bas changent de rangée,
+// Gauche depuis la première carte rend la colonne des rayons.
+import QtQuick
+import QtQuick.Controls.Basic
+
+Flickable {
+    id: resultats
+    required property var hote
+    required property var boutonHaut          // au-dessus de la première rangée : le champ de recherche
+    property var rangees: []
+    contentHeight: colonne.height + 2 * Jetons.u
+    clip: true
+    boundsBehavior: Flickable.StopAtBounds
+
+    function relire() { rangees = bibliotheque.resultatsParRayon() }
+    Connections { target: modeleRayon; enabled: resultats.visible; function onNombreChanged() { resultats.relire() } }
+    onVisibleChanged: if (visible) relire()
+
+    // Les listes des rangées affichées, de haut en bas (le Repeater ne les expose pas autrement).
+    function listes() {
+        const trouvees = []
+        for (let i = 0; i < repeteur.count; ++i) { const r = repeteur.itemAt(i); if (r) trouvees.push(r.liste) }
+        return trouvees
+    }
+    function entrer() {
+        const premiere = listes()[0]
+        if (premiere) entrerDans(premiere)
+    }
+    function entrerDans(liste) {
+        if (liste.currentIndex < 0 || liste.currentIndex >= liste.count) liste.currentIndex = 0
+        liste.forceActiveFocus()
+        // La rangée qui prend le focus se montre entière : la page défile d'elle-même.
+        const haut = liste.parent.y, bas = haut + liste.parent.height
+        if (haut < contentY) contentY = haut
+        else if (bas > contentY + height) contentY = Math.min(bas - height, contentHeight - height)
+    }
+    function voisine(liste, pas) {
+        const toutes = listes()
+        const cible = toutes[toutes.indexOf(liste) + pas]
+        if (cible) entrerDans(cible)
+        else if (pas < 0) boutonHaut.forceActiveFocus()
+        else hote.entrerPied()
+    }
+    // Une saga, une série ou un album s'ouvrent dans leur rayon, comme depuis l'accueil ; un titre se lit ou s'ouvre
+    // comme dans la grille de la recherche avant (ouvrirCarte, qui enchaîne sur les titres trouvés).
+    function ouvrir(chemin) {
+        if (/^(saga|serie|album):/.test(chemin)) hote.ouvrirRecent(chemin)
+        else { const chemins = bibliotheque.cheminsRayon(); hote.ouvrirCarte(chemin, chemins.indexOf(chemin)) }
+    }
+
+    Column {
+        id: colonne
+        width: resultats.width
+        spacing: 1.4 * Jetons.u
+        Repeater {
+            id: repeteur
+            model: resultats.rangees
+            Column {
+                id: rangee
+                required property var modelData
+                property alias liste: liste
+                readonly property string format: modelData.format
+                width: colonne.width
+                spacing: 0.7 * Jetons.u
+                Rectangle { width: parent.width - hote.marge; height: 1; color: Jetons.trait }
+                Row {
+                    spacing: 0.8 * Jetons.u
+                    Titre { text: rangee.modelData.rayon; taille: 1.05 * Jetons.u }
+                    Texte { text: rangee.modelData.detail; color: Jetons.texte2; anchors.baseline: parent.children[0].baseline }
+                }
+                ListView {
+                    id: liste
+                    Accessible.role: Accessible.List
+                    Accessible.name: rangee.modelData.rayon
+                    readonly property real largeurCarte: rangee.format === "paysage" ? 16 * Jetons.u : 10 * Jetons.u
+                    readonly property real hauteurImage: rangee.format === "paysage" ? largeurCarte * 9 / 16
+                                                       : rangee.format === "carre" ? largeurCarte : largeurCarte * 1.5
+                    width: parent.width
+                    height: hauteurImage + (Jetons.canape ? 5.5 : 4.2) * Jetons.u
+                    orientation: ListView.Horizontal
+                    spacing: Jetons.u
+                    leftMargin: 0.5 * Jetons.u      // place du contour de focus, comme les rangées de l'accueil
+                    model: rangee.modelData.cartes
+                    activeFocusOnTab: true
+                    delegate: Carte {
+                        id: carte
+                        required property var modelData
+                        chemin: modelData.chemin; titre: modelData.titre; sousTitre: modelData.sousTitre
+                        rayon: modelData.rayon; genre: modelData.genre; avance: modelData.avance; vu: modelData.vu
+                        vignette: modelData.vignette; duree: modelData.duree; serie: modelData.serie; repere: modelData.repere
+                        paysage: rangee.format === "paysage"
+                        largeur: liste.largeurCarte
+                        montrerEncre: false        // la rangée dit déjà le rayon
+                        y: 0.6 * Jetons.u
+                        enFocus: ListView.isCurrentItem && liste.activeFocus
+                        onOuvrir: resultats.ouvrir(chemin)
+                        onMenu: if (!/^(album|station):/.test(chemin)) hote.ouvrirCartouche(chemin, carte)
+                    }
+                    Keys.onReturnPressed: if (currentItem) resultats.ouvrir(currentItem.chemin)
+                    Keys.onLeftPressed: event => { if (Jetons.canape && currentIndex <= 0) hote.focusRail(); else event.accepted = false }
+                    Keys.onUpPressed: event => { if (Jetons.canape) resultats.voisine(liste, -1); else event.accepted = false }
+                    Keys.onDownPressed: event => { if (Jetons.canape) resultats.voisine(liste, 1); else event.accepted = false }
+                    FonduDroit { liste: liste }
+                }
+            }
+        }
+    }
+}

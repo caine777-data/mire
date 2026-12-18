@@ -33,7 +33,7 @@ from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
 from mire.noms import analyser, series_a_reunir
-from mire import accueil, schema, suivi_fichiers, tri, versions
+from mire import accueil, recherche, schema, suivi_fichiers, tri, versions
 from mire.cadence import Cadence
 from mire.constantes import (
     A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_TROUVEE, FIN_DE_PREFIXE,
@@ -245,6 +245,7 @@ class Bibliotheque(QObject):
         # la bibliothèque ne lit pas les réglages elle-même, les essais la font tourner sans eux.
         self.tri_de: Callable[[str], str] = lambda rayon: tri.ORDRE_PAR_DEFAUT
         self._lettres: list[dict] = []
+        self._rangees: list[dict] = []     # rangées de la recherche en cours (voir recherche.py)
         self._avant_marquage: list[tuple] = []      # de quoi annuler le dernier marquage à la main (voir vus.marquer)
         self._dit_du_marquage = ""
         for signal in (self.profilsChanged, self.restauree):
@@ -1658,12 +1659,16 @@ class Bibliotheque(QObject):
         (jusqu'à 0,6 s à 90 000 titres, audit de rapidité 0.65, I1)."""
         colonnes = ", ".join(COLONNES)
         self._lettres = []      # posées par _ranger, seulement pour la grille d'un rayon triée par titre
+        self._rangees = []
         if self._recherche:
-            lignes = self._base.execute(
-                f"SELECT {colonnes} FROM presents WHERE titre LIKE ? OR sous_titre LIKE ?{PAR_ETIQUETTE} ORDER BY titre COLLATE NOCASE",
+            trouves = self._base.execute(
+                f"SELECT {colonnes}, saga_id, artiste, album FROM presents WHERE titre LIKE ? OR sous_titre LIKE ?{PAR_ETIQUETTE}",
                 (f"%{self._recherche}%",) * 3,
             ).fetchall()
-            lignes = versions.avec_rang_de_saga(self, lignes)
+            # Une rangée par rayon (recherche.py) ; la grille, cachée pendant une recherche, garde les mêmes cartes dans
+            # le même ordre : « lire à partir d'ici » enchaîne alors sur les titres qu'on voit à la suite.
+            self._rangees = recherche.par_rayon(self, trouves, self._recherche)
+            lignes = [carte for rangee in self._rangees for carte in rangee["cartes"]]
         elif self._saga_ouverte:
             lignes = self._cartes_de_saga()
         elif self._rayon_affiche == RAYON_SERIES and self._serie_ouverte:
@@ -1705,6 +1710,11 @@ class Bibliotheque(QObject):
     def retrier(self) -> None:
         """L'ordre du rayon vient de changer dans les réglages : la grille est relue (l'accueil n'en dépend pas)."""
         self._recharger_grille()
+
+    @Slot(result="QVariantList")
+    def resultatsParRayon(self) -> list[dict]:
+        """Rangées de la recherche en cours : [{rayon, format, detail, cartes}], cartes sous la forme des rôles de la grille."""
+        return [{**rangee, "cartes": [ModeleMedias._ligne(carte) for carte in rangee["cartes"]]} for rangee in self._rangees]
 
     @Slot(result="QVariantList")
     def lettres(self) -> list[dict]:
@@ -1987,7 +1997,7 @@ class Bibliotheque(QObject):
     @Slot(result="QStringList")
     def cheminsRayon(self) -> list[str]:
         """Les titres du rayon affiché, dans l'ordre de la grille, sans les cartes de station (ce ne sont pas des titres)."""
-        return [chemin for chemin in self.modele_rayon.chemins() if not chemin.startswith((stations.PREFIXE, sagas.PREFIXE, albums.PREFIXE))]
+        return [chemin for chemin in self.modele_rayon.chemins() if not chemin.startswith((stations.PREFIXE, sagas.PREFIXE, albums.PREFIXE, PREFIXE_SERIE))]
 
     # --- Albums du rayon Musique (voir albums.py) ---
 

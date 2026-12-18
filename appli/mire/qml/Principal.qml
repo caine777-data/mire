@@ -848,6 +848,7 @@ ApplicationWindow {
         if (vue === "reglages") { premierFocus(pageReglages); return }
         if (vue === "playlists") { premierFocus(vuePlaylists); return }
         if (serieOuverte !== "") { pageRayon.pageSerie.entrer(); return }
+        if (vue === "recherche" && pageRayon.resultats.visible) { pageRayon.resultats.entrer(); return }
         const cible = vue !== "accueil" ? (pageRayon.grille.visible ? pageRayon.grille : null) : pageAccueil.premiereRangee()
         // Page vide : ses seuls gestes sont les boutons de la mire de service (« Ajouter un dossier »…).
         // Sans cela la télécommande n'y entrait pas, et un rayon vide ne pouvait pas être rempli depuis le canapé.
@@ -1243,6 +1244,8 @@ ApplicationWindow {
                     // coûtait jusqu'à 0,4 s et figeait la frappe (audit de rapidité 0.65, I2). Entrée la lance tout de suite.
                     onTextEdited: rechercheDifferee.restart()
                     onAccepted: if (rechercheDifferee.running) { rechercheDifferee.stop(); fenetre.aller("recherche") }
+                    // Télécommande : Bas descend dans les résultats (le champ n'avait aucune sortie vers le bas).
+                    Keys.onDownPressed: event => { if (Jetons.canape && fenetre.vue === "recherche") fenetre.entrerContenu(); else event.accepted = false }
                     Timer { id: rechercheDifferee; interval: 250; onTriggered: fenetre.aller("recherche") }
                 }
                 Item { width: parent.width - saisie.width - modeCanape.width - 2 * parent.spacing; height: 1 }
