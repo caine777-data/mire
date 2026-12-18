@@ -2164,3 +2164,10 @@ NON vérifié :
 Limites :
 - sous Linux, la note parle encore du numéro de version, que Mire n'y lit plus (0.74.4) ;
 - la note ne se tient pas en entier à l'écran en Canapé dans une fenêtre de 900 px : elle se lit en défilant.
+
+## 2026-12-18 : compilation de la 0.74.10 en échec, essai « Vie privée » corrigé (pas de changement de version)
+
+- Constat : `build-windows` et `build-linux` échouaient à l'étape « Essais » sur `test_vie_privee` (compilation 50271473819). Sur le serveur, la clé de l'éditeur n'est posée qu'APRÈS les essais ; sans elle la section n'a pas de champ, donc rien n'est saisi. En local l'essai passait grâce au fichier de clé du poste.
+- Correction : l'essai apporte sa propre clé factice par `MIRE_CLE_TMDB`. Il ne dépend plus du poste et n'emploie jamais la vraie clé.
+- Vérifié : échec reproduit sur une copie propre (`git archive HEAD appli essais`, sans fichier de clé), puis suite entière sur cette copie : 43 conformes sur 43, 5 passés (pas d'échantillons). NON vérifié : la compilation elle-même, à relancer par Cédric.
+- **Règle** : avant de pousser, rejouer `essais/tout.py` sur une copie propre du dépôt quand un essai touche à la clé TMDB ou à un fichier ignoré par git ; le dossier de travail en contient que le serveur n'a pas.

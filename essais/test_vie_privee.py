@@ -19,6 +19,10 @@ from pathlib import Path
 RACINE = Path(__file__).parent.parent
 LANCEUR = RACINE / "appli" / "lancer.py"
 CLE_FACTICE = "essai-factice-pas-une-vraie-cle-0123456789"
+# Clé « de Mire », factice elle aussi : sans clé de l'éditeur, la section n'a pas de champ. Le dépôt n'en contient
+# pas (elle est posée par le build APRÈS les essais), donc l'essai apporte la sienne par la variable que lit
+# fiches.lire_cle. Il ne dépend plus du fichier du poste, et la vraie clé ne sert jamais ici.
+CLE_DE_MIRE_FACTICE = "essai-factice-cle-de-l-editeur-0123456789"
 FICHIER_CLE = "cle_tmdb_perso.txt"
 DELAI_MAX_S = 90
 PAS_MS = 700            # entre deux touches : le temps que QML pose le focus
@@ -37,7 +41,7 @@ def lancer(donnees: Path, suite: tuple[str, ...], refusee: bool) -> str:
     env = dict(os.environ, MIRE_DONNEES=str(donnees), MIRE_OUVERTURE="aucune", MIRE_VUE="reglages", MIRE_SECTION="vie-privee",
                MIRE_GESTES=gestes(*suite), MIRE_CAPTURE=str(donnees / "capture.png"),
                MIRE_DELAI_CAPTURE=str(DEPART_MS + (len(suite) + 2) * PAS_MS), MIRE_QUITTER="1",
-               MIRE_CLE_REFUSEE="1" if refusee else "", QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1",
+               MIRE_CLE_REFUSEE="1" if refusee else "", MIRE_CLE_TMDB=CLE_DE_MIRE_FACTICE, QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1",
                PYTHONIOENCODING="utf-8")
     env["PATH"] = str(RACINE / "banc_qml" / "libmpv") + os.pathsep + env.get("PATH", "")
     resultat = subprocess.run([sys.executable, str(LANCEUR)], env=env, capture_output=True, text=True, encoding="utf-8",
