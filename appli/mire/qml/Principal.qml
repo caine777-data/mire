@@ -41,6 +41,8 @@ ApplicationWindow {
             // Les Chaînes sont cachées au profil enfant : le téléphone ne les ouvre pas non plus.
             else if (action === "chaine") { if (!fenetre.profilEnfant) fenetre.ouvrirChaine(parseInt(valeur) || 0, -1) }
             else if (action === "soiree") fenetre.soiree = !fenetre.soiree
+            // « Fin des programmes après ce titre » : la touche du téléphone pose ou retire l'arrêt après le titre en cours.
+            else if (action === "fin_programmes") { if (fenetre.videoOuverte || lecteur.chemin !== "") fenetre.titresAvantFin = fenetre.titresAvantFin > 0 ? 0 : 1 }
             else if (action === "suite") fenetre.mettreALaSuite(valeur)
             else if (action === "suite_monter") fenetre.monterDansLaSuite(parseInt(valeur))
             else if (action === "suite_retirer") fenetre.retirerDeLaSuite(parseInt(valeur))
@@ -54,7 +56,7 @@ ApplicationWindow {
         const son = lecteur.pistesSon.find(p => p.choisie), texte = lecteur.sousTitres.find(p => p.choisie)
         telecommande.publier({
             titre: enCours.titre || "", sousTitre: enCours.sousTitre || "", enLecture: lecteur.chemin !== "", enPause: lecteur.enPause,
-            position: lecteur.position, duree: lecteur.duree, dansGenerique: dansGenerique, muet: lecteur.muet, volume: lecteur.volume, chaine: chaineSuivie.numero || 0, soiree: soiree, aSuivre: aSuivre.length,
+            position: lecteur.position, duree: lecteur.duree, dansGenerique: dansGenerique, muet: lecteur.muet, volume: lecteur.volume, chaine: chaineSuivie.numero || 0, soiree: soiree, aSuivre: aSuivre.length, finProgrammes: titresAvantFin,
             pisteSon: son ? son.libelle : "", sousTitres: texte ? texte.libelle : lecteur.sousTitres.length > 0 ? "Sous-titres : aucun" : ""
         })
     }

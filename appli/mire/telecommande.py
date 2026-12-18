@@ -61,7 +61,7 @@ TOUCHES = {
 }
 # Les autres sont rendues à l'interface, qui sait ce qui se joue (voir Principal.qml).
 AUTRES_ACTIONS = frozenset({"accueil", "lecture", "reculer", "avancer", "son_moins", "son_plus", "muet", "piste_son", "sous_titres", "generique",
-                            "soiree",
+                            "soiree", "fin_programmes",
                             # Celles-ci portent une valeur : un numéro de chaîne, un titre, un rang dans la file « À suivre ».
                             "chaine", "lire", "suite", "suite_monter", "suite_retirer"})
 DELAI_REPONSE_S = 3                 # temps laissé au fil d'interface pour fournir une liste ; au-delà le téléphone reçoit une liste vide
@@ -78,7 +78,7 @@ QUESTIONS_INTERNES = frozenset({"fichier", "image"})
 
 ETAT_VIDE = {"titre": "", "sousTitre": "", "enLecture": False, "enPause": False, "position": 0, "duree": 0,
              "dansGenerique": False, "muet": False, "volume": 100, "pisteSon": "", "sousTitres": "", "chaine": 0,
-             "soiree": False, "aSuivre": 0}
+             "soiree": False, "aSuivre": 0, "finProgrammes": 0}
 
 
 def adresse_locale() -> str:

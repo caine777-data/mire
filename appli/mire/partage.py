@@ -16,10 +16,12 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from mire import categories
+from mire import albums, categories, sagas
 
 ENCRE_PAR_DEFAUT = "gris"
 RAYON_SERIES = "Séries"
+RAYON_MUSIQUE = "Musique"
+RAYONS_SANS_SAGA = ("Séries", "Vidéos perso", "Musique")    # tout autre rayon reçoit des fiches de film, donc des sagas
 GENRE_RADIO = "radio"           # un flux en ligne : rien à servir depuis ce poste
 LIGNES_MAX = 3000               # au-delà, un téléphone peine à afficher la liste ; le filtre de la page fait le reste
 SEUIL_REPRISE_S = 30            # en dessous, on repart du début (même seuil que la bibliothèque)
@@ -75,6 +77,88 @@ def titres_du_rayon(base: sqlite3.Connection, rayon: str) -> list[dict]:
                           (rayon, GENRE_RADIO, LIGNES_MAX))
     encres = categories.encres(base)
     return [_ligne(e, encres) for e in lignes]
+
+
+def _nombre_dit(nombre: int, singulier: str, pluriel: str) -> str:
+    return f"{nombre} {singulier if nombre == 1 else pluriel}"
+
+
+def albums_du_rayon(base: sqlite3.Connection, rayon: str = RAYON_MUSIQUE) -> list[dict]:
+    """La musique en albums, comme sur le poste (audit designer 0.65, I13) : un album par dossier.
+
+    Une liste de 3 000 morceaux à plat ne se parcourt pas au pouce. L'image d'un album est celle du premier de ses
+    morceaux qui en a une ; sans image, la page dessine une mini-mire à l'encre du rayon.
+    """
+    morceaux = [dict(e) for e in base.execute(
+        "SELECT chemin, titre, artiste, album, annee, piste, vignette, duree, vu, rayon FROM presents WHERE rayon = ? AND genre = 'audio'", (rayon,))]
+    image_de: dict[str, str] = {}
+    for morceau in sorted(morceaux, key=albums.ordre_des_pistes):
+        dossier = albums.dossier_de(morceau["chemin"])
+        if morceau["vignette"] and dossier not in image_de:
+            image_de[dossier] = morceau["chemin"]
+    lignes = []
+    for carte in albums.regrouper(morceaux)[:LIGNES_MAX]:
+        dossier = carte["chemin"][len(albums.PREFIXE):]
+        image = image_de.get(dossier, "")
+        precision = " · ".join(p for p in (carte["sous_titre"], _nombre_dit(carte["nombre"], "morceau", "morceaux")) if p)
+        lignes.append({"album": dossier, "titre": carte["titre"], "precision": precision,
+                       "cle": cle_de(image) if image else "", "image": bool(image)})
+    return lignes
+
+
+def morceaux_de_l_album(base: sqlite3.Connection, dossier: str) -> list[dict]:
+    """Les morceaux d'un album (un dossier), dans l'ordre de leurs pistes."""
+    bas, haut = albums.sous_le_dossier(dossier)
+    lignes = [e for e in base.execute(f"SELECT {COLONNES}, piste FROM presents WHERE genre = 'audio' AND replace(chemin, '/', '\\') BETWEEN ? AND ?", (bas, haut))
+              if albums.dossier_de(e["chemin"]) == dossier]
+    lignes.sort(key=lambda e: albums.ordre_des_pistes(dict(e)))
+    encres = categories.encres(base)
+    return [_ligne(e, encres) for e in lignes[:LIGNES_MAX]]
+
+
+def _titres_avec_sagas(base: sqlite3.Connection, rayon: str) -> list[dict]:
+    """Les titres d'un rayon de films, une saga possédée en deux films ou plus tenant en une seule ligne, comme sur le poste."""
+    lignes = base.execute(f"SELECT {COLONNES}, saga_id, saga, sortie FROM presents WHERE rayon = ? AND genre != ? ORDER BY titre COLLATE NOCASE",
+                          (rayon, GENRE_RADIO)).fetchall()
+    par_saga: dict[int, list[sqlite3.Row]] = {}
+    for e in lignes:
+        if e["saga_id"]:
+            par_saga.setdefault(e["saga_id"], []).append(e)
+    montrees = {saga_id: sorted(films, key=sagas.cle_de_sortie) for saga_id, films in par_saga.items() if len(films) >= sagas.FILMS_MIN}
+    encres = categories.encres(base)
+    sortie = [_ligne(e, encres) for e in lignes if e["saga_id"] not in montrees]
+    for saga_id, films in montrees.items():
+        premier = next((f for f in films if f["vignette"]), films[0])
+        sortie.append({"saga": str(saga_id), "titre": sagas.nom_propre(films[0]["saga"]), "precision": f"Saga · {len(films)} films",
+                       "cle": cle_de(premier["chemin"]), "image": bool(premier["vignette"]), "encre": encres.get(rayon, ENCRE_PAR_DEFAUT)})
+    sortie.sort(key=lambda ligne: ligne["titre"].casefold())
+    return sortie[:LIGNES_MAX]
+
+
+def films_de_la_saga(base: sqlite3.Connection, saga: str) -> list[dict]:
+    """Les films possédés d'une saga, dans l'ordre de leur sortie, chacun avec sa place (« Saga · 2 sur 4 »)."""
+    if not saga.isdigit():
+        return []
+    films = sorted(base.execute(f"SELECT {COLONNES}, saga_id, sortie FROM presents WHERE saga_id = ? AND rayon NOT IN (?, ?, ?)",
+                                (int(saga), *RAYONS_SANS_SAGA)).fetchall(), key=sagas.cle_de_sortie)
+    encres = categories.encres(base)
+    lignes = []
+    for rang, e in enumerate(films, 1):
+        ligne = _ligne(e, encres)
+        ligne["precision"] = " · ".join(p for p in (f"{rang} sur {len(films)}", ligne["precision"]) if p)
+        lignes.append(ligne)
+    return lignes
+
+
+def contenu_du_rayon(base: sqlite3.Connection, rayon: str) -> dict:
+    """Ce que la page montre en ouvrant un rayon : des séries, des albums, ou des titres (sagas comprises)."""
+    if rayon == RAYON_SERIES:
+        return {"series": series(base)}
+    if rayon == RAYON_MUSIQUE:
+        return {"albums": albums_du_rayon(base, rayon)}
+    if rayon in RAYONS_SANS_SAGA:
+        return {"titres": titres_du_rayon(base, rayon)}
+    return {"titres": _titres_avec_sagas(base, rayon)}
 
 
 def series(base: sqlite3.Connection) -> list[dict]:
@@ -170,8 +254,10 @@ class Partage:
         """
         ouverts = {
             "rayons": lambda _texte: {"rayons": rayons(self._base)},
-            "rayon": lambda texte: {"series": series(self._base)} if texte == RAYON_SERIES else {"titres": titres_du_rayon(self._base, texte)},
+            "rayon": lambda texte: contenu_du_rayon(self._base, texte),
             "serie": lambda texte: {"titres": episodes(self._base, texte)},
+            "album": lambda texte: {"titres": morceaux_de_l_album(self._base, texte)},
+            "saga": lambda texte: {"titres": films_de_la_saga(self._base, texte)},
             "titre": self._fiche,
             "position": lambda texte: {"notee": self.noter(texte)},
             # Ces deux-là ne servent qu'au serveur lui-même, pour /media et /vignette.
