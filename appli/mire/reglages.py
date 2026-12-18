@@ -16,6 +16,8 @@ from pathlib import Path
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
 DEFAUTS = {
+    # Ordre de la grille d'un rayon, retenu par rayon (« tri@Films ») : titre | ajout | annee | duree (voir tri.py)
+    "tri": "titre",
     # Lecture
     "reprise": "reprendre",        # reprendre | debut
     "part_vu": 0.95,

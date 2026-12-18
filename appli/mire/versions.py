@@ -134,14 +134,21 @@ def carte_de_saga(biblio: "Bibliotheque", saga_id: int) -> dict:
 def avec_sagas(biblio: "Bibliotheque", lignes: list) -> list:
     """Les films d'un rayon, où chaque saga possédée tient en une carte à la place de ses films."""
     montrees = sagas_montrees(biblio)
-    cartes, faites = [], set()
+    cartes, faites = [], {}
     for ligne in lignes:
         saga_id = ligne["saga_id"]
         if saga_id not in montrees:
             cartes.append(ligne)
-        elif saga_id not in faites:
-            faites.add(saga_id)
-            cartes.append(carte_de_saga(biblio, saga_id))
+            continue
+        if saga_id not in faites:
+            faites[saga_id] = carte_de_saga(biblio, saga_id)
+            cartes.append(faites[saga_id])
+        # Pour les tris par ajout et par année du rayon (tri.py) : la saga prend son film le plus récemment ajouté
+        # et sa sortie la plus récente. Les lignes de l'accueil ne portent pas ces colonnes, rien à faire alors.
+        carte = faites[saga_id]
+        for colonne in ("ajoute", "annee"):
+            if colonne in ligne.keys():
+                carte[colonne] = max(carte.get(colonne, 0), ligne[colonne] or 0)
     if not faites:
         return lignes
     # La carte d'une saga se range à son nom, pas à la place de son premier film. Même ordre que la requête

@@ -268,6 +268,7 @@ def main() -> int:
         prevenir_et_quitter(str(refus))
     bibliotheque.aujourdhui = lambda: horloge_des_chaines().date()
     reglages = Reglages(DOSSIER_DONNEES / "reglages.json", lambda chemin: bibliotheque.infos(chemin).get("rayon", ""))
+    bibliotheque.tri_de = lambda rayon: reglages.valeur(f"tri@{rayon}")
     reseau = Reseau()
     synchro = Synchro(bibliotheque, reglages, DOSSIER_DONNEES)
     veille = Veille(VERSION, DOSSIER_DONNEES)

@@ -135,7 +135,8 @@ Item {
         readonly property bool paysage: hote.vue === "Vidéos perso"
         readonly property real largeurCarte: (paysage ? 16 : 10) * Jetons.u
         readonly property real retraitCarte: 0.5 * Jetons.u
-        anchors { left: parent.left; right: parent.right; top: barreFiltres.visible ? barreFiltres.bottom : titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u; rightMargin: hote.marge - Jetons.u
+        anchors { left: parent.left; right: parent.right; top: barreFiltres.visible ? barreFiltres.bottom : titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u
+                  rightMargin: hote.marge - Jetons.u + (reglette.visible ? reglette.width + Jetons.u : 0)
                   // Chaque carte laisse 0,5 u à sa gauche pour son cadre de focus : la grille recule d'autant, et le bord
                   // des cartes tombe sous celui du titre du rayon.
                   leftMargin: -grille.retraitCarte }
@@ -274,11 +275,27 @@ Item {
             if (!(Jetons.canape && Math.floor(currentIndex / parLigne) === Math.floor((count - 1) / parLigne) && hote.entrerPied()))
                 event.accepted = false
         }
+        // Télécommande : droite depuis la dernière colonne (ou la dernière carte) prend la réglette des lettres.
+        Keys.onRightPressed: event => {
+            const parLigne = Math.max(1, Math.floor(width / cellWidth))
+            if (reglette.visible && (currentIndex % parLigne === parLigne - 1 || currentIndex === count - 1)) reglette.entrer()
+            else event.accepted = false
+        }
         // Télécommande : gauche depuis la première colonne ramène à la colonne des rayons.
         Keys.onLeftPressed: event => {
             if (Jetons.canape && currentIndex % Math.max(1, Math.floor(width / cellWidth)) === 0) hote.focusRail()
             else event.accepted = false
         }
+    }
+    // À droite de la grille d'un rayon trié par titre : sauter à une lettre (voir RegletteLettres.qml).
+    RegletteLettres {
+        id: reglette
+        grille: grille
+        // Une ou deux lettres ne valent pas une réglette : la grille se parcourt alors d'un coup d'œil.
+        visible: grille.visible && hote.vueRayon && !grille.enPistes && hote.sagaOuverte === 0 && lettres.length > 2
+        anchors { right: parent.right; rightMargin: hote.marge - Jetons.u; top: grille.top; bottom: parent.bottom; bottomMargin: 1.2 * Jetons.u }
+        onSortir: grille.forceActiveFocus()
+        Connections { target: bibliotheque; function onLettresChanged() { reglette.lettres = bibliotheque.lettres() } }
     }
     // Rayon vide : la mire de service occupe le rayon, la barre du rayon domine.
     MireService {

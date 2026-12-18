@@ -14,6 +14,9 @@ Column {
     property string genre: ""
     property int decennie: 0
     property bool nonVus: false
+    // Ordre de la grille, retenu par rayon dans les réglages (« tri@Films ») ; le rayon Musique garde ses albums par artiste.
+    property string ordre: "titre"
+    readonly property bool triable: rayon !== "" && rayon !== "Musique"
     property bool ouvert: false
     property bool renommage: false
     property string refus: ""                 // pourquoi le nouveau nom est refusé, dit par la bibliothèque
@@ -29,7 +32,9 @@ Column {
     function appliquer() { bibliotheque.filtrer(genre, decennie, nonVus) }
     function vider() { genre = ""; decennie = 0; nonVus = false; appliquer() }
     // La bibliothèque oublie les filtres en changeant de rayon : la barre fait de même, sans la rappeler.
-    onRayonChanged: { genre = ""; decennie = 0; nonVus = false; ouvert = false; renommage = false; refus = ""; relire() }
+    onRayonChanged: { genre = ""; decennie = 0; nonVus = false; ouvert = false; renommage = false; refus = ""; relire()
+                      ordre = rayon !== "" ? reglages.valeur("tri@" + rayon) : "titre" }
+    function trier(v) { ordre = v; reglages.regler("tri@" + rayon, v); bibliotheque.retrier() }
 
     Row {
         spacing: 0.6 * Jetons.u
@@ -39,6 +44,18 @@ Column {
             onClique: { barre.ouvert = !barre.ouvert; if (barre.ouvert) barre.relire() }
         }
         Bouton { visible: barre.nombreActifs > 0; texte: "Tout montrer"; onClique: barre.vider() }
+        // Trier, à côté des filtres (audit designer 0.65, I10). Écarté d'eux par une marge : ce n'est pas un filtre.
+        Item { visible: barre.triable && !barre.renommage; width: 0.8 * Jetons.u; height: 1 }
+        Texte { visible: barre.triable && !barre.renommage; text: "Trier"; color: Jetons.texte2; anchors.verticalCenter: parent.verticalCenter }
+        Choix {
+            visible: barre.triable && !barre.renommage
+            anchors.verticalCenter: parent.verticalCenter
+            // Une série n'a pas de durée à elle : l'ordre par durée n'y voudrait rien dire.
+            options: [{ v: "titre", t: "Titre" }, { v: "ajout", t: "Ajout" }, { v: "annee", t: "Année" }]
+                     .concat(barre.rayon === "Séries" ? [] : [{ v: "duree", t: "Durée" }])
+            valeur: barre.ordre
+            onChoisi: v => barre.trier(v)
+        }
         Bouton { visible: barre.perso && !barre.renommage; texte: "Renommer"; onClique: { barre.renommage = true; nouveauNom.text = barre.rayon; nouveauNom.forceActiveFocus(); nouveauNom.selectAll() } }
         TextField {
             id: nouveauNom

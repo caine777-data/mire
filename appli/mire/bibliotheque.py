@@ -33,7 +33,7 @@ from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
 from mire.noms import analyser, series_a_reunir
-from mire import accueil, schema, suivi_fichiers, versions
+from mire import accueil, schema, suivi_fichiers, tri, versions
 from mire.cadence import Cadence
 from mire.constantes import (
     A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_TROUVEE, FIN_DE_PREFIXE,
@@ -199,6 +199,7 @@ class Bibliotheque(QObject):
     extraitsChanged = Signal()                      # un extrait noté ou retiré
     mediaMesure = Signal()                          # la durée d'un fichier vient d'être lue : les chaînes sont à recomposer
     ficheNotee = Signal()                           # genres ou réalisateur viennent de changer : les chaînes qui en vivent aussi
+    lettresChanged = Signal()                       # la grille d'un rayon vient d'être relue : la réglette des lettres aussi (voir tri.py)
 
     def __init__(self, dossier_donnees: Path, parent=None) -> None:
         super().__init__(parent)
@@ -240,6 +241,10 @@ class Bibliotheque(QObject):
         self.part_vu = PART_VU      # réglable : part du titre à partir de laquelle il compte comme vu
         self._recherche = ""
         self._playlist_ouverte = 0
+        # Ordre de la grille d'un rayon (voir tri.py). Branché par lancer.py sur les réglages « tri@<rayon> » :
+        # la bibliothèque ne lit pas les réglages elle-même, les essais la font tourner sans eux.
+        self.tri_de: Callable[[str], str] = lambda rayon: tri.ORDRE_PAR_DEFAUT
+        self._lettres: list[dict] = []
         self._avant_marquage: list[tuple] = []      # de quoi annuler le dernier marquage à la main (voir vus.marquer)
         self._dit_du_marquage = ""
         for signal in (self.profilsChanged, self.restauree):
@@ -1609,14 +1614,15 @@ class Bibliotheque(QObject):
             valeurs += [self._filtres["decennie"], self._filtres["decennie"] + ANNEES_PAR_DECENNIE - 1]
         non_vues = " HAVING SUM(vu) < COUNT(*)" if self._filtres["non_vus"] else ""
         for s in self._base.execute(
-            "SELECT serie, COUNT(*) AS episodes, COUNT(DISTINCT saison) AS saisons, SUM(vu) AS vus FROM presents "
+            "SELECT serie, COUNT(*) AS episodes, COUNT(DISTINCT saison) AS saisons, SUM(vu) AS vus, MAX(ajoute) AS ajoute, MIN(NULLIF(annee, 0)) AS annee FROM presents "
             f"WHERE rayon = ? AND serie != ''{genre} GROUP BY serie COLLATE NOCASE{non_vues} ORDER BY serie COLLATE NOCASE", (RAYON_SERIES, *valeurs)
         ).fetchall():
             saisons = f"{s['saisons']} saison" + ("s" if s["saisons"] > 1 else "")
             episodes = f"{s['episodes']} épisode" + ("s" if s["episodes"] > 1 else "")
             cartes.append({"chemin": PREFIXE_SERIE + s["serie"], "titre": s["serie"], "sous_titre": f"{saisons} · {episodes}",
                            "rayon": RAYON_SERIES, "genre": "serie", "duree": 0.0, "position": 0.0,
-                           "vu": s["vus"] == s["episodes"], "vignette": self._image_de_serie(s["serie"])})
+                           "vu": s["vus"] == s["episodes"], "vignette": self._image_de_serie(s["serie"]),
+                           "ajoute": s["ajoute"] or 0, "annee": s["annee"] or 0})
         return cartes
 
     def decrire_chemins(self, chemins: list[str]) -> list[dict]:
@@ -1651,6 +1657,7 @@ class Bibliotheque(QObject):
         """La grille affichée seule : changer de page ne change rien à l'accueil, inutile de le relire
         (jusqu'à 0,6 s à 90 000 titres, audit de rapidité 0.65, I1)."""
         colonnes = ", ".join(COLONNES)
+        self._lettres = []      # posées par _ranger, seulement pour la grille d'un rayon triée par titre
         if self._recherche:
             lignes = self._base.execute(
                 f"SELECT {colonnes} FROM presents WHERE titre LIKE ? OR sous_titre LIKE ?{PAR_ETIQUETTE} ORDER BY titre COLLATE NOCASE",
@@ -1667,8 +1674,9 @@ class Bibliotheque(QObject):
             # Les vidéos du rayon sans numéro d'épisode restent visibles, après les séries.
             conditions, valeurs = self._conditions_filtres()
             lignes = self._series() + self._base.execute(
-                f"SELECT {colonnes} FROM presents WHERE rayon = ? AND serie = ''{conditions} ORDER BY titre COLLATE NOCASE", (RAYON_SERIES, *valeurs)
+                f"SELECT {colonnes}, ajoute, annee FROM presents WHERE rayon = ? AND serie = ''{conditions}", (RAYON_SERIES, *valeurs)
             ).fetchall()
+            lignes = self._ranger(lignes)
         elif self._rayon_affiche == RAYON_MUSIQUE:
             lignes = self._pistes_ou_albums()
         else:
@@ -1677,11 +1685,31 @@ class Bibliotheque(QObject):
             conditions, valeurs = self._conditions_filtres()
             # Sous un filtre, les stations maison s'effacent : elles ne sont d'aucun genre ni d'aucune année.
             lignes = (self._stations() if self._rayon_affiche == RAYON_MUSIQUE and not conditions else []) + self._base.execute(
-                f"SELECT {colonnes}, saga_id FROM presents WHERE rayon = ? AND genre != '{GENRE_RADIO}'{conditions} ORDER BY artiste COLLATE NOCASE, album COLLATE NOCASE, piste, titre COLLATE NOCASE", (self._rayon_affiche, *valeurs)
+                f"SELECT {colonnes}, saga_id, ajoute, annee FROM presents WHERE rayon = ? AND genre != '{GENRE_RADIO}'{conditions}", (self._rayon_affiche, *valeurs)
             ).fetchall()
             if self._rayon_affiche not in RAYONS_SANS_FILM:
                 lignes = versions.avec_sagas(self, lignes)
+            lignes = self._ranger(lignes)
         self.modele_rayon.charger(lignes)
+        self.lettresChanged.emit()
+
+    def _ranger(self, cartes: list) -> list:
+        """Les cartes de la grille d'un rayon dans l'ordre choisi pour ce rayon, et les lettres de la réglette."""
+        ordre = self.tri_de(self._rayon_affiche)
+        cartes = tri.trier(cartes, ordre)
+        if ordre == tri.ORDRE_PAR_DEFAUT:
+            self._lettres = tri.premiers_rangs(cartes)
+        return cartes
+
+    @Slot()
+    def retrier(self) -> None:
+        """L'ordre du rayon vient de changer dans les réglages : la grille est relue (l'accueil n'en dépend pas)."""
+        self._recharger_grille()
+
+    @Slot(result="QVariantList")
+    def lettres(self) -> list[dict]:
+        """Réglette des lettres : [{lettre, rang}] de la grille affichée, vide hors d'un rayon trié par titre."""
+        return self._lettres
 
     def _a_reprendre(self) -> list:
         """Voir accueil.a_reprendre : gardée ici parce que les essais l'appellent."""
