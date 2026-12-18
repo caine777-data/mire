@@ -2028,4 +2028,4 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
   places restantes. Avant, seuls les fichiers absents étaient gardés, en fin de playlist.
 - Au Bureau, un profil enfant n'a plus « Monter », « Descendre », « Retirer », ni « Retirer » sur un extrait (`PagePlaylists.modifiable`).
 - Vérifié : 43 essais (`test_profils` complété, il échoue sans le correctif) ; playlist de quatre titres dont un visible : « Retirer » laisse les trois autres ; capture du Bureau en profil enfant.
-- Reste ouvert (décision de Cédric, depuis la 0.47.6) : un profil enfant peut encore créer une playlist, manuelle ou par règles, depuis la colonne de la page Playlists.
+- **Décision de Cédric (2026-12-18) : un profil enfant garde le droit de créer une playlist** (manuelle ou par règles, colonne de la page Playlists). Ne pas reproposer de le lui retirer.
