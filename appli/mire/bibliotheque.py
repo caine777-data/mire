@@ -25,7 +25,7 @@ from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
 from mire import albums, bonus, categories, constats, ecoute_fond, etiquettes, generiques, guide, lignee, morceaux, profils, regles, sagas, sauvegarde, series, sonde, stations, vus
@@ -75,6 +75,11 @@ ATTENTE_MAX_REGROUPEMENT_MS = 5000
 COLONNES_MORCEAUX = (*COLONNES, "artiste", "album", "annee", "piste", "genres", "lectures", "lu_le")
 # Une rafale de fiches en ligne relit l'affichage au plus deux fois par seconde (audit de rapidité 0.65, B5).
 INTERVALLE_RELECTURE_FICHES_MS = 500
+# Liste des morceaux relue en fond après le lancement (décision de Cédric, 2026-12-18) : quelques secondes après la
+# première image, pour ne pas disputer le verrou de Python au rendu ni à la composition des chaînes ; de nouveau si
+# la base a bougé pendant la lecture, au plus trois fois.
+DELAI_PRECHARGEMENT_MS = 3000
+ESSAIS_PRECHARGEMENT = 3
 REPOS_FICHIER_S = 30          # un fichier modifié depuis moins longtemps est sans doute en cours de copie : on attend le passage suivant
 
 # Page d'un film, rangée des titres liés : combien on en montre, et au-delà de combien de films un dossier
@@ -122,6 +127,17 @@ def en_cours_de_copie(chemin: str) -> bool:
         return time.time() - os.path.getmtime(chemin) < REPOS_FICHIER_S
     except OSError:
         return True
+
+
+def lire_morceaux(base: sqlite3.Connection) -> list[dict]:
+    """Tous les morceaux visibles (vue « presents »), au format que gardent stations, fond du Guide, lignée et albums.
+
+    Sert au fil d'interface (Bibliotheque._morceaux) comme au fil de préchargement, chacun par sa connexion :
+    la même requête des deux côtés, donc la même liste.
+    """
+    curseur = base.execute(f"SELECT {', '.join(COLONNES_MORCEAUX)} FROM presents WHERE genre = 'audio'")
+    curseur.row_factory = None
+    return [dict(zip(COLONNES_MORCEAUX, ligne)) for ligne in curseur]
 
 
 @functools.lru_cache(maxsize=4096)
@@ -199,6 +215,7 @@ class Bibliotheque(QObject):
     extraitsChanged = Signal()                      # un extrait noté ou retiré
     mediaMesure = Signal()                          # la durée d'un fichier vient d'être lue : les chaînes sont à recomposer
     ficheNotee = Signal()                           # genres ou réalisateur viennent de changer : les chaînes qui en vivent aussi
+    _morceaux_lus = Signal(object)                   # (jalon, époque, morceaux), émis par le fil de préchargement
     lettresChanged = Signal()                       # la grille d'un rayon vient d'être relue : la réglette des lettres aussi (voir tri.py)
 
     def __init__(self, dossier_donnees: Path, parent=None) -> None:
@@ -260,6 +277,12 @@ class Bibliotheque(QObject):
         self._relecture_fiches = Cadence(self._recharger, INTERVALLE_RELECTURE_FICHES_MS, self)
         self._cache_morceaux: tuple[int, list[dict]] | None = None     # voir _morceaux
         self._cache_lignee: tuple[list[dict], dict] | None = None       # voir _candidats_de_lignee
+        # Préchargement des morceaux (voir precharger_morceaux_apres). L'époque change à chaque oubli de la liste :
+        # un profil changé ou une base restaurée ne comptent pas dans total_changes.
+        self._epoque_morceaux = 0
+        self._lecture_morceaux_en_cours = False
+        self._essais_prechargement = 0
+        self._morceaux_lus.connect(self._recevoir_morceaux)
 
         self._ecritures_en_attente = 0
         self._minuterie_validation = QTimer(self)
@@ -2066,11 +2089,70 @@ class Bibliotheque(QObject):
         restauration (Connection.backup) et un changement de profil (vue refaite) changent ce que la vue montre sans
         compter dans « total_changes » : ils oublient la liste eux-mêmes. Les lignes rendues sont partagées : ne pas les modifier.
         """
-        if self._cache_morceaux is None or self._cache_morceaux[0] != self._base.total_changes:
-            curseur = self._base.execute(f"SELECT {', '.join(COLONNES_MORCEAUX)} FROM presents WHERE genre = 'audio'")
-            curseur.row_factory = None
-            self._cache_morceaux = (self._base.total_changes, [dict(zip(COLONNES_MORCEAUX, ligne)) for ligne in curseur])
+        if not self._morceaux_a_jour():
+            self._cache_morceaux = (self._base.total_changes, lire_morceaux(self._base))
         return self._cache_morceaux[1]
+
+    def _morceaux_a_jour(self) -> bool:
+        return self._cache_morceaux is not None and self._cache_morceaux[0] == self._base.total_changes
+
+    def precharger_morceaux_apres(self, fenetre) -> None:
+        """Relit la liste des morceaux en fond, peu après la première image de la fenêtre.
+
+        Sans cela, le premier geste musical (rayon Musique, station, Guide, lignée) relisait 80 000 morceaux sur le fil
+        d'interface : 0,9 s de gel (audit de rapidité 0.65, I4, décision de Cédric du 2026-12-18). Après une écriture
+        (sonde, fiche, parcours), la liste redevient périmée et le geste suivant la relit comme avant.
+        """
+        # Mise en file : frameSwapped est émis par le fil de rendu, la bibliothèque ne se touche que depuis le fil d'interface.
+        fenetre.frameSwapped.connect(self._image_vue_pour_morceaux, Qt.ConnectionType.QueuedConnection)
+
+    @Slot()
+    def _image_vue_pour_morceaux(self) -> None:
+        fenetre = self.sender()
+        if fenetre is not None:
+            # Une seule fois : ne pas faire passer du Python à chaque image (voir AGENTS.md, 0.18.1).
+            fenetre.frameSwapped.disconnect(self._image_vue_pour_morceaux)
+        if self._essais_prechargement == 0 and not self._lecture_morceaux_en_cours:
+            QTimer.singleShot(DELAI_PRECHARGEMENT_MS, self._precharger_morceaux)
+
+    def _precharger_morceaux(self) -> None:
+        """Lance la lecture des morceaux dans un fil à part, par sa propre connexion en lecture seule."""
+        if self._ferme or self._lecture_morceaux_en_cours or self._morceaux_a_jour():
+            return
+        self._essais_prechargement += 1
+        # L'autre connexion ne voit que ce qui est validé : on valide d'abord, et le jalon dit l'état lu.
+        self._valider()
+        fichier = self._base.execute("PRAGMA database_list").fetchone()[2]
+        self._lecture_morceaux_en_cours = True
+        threading.Thread(target=self._lire_morceaux_en_fond, args=(fichier, self._base.total_changes, self._epoque_morceaux),
+                         name="préchargement des morceaux", daemon=True).start()
+
+    def _lire_morceaux_en_fond(self, fichier: str, jalon: int, epoque: int) -> None:
+        """Dans le fil à part : rend la liste, ou None si la base n'a pas pu être lue (le geste la relira alors)."""
+        try:
+            # Le chemin tel quel, puis la lecture seule : même précaution que chaines._composer_en_fond.
+            base = sqlite3.connect(fichier, timeout=10)
+            try:
+                base.execute("PRAGMA query_only = ON")
+                morceaux = lire_morceaux(base)
+            finally:
+                base.close()
+        except sqlite3.Error:
+            journal.exception("Préchargement des morceaux impossible")
+            morceaux = None
+        self._morceaux_lus.emit((jalon, epoque, morceaux))
+
+    def _recevoir_morceaux(self, resultat: tuple) -> None:
+        """Retient la liste lue en fond si rien n'a changé depuis le jalon ; sinon réessaie plus tard, ou y renonce."""
+        jalon, epoque, morceaux = resultat
+        self._lecture_morceaux_en_cours = False
+        if morceaux is None or self._ferme:
+            return
+        if jalon == self._base.total_changes and epoque == self._epoque_morceaux:
+            if not self._morceaux_a_jour():
+                self._cache_morceaux = (jalon, morceaux)
+        elif self._essais_prechargement < ESSAIS_PRECHARGEMENT:
+            QTimer.singleShot(DELAI_PRECHARGEMENT_MS, self._precharger_morceaux)
 
     def _suivre_note_en_memoire(self, chemin: str) -> None:
         """Reporte dans le cache des morceaux la position que noterPosition vient d'écrire, sans relire les autres.
@@ -2090,6 +2172,7 @@ class Bibliotheque(QObject):
 
     def _oublier_morceaux(self) -> None:
         self._cache_morceaux = None
+        self._epoque_morceaux += 1      # une liste lue en fond avant cet oubli ne vaut plus (voir _recevoir_morceaux)
 
     def _stations(self) -> list[dict]:
         """Une carte par station qui a de quoi jouer, en tête du rayon Musique."""

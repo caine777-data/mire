@@ -340,6 +340,7 @@ def main() -> int:
 
     fenetre = moteur.rootObjects()[0]
     chaines.attendre_premiere_image(fenetre)
+    bibliotheque.precharger_morceaux_apres(fenetre)
     # Une seule fois, depuis le fil de rendu : la première image vraiment montrée à l'écran.
     premiere_image = {"vue": False}
 
