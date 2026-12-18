@@ -58,6 +58,10 @@ INDEX = (
     # Titres sans fiche (Bibliotheque.titresSansFiche, relu à chaque rafale de fiches) : peu nombreux, lus sans relire
     # la table. SQLite le prend même quand l'état arrive en paramètre (valeur liée lue à la préparation, vu avec SQLite 3.50).
     f"CREATE INDEX IF NOT EXISTS medias_sans_fiche ON medias (rayon) WHERE fiche_etat = {FICHE_INTROUVABLE}",
+    # Les bonus d'un film (Bibliotheque.bonusDe, à l'ouverture de sa page) : partiel, la requête doit porter
+    # « bonus_de != '' » pour que SQLite le prenne. Un index entier serait choisi pour la vue « presents »
+    # (bonus_de = '', vrai pour presque toutes les lignes) et la ralentirait.
+    "CREATE INDEX IF NOT EXISTS medias_bonus ON medias (bonus_de) WHERE bonus_de != ''",
     "CREATE INDEX IF NOT EXISTS elements_par_playlist ON elements (playlist, rang)",
     "CREATE INDEX IF NOT EXISTS extraits_par_chemin ON extraits (chemin)",
 )

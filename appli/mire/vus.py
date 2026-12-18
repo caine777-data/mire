@@ -39,7 +39,12 @@ def versions_comprises(base: sqlite3.Connection, chemins: list[str]) -> list[str
         if ligne is None:
             continue
         principale = ligne["version_de"] or chemin
-        for version in base.execute("SELECT chemin FROM medias WHERE chemin = ? OR version_de = ?", (principale, principale)):
+        if base.execute("SELECT 1 FROM medias WHERE chemin = ?", (principale,)).fetchone():
+            trouves[principale] = None
+        # Les autres versions, par l'index partiel medias_en_versions : une version a toujours version_de non vide, la
+        # condition entre parenthèses n'écarte donc rien. Sans elle, chaque titre relisait toute la table, et marquer
+        # une série de 46 épisodes comme vue figeait l'interface 2 s à 90 000 titres.
+        for version in base.execute("SELECT chemin FROM medias WHERE (version_de != '' OR versions > 0) AND version_de = ?", (principale,)):
             trouves[version["chemin"]] = None
     return list(trouves)
 

@@ -478,7 +478,8 @@ class Bibliotheque(QObject):
     def bonusDe(self, chemin: str) -> list[dict]:
         """Les bonus de ce film, pour sa page : [{ chemin, titre, duree }]."""
         return [{"chemin": b["chemin"], "titre": bonus.nom_affiche(b["chemin"], b["titre"]), "duree": b["duree"]}
-                for b in self._base.execute("SELECT chemin, titre, duree FROM lisibles WHERE bonus_de = ? AND absent_depuis = 0 "
+                # « bonus_de != '' » ne filtre rien de plus : il fait prendre l'index partiel medias_bonus.
+                for b in self._base.execute("SELECT chemin, titre, duree FROM lisibles WHERE bonus_de != '' AND bonus_de = ? AND absent_depuis = 0 "
                                             "ORDER BY titre COLLATE NOCASE", (chemin,))]
 
     def regler_accueil_sans_vus(self, sans_vus: bool) -> None:

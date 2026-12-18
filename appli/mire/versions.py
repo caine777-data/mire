@@ -71,8 +71,10 @@ def versions_de(biblio: "Bibliotheque", chemin: str) -> list[dict]:
     principale = film["version_de"] or chemin
     versions = [{"chemin": v["chemin"], "duree": v["duree"], "choisie": v["chemin"] == principale,
                  **sagas.decrire_version(v["chemin"], v["taille"])}
-                for v in biblio._base.execute("SELECT chemin, duree, taille FROM medias WHERE (chemin = ? OR version_de = ?) "
-                                              "AND absent_depuis = 0", (principale, principale))]
+                # La condition entre parenthèses fait prendre l'index partiel medias_en_versions au lieu de relire toute
+                # la table ; elle n'écarte qu'une principale sans versions, qui rend de toute façon une liste vide.
+                for v in biblio._base.execute("SELECT chemin, duree, taille FROM medias WHERE (version_de != '' OR versions > 0) "
+                                              "AND (chemin = ? OR version_de = ?) AND absent_depuis = 0", (principale, principale))]
     if len(versions) < 2:
         return []
     return sorted(versions, key=lambda v: (not v["choisie"], v["fichier"].casefold()))
