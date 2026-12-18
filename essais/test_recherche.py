@@ -82,6 +82,13 @@ def main() -> None:
         biblio.chercher("marine")
         rangees = biblio.resultatsParRayon()
         verifier(len(rangees[0]["cartes"]) == recherche.RANGEE_MAX and rangees[0]["detail"] == f"{recherche.RANGEE_MAX + 15} vidéos", "rangée coupée, total gardé")
+
+        # Une lettre seule ne lance rien (décision de Cédric, 2026-12-18), ni dans la grille ni au téléphone ; deux suffisent.
+        biblio.chercher(" m ")
+        verifier(biblio.resultatsParRayon() == [] and biblio.modele_rayon.chemins() == [], "une lettre : page Recherche vide")
+        verifier(biblio.trouver("m", 30) == [], "une lettre au téléphone : rien")
+        biblio.chercher("ma")
+        verifier(len(biblio.resultatsParRayon()) == 4 and biblio.trouver("ma", 30), "deux lettres : la recherche part")
         base.close()
 
 

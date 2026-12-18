@@ -17,6 +17,16 @@ if TYPE_CHECKING:
     from mire.bibliotheque import Bibliotheque
 
 RAYON_MUSIQUE = "Musique"
+# Une recherche ne part qu'à partir de deux lettres (décision de Cédric, 2026-12-18) : une lettre seule trouve presque
+# toute la bibliothèque, ne resserre rien et coûtait 0,3 à 0,9 s à 92 000 titres (audit de rapidité 0.65). Vaut pour la
+# grille et pour la recherche tapée au téléphone ; l'interface le dit à la place des résultats.
+LETTRES_MIN = 2
+
+
+def assez_long(texte: str) -> bool:
+    return len(texte.strip()) >= LETTRES_MIN
+
+
 # Format des cartes d'une rangée, lu par l'interface : affiche (2/3), paysage (16/9), carré.
 FORMATS = {RAYON_PERSO: "paysage", RAYON_MUSIQUE: "carre"}
 # Ordre des rayons à nombre égal de cartes : celui de la colonne de gauche.

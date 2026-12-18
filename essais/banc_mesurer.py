@@ -37,7 +37,7 @@ REPETITIONS = 3
 SEUILS_MS = {
     "ouverture de la bibliothèque": 1000, "rayon Films": 150, "rayon Séries": 150, "rayon Musique": 300, "rayon Vidéos perso": 150,
     "série ouverte": 100, "saga ouverte": 100, "album ouvert": 100, "fiche d'un album": 100, "filtre Drame 1990 non vus": 150,
-    "recherche « film 12 »": 200, "recherche « a »": 500, "accueil": 100, "note de position": 100,
+    "recherche « film 12 »": 200, "recherche « fi »": 200, "accueil": 100, "note de position": 100,
     "stations, à froid": 500, "stations, en mémoire": 50, "fond du Guide, à froid": 500, "fond du Guide, en mémoire": 50,
     "lignée, à froid": 500, "lignée, en mémoire": 150, "lignée après une note de position": 200, "refus de lignée": 150, "fichiers à vérifier": 200,
     "titres sans fiche": 50, "chaînes : lecture de la base": 500, "chaînes : composition du jour": 800,
@@ -108,7 +108,7 @@ def mesurer_slots(donnees: Path) -> list[tuple[str, float]]:
     noter("filtre Drame 1990 non vus", lambda: biblio.filtrer("Drame", 1990, True))
     biblio.filtrer("", 0, False)
     noter("recherche « film 12 »", lambda: biblio.chercher("film 12"))
-    noter("recherche « a »", lambda: biblio.chercher("a"))
+    noter("recherche « fi »", lambda: biblio.chercher("fi"))   # une lettre seule ne cherche plus (recherche.LETTRES_MIN)
     biblio.chercher("")
     noter("accueil", lambda: accueil.charger_accueil(biblio))
     noter("note de position", lambda: biblio.noterPosition(film["chemin"], 600.0, film["duree"]))

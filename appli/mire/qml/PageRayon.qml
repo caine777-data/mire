@@ -331,7 +331,8 @@ Item {
         etat: seRemplit ? "attente" : "vide"
         titre: hote.vue === "recherche" ? "Recherche" : hote.rayonCourant.nom
         phrase: seRemplit ? hote.activite
-            : hote.vue === "recherche" ? (champRecherche.text.trim() ? "Aucun titre ne correspond." : "Tapez un titre ou un nom de dossier dans le champ du haut.")
+            : hote.vue === "recherche" ? (champRecherche.text.trim().length >= 2 ? "Aucun titre ne correspond."
+                : champRecherche.text.trim() ? "Tapez au moins deux lettres." : "Tapez un titre ou un nom de dossier dans le champ du haut.")
             : barreFiltres.nombreActifs > 0 ? "Aucun titre ne correspond à ces filtres. « Tout montrer », au-dessus, les retire."
             : "Ce rayon est vide. Ajoutez un dossier de votre disque ou de votre NAS : les titres apparaîtront ici."
         Bouton {

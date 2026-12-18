@@ -1637,7 +1637,7 @@ class Bibliotheque(QObject):
 
     def trouver(self, texte: str, limite: int) -> list[dict]:
         """Les titres qui portent ce texte, pour la recherche tapée au téléphone : chemin, titre, sous-titre, rayon, durée."""
-        if not texte.strip():
+        if not recherche.assez_long(texte):
             return []
         lignes = self._base.execute(
             f"SELECT chemin, titre, sous_titre, rayon, duree FROM presents WHERE titre LIKE ? OR sous_titre LIKE ?{PAR_ETIQUETTE} "
@@ -1646,7 +1646,9 @@ class Bibliotheque(QObject):
 
     @Slot(str)
     def chercher(self, texte: str) -> None:
-        self._rayon_affiche, self._recherche, self._saga_ouverte, self._album_ouvert = "", texte.strip(), 0, ""
+        # Moins de deux lettres : la page Recherche s'ouvre vide, comme avant toute saisie (voir recherche.LETTRES_MIN).
+        texte = texte.strip() if recherche.assez_long(texte) else ""
+        self._rayon_affiche, self._recherche, self._saga_ouverte, self._album_ouvert = "", texte, 0, ""
         self._recharger_grille()
 
     def _recharger(self) -> None:
