@@ -25,8 +25,20 @@ Item {
     visible: (hote.vueRayon || hote.vue === "recherche") && hote.ficheOuverte === "" && !hote.sansFicheOuverte
     anchors { left: parent.left; right: parent.right; top: barreOutils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
 
+    // --- Une série, une saga ou un album ouverts : le retour au rayon est le même lien que sur la page d'un film (audit designer 0.65, C2) ---
+    readonly property bool sousPage: hote.vueRayon && (hote.serieOuverte !== "" || hote.sagaOuverte !== 0 || hote.albumOuvert !== "")
+    // Ce qu'on atteint en montant depuis le contenu.
+    readonly property Item hautDePage: sousPage ? lienRayon : boutonDossier
+    LienRetour {
+        id: lienRayon
+        visible: pageRayon.sousPage
+        vers: hote.rayonCourant.nom; dit: "Retour au rayon " + hote.rayonCourant.nom
+        onClique: hote.serieOuverte ? hote.aller("Séries") : hote.sagaOuverte ? hote.fermerSaga() : hote.fermerAlbum()
+        Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, haut: boutonCanape, bas: [hote.boutonSerie(), hote.enTeteMusiqueVisible(), hote.entrerContenu] })
+    }
     Titre {
         id: titreRayon
+        y: pageRayon.sousPage ? lienRayon.height + 0.5 * Jetons.u : 0
         width: Math.min(implicitWidth, (boutonSansFiche.visible ? boutonSansFiche.x : boutonFrise.visible ? boutonFrise.x : boutonDossier.visible ? boutonDossier.x : parent.width) - 1.2 * Jetons.u)
         text: hote.vue === "recherche" ? (champRecherche.text.trim() ? "« " + champRecherche.text + " »" : "Recherche") : hote.serieOuverte || (hote.sagaOuverte ? hote.sagaDecrite.nom || "" : hote.albumOuvert ? hote.albumDecrit.nom || "" : hote.rayonCourant.nom)
         taille: 2.6 * Jetons.u
@@ -59,12 +71,11 @@ Item {
         id: boutonDossier
         Keys.onPressed: event => hote.toucheVoisins(event, { gauche: [boutonGrille, boutonSansFiche, hote.focusRail], haut: boutonCanape,
             bas: [hote.boutonSerie(), hote.entrerContenu] })
-        // « Ajouter un dossier » n'est pas proposé à un profil enfant ; « Toutes les séries », si.
-        visible: hote.vueRayon && grille.count > 0 && (hote.serieOuverte || hote.sagaOuverte || hote.albumOuvert || !hote.profilEnfant)
+        // « Ajouter un dossier » n'est pas proposé à un profil enfant. Une série, une saga ou un album ouverts : le retour est le lien au-dessus du titre.
+        visible: hote.vueRayon && grille.count > 0 && !pageRayon.sousPage && !hote.profilEnfant
         anchors { right: parent.right; rightMargin: hote.marge; verticalCenter: titreRayon.verticalCenter }
-        texte: hote.serieOuverte ? "Toutes les séries" : hote.sagaOuverte ? (hote.vue === "Films" ? "Tous les films" : "Tout le rayon")
-             : hote.albumOuvert ? "Tous les albums" : "Ajouter un dossier"
-        onClique: hote.serieOuverte ? hote.aller("Séries") : hote.sagaOuverte ? hote.fermerSaga() : hote.albumOuvert ? hote.fermerAlbum() : hote.choisirDossier(hote.vue, "")
+        texte: "Ajouter un dossier"
+        onClique: hote.choisirDossier(hote.vue, "")
     }
     // Vidéos perso : les deux affichages du rayon, côte à côte comme un seul sélecteur.
     Bouton {
@@ -96,7 +107,7 @@ Item {
         encre: hote.rayonCourant.encre; surEncre: hote.rayonCourant.surEncre
         onRenommer: nom => hote.renommerCategorie(nom)
         onRetirer: { const nom = hote.vue; hote.aller("Films"); bibliotheque.retirerCategorie(nom) }
-        Keys.onPressed: event => hote.toucheSpatiale(event, barreFiltres, hote.focusRail, () => boutonDossier.forceActiveFocus())
+        Keys.onPressed: event => hote.toucheSpatiale(event, barreFiltres, hote.focusRail, () => pageRayon.hautDePage.forceActiveFocus())
     }
     FrisePerso {
         id: frisePerso
@@ -124,7 +135,7 @@ Item {
     // Série ouverte : sa page remplace la grille (saisons, une ligne par épisode).
     PageSerie {
         id: pageSerie
-        hote: pageRayon.hote; boutonHaut: boutonDossier
+        hote: pageRayon.hote; boutonHaut: pageRayon.hautDePage
         visible: hote.serieOuverte !== "" && grille.count > 0
         anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u }
     }
@@ -152,7 +163,9 @@ Item {
         readonly property real hauteurPiste: (Jetons.canape ? 2.6 : 2.2) * Jetons.u
         cellWidth: enPistes ? width : largeurCarte + 1.1 * Jetons.u
         // En Canapé le titre d'une carte tient sur deux lignes : la case en gagne une.
-        cellHeight: enPistes ? hauteurPiste : (paysage ? 9 : hote.vue === "Musique" ? 10 : 15) * Jetons.u + (Jetons.canape ? 6.3 : 5) * Jetons.u
+        // Les films d'une saga commencent tous par le même nom : sur une ligne, ils étaient coupés au même endroit (audit designer 0.65, C4).
+        readonly property bool titresSurDeux: hote.sagaOuverte !== 0
+        cellHeight: enPistes ? hauteurPiste : (paysage ? 9 : hote.vue === "Musique" ? 10 : 15) * Jetons.u + (Jetons.canape ? 6.3 : grille.titresSurDeux ? 6.2 : 5) * Jetons.u
         model: modeleRayon
         activeFocusOnTab: true
         // L'en-tête change de hauteur avec le mode : sans ce retour en haut, la grille reste décalée dessous.
@@ -199,7 +212,7 @@ Item {
                 spacing: 0.6 * Jetons.u
                 Bouton {
                     id: boutonLireSaga
-                    Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, droite: boutonVuSaga, haut: boutonDossier, bas: hote.entrerContenu })
+                    Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, droite: boutonVuSaga, haut: pageRayon.hautDePage, bas: hote.entrerContenu })
                     principal: true
                     encre: hote.rayonCourant.encre; surEncre: hote.rayonCourant.surEncre
                     largeurMax: enTeteSaga.width - boutonVuSaga.width - 0.6 * Jetons.u
@@ -210,7 +223,7 @@ Item {
                 Bouton {
                     id: boutonVuSaga
                     readonly property bool toutVu: enTete.enSaga && enTete.saga.vus === enTete.saga.films
-                    Keys.onPressed: event => hote.toucheVoisins(event, { gauche: boutonLireSaga, haut: boutonDossier, bas: hote.entrerContenu })
+                    Keys.onPressed: event => hote.toucheVoisins(event, { gauche: boutonLireSaga, haut: pageRayon.hautDePage, bas: hote.entrerContenu })
                     texte: toutVu ? "Tout remettre à voir" : "Tout marquer comme vu"
                     onClique: hote.basculerVu("saga:" + hote.sagaOuverte, !toutVu)
                 }
@@ -256,7 +269,7 @@ Item {
                 sousTitre: case_.model.sousTitre; serie: case_.model.serie; repere: case_.model.repere
                 rayon: case_.model.rayon; genre: case_.model.genre; avance: case_.model.avance
                 vu: case_.model.vu; vignette: case_.model.vignette; duree: case_.model.duree; index: case_.index
-                paysage: grille.paysage
+                paysage: grille.paysage; titreSurDeux: grille.titresSurDeux
                 largeur: grille.largeurCarte
                 montrerEncre: hote.vue === "recherche"
                 enFocus: case_.GridView.isCurrentItem && grille.activeFocus && !grille.enTeteAFocus
@@ -268,7 +281,7 @@ Item {
         // Télécommande : haut depuis la première ligne mène aux boutons au-dessus de la grille.
         Keys.onUpPressed: event => {
             if (Jetons.canape && currentIndex < Math.max(1, Math.floor(width / cellWidth)))
-                hote.toucheVoisins(event, { haut: [hote.boutonSerie(), hote.enTeteMusiqueVisible(), boutonDossier, boutonSansFiche, boutonCanape] })
+                hote.toucheVoisins(event, { haut: [hote.boutonSerie(), hote.enTeteMusiqueVisible(), pageRayon.hautDePage, boutonSansFiche, boutonCanape] })
             else event.accepted = false
         }
         // Télécommande : bas depuis la dernière ligne mène à la barre de la musique, s'il y en a une.

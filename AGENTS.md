@@ -2079,3 +2079,15 @@ Attendent Cédric : recherche à partir de deux lettres ou non ; relire les morc
   « En écoute » et rend le focus à la grille.
 - NON vérifié : un téléviseur 4K (mise à l'échelle de Windows), toutes les pages en Canapé à 16 px et à 36 px (seul l'accueil a été regardé aux trois tailles).
 - Restent : **C4** (titres d'une saga sur deux lignes, accord donné) et la fin de **C2** (« Tous les films » en lien), tous deux dans `PageRayon.qml`, tenue par la discussion I10 à I13.
+
+## 0.73.1 (2026-12-18) : audit designer 0.65, C4 et fin de C2 (accord de Cédric) : les points de confort sont clos
+
+- **C2** : une série, une saga ou un album ouverts portent le lien « ‹ Séries », « ‹ Films », « ‹ Musique » au-dessus du titre (`PageRayon.lienRayon`, `sousPage`) ; les boutons
+  « Toutes les séries », « Tous les films », « Tous les albums » n'existent plus, « Ajouter un dossier » ne se montre plus dans ces pages. **Ce qu'on atteint en montant depuis le contenu
+  est `pageRayon.hautDePage`** (le lien, sinon « Ajouter un dossier ») : s'en servir au lieu de `boutonDossier` dans les voisins aux flèches.
+- **C4** : dans la page d'une saga, le titre d'une carte prend deux lignes au Bureau aussi (`Carte.titreSurDeux`, `grille.titresSurDeux`).
+- **Corrigé en passant (présent avant, télécommande)** : Bas depuis un bouton de l'en-tête de la grille (« Lire la suite », « Tout marquer comme vu », « Lire l'album ») ne ramenait pas
+  aux cartes ; la grille, portée de focus, rendait le focus au bouton. `entrerContenu` le lui fait lâcher.
+- Vérifié : 45 essais ; captures Bureau et Canapé (saga, série, album, rayon Films) ; touches rejouées : lien atteint par Haut et activé par OK dans les trois pages, retour aux cartes par Bas.
+- NON vérifié : souris réelle sur le lien, profil enfant, une catégorie personnelle avec saga.
+- Bilan des points C de l'audit designer 0.65 : C1 à C17 tous faits (0.65.17, 0.68.0, 0.69.5, 0.70.0, 0.73.1). Le lecteur en pictogrammes date de la 0.47.0.

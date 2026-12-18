@@ -29,6 +29,7 @@ Item {
     readonly property string reste: avance > 0 ? "reste " + Jetons.dureeDite(duree * (1 - avance)) : ""
 
     property bool paysage: false
+    property bool titreSurDeux: false       // au Bureau aussi, le titre peut prendre deux lignes (page d'une saga)
     // Un épisode pas encore commencé, quand le réglage le demande : son image, tirée de la vidéo, peut en dire trop.
     // La carte d'une série entière porte une jaquette, pas une image d'épisode : elle reste nette.
     readonly property bool surprise: Jetons.episodesFlous && rayon === "Séries" && genre === "video" && !vu && avance === 0
@@ -163,8 +164,8 @@ Item {
         Texte {
             Accessible.ignored: true
             width: parent.width; text: carte.serie !== "" ? carte.serie : Jetons.sansOrphelin(carte.titre); taille: (Jetons.canape ? 1 : 0.9) * Jetons.u
-            wrapMode: Jetons.canape ? Text.WordWrap : Text.NoWrap
-            maximumLineCount: Jetons.canape ? 2 : 1
+            wrapMode: Jetons.canape || carte.titreSurDeux ? Text.WordWrap : Text.NoWrap
+            maximumLineCount: Jetons.canape || carte.titreSurDeux ? 2 : 1
         }
         Texte {
             Accessible.ignored: true

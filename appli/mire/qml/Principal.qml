@@ -189,7 +189,7 @@ ApplicationWindow {
         const musique = enTete.enTeteMusique
         return musique.enAlbum ? musique.boutonLireAlbum : musique.rangee.visible ? musique.rangee : null
     }
-    function boutonDuRayon() { return pageRayon.boutonDossier }
+    function boutonDuRayon() { return pageRayon.hautDePage }
     // Lit la saga ouverte à partir du premier film pas encore vu ; les suivants s'enchaînent.
     function lireSaga() { lire(bibliotheque.cheminsRayon(), sagaDecrite.rangSuivant || 0) }
     property string ficheOuverte: ""     // chemin du film dont on regarde la page (voir FicheTitre.qml)
@@ -856,6 +856,10 @@ ApplicationWindow {
         // Une vue qui n'a encore rien de sélectionné avalerait le premier appui sans rien montrer.
         // De même une sélection restée au-delà de la fin, après un rechargement.
         if (cible.currentIndex < 0 || cible.currentIndex >= cible.count) cible.currentIndex = 0
+        // Venu d'un bouton de l'en-tête de la grille (« Lire la suite » d'une saga) : la grille est une portée de focus, elle
+        // le rendrait à ce bouton. Il le lâche d'abord, sinon Bas ne ramenait jamais aux cartes.
+        const quitte = fenetre.activeFocusItem
+        if (cible.enTeteAFocus === true && quitte) quitte.focus = false
         cible.forceActiveFocus()
     }
     // Flèches d'un bouton vers ses voisins. « voisins » : { gauche, droite, haut, bas }, chacun un élément, une fonction,
@@ -1251,7 +1255,7 @@ ApplicationWindow {
                 Item { width: parent.width - saisie.width - modeCanape.width - 2 * parent.spacing; height: 1 }
                 // Un seul bouton pour les deux modes (voir BoutonBascule.qml). Il garde le nom « modeCanape » : les pages y renvoient le focus.
                 BoutonBascule { id: modeCanape; onClique: Jetons.canape = !Jetons.canape
-                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, bas: [pageRayon.boutonDossier, pageRayon.boutonSansFiche, fenetre.entrerContenu] }) }
+                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, bas: [pageRayon.hautDePage, pageRayon.boutonSansFiche, fenetre.entrerContenu] }) }
             }
 
             // ---------- Accueil ----------
