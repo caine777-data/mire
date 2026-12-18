@@ -2042,3 +2042,28 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - Vérifié : 43 essais ; captures Bureau (Chaînes vide et garnie, accueil vide, « Sans fiche », « Fichiers à vérifier », étape 2) et Canapé (Chaînes, fiche, étape 5).
 - NON vérifié : le sélecteur ouvert depuis l'accueil vide, les flèches dans le panneau empilé, le lien de retour pris au clavier dans « Sans fiche » et « Fichiers à vérifier ».
 - Attendent Cédric (maquette ou choix) : C4 (titres d'une saga), C8 (sections des Réglages), C13 (« En écoute » : arrêt, lignée), C14 (taille du Canapé liée à la fenêtre).
+
+## 0.69.2 à 0.69.8 (2026-12-18) : fin de l'audit de rapidité 0.65, préparation des restes de l'audit développeur
+
+Bilan de chaque constat de `etudes/AUDIT_RAPIDITE_0.65.md`, vérifié dans le code (pas seulement dans cette fiche) :
+B1 (accueil à chaque note), B2 (index `saga_id`, `serie`), B3 (fins de parcours regroupées), B4 (chaînes en fond),
+I1 (pages sans l'accueil), I2 (recherche différée), I3 (albums), C4 (banc dans `essais/`) : traités en 0.65.5 à 0.65.13.
+B5 (rafale de fiches) : traité en 0.65.9, le reste dépend du poste (50 fiches : 875 ms de calcul étalés sur la rafale).
+I4 (morceaux en mémoire) : traité en 0.65.12 et 0.69.7 ; reste le premier appel « à froid » (voir Limites). I5, I6 : 0.69.2 à 0.69.6.
+Requêtes « par clé » qui lisaient toute la table : 0.69.8. `ANALYZE` et révision 5 écartés à dessein (0.65.5 : ralentissait la frise).
+C1 (QML 0,6 s de plus) : ses causes étaient I6, réglées. C3 : rien à gagner. C2 (flou des épisodes) et B1 « la vidéo saccade » : supposés, non reproduits (il faudrait mesurer les images par seconde sur une petite carte graphique).
+
+- **0.69.2** `noms.series_a_reunir` sans pathlib (`albums.dossier_de` deux fois, clé du nom en `lru_cache`) : 143 → 21 ms à chaque lancement (8 000 épisodes).
+- **0.69.3** `versions.reunir_versions` : nom du fichier lu seulement pour une fiche à plusieurs fichiers, index partiel `medias_en_versions` : 120 → 28 ms.
+- **0.69.4** `fichiersAVerifier` ne lit que constats, coupures et tailles partagées (index partiel `medias_par_taille`) : 177 → 41 ms, résultat identique.
+- **0.69.6** index partiel `medias_sans_fiche` pour `titresSansFiche` : 96 → 0 ms. (0.69.5 a été pris par une autre discussion.)
+- **0.69.7** lignée : candidats et rangs par clé d'artiste et de genre gardés tant que la liste des morceaux est la même (`_candidats_de_lignee`, `lignee.cles`) : 115 → 8 ms, refus 198 → 8 ms, 0 différence sur 300 origines.
+- **0.69.8** versions et bonus par index partiels (`medias_en_versions`, `medias_bonus`) : marquer une série de 46 épisodes vue puis à voir 2 169 → 113 ms (défaut de la 0.66, trouvé en mesurant) ; page d'un film : versions 21 → 0,1 ms, bonus 19 → 0 ms.
+- **Règle pour un index nouveau** : partiel quand la colonne vaut presque partout la même chose (`''`, 0) ; un index entier serait pris par la vue `presents` et la ralentirait (vu en 0.65.5). SQLite 3.50 prend un index partiel même quand la valeur arrive en paramètre ; une condition « en OR » doit être écrite à l'identique de celle de l'index.
+
+Vérifié : chaque chiffre ci-dessus mesuré sur une copie de `essais/_banc/grande/donnees` (92 000 titres) avant et après, résultats comparés à l'ancienne version (fiches à vérifier, lignée, séries) ; `essais/tout.py` : 44 conformes sur 44 (dossier de travail, avec les changements non commités d'une autre discussion) ; HEAD extrait à part : essais touchés conformes ; banc complet après : 10 dépassements (17 avant), voir Limites.
+NON vérifié : l'appli à l'écran après ces changements (seulement les slots) ; un vrai NAS ; Mac ; le premier lancement d'une grande base existante (les nouveaux index se créent alors : durée non mesurée).
+Limites : « à froid » (stations, fond du Guide, lignée au premier appel après toute écriture) reste à 0,9 s : la liste des 80 000 morceaux est relue après n'importe quelle écriture ; recherche « a » 0,9 s ; album ouvert 0,11 s ; composition des chaînes 2,2 s mais hors du fil d'interface au-delà de 5 000 titres.
+Erreur à ne pas refaire : deux commits ont d'abord embarqué des changements non commités d'une autre discussion dans `bibliotheque.py` et `versions.py` (même fichier, hunks différents). Refaits hunk par hunk (`git apply --cached` d'un patch filtré) ; le travail de l'autre discussion est resté intact et non commité. Avant tout `git add` d'un fichier partagé : `git diff <fichier>`.
+
+Attendent Cédric : recherche à partir de deux lettres ou non ; relire les morceaux en fond au lancement (supprime le « à froid ») ; plan de découpage de `bibliotheque.py` (C6) ; I9, C5, I8 de l'audit développeur. Détail dans le compte rendu de la session.
