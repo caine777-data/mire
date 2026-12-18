@@ -248,6 +248,11 @@ class Veille(QObject):
     def bloquee(self) -> bool:
         return self._bloquee
 
+    @Property(bool, constant=True)
+    def annonceLesVersions(self) -> bool:
+        """Vrai si ce poste lit version.json (Windows, Mac). La note « Vie privée » ne doit pas l'affirmer sous Linux."""
+        return self._annonce
+
     @Property("QVariantMap", notify=change)
     def miseAJour(self) -> dict:
         return self._mise_a_jour

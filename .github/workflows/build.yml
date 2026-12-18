@@ -4,7 +4,8 @@ name: Build installers
 # modèle de PodAdmin.
 #
 # Trois usages du bouton « Run workflow » :
-#   • tout laisser par défaut      → compilation d'essai (installeur en artefact, 3 jours) ;
+#   • tout laisser par défaut      → compilation d'essai des trois systèmes (installeur en artefact, 3 jours) ;
+#   • décocher Windows, Mac, Linux → compilation d'essai des seuls systèmes cochés (le Mac est le plus long) ;
 #   • écrire OUI dans « version »  → publication : Release + version.json sur le dépôt public ;
 #   • choisir bloquer / débloquer  → n'écrit que etat.json sur le dépôt public, ne compile rien.
 # Voir MISE_A_JOUR.md.
@@ -35,6 +36,21 @@ on:
           seuil : tout poste non à jour est bloqué.
         required: false
         default: ""
+      windows:
+        description: "Compilation d'essai : compiler Windows (une publication compile toujours les trois systèmes)"
+        required: false
+        type: boolean
+        default: true
+      macos:
+        description: "Compilation d'essai : compiler Mac"
+        required: false
+        type: boolean
+        default: true
+      linux:
+        description: "Compilation d'essai : compiler Linux"
+        required: false
+        type: boolean
+        default: true
       blocage:
         description: >-
           Blocage à distance, indépendant de la mise à jour. « bloquer » : toutes
@@ -120,7 +136,9 @@ jobs:
   build-windows:
     needs: brouillon
     # « brouillon » est sauté pour une compilation d'essai : sans !cancelled(), ce job le serait aussi.
-    if: ${{ !cancelled() && needs.brouillon.result != 'failure' && inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer' }}
+    # Cases « windows / macos / linux » : elles ne valent que pour une compilation d'essai. Une publication compile
+    # toujours les trois, sinon le job « release » serait sauté et le brouillon resterait ouvert sans suite.
+    if: ${{ !cancelled() && needs.brouillon.result != 'failure' && inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer' && (inputs.version != '' || inputs.windows) }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # actions/checkout@v4, relevé le 2026-12-14
@@ -346,7 +364,7 @@ jobs:
   # Archive à décompresser. libmpv n'est PAS dans l'archive : c'est celle du système (paquet libmpv2),
   # à installer par l'utilisateur. Mire ne redistribue donc aucune partie GPL sous Linux.
   build-linux:
-    if: inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer'
+    if: ${{ inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer' && (inputs.version != '' || inputs.linux) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # actions/checkout@v4, relevé le 2026-12-14
@@ -434,7 +452,7 @@ jobs:
   # lancement ci-dessous dit si l'appli s'ouvre. L'appli n'est pas signée : au premier lancement, clic droit, Ouvrir.
   build-macos:
     needs: brouillon
-    if: ${{ !cancelled() && needs.brouillon.result != 'failure' && inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer' }}
+    if: ${{ !cancelled() && needs.brouillon.result != 'failure' && inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer' && (inputs.version != '' || inputs.macos) }}
     runs-on: macos-15
     env:
       MPV_VERSION: v0.42.0

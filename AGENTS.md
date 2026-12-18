@@ -2171,3 +2171,12 @@ Limites :
 - Correction : l'essai apporte sa propre clé factice par `MIRE_CLE_TMDB`. Il ne dépend plus du poste et n'emploie jamais la vraie clé.
 - Vérifié : échec reproduit sur une copie propre (`git archive HEAD appli essais`, sans fichier de clé), puis suite entière sur cette copie : 43 conformes sur 43, 5 passés (pas d'échantillons). NON vérifié : la compilation elle-même, à relancer par Cédric.
 - **Règle** : avant de pousser, rejouer `essais/tout.py` sur une copie propre du dépôt quand un essai touche à la clé TMDB ou à un fichier ignoré par git ; le dossier de travail en contient que le serveur n'a pas.
+
+## 0.74.11 (2026-12-18) : deux limites de « Vie privée » levées, choix des systèmes à compiler
+
+- **Note sous Linux** : `veille.annonceLesVersions` (`maj.Veille`, lit `versions_annoncees`) ; `PageReglages.fichiersLusAuDemarrage` dit « un petit fichier » (l'interrupteur seul) là où Mire ne lit plus `version.json`.
+- **Télécommande et texte sans focus** : `Principal.toucheSpatiale` fait d'abord défiler la zone qui porte le focus (`zoneDefilante`, `defilerSansCible`, demi-écran par appui) quand Haut ou Bas n'a plus de cible dans cette zone ; au bout, la touche reprend son effet (rail, sommaire, « En écoute »). Vaut pour toute page vue par `toucheSpatiale`, pas seulement les réglages.
+- **Compilation** : cases `windows`, `macos`, `linux` dans « Run workflow » (`build.yml`), cochées par défaut. Elles ne valent que pour une compilation d'essai : une publication (`version` = OUI) compile toujours les trois, sinon le job `release` serait sauté et le brouillon resterait ouvert. `MISE_A_JOUR.md` à jour.
+- Vérifié : `essais/tout.py` 48 conformes sur 48 ; fenêtre de Mire capturée en Canapé 1440 × 900, clé refusée : depuis le champ, un appui sur Bas amène toute la note et la mention TMDB à l'écran ; YAML du workflow relu par `yaml.safe_load` (8 champs, trois conditions).
+- NON vérifié : la note sur un vrai poste Linux (seule la branche Windows a été vue) ; le workflow lui-même avec une case décochée (à lancer par Cédric) ; vraie télécommande.
+- Limite : une fois la zone au bout, Bas saute encore de biais dans le sommaire des réglages (comportement d'avant).

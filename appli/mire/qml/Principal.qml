@@ -939,6 +939,28 @@ ApplicationWindow {
         }
     }
     function prendreFocus(element) { element.forceActiveFocus(); montrerEntier(element) }
+    // Part d'écran dont la page avance à chaque appui quand il n'y a plus rien à viser : assez pour lire sans perdre le fil.
+    readonly property real partDefilement: 0.5
+    function zoneDefilante(element) {
+        // La zone qui défile (Flickable, liste) la plus proche autour d'un élément, ou null.
+        for (let parent = element ? element.parent : null; parent; parent = parent.parent) {
+            const defilant = parent.parent
+            if (defilant && defilant.contentItem === parent && defilant.contentY !== undefined) return defilant
+        }
+        return null
+    }
+    function defilerSansCible(depart, sensVertical) {
+        // Un texte placé sous le dernier bouton (ou au-dessus du premier) n'a pas de focus : la télécommande ne
+        // pouvait pas l'amener à l'écran (note « Vie privée » en Canapé). Sans cible dans ce sens, la zone qui porte
+        // le focus défile donc d'abord ; arrivée au bout, la touche reprend son effet habituel (rail, « En écoute »).
+        const defilant = zoneDefilante(depart)
+        if (!defilant) return false
+        const fin = Math.max(0, defilant.contentHeight - defilant.height)
+        const cible = Math.max(0, Math.min(fin, defilant.contentY + sensVertical * partDefilement * defilant.height))
+        if (Math.abs(cible - defilant.contentY) < 1) return false
+        defilant.contentY = cible
+        return true
+    }
     function premierFocus(racine) {
         // L'élément le plus haut, puis le plus à gauche.
         const trouves = atteignables(racine, [])
@@ -970,6 +992,10 @@ ApplicationWindow {
             const prix = poidsAvance * avance * avance + travers * travers
             if (prix < cout) { meilleur = candidat; cout = prix }
         }
+        // Haut ou Bas sans cible dans la zone qui défile autour du départ : cette zone avance d'abord. Sans cela, le
+        // focus sautait de biais dans une autre zone (le sommaire des réglages) et le texte du bas restait hors d'écran.
+        const sortDeLaZone = !meilleur || zoneDefilante(meilleur) !== zoneDefilante(depart)
+        if (sens[1] !== 0 && sortDeLaZone && defilerSansCible(depart, sens[1])) return
         if (meilleur) prendreFocus(meilleur)
         else if (sens[0] === -1 && sortieGauche) sortieGauche()
         else if (sens[1] === -1 && sortieHaut) sortieHaut()

@@ -54,6 +54,11 @@ Item {
     property bool fichesActives: fiches.actives()
     // La clé TMDB : refusée par TMDB (il en faut une autre), ou saisie par l'utilisateur. La clé elle-même ne vient jamais ici.
     property bool cleRefusee: fiches.cleRefusee()
+    // Ce que Mire lit chez son éditeur au démarrage. Sous Linux, aucune version n'est publiée : elle ne lit que
+    // l'interrupteur (voir maj.versions_annoncees), et la note ne doit pas dire le contraire.
+    readonly property string fichiersLusAuDemarrage: veille.annonceLesVersions
+        ? "Au démarrage, elle lit deux petits fichiers publics de son éditeur : le numéro de la dernière version, et un interrupteur qui permet à l'éditeur de suspendre Mire sur tous les postes, en cas de défaut grave. Les lire n'envoie rien vous concernant."
+        : "Au démarrage, elle lit un petit fichier public de son éditeur : un interrupteur qui permet à l'éditeur de suspendre Mire sur tous les postes, en cas de défaut grave. Le lire n'envoie rien vous concernant."
     property bool clePerso: fiches.aUneClePerso()
     property string refusCle: ""            // pourquoi la clé saisie n'a pas été gardée (forme), "" sinon
     function relireSources() { sources = bibliotheque.dossiers(); verifierSources(); compterAVerifier() }
@@ -854,7 +859,7 @@ Item {
                     }
                     Refus { width: parent.width; text: page.refusCle }
                 }
-                Note { width: parent.width; text: "En dehors de cette recherche, Mire n'envoie rien, sauf le nom que vous tapez pour chercher une radio, envoyé à l'annuaire libre Radio Browser. Au démarrage, elle lit deux petits fichiers publics de son éditeur : le numéro de la dernière version, et un interrupteur qui permet à l'éditeur de suspendre Mire sur tous les postes, en cas de défaut grave. Les lire n'envoie rien vous concernant. Si l'interrupteur est actionné, Mire le dit au lancement et reste suspendue, même hors ligne, jusqu'à ce qu'il soit relâché. Une image posée près de vos fichiers (poster.jpg, folder.jpg) passe toujours avant celle trouvée en ligne ; à défaut des deux, l'image est tirée de la vidéo." }
+                Note { width: parent.width; text: "En dehors de cette recherche, Mire n'envoie rien, sauf le nom que vous tapez pour chercher une radio, envoyé à l'annuaire libre Radio Browser. " + page.fichiersLusAuDemarrage + " Si l'interrupteur est actionné, Mire le dit au lancement et reste suspendue, même hors ligne, jusqu'à ce qu'il soit relâché. Une image posée près de vos fichiers (poster.jpg, folder.jpg) passe toujours avant celle trouvée en ligne ; à défaut des deux, l'image est tirée de la vidéo." }
                 // Attribution demandée par TMDB : son logo, non modifié et plus discret que celui de Mire, avec sa mention.
                 Row {
                     visible: fiches.aUneCle()
