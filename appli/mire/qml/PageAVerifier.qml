@@ -22,7 +22,7 @@ Item {
         id: entete
         width: Math.min(parent.width - page.marge, 68 * Jetons.u)
         spacing: 0.8 * Jetons.u
-        Bouton { texte: "Retour aux réglages"; onClique: page.fermer() }
+        LienRetour { vers: "Réglages"; dit: "Retour aux réglages"; onClique: page.fermer() }
         Item {
             width: parent.width; height: titre.height
             Titre { id: titre; text: "Fichiers à vérifier"; taille: 2.6 * Jetons.u }

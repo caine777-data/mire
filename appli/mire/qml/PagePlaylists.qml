@@ -173,7 +173,7 @@ Item {
             font.pixelSize: Jetons.u
             color: Jetons.texte
             leftPadding: 0.8 * Jetons.u
-            background: Rectangle { color: Jetons.surface; border.width: 1; border.color: nomPlaylist.activeFocus ? Jetons.crete : Jetons.trait }
+            background: Rectangle { color: Jetons.surface; border.width: 1; border.color: nomPlaylist.activeFocus ? Jetons.crete : Jetons.traitChamp }
             onAccepted: creer.clique()
         }
         Bouton {
@@ -199,7 +199,7 @@ Item {
                 Accessible.name: "Nouveau nom de la playlist"
                 font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
                 color: Jetons.texte; leftPadding: 0.9 * Jetons.u
-                background: Rectangle { color: Jetons.surface; border.width: champNom.activeFocus ? 0.2 * Jetons.u : 1; border.color: champNom.activeFocus ? Jetons.crete : Jetons.trait }
+                background: Rectangle { color: Jetons.surface; border.width: champNom.activeFocus ? 0.2 * Jetons.u : 1; border.color: champNom.activeFocus ? Jetons.crete : Jetons.traitChamp }
                 onAccepted: vuePlaylists.renommer()
                 // Sans cela, le raccourci Échap du Canapé quitterait la page.
                 Keys.onShortcutOverride: event => { if (event.key === Qt.Key_Escape) event.accepted = true }
@@ -234,7 +234,7 @@ Item {
                 font.pixelSize: Jetons.u
                 color: Jetons.texte
                 leftPadding: 0.8 * Jetons.u
-                background: Rectangle { color: Jetons.surface; border.width: 1; border.color: nomDansLaMire.activeFocus ? Jetons.crete : Jetons.trait }
+                background: Rectangle { color: Jetons.surface; border.width: 1; border.color: nomDansLaMire.activeFocus ? Jetons.crete : Jetons.traitChamp }
                 onAccepted: vuePlaylists.creer(false)
             }
             Bouton { texte: "Créer la playlist"; principal: true; encre: hote.rayonCourant.encre; surEncre: hote.rayonCourant.surEncre; onClique: vuePlaylists.creer(false) }

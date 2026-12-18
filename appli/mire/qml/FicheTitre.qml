@@ -75,21 +75,7 @@ Item {
 
             // Retour au rayon : un lien discret, pas un bouton. Échap et Retour arrière restent les vrais chemins,
             // et le haut de la page revient au titre.
-            Texte {
-                id: lienRetour
-                text: "\u2039 " + page.rayon.nom
-                taille: 0.87 * Jetons.u
-                color: activeFocus || survolRetour.hovered ? Jetons.crete : Jetons.texte2
-                font.underline: activeFocus
-                activeFocusOnTab: true
-                Accessible.role: Accessible.Link
-                Accessible.name: "Retour au rayon " + page.rayon.nom
-                Accessible.onPressAction: page.fermer()
-                HoverHandler { id: survolRetour; cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: page.fermer() }
-                Keys.onReturnPressed: page.fermer()
-                Keys.onEnterPressed: page.fermer()
-            }
+            LienRetour { id: lienRetour; vers: page.rayon.nom; dit: "Retour au rayon " + page.rayon.nom; onClique: page.fermer() }
 
             Row {
                 width: parent.width

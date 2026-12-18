@@ -7,6 +7,7 @@ import QtQuick.Controls
 Item {
     id: page
     property real marge: 0
+    property string rayon: ""            // le rayon d'où l'on vient, pour le lien de retour
     signal fermer()
 
     property var lignes: []              // ce que rend bibliotheque.titresSansFiche, moins ce qui vient d'être traité
@@ -57,7 +58,7 @@ Item {
         id: entete
         width: parent.width - page.marge
         spacing: 0.8 * Jetons.u
-        Bouton { texte: "Retour au rayon"; onClique: page.fermer() }
+        LienRetour { vers: page.rayon; dit: "Retour au rayon " + page.rayon; onClique: page.fermer() }
         Titre { text: "Sans fiche"; taille: 2.6 * Jetons.u }
         Texte {
             width: Math.min(parent.width, 52 * Jetons.u)
@@ -131,7 +132,7 @@ Item {
                         font.pixelSize: Jetons.u
                         color: Jetons.texte
                         leftPadding: 0.9 * Jetons.u
-                        background: Rectangle { color: Jetons.fond; border.width: champ.activeFocus ? 0.2 * Jetons.u : 1; border.color: champ.activeFocus ? Jetons.crete : Jetons.trait }
+                        background: Rectangle { color: Jetons.fond; border.width: champ.activeFocus ? 0.2 * Jetons.u : 1; border.color: champ.activeFocus ? Jetons.crete : Jetons.traitChamp }
                         onAccepted: page.demander(text)
                     }
                     Bouton { texte: "Chercher"; onClique: page.demander(champ.text) }

@@ -92,7 +92,7 @@ Popup {
                 font.pixelSize: Jetons.u
                 color: Jetons.texte
                 leftPadding: 0.8 * Jetons.u
-                background: Rectangle { color: Jetons.fond; border.width: nouvelle.activeFocus ? 0.2 * Jetons.u : 1; border.color: nouvelle.activeFocus ? Jetons.crete : Jetons.trait }
+                background: Rectangle { color: Jetons.fond; border.width: nouvelle.activeFocus ? 0.2 * Jetons.u : 1; border.color: nouvelle.activeFocus ? Jetons.crete : Jetons.traitChamp }
                 onAccepted: volet.ajouter()
             }
             Bouton { id: boutonAjouter; texte: "Ajouter"; onClique: volet.ajouter() }

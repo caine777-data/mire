@@ -196,6 +196,7 @@ Item {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             model: page.radiosRangees
+            FonduDroit { liste: rangee }
             delegate: TuileRadio {
                 required property var modelData
                 required property int index
@@ -231,21 +232,23 @@ Item {
         // Avec les radios au-dessus, la grille a besoin de son nom.
         Titre { visible: page.rangeeVisible && page.lignes.length > 0 && !page.enLigne; topPadding: 0.5 * Jetons.u; text: "Chaînes de la maison" }
 
-        // L'explication cède sa place dès qu'il y a une grille à montrer ; elle reste pour dire pourquoi la page est vide.
-        Texte {
+        // Pas de chaîne : la mire de service le dit, comme pour tous les autres vides.
+        MireService {
+            id: mireVide
             visible: page.lignes.length === 0
-            width: Math.min(parent.width, 52 * Jetons.u)
-            color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone
-            text: page.lignes.length
-                ? "Mire compose ces chaînes avec vos fichiers. La grille se calcule à partir de la date du jour et de votre bibliothèque : elle est donc la même sur tous vos postes, sans rien envoyer en ligne."
-                : "Pas encore de chaîne. Une chaîne apparaît dès qu'un rayon a de quoi la tenir : six titres, ou quatre heures. Ajoutez un dossier à un rayon, et laissez à Mire le temps de mesurer la durée des fichiers."
+            width: parent.width
+            height: visible ? Math.max(14 * Jetons.u, page.height - y - 1.4 * Jetons.u) : 0
+            titre: "Pas encore de chaîne"
+            phrase: "Une chaîne apparaît dès qu'un rayon a de quoi la tenir : six titres, ou quatre heures. Ajoutez un dossier à un rayon, et laissez à Mire le temps de mesurer la durée des fichiers."
         }
 
         Rectangle {
             id: panneau
             visible: page.programmeChoisi !== null
             width: parent.width
-            height: Math.max(7.2 * Jetons.u, description.height + 1.8 * Jetons.u)
+            // En Canapé les boutons passent sous le texte : à côté, ils ne lui laissaient qu'une colonne où tout était coupé.
+            readonly property bool empile: Jetons.canape
+            height: empile ? description.height + actions.height + 2.4 * Jetons.u : Math.max(7.2 * Jetons.u, description.height + 1.8 * Jetons.u)
             color: Jetons.surface
             border.width: 1
             border.color: Jetons.trait
@@ -262,7 +265,8 @@ Item {
 
             Column {
                 id: description
-                anchors { left: parent.left; right: actions.left; verticalCenter: parent.verticalCenter; leftMargin: 1.1 * Jetons.u; rightMargin: 1.6 * Jetons.u }
+                anchors { left: parent.left; right: panneau.empile ? parent.right : actions.left; leftMargin: 1.1 * Jetons.u; rightMargin: panneau.empile ? 1.1 * Jetons.u : 1.6 * Jetons.u }
+                y: panneau.empile ? 0.9 * Jetons.u : (parent.height - height) / 2
                 spacing: 0.25 * Jetons.u
                 Row {
                     width: parent.width
@@ -277,17 +281,19 @@ Item {
                 }
                 Texte { width: parent.width; taille: 1.3 * Jetons.u; graisse: 700; text: panneau.p.titre
                     wrapMode: Jetons.canape ? Text.WordWrap : Text.NoWrap; maximumLineCount: Jetons.canape ? 2 : 1 }
-                Texte { width: parent.width; color: Jetons.texte2; text: panneau.p.precision + " · " + panneau.annonce }
+                // En Canapé la ligne est trop longue pour sa place : deux lignes plutôt que « En cours d… ».
+                Texte { width: parent.width; color: Jetons.texte2; text: panneau.p.precision + " · " + panneau.annonce
+                    wrapMode: Jetons.canape ? Text.WordWrap : Text.NoWrap; maximumLineCount: Jetons.canape ? 2 : 1 }
             }
             Row {
                 id: actions
-                anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: 1.1 * Jetons.u }
+                x: panneau.empile ? 1.1 * Jetons.u : parent.width - width - 1.1 * Jetons.u
+                y: panneau.empile ? parent.height - height - 0.9 * Jetons.u : (parent.height - height) / 2
                 spacing: 0.6 * Jetons.u
-                // Le bouton principal prend l'encre de la chaîne ; aucune chaîne n'est bleue, le texte posé dessus reste noir.
+                // Blanc de crête quelle que soit la chaîne : à l'encre d'une chaîne grise, il semblait désactivé.
                 Bouton {
                     id: boutonPrincipal
                     principal: true
-                    encre: Jetons.rayon(panneau.ligne.encre).encre
                     texte: panneau.enCours ? "Prendre en cours de route" : "Regarder maintenant"
                     onClique: page.regarder(page.choix.numero, panneau.enCours ? -1 : page.choix.debut)
                     Keys.onDownPressed: page.entrerParLeHaut()

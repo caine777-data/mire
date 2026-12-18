@@ -1237,7 +1237,7 @@ ApplicationWindow {
                     font.pixelSize: Jetons.u
                     color: Jetons.texte
                     leftPadding: 0.9 * Jetons.u
-                    background: Rectangle { color: Jetons.surface; border.width: saisie.activeFocus ? 0.2 * Jetons.u : 1; border.color: saisie.activeFocus ? Jetons.crete : Jetons.trait }
+                    background: Rectangle { color: Jetons.surface; border.width: saisie.activeFocus ? 0.2 * Jetons.u : 1; border.color: saisie.activeFocus ? Jetons.crete : Jetons.traitChamp }
                     // La recherche part 250 ms après la dernière lettre, pas à chaque lettre : à 90 000 titres, chacune
                     // coûtait jusqu'à 0,4 s et figeait la frappe (audit de rapidité 0.65, I2). Entrée la lance tout de suite.
                     onTextEdited: rechercheDifferee.restart()
@@ -1274,6 +1274,7 @@ ApplicationWindow {
             }
             PageSansFiche {
                 id: pageSansFiche
+                rayon: fenetre.rayonCourant.nom
                 Keys.onPressed: event => fenetre.toucheSpatiale(event, pageSansFiche, fenetre.focusRail)
                 onVisibleChanged: if (visible && Jetons.canape) Qt.callLater(() => fenetre.premierFocus(pageSansFiche))
                 visible: fenetre.sansFicheOuverte

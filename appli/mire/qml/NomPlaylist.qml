@@ -65,7 +65,7 @@ Rectangle {
                 Accessible.name: "Nom de la playlist"
                 font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
                 color: Jetons.texte; leftPadding: 0.9 * Jetons.u
-                background: Rectangle { color: Jetons.surface; border.width: champ.activeFocus ? 0.2 * Jetons.u : 1; border.color: champ.activeFocus ? Jetons.crete : Jetons.trait }
+                background: Rectangle { color: Jetons.surface; border.width: champ.activeFocus ? 0.2 * Jetons.u : 1; border.color: champ.activeFocus ? Jetons.crete : Jetons.traitChamp }
                 onAccepted: demande.creer()
                 Keys.onDownPressed: boutonCreer.forceActiveFocus()
                 // Retour arrière efface une lettre ; sur un champ déjà vide, il ne referme pas la demande par surprise.

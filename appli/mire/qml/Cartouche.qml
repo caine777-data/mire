@@ -289,7 +289,7 @@ Item {
                         Accessible.name: placeholderText
                         font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
                         color: Jetons.texte; leftPadding: 0.8 * Jetons.u
-                        background: Rectangle { color: Jetons.surface; border.width: champ.activeFocus ? 0.2 * Jetons.u : 1; border.color: champ.activeFocus ? Jetons.crete : Jetons.trait }
+                        background: Rectangle { color: Jetons.surface; border.width: champ.activeFocus ? 0.2 * Jetons.u : 1; border.color: champ.activeFocus ? Jetons.crete : Jetons.traitChamp }
                         onTextEdited: cartouche.refus = ""
                         // Un nom est proposé, déjà choisi : à la télécommande OK suffit, au clavier la première lettre le remplace.
                         onActiveFocusChanged: if (activeFocus && text === "" && cartouche.volet === "playlists") { text = hote.nomDePlaylistPropose(); selectAll() }

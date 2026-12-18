@@ -180,7 +180,9 @@ Rectangle {
                         onChoisi: v => { mire.fichesEnLigne = v; reglages.regler("fiches_en_ligne", v) }
                     }
                 }
-                Bouton { texte: mire.sourcesDe("Films").length > 0 ? "Ajouter un autre dossier" : "Choisir le dossier des films"; onClique: mire.hote.choisirDossier("Films", "") }
+                Bouton { texte: mire.sourcesDe("Films").length > 0 ? "Ajouter un autre dossier" : "Choisir le dossier des films"
+                    // Tant qu'aucun dossier n'est choisi, c'est le geste de l'étape : il en a le poids.
+                    principal: mire.sourcesDe("Films").length === 0; onClique: mire.hote.choisirDossier("Films", "") }
                 Note { visible: text !== ""; color: Jetons.texte; text: mire.resume("Films") }
                 // Les films eux-mêmes, dès qu'ils sont rangés : c'est le moment où l'on voit sa médiathèque arriver.
                 // La liste vient des ajouts récents, tous rayons mêlés : seuls les films s'y montrent. Sans jaquette
@@ -279,7 +281,8 @@ Rectangle {
                           : mire.hote.activite !== "" ? "Mire range vos fichiers en ce moment : les titres arrivent dans leurs rayons au fur et à mesure."
                           : "Vos titres sont dans leurs rayons." }
                 Repeater {
-                    model: [["F1", "Tous les raccourcis du clavier et de la télécommande"],
+                    model: [["Chaînes", "Vos titres passent aussi à l'antenne, comme à la télévision ; la chaîne 0, le Guide, les montre toutes"],
+                            ["F1", "Tous les raccourcis du clavier et de la télécommande"],
                             ["Recherche", "Un titre ou un nom de dossier, dans le champ du haut"],
                             ["Bureau · Canapé", "En haut à droite, pour changer de distance"]]
                     Row {

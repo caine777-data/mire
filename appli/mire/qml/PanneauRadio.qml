@@ -65,7 +65,7 @@ Rectangle {
                 font.pixelSize: Jetons.u
                 color: Jetons.texte
                 leftPadding: 0.9 * Jetons.u
-                background: Rectangle { color: Jetons.fond; border.width: champ.activeFocus ? 0.2 * Jetons.u : 1; border.color: champ.activeFocus ? Jetons.crete : Jetons.trait }
+                background: Rectangle { color: Jetons.fond; border.width: champ.activeFocus ? 0.2 * Jetons.u : 1; border.color: champ.activeFocus ? Jetons.crete : Jetons.traitChamp }
                 onAccepted: panneau.valider()
             }
             Bouton { id: boutonValider; principal: true; texte: panneau.adresseSaisie ? "Ajouter" : "Chercher"; onClique: panneau.valider() }
@@ -82,7 +82,7 @@ Rectangle {
             font.pixelSize: Jetons.u
             color: Jetons.texte
             leftPadding: 0.9 * Jetons.u
-            background: Rectangle { color: Jetons.fond; border.width: nomSaisi.activeFocus ? 0.2 * Jetons.u : 1; border.color: nomSaisi.activeFocus ? Jetons.crete : Jetons.trait }
+            background: Rectangle { color: Jetons.fond; border.width: nomSaisi.activeFocus ? 0.2 * Jetons.u : 1; border.color: nomSaisi.activeFocus ? Jetons.crete : Jetons.traitChamp }
             onAccepted: panneau.valider()
         }
         Texte {

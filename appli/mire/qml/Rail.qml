@@ -173,7 +173,7 @@ Rectangle {
                     Accessible.name: "Nom de la nouvelle catégorie"
                     font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
                     color: Jetons.texte; leftPadding: 0.7 * Jetons.u
-                    background: Rectangle { color: Jetons.fond; border.width: saisieCategorie.activeFocus ? 0.2 * Jetons.u : 1; border.color: saisieCategorie.activeFocus ? Jetons.crete : Jetons.trait }
+                    background: Rectangle { color: Jetons.fond; border.width: saisieCategorie.activeFocus ? 0.2 * Jetons.u : 1; border.color: saisieCategorie.activeFocus ? Jetons.crete : Jetons.traitChamp }
                     onAccepted: hote.creerCategorie(text)
                     Keys.onEscapePressed: { entreeCategorie.saisieOuverte = false; hote.refusCategorie = "" }
                     // Cliquer ailleurs sans rien avoir tapé referme le champ : il ne doit pas rester ouvert pour rien.

@@ -297,7 +297,7 @@ Item {
                         placeholderText: "NAS-SALON ou 192.168.1.20"
                         font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
                         color: Jetons.texte; leftPadding: 0.9 * Jetons.u
-                        background: Rectangle { color: Jetons.surface; border.width: nomPoste.activeFocus ? 0.2 * Jetons.u : 1; border.color: nomPoste.activeFocus ? Jetons.crete : Jetons.trait }
+                        background: Rectangle { color: Jetons.surface; border.width: nomPoste.activeFocus ? 0.2 * Jetons.u : 1; border.color: nomPoste.activeFocus ? Jetons.crete : Jetons.traitChamp }
                         onAccepted: voirPartages.clique()
                     }
                     Bouton { id: voirPartages; texte: "Voir ses partages"
@@ -569,7 +569,7 @@ Item {
                                     Accessible.name: "Nouveau prénom de " + ligneProfil.modelData.nom
                                     font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
                                     color: Jetons.texte; leftPadding: 0.9 * Jetons.u
-                                    background: Rectangle { color: Jetons.surface; border.width: nouveauNom.activeFocus ? 0.2 * Jetons.u : 1; border.color: nouveauNom.activeFocus ? Jetons.crete : Jetons.trait }
+                                    background: Rectangle { color: Jetons.surface; border.width: nouveauNom.activeFocus ? 0.2 * Jetons.u : 1; border.color: nouveauNom.activeFocus ? Jetons.crete : Jetons.traitChamp }
                                     onAccepted: ligneProfil.renommer()
                                     Keys.onEscapePressed: { ligneProfil.enRenommage = false; famille.refus = "" }
                                 }
@@ -627,7 +627,7 @@ Item {
                         Accessible.name: "Prénom du nouveau profil"
                         font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
                         color: Jetons.texte; leftPadding: 0.9 * Jetons.u
-                        background: Rectangle { color: Jetons.surface; border.width: prenom.activeFocus ? 0.2 * Jetons.u : 1; border.color: prenom.activeFocus ? Jetons.crete : Jetons.trait }
+                        background: Rectangle { color: Jetons.surface; border.width: prenom.activeFocus ? 0.2 * Jetons.u : 1; border.color: prenom.activeFocus ? Jetons.crete : Jetons.traitChamp }
                         onAccepted: ajouterProfil.clique()
                     }
                     Bouton { id: ajouterProfil; texte: "Ajouter ce profil"

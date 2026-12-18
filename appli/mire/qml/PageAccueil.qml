@@ -105,21 +105,6 @@ Flickable {
         Titre { id: libelle }
     }
     // Une rangée qui déborde le dit : ses dernières cartes s'effacent dans le fond, comme les bords du rail.
-    component FonduDroit: Rectangle {
-        required property ListView liste
-        // Enfant déclaré d'une ListView, il serait rangé dans son contenu et défilerait avec les cartes :
-        // on le rattache à la liste elle-même pour qu'il reste collé au bord visible.
-        parent: liste
-        z: 3
-        visible: liste.contentWidth > liste.width && !liste.atXEnd
-        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-        width: 3 * Jetons.u
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0; color: "transparent" }
-            GradientStop { position: 1; color: Jetons.fond }
-        }
-    }
     // Rangée de cartes : mêmes gestes pour toutes, seuls le modèle, le format et l'ouverture changent.
     component Rangee: ListView {
         id: rangee
@@ -332,9 +317,9 @@ Flickable {
             width: parent.width - hote.marge
             height: zoneContenu.height - 18 * Jetons.u
             titre: "Mire"
-            phrase: "Votre bibliothèque est vide. Ouvrez un rayon, puis ajoutez un dossier de votre disque ou de votre NAS."
-            // Ajouter des dossiers n'est pas l'affaire d'un profil enfant.
-            Bouton { visible: !hote.profilEnfant; texte: "Ouvrir le rayon Films"; principal: true; onClique: hote.aller("Films") }
+            phrase: hote.profilEnfant ? "Il n'y a encore rien à regarder ici." : "Votre bibliothèque est vide. Montrez à Mire un dossier de films, sur votre disque ou votre NAS ; les autres rayons s'ajoutent de la même façon, chacun depuis sa page."
+            // Ajouter des dossiers n'est pas l'affaire d'un profil enfant. Le dossier se choisit d'ici : passer par le rayon était un détour.
+            Bouton { visible: !hote.profilEnfant; texte: "Ajouter un dossier de films"; principal: true; onClique: hote.choisirDossier("Films", "") }
             Bouton { visible: !hote.profilEnfant; texte: "Réglages de départ"; onClique: hote.departOuvert = true }
         }
     }

@@ -47,7 +47,7 @@ Column {
             Accessible.name: "Nouveau nom de la catégorie"
             font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
             color: Jetons.texte; leftPadding: 0.9 * Jetons.u
-            background: Rectangle { color: Jetons.surface; border.width: nouveauNom.activeFocus ? 0.2 * Jetons.u : 1; border.color: nouveauNom.activeFocus ? Jetons.crete : Jetons.trait }
+            background: Rectangle { color: Jetons.surface; border.width: nouveauNom.activeFocus ? 0.2 * Jetons.u : 1; border.color: nouveauNom.activeFocus ? Jetons.crete : Jetons.traitChamp }
             onAccepted: barre.renommer(text)
             Keys.onEscapePressed: { barre.renommage = false; barre.refus = "" }
         }

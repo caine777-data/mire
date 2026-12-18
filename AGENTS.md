@@ -2029,3 +2029,16 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - Au Bureau, un profil enfant n'a plus « Monter », « Descendre », « Retirer », ni « Retirer » sur un extrait (`PagePlaylists.modifiable`).
 - Vérifié : 43 essais (`test_profils` complété, il échoue sans le correctif) ; playlist de quatre titres dont un visible : « Retirer » laisse les trois autres ; capture du Bureau en profil enfant.
 - **Décision de Cédric (2026-12-18) : un profil enfant garde le droit de créer une playlist** (manuelle ou par règles, colonne de la page Playlists). Ne pas reproposer de le lui retirer.
+
+## 0.69.5 (2026-12-18) : audit designer 0.65, points de confort sans choix (C2 en partie, C10, C11, C12, C15) et I9
+
+- **C2** : `LienRetour.qml` (« ‹ Films ») est la forme du retour ; employé par la fiche, « Sans fiche » et « Fichiers à vérifier ». **Pas fait : « Tous les films », « Toutes les séries »,
+  « Tous les albums » de `PageRayon.qml`** (bouton pris dans la navigation aux flèches ; à faire quand la discussion qui travaille sur ce fichier l'aura rendu).
+- **C10** : page Chaînes sans chaîne = mire de service. **C11** : accueil vide, « Ajouter un dossier de films » ouvre le sélecteur (plus de détour par le rayon).
+- **C12** : mire de départ, « Choisir le dossier des films » est plein tant qu'aucun dossier n'est choisi ; ligne « Chaînes » à l'étape « Prêt ».
+- **C15** : `Jetons.traitChamp` (#6a6a6a) pour le filet des 16 champs de saisie.
+- **I9** (Canapé, page Chaînes) : boutons du panneau sous le texte (`panneau.empile`), `FonduDroit.qml` sur les radios (sorti de `PageAccueil`), bouton principal blanc quelle que soit la chaîne.
+- Déjà faits avant : C1, C7, C9, C16 (0.65.17), C3, C5, C6, C17 (0.68.0). Le lecteur en pictogrammes date de la 0.47.0.
+- Vérifié : 43 essais ; captures Bureau (Chaînes vide et garnie, accueil vide, « Sans fiche », « Fichiers à vérifier », étape 2) et Canapé (Chaînes, fiche, étape 5).
+- NON vérifié : le sélecteur ouvert depuis l'accueil vide, les flèches dans le panneau empilé, le lien de retour pris au clavier dans « Sans fiche » et « Fichiers à vérifier ».
+- Attendent Cédric (maquette ou choix) : C4 (titres d'une saga), C8 (sections des Réglages), C13 (« En écoute » : arrêt, lignée), C14 (taille du Canapé liée à la fenêtre).
