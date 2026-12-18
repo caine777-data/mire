@@ -2091,3 +2091,30 @@ Attendent Cédric : recherche à partir de deux lettres ou non ; relire les morc
 - Vérifié : 45 essais ; captures Bureau et Canapé (saga, série, album, rayon Films) ; touches rejouées : lien atteint par Haut et activé par OK dans les trois pages, retour aux cartes par Bas.
 - NON vérifié : souris réelle sur le lien, profil enfant, une catégorie personnelle avec saga.
 - Bilan des points C de l'audit designer 0.65 : C1 à C17 tous faits (0.65.17, 0.68.0, 0.69.5, 0.70.0, 0.73.1). Le lecteur en pictogrammes date de la 0.47.0.
+
+## 0.71.0 à 0.74.0 (2026-12-18) : audit designer 0.65, I10 à I13 (maquettes `etudes/maquette_069_*.png` validées par Cédric)
+
+- **0.71.0, I10, tri et lettres** (`tri.py`, `RegletteLettres.qml`, `BarreFiltres.qml`) : « Trier : Titre, Ajout, Année, Durée » à côté de Filtres, retenu par rayon (réglage `tri@<rayon>`) ;
+  articles et accents ignorés (« L'Atalante » sous A, « Écluse » sous E). Réglette # A à Z à droite de la grille, lettres absentes éteintes ; en Canapé, Droite depuis la dernière
+  colonne y entre, Haut et Bas changent de lettre, OK ou Gauche y vont, Retour revient. Une carte de saga prend l'ajout et l'année les plus récents de ses films. Essai `test_tri.py`.
+- **0.72.0, I11, recherche par rayon** (`recherche.py`, `ResultatsRecherche.qml`) : une rangée par rayon, la plus fournie d'abord, au format du rayon ; saga en tête puis ses films
+  dans l'ordre de sortie ; série en une carte ; album en tête de la Musique ; 60 cartes au plus par rangée, total dit. En Canapé, Bas depuis le champ entre dans les résultats (le champ
+  n'avait aucune sortie vers le bas). « e » sur 92 000 titres : 0,93 s (1,03 s avant). Essai `test_recherche.py`.
+- **0.73.0, I12, playlists et files** (`ActionsLigne.qml`, `Poignee.qml`, pictogrammes `monter`, `descendre`, `retirer` dans `Picto.qml`) : au Bureau, un clic sur une ligne de playlist
+  la lit ; monter, descendre, retirer en pictogrammes au survol ou au focus (Tab atteint maintenant chaque ligne) ; poignée de glissement, rien n'est écrit avant le lâcher. Les files du
+  volet « À suivre » et de « En écoute » défilent (plus de « et N autres »). Outil d'essai : geste `survol:x,y` dans `MIRE_GESTES`.
+- **0.74.0, I13, téléphone** (`telephone/page.html`, `partage.py`) : sans lecture, bandeau « Rien en lecture · Mire attend » et touches du film éteintes ; Volume −, Muet, Volume + ;
+  Piste son et Sous-titres sur deux lignes ; touche « Fin des programmes après ce titre » (action `fin_programmes`, état `finProgrammes`) ; onglets à 12 px : Touches, Chaînes, Chercher,
+  À suivre, Titres. Onglet Titres : la musique en albums (pochette, sinon mini-mire et initiale ; `albums_du_rayon`, `morceaux_de_l_album`, liste « album »), les films avec leurs sagas
+  (`_titres_avec_sagas`, `films_de_la_saga`, liste « saga »). Essai `test_titres_telephone.py`.
+- **Vérifié** : 46 essais conformes ; captures Bureau et Canapé : tri et réglette (saut par clic, parcours à la télécommande), recherche (rangées, focus aux flèches), playlist (clic sur ✕
+  retire sans lire, glisser par la poignée vu à l'écran), volet « À suivre » de 25 titres (molette au Bureau, focus qui fait défiler en Canapé), « En écoute » (file qui suit le focus),
+  touche de fin des programmes du téléphone (mire de fin après le morceau). Page du téléphone vue dans le navigateur à 390 × 844 contre `serveur.py` : bandeau d'attente, touches éteintes,
+  albums, ouverture d'un album.
+- **NON vérifié** : un vrai téléphone ; la page pendant une lecture (le serveur de l'appli de bureau écoute sur l'adresse du réseau local, que le navigateur intégré ne joint pas) ; les
+  sagas sur le téléphone à l'écran (essai seulement) ; glisser à la souris réelle ; Narrateur ; catégories personnelles avec sagas sur le téléphone.
+- **Écarts avec les maquettes** : en Canapé, « Trier » reste un choix à options (pas un bouton qui fait tourner les ordres) ; pas de réglette dans Musique ni dans une saga, ni sous 3 lettres ;
+  pas de tri par durée pour les séries ; la recherche ouvre un film en lecture directe (comme avant) ; vignettes non rafraîchies en direct dans les rangées de résultats ; dans le volet
+  « À suivre », pas de « Descendre » (la file n'a jamais eu ce geste) ; au téléphone, l'onglet Titres garde la liste des rayons puis des lignes (pas de puces Films / Séries / Musique / Perso
+  ni de grille de pochettes).
+- **Limites** : la bulle d'un pictogramme de la première ligne visible d'une liste qui défile peut être rognée ; le compte des albums d'une recherche peut dépasser le réel au-delà de 60.
