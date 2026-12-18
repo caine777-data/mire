@@ -91,6 +91,16 @@ def main() -> int:
         biblio.chercher("a")
         controler(biblio.modele_rayon.rowCount() == 1, "la recherche d'un enfant ne sort pas de ses rayons")
         controler(compte_annonce() == 1, f"une playlist n'annonce à un enfant que ce qu'il peut y lire (vu : {compte_annonce()})")
+        # Réécrire la playlist sous ce profil (ici : en retirer le seul titre qu'il voit) ne touche pas aux titres cachés.
+        biblio.ajouterAPlaylist(playlist, EPISODE)
+        biblio.ouvrirPlaylist(playlist)
+        biblio.retirerElement(0)
+        restent = [ligne[0] for ligne in base.execute("SELECT chemin FROM elements WHERE playlist = ? ORDER BY rang", (playlist,))]
+        controler(len(biblio.cheminsPlaylist()) == 0 and len(restent) == 2 and EPISODE in restent,
+                  f"un titre retiré par un enfant n'emporte pas ceux qu'il ne voit pas (restent : {restent})")
+        biblio.ajouterAPlaylist(playlist, DESSIN_ANIME if DESSIN_ANIME not in restent else FILM)
+        base.execute("DELETE FROM elements WHERE playlist = ? AND chemin = ?", (playlist, EPISODE))
+        base.commit()
         biblio.choisirProfil(cedric, {})
         controler(visibles() == {"Alpha", "Beta", "E1"}, "un adulte voit tout")
         controler(compte_annonce() == 2, "un adulte voit la playlist entière")

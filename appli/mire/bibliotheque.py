@@ -1889,12 +1889,20 @@ class Bibliotheque(QObject):
             self._ecrire_elements(chemins)
 
     def _ecrire_elements(self, chemins: list[str]) -> None:
-        # Les titres masqués (fichier absent) ne sont pas dans la liste affichée : on les garde, en fin de playlist,
-        # pour qu'ils y reparaissent si leur fichier revient.
-        masques = [e["chemin"] for e in self._base.execute(
-            "SELECT e.chemin FROM elements e JOIN medias m ON m.chemin = e.chemin WHERE e.playlist = ? AND m.absent_depuis > 0 ORDER BY e.rang",
-            (self._playlist_ouverte,))]
-        chemins = list(chemins) + [c for c in masques if c not in chemins]
+        # La liste affichée ne dit pas tout : un titre dont le fichier manque, ou d'un rayon fermé au profil en cours,
+        # n'y est pas. Chacun garde sa place, les titres visibles se rangent dans les places restantes. Sans cela, un
+        # profil enfant qui retirait un titre effaçait de la playlist tout ce qu'il ne voyait pas.
+        places = self._base.execute(
+            "SELECT e.chemin, e.chemin IN (SELECT chemin FROM presents) AS visible FROM elements e WHERE e.playlist = ? ORDER BY e.rang",
+            (self._playlist_ouverte,)).fetchall()
+        visibles = iter(chemins)
+        ranges = []
+        for place in places:
+            if not place["visible"]:
+                ranges.append(place["chemin"])
+            elif (suivant := next(visibles, None)) is not None:
+                ranges.append(suivant)
+        chemins = ranges + list(visibles)
         self._base.execute("DELETE FROM elements WHERE playlist = ?", (self._playlist_ouverte,))
         self._base.executemany("INSERT INTO elements VALUES (?, ?, ?)", [(self._playlist_ouverte, r, c) for r, c in enumerate(chemins)])
         self._toucher_playlist(self._playlist_ouverte)

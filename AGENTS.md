@@ -2021,3 +2021,11 @@ Maquettes validées par Cédric (`etudes/maquette_p1_en_ecoute.jpg`, `maquette_p
 - NON vérifié : vraie télécommande, Narrateur, clic droit et appui long sur une ligne en Canapé.
 - **Défaut plus ancien, reproduit, non corrigé : au Bureau, un profil enfant garde « Monter », « Descendre », « Retirer », et `_ecrire_elements` efface alors de la playlist tous les titres
   qu'il ne voit pas** (essai : quatre titres, un visible, « Retirer » vide la playlist). Décision de Cédric attendue.
+
+## 0.69.1 (2026-12-18) : un profil enfant ne vide plus une playlist (accord de Cédric)
+
+- `_ecrire_elements` garde à leur place les titres que la liste affichée ne montre pas (fichier absent, rayon fermé au profil en cours) ; les titres visibles se rangent dans les
+  places restantes. Avant, seuls les fichiers absents étaient gardés, en fin de playlist.
+- Au Bureau, un profil enfant n'a plus « Monter », « Descendre », « Retirer », ni « Retirer » sur un extrait (`PagePlaylists.modifiable`).
+- Vérifié : 43 essais (`test_profils` complété, il échoue sans le correctif) ; playlist de quatre titres dont un visible : « Retirer » laisse les trois autres ; capture du Bureau en profil enfant.
+- Reste ouvert (décision de Cédric, depuis la 0.47.6) : un profil enfant peut encore créer une playlist, manuelle ou par règles, depuis la colonne de la page Playlists.

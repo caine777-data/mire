@@ -18,6 +18,8 @@ Item {
     property var phrase: []
     property string critereEnMain: ""
     readonly property bool parRegles: phrase.length > 0
+    // Un profil enfant lit les playlists sans y toucher ; une playlist par règles choisit seule ses titres.
+    readonly property bool modifiable: !parRegles && !Jetons.lectureSeule
     // Les extraits se rangent ici, sous une ligne à part : ce ne sont pas des titres, on ne les mêle pas aux playlists.
     readonly property int cleExtraits: -1
     readonly property bool surExtraits: choisie === cleExtraits
@@ -97,7 +99,6 @@ Item {
     }
     function menuElement(ligne) {
         const rang = ligne.index
-        const modifiable = !parRegles && !Jetons.lectureSeule
         hote.ouvrirCartouche(ligne.chemin, ligne, "", {
             lire: () => lireDepuis(rang),
             actions: !modifiable ? [] : [
@@ -361,7 +362,7 @@ Item {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     spacing: 0.3 * Jetons.u
                     Bouton { texte: "Lire"; implicitHeight: 2.4 * Jetons.u; onClique: hote.lireExtraits([extrait.modelData], 0) }
-                    Bouton { texte: "Retirer"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.retirerExtrait(extrait.modelData.identifiant) }
+                    Bouton { visible: !Jetons.lectureSeule; texte: "Retirer"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.retirerExtrait(extrait.modelData.identifiant) }
                 }
                 HoverHandler { id: survolExtrait }
                 CadreDeFocus { ligne: extrait }
@@ -438,9 +439,9 @@ Item {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     spacing: 0.3 * Jetons.u
                     Bouton { texte: "Lire"; implicitHeight: 2.4 * Jetons.u; onClique: hote.lire(bibliotheque.cheminsPlaylist(), element.index) }
-                    Bouton { visible: !vuePlaylists.parRegles; texte: "Monter"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.deplacerElement(element.index, element.index - 1) }
-                    Bouton { visible: !vuePlaylists.parRegles; texte: "Descendre"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.deplacerElement(element.index, element.index + 1) }
-                    Bouton { visible: !vuePlaylists.parRegles; texte: "Retirer"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.retirerElement(element.index) }
+                    Bouton { visible: vuePlaylists.modifiable; texte: "Monter"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.deplacerElement(element.index, element.index - 1) }
+                    Bouton { visible: vuePlaylists.modifiable; texte: "Descendre"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.deplacerElement(element.index, element.index + 1) }
+                    Bouton { visible: vuePlaylists.modifiable; texte: "Retirer"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.retirerElement(element.index) }
                 }
                 HoverHandler { id: survolElement }
                 Texte { id: fleches; visible: element.enMain; Accessible.ignored: true; anchors { right: parent.right; rightMargin: 0.8 * Jetons.u; verticalCenter: parent.verticalCenter }
