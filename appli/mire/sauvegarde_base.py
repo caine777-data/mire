@@ -1,0 +1,153 @@
+"""
+Sauvegarde, restauration et playlists en fichiers, côté bibliothèque.
+
+La copie d'une base et le choix des sauvegardes automatiques sont dans sauvegarde.py ; ce module recopie une
+base par-dessus la base ouverte, relit tout, et lit ou écrit les listes .m3u8. Aucun import Qt : les adresses
+choisies à l'écran sont converties en chemins par les slots de la bibliothèque, passée en paramètre.
+"""
+
+import logging
+import shutil
+import sqlite3
+import time
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from mire import playlists, sauvegarde, schema
+from mire.schema import REVISION_COURANTE
+
+if TYPE_CHECKING:
+    from mire.bibliotheque import Bibliotheque
+
+NOM_SAUVEGARDE = "Sauvegarde Mire"
+journal = logging.getLogger(__name__)
+
+
+def sauvegarder(biblio: "Bibliotheque", dossier: Path) -> str:
+    """Copie la bibliothèque et les réglages dans « Sauvegarde Mire » sous le dossier choisi. Rend un message pour l'écran."""
+    cible = dossier / NOM_SAUVEGARDE
+    try:
+        cible.mkdir(parents=True, exist_ok=True)
+        biblio._base.commit()
+        # Copie par SQLite lui-même : cohérente même si un parcours écrit au même moment.
+        copie = sqlite3.connect(cible / "mire.sqlite")
+        with copie:
+            biblio._base.backup(copie)
+        copie.close()
+        reglages = biblio._dossier_donnees / "reglages.json"
+        if reglages.is_file():
+            shutil.copy2(reglages, cible / "reglages.json")
+    except (OSError, sqlite3.Error) as erreur:
+        return f"La sauvegarde a échoué : {erreur}"
+    return f"Sauvegarde faite dans {cible}"
+
+
+def restaurer(biblio: "Bibliotheque", source: Path) -> str:
+    """Remplace la bibliothèque et les réglages par ceux d'une sauvegarde. Les vignettes se refont seules."""
+    if not (source / "mire.sqlite").is_file():
+        source = source / NOM_SAUVEGARDE
+    if not (source / "mire.sqlite").is_file():
+        return "Ce dossier ne contient pas de sauvegarde de Mire."
+    return reprendre_base(biblio, source / "mire.sqlite", source / "reglages.json", autre_poste=True)
+
+
+def sauvegardes_auto(biblio: "Bibliotheque") -> list[dict]:
+    """Les sauvegardes automatiques, la plus récente d'abord, pour la page Réglages : fichier et jour en clair."""
+    dossier = biblio._dossier_donnees / sauvegarde.DOSSIER
+    connues = [{"fichier": str(s["fichier"]), "jour": sauvegarde.jour_en_clair(s["jour"])} for s in sauvegarde.liste(dossier)]
+    # En tête : la base d'avant la dernière restauration, pour revenir sur une restauration malheureuse.
+    avant = dossier / sauvegarde.NOM_AVANT_RESTAURATION
+    return ([{"fichier": str(avant), "jour": "moment d'avant la dernière restauration"}] if avant.is_file() else []) + connues
+
+
+def revenir_a_sauvegarde(biblio: "Bibliotheque", fichier: str) -> str:
+    """Remplace la bibliothèque par une sauvegarde automatique. Les réglages ne changent pas."""
+    # On ne relit que ce que la liste a montré : pas un fichier quelconque passé par l'interface.
+    if fichier not in {s["fichier"] for s in sauvegardes_auto(biblio)}:
+        return "Cette sauvegarde n'existe plus."
+    return reprendre_base(biblio, Path(fichier), None, autre_poste=False)
+
+
+def reprendre_base(biblio: "Bibliotheque", fichier_base: Path, fichier_reglages: Path | None, autre_poste: bool) -> str:
+    """Recopie une base sauvegardée par-dessus la base ouverte, puis relit tout. Rend un message pour l'écran.
+
+    Rien n'est écrasé avant deux précautions : la source est contrôlée (une base étrangère ou tronquée
+    est refusée), et la base en cours est mise de côté, pour pouvoir revenir en arrière.
+    """
+    defaut = sauvegarde.defaut_de(fichier_base, REVISION_COURANTE)
+    if defaut:
+        return f"{defaut} Rien n'a été changé."
+    dossier_sauvegardes = biblio._dossier_donnees / sauvegarde.DOSSIER
+    # Revenir à la base d'avant restauration : on ne peut pas la remplacer pendant qu'on la relit.
+    if fichier_base != dossier_sauvegardes / sauvegarde.NOM_AVANT_RESTAURATION:
+        try:
+            biblio._base.commit()
+            sauvegarde.garder_avant_restauration(biblio._base, dossier_sauvegardes)
+        except (OSError, sqlite3.Error) as erreur:
+            journal.warning("Copie avant restauration impossible : %s", erreur)
+            return "La bibliothèque en cours n'a pas pu être mise de côté (disque plein ?). Rien n'a été changé."
+    try:
+        copie = sqlite3.connect(fichier_base)
+        try:
+            with biblio._base:
+                copie.backup(biblio._base)
+        finally:
+            copie.close()
+        if fichier_reglages is not None and fichier_reglages.is_file():
+            shutil.copy2(fichier_reglages, biblio._dossier_donnees / "reglages.json")
+    except (OSError, sqlite3.Error) as erreur:
+        return f"La restauration a échoué : {erreur}"
+    try:
+        schema.preparer_schema(biblio)
+        biblio._oublier_morceaux()
+    except sqlite3.Error as erreur:
+        # La base est déjà recopiée : on le dit, et la base d'avant reste proposée dans les Réglages.
+        journal.exception("Mise à niveau de la sauvegarde restaurée impossible")
+        return (f"La sauvegarde a été recopiée mais n'a pas pu être mise à niveau ({erreur}). "
+                "Revenez au moment d'avant la restauration, dans Réglages, Bibliothèque.")
+    if autre_poste:
+        # Les vignettes de la sauvegarde pointent peut-être vers un autre poste : on les refait.
+        biblio._base.execute("UPDATE medias SET vignette = '', sonde = 0 WHERE affiche = 0")
+    biblio._base.commit()
+    for ligne in biblio._base.execute("SELECT chemin FROM medias WHERE sonde = 0").fetchall():
+        biblio._file_sondes.put(ligne["chemin"])
+    biblio._playlist_ouverte = 0
+    biblio._parcours_en_cours: set[str] = set()   # dossiers dont le parcours n'est pas fini (un NAS éteint répond très tard)
+    biblio._dernier_parcours = time.time()
+    biblio._recharger()
+    biblio._charger_playlists()
+    playlists.charger_elements(biblio)
+    biblio.dossiersChanged.emit()
+    biblio.restauree.emit()
+    return "Sauvegarde restaurée."
+
+
+def exporter_playlists(biblio: "Bibliotheque", dossier: Path) -> str:
+    """Écrit une liste .m3u8 par playlist : le format que lisent VLC, Kodi et la plupart des lecteurs."""
+    playlists = biblio._base.execute("SELECT id, nom FROM playlists ORDER BY nom").fetchall()
+    try:
+        for playlist in playlists:
+            chemins = biblio.chemins_de_playlist(playlist["id"])
+            nom = "".join(c if c not in '<>:"/\\|?*' else "_" for c in playlist["nom"]).strip() or f"playlist {playlist['id']}"
+            (dossier / f"{nom}.m3u8").write_text("#EXTM3U\n" + "\n".join(chemins) + "\n", encoding="utf-8")
+    except OSError as erreur:
+        return f"L'export a échoué : {erreur}"
+    return f"{len(playlists)} playlist(s) écrite(s) dans {dossier}"
+
+
+def importer_playlist(biblio: "Bibliotheque", fichier: Path) -> str:
+    """Crée une playlist à partir d'un fichier .m3u ou .m3u8. Seuls les titres déjà connus de Mire sont repris."""
+    try:
+        lignes = fichier.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    except OSError as erreur:
+        return f"Ce fichier n'a pas pu être lu : {erreur}"
+    connus = {ligne["chemin"] for ligne in biblio._base.execute("SELECT chemin FROM medias")}
+    # Les chemins relatifs d'une liste se lisent depuis le dossier de la liste.
+    candidats = [ligne.strip() for ligne in lignes if ligne.strip() and not ligne.startswith("#")]
+    chemins = [c if c in connus else str(fichier.parent / c) for c in candidats]
+    chemins = [c for c in chemins if c in connus]
+    if not chemins:
+        return "Aucun titre de cette liste n'est dans votre bibliothèque."
+    identifiant = biblio.creerPlaylist(fichier.stem)
+    playlists.ecrire_elements(biblio, chemins)
+    return f"Playlist « {fichier.stem} » créée : {len(chemins)} titre(s) sur {len(candidats)}."

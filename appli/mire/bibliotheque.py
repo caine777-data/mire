@@ -15,7 +15,6 @@ import logging
 import os
 import queue
 import random
-import shutil
 import sqlite3
 import threading
 import time
@@ -31,7 +30,7 @@ from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
 from mire.noms import analyser, series_a_reunir
-from mire import accueil, famille, musique, playlists, recherche, schema, suivi_fichiers, tri, versions
+from mire import accueil, famille, musique, playlists, recherche, sauvegarde_base, schema, suivi_fichiers, tri, versions
 from mire.cadence import Cadence
 from mire.constantes import (
     A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_TROUVEE, FIN_DE_PREFIXE,
@@ -60,7 +59,6 @@ journal = logging.getLogger(__name__)
 # Images posées à côté d'un film ou dans le dossier d'une série (convention de Kodi et Jellyfin).
 NOMS_AFFICHE = ("poster", "folder", "cover", "affiche")
 EXTENSIONS_IMAGE = (".jpg", ".jpeg", ".png", ".webp")
-NOM_SAUVEGARDE = "Sauvegarde Mire"
 
 # Nouveaux fichiers pendant que Mire tourne (voir Bibliotheque.actualiser).
 PAUSE_ENTRE_LECTURES_S = 60    # la position est notée toutes les 5 s : un titre sans note depuis une minute a été arrêté, puis repris
@@ -1775,135 +1773,27 @@ class Bibliotheque(QObject):
 
     @Slot(QUrl, result=str)
     def sauvegarder(self, adresse: QUrl) -> str:
-        """Copie la bibliothèque et les réglages dans « Sauvegarde Mire » sous le dossier choisi. Rend un message pour l'écran."""
-        cible = Path(adresse.toLocalFile()) / NOM_SAUVEGARDE
-        try:
-            cible.mkdir(parents=True, exist_ok=True)
-            self._base.commit()
-            # Copie par SQLite lui-même : cohérente même si un parcours écrit au même moment.
-            copie = sqlite3.connect(cible / "mire.sqlite")
-            with copie:
-                self._base.backup(copie)
-            copie.close()
-            reglages = self._dossier_donnees / "reglages.json"
-            if reglages.is_file():
-                shutil.copy2(reglages, cible / "reglages.json")
-        except (OSError, sqlite3.Error) as erreur:
-            return f"La sauvegarde a échoué : {erreur}"
-        return f"Sauvegarde faite dans {cible}"
+        return sauvegarde_base.sauvegarder(self, Path(adresse.toLocalFile()))
 
     @Slot(QUrl, result=str)
     def restaurer(self, adresse: QUrl) -> str:
-        """Remplace la bibliothèque et les réglages par ceux d'une sauvegarde. Les vignettes se refont seules."""
-        source = Path(adresse.toLocalFile())
-        if not (source / "mire.sqlite").is_file():
-            source = source / NOM_SAUVEGARDE
-        if not (source / "mire.sqlite").is_file():
-            return "Ce dossier ne contient pas de sauvegarde de Mire."
-        return self._reprendre_base(source / "mire.sqlite", source / "reglages.json", autre_poste=True)
+        return sauvegarde_base.restaurer(self, Path(adresse.toLocalFile()))
 
     @Slot(result="QVariantList")
     def sauvegardesAuto(self) -> list[dict]:
-        """Les sauvegardes automatiques, la plus récente d'abord, pour la page Réglages : fichier et jour en clair."""
-        dossier = self._dossier_donnees / sauvegarde.DOSSIER
-        connues = [{"fichier": str(s["fichier"]), "jour": sauvegarde.jour_en_clair(s["jour"])} for s in sauvegarde.liste(dossier)]
-        # En tête : la base d'avant la dernière restauration, pour revenir sur une restauration malheureuse.
-        avant = dossier / sauvegarde.NOM_AVANT_RESTAURATION
-        return ([{"fichier": str(avant), "jour": "moment d'avant la dernière restauration"}] if avant.is_file() else []) + connues
+        return sauvegarde_base.sauvegardes_auto(self)
 
     @Slot(str, result=str)
     def revenirASauvegarde(self, fichier: str) -> str:
-        """Remplace la bibliothèque par une sauvegarde automatique. Les réglages ne changent pas."""
-        # On ne relit que ce que la liste a montré : pas un fichier quelconque passé par l'interface.
-        if fichier not in {s["fichier"] for s in self.sauvegardesAuto()}:
-            return "Cette sauvegarde n'existe plus."
-        return self._reprendre_base(Path(fichier), None, autre_poste=False)
-
-    def _reprendre_base(self, fichier_base: Path, fichier_reglages: Path | None, autre_poste: bool) -> str:
-        """Recopie une base sauvegardée par-dessus la base ouverte, puis relit tout. Rend un message pour l'écran.
-
-        Rien n'est écrasé avant deux précautions : la source est contrôlée (une base étrangère ou tronquée
-        est refusée), et la base en cours est mise de côté, pour pouvoir revenir en arrière.
-        """
-        defaut = sauvegarde.defaut_de(fichier_base, REVISION_COURANTE)
-        if defaut:
-            return f"{defaut} Rien n'a été changé."
-        dossier_sauvegardes = self._dossier_donnees / sauvegarde.DOSSIER
-        # Revenir à la base d'avant restauration : on ne peut pas la remplacer pendant qu'on la relit.
-        if fichier_base != dossier_sauvegardes / sauvegarde.NOM_AVANT_RESTAURATION:
-            try:
-                self._base.commit()
-                sauvegarde.garder_avant_restauration(self._base, dossier_sauvegardes)
-            except (OSError, sqlite3.Error) as erreur:
-                journal.warning("Copie avant restauration impossible : %s", erreur)
-                return "La bibliothèque en cours n'a pas pu être mise de côté (disque plein ?). Rien n'a été changé."
-        try:
-            copie = sqlite3.connect(fichier_base)
-            try:
-                with self._base:
-                    copie.backup(self._base)
-            finally:
-                copie.close()
-            if fichier_reglages is not None and fichier_reglages.is_file():
-                shutil.copy2(fichier_reglages, self._dossier_donnees / "reglages.json")
-        except (OSError, sqlite3.Error) as erreur:
-            return f"La restauration a échoué : {erreur}"
-        try:
-            schema.preparer_schema(self)
-            self._oublier_morceaux()
-        except sqlite3.Error as erreur:
-            # La base est déjà recopiée : on le dit, et la base d'avant reste proposée dans les Réglages.
-            journal.exception("Mise à niveau de la sauvegarde restaurée impossible")
-            return (f"La sauvegarde a été recopiée mais n'a pas pu être mise à niveau ({erreur}). "
-                    "Revenez au moment d'avant la restauration, dans Réglages, Bibliothèque.")
-        if autre_poste:
-            # Les vignettes de la sauvegarde pointent peut-être vers un autre poste : on les refait.
-            self._base.execute("UPDATE medias SET vignette = '', sonde = 0 WHERE affiche = 0")
-        self._base.commit()
-        for ligne in self._base.execute("SELECT chemin FROM medias WHERE sonde = 0").fetchall():
-            self._file_sondes.put(ligne["chemin"])
-        self._playlist_ouverte = 0
-        self._parcours_en_cours: set[str] = set()   # dossiers dont le parcours n'est pas fini (un NAS éteint répond très tard)
-        self._dernier_parcours = time.time()
-        self._recharger()
-        self._charger_playlists()
-        playlists.charger_elements(self)
-        self.dossiersChanged.emit()
-        self.restauree.emit()
-        return "Sauvegarde restaurée."
+        return sauvegarde_base.revenir_a_sauvegarde(self, fichier)
 
     @Slot(QUrl, result=str)
     def exporterPlaylists(self, adresse: QUrl) -> str:
-        """Écrit une liste .m3u8 par playlist : le format que lisent VLC, Kodi et la plupart des lecteurs."""
-        dossier = Path(adresse.toLocalFile())
-        playlists = self._base.execute("SELECT id, nom FROM playlists ORDER BY nom").fetchall()
-        try:
-            for playlist in playlists:
-                chemins = self.chemins_de_playlist(playlist["id"])
-                nom = "".join(c if c not in '<>:"/\\|?*' else "_" for c in playlist["nom"]).strip() or f"playlist {playlist['id']}"
-                (dossier / f"{nom}.m3u8").write_text("#EXTM3U\n" + "\n".join(chemins) + "\n", encoding="utf-8")
-        except OSError as erreur:
-            return f"L'export a échoué : {erreur}"
-        return f"{len(playlists)} playlist(s) écrite(s) dans {dossier}"
+        return sauvegarde_base.exporter_playlists(self, Path(adresse.toLocalFile()))
 
     @Slot(QUrl, result=str)
     def importerPlaylist(self, adresse: QUrl) -> str:
-        """Crée une playlist à partir d'un fichier .m3u ou .m3u8. Seuls les titres déjà connus de Mire sont repris."""
-        fichier = Path(adresse.toLocalFile())
-        try:
-            lignes = fichier.read_text(encoding="utf-8-sig", errors="replace").splitlines()
-        except OSError as erreur:
-            return f"Ce fichier n'a pas pu être lu : {erreur}"
-        connus = {ligne["chemin"] for ligne in self._base.execute("SELECT chemin FROM medias")}
-        # Les chemins relatifs d'une liste se lisent depuis le dossier de la liste.
-        candidats = [ligne.strip() for ligne in lignes if ligne.strip() and not ligne.startswith("#")]
-        chemins = [c if c in connus else str(fichier.parent / c) for c in candidats]
-        chemins = [c for c in chemins if c in connus]
-        if not chemins:
-            return "Aucun titre de cette liste n'est dans votre bibliothèque."
-        identifiant = self.creerPlaylist(fichier.stem)
-        playlists.ecrire_elements(self, chemins)
-        return f"Playlist « {fichier.stem} » créée : {len(chemins)} titre(s) sur {len(candidats)}."
+        return sauvegarde_base.importer_playlist(self, Path(adresse.toLocalFile()))
 
     def fermer(self) -> None:
         self._ferme = True
