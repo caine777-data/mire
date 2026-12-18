@@ -20,7 +20,6 @@ import shutil
 import sqlite3
 import threading
 import time
-import uuid
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
@@ -28,16 +27,16 @@ from pathlib import Path
 from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
-from mire import albums, bonus, categories, constats, ecoute_fond, etiquettes, generiques, guide, lignee, morceaux, profils, regles, sagas, sauvegarde, series, sonde, stations, vus
+from mire import albums, bonus, categories, constats, ecoute_fond, etiquettes, generiques, guide, lignee, morceaux, profils, sagas, sauvegarde, series, sonde, stations, vus
 from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
 from mire.noms import analyser, series_a_reunir
-from mire import accueil, recherche, schema, suivi_fichiers, tri, versions
+from mire import accueil, playlists, recherche, schema, suivi_fichiers, tri, versions
 from mire.cadence import Cadence
 from mire.constantes import (
     A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_TROUVEE, FIN_DE_PREFIXE,
-    PREFIXE_SAISON, PREFIXE_SERIE, RAYON_FILMS, RAYON_PERSO, RAYON_SERIES, SEUIL_REPRISE_S, SOUS_DOSSIER)
+    GENRE_RADIO, PREFIXE_SAISON, PREFIXE_SERIE, RAYON_FILMS, RAYON_PERSO, RAYON_SERIES, SEUIL_REPRISE_S, SOUS_DOSSIER)
 from mire.modeles import ModeleMedias, ModelePlaylists
 from mire.schema import REVISION_COURANTE, BaseTropRecente
 # Noms sortis de ce module au découpage (0.65.2) et encore importés depuis lui par lancer.py ou les essais.
@@ -99,7 +98,6 @@ PART_VU = 0.95                # au-delà de 95 %, le titre est tenu pour vu (le 
 # y repassent une fois.
 SONDE_FAITE = 1
 SONDE_MORCEAU_LU = 3
-GENRE_RADIO = "radio"         # un flux en ligne ; son « chemin » est l'adresse du flux. Montré dans la page Chaînes.
 SOUS_TITRE_RADIO = "Radio"
 EXTRAIT_MIN_S = 1             # en dessous, c'est un double appui sur le bouton, pas un extrait
 
@@ -379,9 +377,6 @@ class Bibliotheque(QObject):
         self._recharger()
         self._charger_playlists()
 
-    def _toucher_playlist(self, identifiant: int) -> None:
-        # La date de modification départage les postes à la synchronisation.
-        self._base.execute("UPDATE playlists SET modifie = ? WHERE id = ?", (time.time(), identifiant))
     # --- Dossiers et parcours ---
 
     @Slot(QUrl, str)
@@ -1784,240 +1779,91 @@ class Bibliotheque(QObject):
     # --- Playlists ---
 
     def _charger_playlists(self) -> None:
-        lignes = [dict(ligne) for ligne in self._base.execute(
-            # Compté dans « presents », comme la liste ouverte : un profil enfant lisait « 3 éléments » devant une page vide.
-            "SELECT p.id AS identifiant, p.nom AS nom, COUNT(m.chemin) AS nombre, p.regle != '' AS parRegles FROM playlists p "
-            "LEFT JOIN elements e ON e.playlist = p.id LEFT JOIN presents m ON m.chemin = e.chemin GROUP BY p.id ORDER BY p.nom COLLATE NOCASE")]
-        par_regles = [ligne for ligne in lignes if ligne["parRegles"]]
-        if par_regles:
-            # Une playlist par règles n'a pas d'éléments rangés : son compte est celui des titres que sa phrase retient aujourd'hui.
-            medias, posees = self.medias_pour_regles()
-            for ligne in par_regles:
-                ligne["nombre"] = len(regles.choisir(medias, self._regle(ligne["identifiant"]), posees, time.time()))
-        self.modele_playlists.charger(lignes)
-        self._charger_elements()
-
-    def _charger_elements(self) -> None:
-        if self._regle_brute(self._playlist_ouverte):
-            medias, posees = self.medias_pour_regles()
-            self.modele_elements.charger(regles.choisir(medias, self._regle(self._playlist_ouverte), posees, time.time()))
-        else:
-            colonnes = ", ".join("m." + c for c in COLONNES)
-            self.modele_elements.charger(self._base.execute(
-                f"SELECT {colonnes} FROM elements e JOIN presents m ON m.chemin = e.chemin WHERE e.playlist = ? ORDER BY e.rang",
-                (self._playlist_ouverte,),
-            ).fetchall())
-        self.playlistChanged.emit()
+        playlists.charger_playlists(self)
 
     # --- Playlists par règles (voir regles.py) ---
 
-    def _regle_brute(self, identifiant: int) -> str:
-        ligne = self._base.execute("SELECT regle FROM playlists WHERE id = ?", (identifiant,)).fetchone()
-        return ligne["regle"] if ligne else ""
-
-    def _regle(self, identifiant: int) -> dict[str, str]:
-        return regles.lire(self._regle_brute(identifiant))
-
     def medias_pour_regles(self) -> tuple[list[dict], dict[str, list[str]]]:
-        """Tous les titres présents et leurs étiquettes : ce que les règles trient."""
-        # Sans les radios : un flux ne finit jamais, il bloquerait la playlist qui le retiendrait.
-        return [dict(m) for m in self._base.execute(f"SELECT * FROM presents WHERE genre != '{GENRE_RADIO}'")], etiquettes.par_chemin(self._base)
+        return playlists.medias_pour_regles(self)
 
     def chemins_de_playlist(self, identifiant: int, titres: Callable[[], tuple] | None = None) -> list[str]:
-        """Les titres d'une playlist, dans l'ordre, qu'elle soit manuelle ou par règles (pour les chaînes et les exports).
-
-        « titres » tient lieu de medias_pour_regles : qui lit plusieurs playlists de suite évite ainsi de relire la
-        bibliothèque pour chacune.
-        """
-        if self._regle_brute(identifiant):
-            medias, posees = (titres or self.medias_pour_regles)()
-            return [m["chemin"] for m in regles.choisir(medias, self._regle(identifiant), posees, time.time())]
-        return [e["chemin"] for e in self._base.execute("SELECT chemin FROM elements WHERE playlist = ? ORDER BY rang", (identifiant,))]
+        return playlists.chemins_de_playlist(self, identifiant, titres)
 
     @Slot(str, result=int)
     def creerPlaylistParRegles(self, nom: str) -> int:
-        """Une playlist qui se compose seule. Sa règle de départ prend tout : on la resserre ensuite d'un appui sur la phrase."""
-        identifiant = self._base.execute(
-            "INSERT INTO playlists (nom, cle, modifie, regle) VALUES (?, ?, ?, ?)",
-            (nom.strip() or "Nouvelle playlist", uuid.uuid4().hex, time.time(), regles.ecrire(regles.lire("")))).lastrowid
-        self._base.commit()
-        self._playlist_ouverte = identifiant
-        self._charger_playlists()
-        return identifiant
+        return playlists.creer_par_regles(self, nom)
 
     @Slot(int, result="QVariantList")
     def phrasePlaylist(self, identifiant: int) -> list[dict]:
-        """La phrase d'une playlist par règles, morceau par morceau ; liste vide pour une playlist manuelle."""
-        if not self._regle_brute(identifiant):
-            return []
-        return regles.phrase(self._regle(identifiant), self._listes_pour_regles())
-
-    def _listes_pour_regles(self) -> dict[str, list[str]]:
-        """Genres, séries et étiquettes de la bibliothèque : les choix des critères libres."""
-        medias = [dict(m) for m in self._base.execute("SELECT genres, serie FROM presents")]
-        return regles.listes_de(medias, [e["nom"] for e in etiquettes.connues(self._base)])
+        return playlists.phrase(self, identifiant)
 
     @Slot(int, str, result="QVariantList")
     def choixRegle(self, identifiant: int, critere: str) -> list[dict]:
-        """Le menu d'une partie de la phrase : [{"code", "mots", "choisi"}]."""
-        regle = self._regle(identifiant)
-        return [{"code": code, "mots": mots, "choisi": code == regle.get(critere)}
-                for code, mots in regles.choix(critere, regle, self._listes_pour_regles())]
+        return playlists.choix_regle(self, identifiant, critere)
 
     @Slot(int, str, str)
     def reglerPlaylist(self, identifiant: int, critere: str, code: str) -> None:
-        """Un choix fait dans le menu d'une partie de la phrase."""
-        if not self._regle_brute(identifiant):
-            return
-        suivante = regles.regler(self._regle(identifiant), critere, code, self._listes_pour_regles())
-        self._base.execute("UPDATE playlists SET regle = ? WHERE id = ?", (regles.ecrire(suivante), identifiant))
-        self._toucher_playlist(identifiant)
-        self._base.commit()
-        self._charger_playlists()
+        playlists.regler(self, identifiant, critere, code)
 
     @Slot(str, result=int)
     def creerPlaylist(self, nom: str) -> int:
-        identifiant = self._base.execute(
-            "INSERT INTO playlists (nom, cle, modifie) VALUES (?, ?, ?)", (nom.strip() or "Nouvelle playlist", uuid.uuid4().hex, time.time())
-        ).lastrowid
-        self._base.commit()
-        self._playlist_ouverte = identifiant
-        self._charger_playlists()
-        return identifiant
+        return playlists.creer(self, nom)
 
     @Slot(int, str, result=str)
     def refusDuNom(self, identifiant: int, nom: str) -> str:
-        """Pourquoi cette playlist (0 : une nouvelle) ne peut pas porter ce nom ; "" si elle le peut."""
-        nom = " ".join(nom.split())
-        if not nom:
-            return "Donnez un nom à cette playlist."
-        # casefold plutôt que NOCASE : SQLite ne rapproche que les lettres sans accent.
-        autres = self._base.execute("SELECT nom FROM playlists WHERE id != ?", (identifiant,))
-        return "Une playlist porte déjà ce nom." if any(autre["nom"].casefold() == nom.casefold() for autre in autres) else ""
+        return playlists.refus_du_nom(self, identifiant, nom)
 
     @Slot(int, str, result=str)
     def renommerPlaylist(self, identifiant: int, nom: str) -> str:
-        """Change le nom d'une playlist. Rend le refus à montrer, ou "" si c'est fait."""
-        refus = self.refusDuNom(identifiant, nom)
-        if refus:
-            return refus
-        nom = " ".join(nom.split())
-        self._base.execute("UPDATE playlists SET nom = ? WHERE id = ?", (nom, identifiant))
-        self._toucher_playlist(identifiant)
-        self._base.commit()
-        self._charger_playlists()
-        return ""
+        return playlists.renommer(self, identifiant, nom)
 
     @Slot(int)
     def supprimerPlaylist(self, identifiant: int) -> None:
-        """Supprime une playlist, ici et sur les postes synchronisés. Ses titres restent dans la bibliothèque."""
-        ligne = self._base.execute("SELECT cle FROM playlists WHERE id = ?", (identifiant,)).fetchone()
-        if ligne is None:
-            return
-        self._base.execute("INSERT OR REPLACE INTO playlists_retirees VALUES (?, ?)", (ligne["cle"], time.time()))
-        self._base.execute("DELETE FROM elements WHERE playlist = ?", (identifiant,))
-        self._base.execute("DELETE FROM playlists WHERE id = ?", (identifiant,))
-        self._base.commit()
-        if self._playlist_ouverte == identifiant:
-            self._playlist_ouverte = 0
-        self._charger_playlists()
+        playlists.supprimer(self, identifiant)
 
     @Slot(int)
     def ouvrirPlaylist(self, identifiant: int) -> None:
-        self._playlist_ouverte = identifiant
-        self._charger_elements()
+        playlists.ouvrir(self, identifiant)
 
     @Slot(int, str)
     def ajouterAPlaylist(self, identifiant: int, chemin: str) -> None:
-        if self._regle_brute(identifiant):
-            return      # une playlist par règles choisit seule ses titres
-        if self._base.execute("SELECT 1 FROM medias WHERE chemin = ?", (chemin,)).fetchone() is None:
-            return      # la carte d'une série ou d'une station n'est pas un titre : rien à ranger
-        rang = self._base.execute("SELECT COALESCE(MAX(rang), -1) + 1 FROM elements WHERE playlist = ?", (identifiant,)).fetchone()[0]
-        self._base.execute("INSERT INTO elements VALUES (?, ?, ?)", (identifiant, rang, chemin))
-        self._toucher_playlist(identifiant)
-        self._base.commit()
-        self._charger_playlists()
+        playlists.ajouter(self, identifiant, chemin)
 
     @Slot(str, result="QVariantList")
     def playlistsDe(self, chemin: str) -> list[dict]:
-        """Les playlists manuelles et si ce titre y est : [{identifiant, nom, nombre, dedans}]. Celles par règles choisissent seules."""
-        dedans = {e["playlist"] for e in self._base.execute("SELECT playlist FROM elements WHERE chemin = ?", (chemin,))}
-        return [{"identifiant": p["identifiant"], "nom": p["nom"], "nombre": p["nombre"], "dedans": p["identifiant"] in dedans}
-                for p in self.modele_playlists.lignes() if not p["parRegles"]]
+        return playlists.playlists_de(self, chemin)
 
     @Slot(int, str)
     def retirerDePlaylist(self, identifiant: int, chemin: str) -> None:
-        """Retire ce titre d'une playlist manuelle, autant de fois qu'il y figure."""
-        if self._regle_brute(identifiant):
-            return
-        self._base.execute("DELETE FROM elements WHERE playlist = ? AND chemin = ?", (identifiant, chemin))
-        self._toucher_playlist(identifiant)
-        self._base.commit()
-        self._charger_playlists()
+        playlists.retirer(self, identifiant, chemin)
 
     @Slot(int, int)
     def deplacerElement(self, depuis: int, vers: int) -> None:
-        """Déplace un élément de la playlist ouverte, puis renumérote les rangs."""
-        chemins = self.modele_elements.chemins()
-        if not (0 <= depuis < len(chemins) and 0 <= vers < len(chemins)) or depuis == vers or self._regle_brute(self._playlist_ouverte):
-            return
-        chemins.insert(vers, chemins.pop(depuis))
-        self._ecrire_elements(chemins)
+        playlists.deplacer_element(self, depuis, vers)
 
-    # Déplacement à la télécommande : la ligne suit les flèches dans la liste affichée, et rien n'est écrit avant qu'on la
-    # pose. Retour doit pouvoir annuler, et chaque pas écrit aurait daté la playlist pour les autres postes.
     @Slot(int, int)
     def glisserElement(self, depuis: int, vers: int) -> None:
-        if not self._regle_brute(self._playlist_ouverte):
-            self.modele_elements.deplacer(depuis, vers)
+        playlists.glisser_element(self, depuis, vers)
 
     @Slot()
     def poserElements(self) -> None:
-        """Écrit l'ordre affiché de la playlist ouverte."""
-        if not self._regle_brute(self._playlist_ouverte):
-            self._ecrire_elements(self.modele_elements.chemins())
+        playlists.poser_elements(self)
 
     @Slot()
     def annulerGlissement(self) -> None:
-        """Rend à la playlist ouverte l'ordre qu'elle a dans la base."""
-        self._charger_elements()
+        playlists.annuler_glissement(self)
 
     @Slot(int)
     def retirerElement(self, rang: int) -> None:
-        chemins = self.modele_elements.chemins()
-        if 0 <= rang < len(chemins) and not self._regle_brute(self._playlist_ouverte):
-            del chemins[rang]
-            self._ecrire_elements(chemins)
-
-    def _ecrire_elements(self, chemins: list[str]) -> None:
-        # La liste affichée ne dit pas tout : un titre dont le fichier manque, ou d'un rayon fermé au profil en cours,
-        # n'y est pas. Chacun garde sa place, les titres visibles se rangent dans les places restantes. Sans cela, un
-        # profil enfant qui retirait un titre effaçait de la playlist tout ce qu'il ne voyait pas.
-        places = self._base.execute(
-            "SELECT e.chemin, e.chemin IN (SELECT chemin FROM presents) AS visible FROM elements e WHERE e.playlist = ? ORDER BY e.rang",
-            (self._playlist_ouverte,)).fetchall()
-        visibles = iter(chemins)
-        ranges = []
-        for place in places:
-            if not place["visible"]:
-                ranges.append(place["chemin"])
-            elif (suivant := next(visibles, None)) is not None:
-                ranges.append(suivant)
-        chemins = ranges + list(visibles)
-        self._base.execute("DELETE FROM elements WHERE playlist = ?", (self._playlist_ouverte,))
-        self._base.executemany("INSERT INTO elements VALUES (?, ?, ?)", [(self._playlist_ouverte, r, c) for r, c in enumerate(chemins)])
-        self._toucher_playlist(self._playlist_ouverte)
-        self._base.commit()
-        self._charger_playlists()
+        playlists.retirer_element(self, rang)
 
     @Slot(result=int)
     def playlistOuverte(self) -> int:
-        return self._playlist_ouverte
+        return playlists.ouverte(self)
 
     @Slot(result="QStringList")
     def cheminsPlaylist(self) -> list[str]:
-        return self.modele_elements.chemins()
+        return playlists.chemins_affiches(self)
 
     @Slot(result="QStringList")
     def cheminsRayon(self) -> list[str]:
@@ -2295,7 +2141,7 @@ class Bibliotheque(QObject):
         self._dernier_parcours = time.time()
         self._recharger()
         self._charger_playlists()
-        self._charger_elements()
+        playlists.charger_elements(self)
         self.dossiersChanged.emit()
         self.restauree.emit()
         return "Sauvegarde restaurée."
@@ -2330,7 +2176,7 @@ class Bibliotheque(QObject):
         if not chemins:
             return "Aucun titre de cette liste n'est dans votre bibliothèque."
         identifiant = self.creerPlaylist(fichier.stem)
-        self._ecrire_elements(chemins)
+        playlists.ecrire_elements(self, chemins)
         return f"Playlist « {fichier.stem} » créée : {len(chemins)} titre(s) sur {len(candidats)}."
 
     def fermer(self) -> None:

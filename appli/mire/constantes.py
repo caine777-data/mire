@@ -24,6 +24,7 @@ SOUS_DOSSIER = "chemin >= ? AND chemin < ?"
 FIN_DE_PREFIXE = chr(0x10FFFF)
 PREFIXE_SERIE = "serie:"   # « chemin » d'une carte qui représente une série entière
 PREFIXE_SAISON = "saison:"  # « saison:2:Nom de la série » : une saison entière, pour « Marquer la saison comme vue »
+GENRE_RADIO = "radio"       # un flux en ligne ; son « chemin » est l'adresse du flux. Montré dans la page Chaînes.
 
 # États de la fiche en ligne d'un titre (colonne fiche_etat ; voir fiches.py).
 FICHE_A_CHERCHER = 0
