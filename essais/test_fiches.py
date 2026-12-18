@@ -175,6 +175,59 @@ def main() -> int:
     controler("« Relancer » efface le message et remet le film en file", service.etat() == "" and service.restant() == 1)
     attendre(lambda: service.restant() == 0)
     controler("après la relance, la recherche va au bout", ligne("f/Neuf.mkv")["fiche_etat"] == fiches.INTROUVABLE)
+
+    print("Clé refusée par TMDB, clé de l'utilisateur")
+    # Un vrai serveur local qui répond 401 : demander doit le dire « clé refusée », pas « pas de réseau ».
+    import http.server
+    import threading
+
+    class Refus(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(401)
+            self.end_headers()
+
+        def log_message(self, *arguments):
+            pass
+
+    serveur = http.server.HTTPServer(("127.0.0.1", 0), Refus)
+    threading.Thread(target=serveur.serve_forever, daemon=True).start()
+    fiches.ADRESSE_API = f"http://127.0.0.1:{serveur.server_address[1]}"
+    try:
+        fiches.demander("/search/movie", {"query": "Alien"}, "une-cle-quelconque")
+        refus = None
+    except fiches.ErreurReseau as erreur:
+        refus = erreur
+    serveur.shutdown()
+    controler("réponse 401 : clé refusée, et le détail ne reprend pas la clé",
+              isinstance(refus, fiches.ErreurCleRefusee) and "cle" not in str(refus))
+    fiches.ADRESSE_API = ADRESSE_MUETTE
+    try:
+        fiches.demander("/search/movie", {"query": "Alien"}, "une-cle-quelconque")
+        muet = None
+    except fiches.ErreurReseau as erreur:
+        muet = erreur
+    controler("serveur muet : pas de réseau, pas « clé refusée »", muet is not None and not isinstance(muet, fiches.ErreurCleRefusee))
+
+    def refuser_la_cle(*arguments, **options):
+        raise fiches.ErreurCleRefusee("HTTP 401")
+    fiches.chercher = refuser_la_cle
+    biblio.base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, serie, affiche, vignette) VALUES ('f/Autre.mkv', 'Autre', '', 'Films', 'video', 0, '', 0, '')")
+    service.relancer()
+    attendre(lambda: service.etat() != "")
+    controler("clé refusée : message à part, signalé comme tel", service.etat() == fiches.MESSAGE_CLE_REFUSEE and service.cleRefusee())
+    del os.environ[fiches.VARIABLE_CLE]         # la variable passe avant la clé saisie : on la retire pour la suite
+    controler("une clé mal formée n'est pas gardée", service.poserClePerso("pas une clé") == fiches.MESSAGE_FORME_CLE and not service.aUneClePerso())
+    cle_perso = "eyJhbGciOiJIUzI1NiJ9.essai-de-cle-saisie.signature_42"
+    controler("une clé bien formée est gardée, recherche relancée", service.poserClePerso(f"  {cle_perso}\n") == "" and service.aUneClePerso()
+              and not service.cleRefusee() and service.restant() == 1)
+    controler("elle est employée", fiches.lire_cle(donnees) == cle_perso and service._cle == cle_perso)
+    controler("elle n'est pas dans les réglages", cle_perso not in (donnees / "reglages.json").read_text(encoding="utf-8")
+              if (donnees / "reglages.json").exists() else True)
+    attendre(lambda: service.etat() != "")
+    controler("clé saisie refusée à son tour : message propre à elle", service.etat() == fiches.MESSAGE_CLE_PERSO_REFUSEE)
+    service.oublierClePerso()
+    controler("l'oublier efface le fichier et rend la clé de Mire", not service.aUneClePerso()
+              and not (donnees / fiches.FICHIER_CLE_PERSO).exists() and service._cle == fiches.lire_cle())
     biblio.fermer()
     del appli
     shutil.rmtree(donnees, ignore_errors=True)

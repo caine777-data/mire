@@ -44,6 +44,12 @@ LANGUE = "fr-FR"
 DELAI_S = 10
 VARIABLE_CLE = "MIRE_CLE_TMDB"
 FICHIER_CLE = "cle_tmdb.txt"            # à côté de ce module, hors dépôt ; posé par le build à partir d'un secret
+# Clé saisie par l'utilisateur quand TMDB refuse celle de Mire (décision de Cédric, 2026-12-18) : dans le dossier de
+# données, à part de reglages.json, qui part dans les sauvegardes et la synchronisation. Jamais affichée ni journalisée.
+FICHIER_CLE_PERSO = "cle_tmdb_perso.txt"
+# Un « API Read Access Token » de TMDB est un jeton JWT : des lettres, des chiffres, « - », « _ » et des points.
+FORME_CLE = re.compile(r"[A-Za-z0-9._-]{20,1000}")
+CODES_CLE_REFUSEE = (401,)              # TMDB répond 401 à une clé inconnue, révoquée ou mal recopiée
 CLE_REGLAGE = "fiches_en_ligne"
 RAYON_FILMS = "Films"
 # TMDB interdit de garder ses données plus de six mois : on redemande au bout de cinq.
@@ -74,6 +80,10 @@ PROPOSITIONS_MAX = 8                    # au-delà, la liste ne tient plus sur u
 RESUME_COURT = 160                      # caractères du résumé montrés dans une proposition
 MESSAGE_ARRET = "TMDB ne répond pas. La recherche reprendra au prochain lancement, ou avec « Relancer »."
 MESSAGE_SANS_RESEAU = "TMDB ne répond pas. Réessayez plus tard."
+# Texte provisoire, à revoir avec la maquette du champ de saisie de la clé.
+MESSAGE_CLE_REFUSEE = "TMDB refuse la clé de Mire : la recherche des fiches est arrêtée."
+MESSAGE_CLE_PERSO_REFUSEE = "TMDB refuse la clé que vous avez saisie : la recherche des fiches est arrêtée."
+MESSAGE_FORME_CLE = "Ce texte n'a pas la forme d'une clé TMDB (« API Read Access Token »)."
 # Dans la file de recherche, cette cible demande seulement le réalisateur d'un film qui a déjà sa fiche.
 PREFIXE_REALISATEUR = "realisateur:"
 # Et celle-ci, sa saga et sa date de sortie (les fiches rangées avant que Mire ne garde les sagas).
@@ -88,16 +98,28 @@ class ErreurReseau(Exception):
     """TMDB n'a pas répondu, ou a refusé : on s'arrête pour cette session, sans rien marquer."""
 
 
-def lire_cle() -> str:
-    """La clé de l'éditeur (« API Read Access Token ») : variable d'environnement, sinon fichier voisin. "" si absente."""
-    cle = os.environ.get(VARIABLE_CLE, "").strip()
-    if cle:
-        return cle
-    fichier = Path(__file__).parent / FICHIER_CLE
+class ErreurCleRefusee(ErreurReseau):
+    """TMDB a répondu, mais refuse la clé : réessayer n'y changera rien, il faut une autre clé."""
+
+
+def _lire_fichier_cle(fichier: Path) -> str:
     try:
         return fichier.read_text(encoding="utf-8-sig").strip()      # « -sig » : tolère la marque que PowerShell pose parfois en tête
     except OSError:
         return ""
+
+
+def lire_cle(dossier_donnees: Path | None = None) -> str:
+    """La clé à employer (« API Read Access Token ») : variable d'environnement (essais), sinon celle que l'utilisateur
+    a saisie, sinon celle de l'éditeur, posée à côté de ce module par le build. "" si aucune."""
+    cle = os.environ.get(VARIABLE_CLE, "").strip()
+    if cle:
+        return cle
+    if dossier_donnees is not None:
+        cle = _lire_fichier_cle(dossier_donnees / FICHIER_CLE_PERSO)
+        if cle:
+            return cle
+    return _lire_fichier_cle(Path(__file__).parent / FICHIER_CLE)
 
 
 def _proche(cherche: str, trouve: str) -> bool:
@@ -157,6 +179,11 @@ def demander(chemin: str, parametres: dict, cle: str) -> dict:
     try:
         with urllib.request.urlopen(requete, timeout=DELAI_S, context=contexte_tls()) as reponse:
             return json.loads(reponse.read().decode("utf-8"))
+    except urllib.error.HTTPError as erreur:
+        # Le détail ne reprend que le code : l'adresse et les en-têtes, où est la clé, n'en sortent pas.
+        if erreur.code in CODES_CLE_REFUSEE:
+            raise ErreurCleRefusee(f"HTTP {erreur.code}") from erreur
+        raise ErreurReseau(f"HTTP {erreur.code}") from erreur
     except (urllib.error.URLError, TimeoutError, ValueError, OSError) as erreur:
         raise ErreurReseau(str(erreur)) from erreur
 
@@ -268,12 +295,17 @@ def realisateur_de(identifiant: int, cle: str, appel=demander) -> str:
     return ", ".join(dict.fromkeys(p["name"] for p in equipe if p.get("job") == METIER_REALISATEUR and p.get("name")))
 
 
+def _message_d_echec(erreur: ErreurReseau) -> str:
+    """Le message d'un échec de « Ce n'est pas le bon film » : clé refusée, ou réseau."""
+    return MESSAGE_CLE_REFUSEE if isinstance(erreur, ErreurCleRefusee) else MESSAGE_SANS_RESEAU
+
+
 class Fiches(QObject):
     """Cherche en fond les fiches manquantes et les range dans la bibliothèque."""
 
     change = Signal()
     avance = Signal()                   # le nombre de fiches restant à chercher, ou le message d'état, a changé
-    _echec = Signal(str)                # le fil de fond n'a pas pu joindre TMDB (détail technique)
+    _echec = Signal(str, bool)          # le fil de fond n'a pas pu joindre TMDB (détail technique, clé refusée ?)
     _trouvee = Signal(str, dict)        # cible (chemin du film, ou « serie:Nom »), fiche
     _realisateur_trouve = Signal(str, str)      # chemin du film, réalisateur
     _saga_trouvee = Signal(str, dict)           # chemin du film, sa saga (voir saga_de)
@@ -283,7 +315,9 @@ class Fiches(QObject):
         super().__init__(parent)
         self._bibliotheque = bibliotheque
         self._reglages = reglages
-        self._cle = lire_cle()
+        self._dossier_donnees = dossier_donnees
+        self._cle = lire_cle(dossier_donnees)
+        self._cle_refusee = False
         self._dossier_affiches = dossier_donnees / "affiches"
         self._dossier_affiches.mkdir(parents=True, exist_ok=True)
         self._file: queue.Queue[tuple[str, str, int, bool, int]] = queue.Queue()
@@ -313,6 +347,43 @@ class Fiches(QObject):
         return bool(self._cle)
 
     @Slot(result=bool)
+    def cleRefusee(self) -> bool:
+        """Vrai si TMDB a refusé la clé employée (et non « pas de réseau ») : il faut une autre clé."""
+        return self._cle_refusee
+
+    @Slot(result=bool)
+    def aUneClePerso(self) -> bool:
+        """Vrai si l'utilisateur a saisi sa propre clé. La clé elle-même ne sort jamais de ce module."""
+        return bool(_lire_fichier_cle(self._dossier_donnees / FICHIER_CLE_PERSO))
+
+    @Slot(str, result=str)
+    def poserClePerso(self, texte: str) -> str:
+        """Garde la clé saisie et relance la recherche avec elle. Rend "" si elle est gardée, sinon pourquoi pas.
+
+        Seule la forme est vérifiée ici ; c'est TMDB qui dira à la première requête si elle est acceptée.
+        """
+        cle = "".join(texte.split())         # un copier-coller emporte souvent un retour à la ligne
+        if not FORME_CLE.fullmatch(cle):
+            return MESSAGE_FORME_CLE
+        fichier = self._dossier_donnees / FICHIER_CLE_PERSO
+        provisoire = fichier.with_suffix(".tmp")
+        provisoire.write_text(cle, encoding="utf-8")
+        os.replace(provisoire, fichier)     # d'un bloc : une coupure ne laisse pas une clé à moitié écrite
+        self._changer_de_cle()
+        return ""
+
+    @Slot()
+    def oublierClePerso(self) -> None:
+        """Efface la clé saisie : Mire reprend la sienne."""
+        (self._dossier_donnees / FICHIER_CLE_PERSO).unlink(missing_ok=True)
+        self._changer_de_cle()
+
+    def _changer_de_cle(self) -> None:
+        self._cle = lire_cle(self._dossier_donnees)
+        self._cle_refusee = False
+        self.relancer()
+
+    @Slot(result=bool)
     def actives(self) -> bool:
         """Vrai si la page d'un titre peut proposer une autre fiche (clé présente, recherche non coupée)."""
         return self.disponible
@@ -334,6 +405,7 @@ class Fiches(QObject):
         Appelée au lancement, après chaque parcours, quand un réglage change, et par le bouton « Relancer ».
         """
         self._message = ""
+        self._cle_refusee = False           # « Relancer » réessaie : si la clé est toujours refusée, TMDB le redira
         if self.disponible:
             limite = time.time() - RAFRAICHIR_APRES_S
             for demande in self._bibliotheque.sans_fiche(limite):
@@ -354,12 +426,16 @@ class Fiches(QObject):
                     self._file.put((cible, "", 0, False, identifiant))
         self.avance.emit()
 
-    @Slot(str)
-    def _noter_echec(self, detail: str) -> None:
-        """TMDB injoignable : la file a été vidée par le fil de fond, on le dit et on attend une relance."""
+    @Slot(str, bool)
+    def _noter_echec(self, detail: str, cle_refusee: bool) -> None:
+        """TMDB injoignable ou clé refusée : la file a été vidée par le fil de fond, on le dit et on attend une relance."""
         self._en_file.clear()
         self._detail_echec = detail         # gardé pour les essais et le débogage ; l'utilisateur lit le message
-        self._message = MESSAGE_ARRET
+        self._cle_refusee = cle_refusee
+        if not cle_refusee:
+            self._message = MESSAGE_ARRET
+        else:
+            self._message = MESSAGE_CLE_PERSO_REFUSEE if self.aUneClePerso() else MESSAGE_CLE_REFUSEE
         self.avance.emit()
 
     def _noms_des_genres(self, est_une_serie: bool) -> dict[int, str]:
@@ -425,7 +501,7 @@ class Fiches(QObject):
                         self._file.get_nowait()
                     except queue.Empty:
                         break
-                self._echec.emit(str(erreur))
+                self._echec.emit(str(erreur), isinstance(erreur, ErreurCleRefusee))
 
     @Slot(str, dict)
     def _ranger(self, cible: str, fiche: dict) -> None:
@@ -473,8 +549,8 @@ class Fiches(QObject):
                                          {"query": demande, "language": LANGUE, "include_adult": "false"}, self._cle).get("results", [])
                     if resultats:
                         break
-            except ErreurReseau:
-                self.propositions.emit(chemin, [], MESSAGE_SANS_RESEAU)
+            except ErreurReseau as erreur:
+                self.propositions.emit(chemin, [], _message_d_echec(erreur))
                 return
             liste = [{"identifiant": r["id"], "titre": r.get(cle_titre) or "", "annee": (r.get(cle_date) or "")[:4],
                       "resume": (r.get("overview") or "")[:RESUME_COURT]} for r in resultats[:PROPOSITIONS_MAX]]
@@ -490,8 +566,8 @@ class Fiches(QObject):
         def remplacer() -> None:
             try:
                 self._trouvee.emit(chemin, self._fiche_de(details(identifiant, est_une_serie, self._cle), est_une_serie, CHOISIE))
-            except ErreurReseau:
-                self.propositions.emit(chemin, [], MESSAGE_SANS_RESEAU)
+            except ErreurReseau as erreur:
+                self.propositions.emit(chemin, [], _message_d_echec(erreur))
 
         threading.Thread(target=remplacer, daemon=True).start()
 
