@@ -104,6 +104,10 @@ Canvas {
             ligne(ctx, [[5, 12], [19, 12]], false)
             for (const x of [5, 12, 19]) { ligne(ctx, [[x, 12], [x, 15]], false); carre(ctx, x, 18.5, 4) }
             break
+        // Chevrons et croix des lignes d'une playlist ou d'une file : changer un titre de place, le retirer.
+        case "monter": ligne(ctx, [[5, 15], [12, 8], [19, 15]], false); break
+        case "descendre": ligne(ctx, [[5, 9], [12, 16], [19, 9]], false); break
+        case "retirer": ligne(ctx, [[6, 6], [18, 18]], false); ligne(ctx, [[18, 6], [6, 18]], false); break
         // Trois curseurs : image et son.
         case "image_son":
             for (const c of [[6, 15], [12, 8], [18, 13]]) { ligne(ctx, [[3, c[0]], [21, c[0]]], false); carre(ctx, c[1], c[0], 4.6) }

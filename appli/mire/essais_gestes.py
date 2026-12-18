@@ -15,7 +15,7 @@ Format : « délai_ms:geste:x,y » séparés par des points-virgules, gestes
 « clic », « appui » et « relache ». Une touche s'écrit « délai_ms:touche:Nom », avec le nom
 que lui donne Qt (Up, Down, Space, Return, Ctrl+Up...). La molette s'écrit « délai_ms:molette:x,y,crans »
 (crans négatifs pour descendre). Une action de la télécommande sur téléphone s'écrit « délai_ms:telecommande:action » (ou « action=valeur »), un clic droit « délai_ms:clicdroit:x,y », un texte tapé « délai_ms:texte:mot »,
-un glisser « délai_ms:glisse:x1,y1,x2,y2 » (appui, déplacement par petits pas, relâchement),
+un glisser « délai_ms:glisse:x1,y1,x2,y2 » (appui, déplacement par petits pas, relâchement), un survol « délai_ms:survol:x,y »,
 une photo de toute la fenêtre « délai_ms:photo:nom » (rangée à côté de MIRE_CAPTURE) :
 elle entre là où le serveur la remet à l'interface, sans passer par le réseau. Exemple :
     MIRE_GESTES=6000:clic:1148,144;7000:appui:1200,60;9000:relache:1200,60;9500:touche:Up
@@ -118,6 +118,11 @@ def programmer_gestes(fenetre, description: str, telecommande=None) -> None:
         if geste == "glisse":
             x1, y1, x2, y2 = (int(v) for v in position.split(","))
             QTimer.singleShot(int(delai), lambda a=QPoint(x1, y1), b=QPoint(x2, y2): _glisser(fenetre, a, b))
+            continue
+        if geste == "survol":
+            # Par QTest, comme le glisser : un déplacement déposé dans la file n'éveille pas les HoverHandler.
+            x, y = (int(v) for v in position.split(","))
+            QTimer.singleShot(int(delai), lambda p=QPoint(x, y): importlib.import_module("PySide6.QtTest").QTest.mouseMove(fenetre, p))
             continue
         if geste == "molette":
             x, y, crans = (int(v) for v in position.split(","))

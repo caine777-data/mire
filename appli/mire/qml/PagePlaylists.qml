@@ -91,6 +91,27 @@ Item {
         if (bouge) bibliotheque.poserElements()
         Qt.callLater(focusLigne, listeElements, rang)
     }
+    // Au Bureau, un clic sur un pictogramme de la ligne ne doit pas la lire aussi : les deux TapHandler voient le même appui.
+    function surActions(actions, ligne, point) {
+        if (!actions.visible) return false
+        const ici = actions.mapFromItem(ligne, point.position.x, point.position.y)
+        return actions.contains(ici)
+    }
+    // Ranger à la souris par la poignée : la ligne suit le pointeur dans la liste seulement, la base n'est écrite qu'au lâcher.
+    property int rangGlisse: -1
+    property bool glisseABouge: false
+    function glisserVers(rang, positionScene) {
+        if (rangGlisse < 0) { rangGlisse = rang; glisseABouge = false }
+        const ici = listeElements.mapFromItem(null, positionScene.x, positionScene.y)
+        const vers = listeElements.indexAt(Jetons.u, ici.y + listeElements.contentY)
+        if (vers < 0 || vers === rangGlisse) return
+        bibliotheque.glisserElement(rangGlisse, vers)
+        rangGlisse = vers; glisseABouge = true
+    }
+    function lacher() {
+        if (glisseABouge) bibliotheque.poserElements()
+        rangGlisse = -1; glisseABouge = false
+    }
     function annulerDeplacement() {
         const rang = rangDeDepart
         rangEnMain = -1
@@ -337,7 +358,7 @@ Item {
                 height: 3.4 * Jetons.u
                 readonly property string bornes: "de " + Jetons.minutage(modelData.debut) + " à " + Jetons.minutage(modelData.fin) + " · dure " + Jetons.dureeDite(modelData.fin - modelData.debut)
                 color: survolExtrait.hovered || activeFocus ? Jetons.surface : "transparent"
-                activeFocusOnTab: Jetons.canape
+                activeFocusOnTab: true          // au Bureau aussi : ses pictogrammes ne paraissent qu'au survol ou au focus
                 function ouvrir() { hote.lireExtraits([modelData], 0) }
                 function menu() { vuePlaylists.menuExtrait(extrait) }
                 Accessible.role: Accessible.Button
@@ -345,24 +366,26 @@ Item {
                 Accessible.onPressAction: ouvrir()
                 Keys.onReturnPressed: ouvrir()
                 Keys.onEnterPressed: ouvrir()
-                TapHandler { enabled: Jetons.canape; onTapped: extrait.ouvrir(); onLongPressed: extrait.menu() }
-                TapHandler { enabled: Jetons.canape; acceptedButtons: Qt.RightButton; onTapped: extrait.menu() }
+                // Un clic sur la ligne la lit, au Bureau comme en Canapé (audit designer 0.65, I12) ; pas sur ses pictogrammes.
+                TapHandler { onTapped: (point) => { if (!vuePlaylists.surActions(actionsExtrait, extrait, point)) extrait.ouvrir() }
+                             onLongPressed: extrait.menu() }
+                TapHandler { acceptedButtons: Qt.RightButton; onTapped: extrait.menu() }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                 Rectangle { id: origineExtrait; x: 0.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(extrait.modelData.rayon).encre }
-                Texte { anchors { left: origineExtrait.right; leftMargin: 0.9 * Jetons.u; right: Jetons.canape ? parent.right : boutonsExtrait.left; rightMargin: Jetons.u }
+                Texte { anchors { left: origineExtrait.right; leftMargin: 0.9 * Jetons.u; right: actionsExtrait.visible ? actionsExtrait.left : parent.right; rightMargin: Jetons.u }
                     y: 0.45 * Jetons.u; text: extrait.modelData.titre + (extrait.modelData.rayon === "Séries" ? " · " + extrait.modelData.sousTitre : "") }
                 Texte {
-                    anchors { left: origineExtrait.right; leftMargin: 0.9 * Jetons.u; right: Jetons.canape ? parent.right : boutonsExtrait.left; rightMargin: Jetons.u }
+                    anchors { left: origineExtrait.right; leftMargin: 0.9 * Jetons.u; right: actionsExtrait.visible ? actionsExtrait.left : parent.right; rightMargin: Jetons.u }
                     y: 1.8 * Jetons.u; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u; font.features: ({ "tnum": 1 })
                     text: extrait.bornes
                 }
-                Row {
-                    id: boutonsExtrait
-                    visible: !Jetons.canape
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    spacing: 0.3 * Jetons.u
-                    Bouton { texte: "Lire"; implicitHeight: 2.4 * Jetons.u; onClique: hote.lireExtraits([extrait.modelData], 0) }
-                    Bouton { visible: !Jetons.lectureSeule; texte: "Retirer"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.retirerExtrait(extrait.modelData.identifiant) }
+                ActionsLigne {
+                    id: actionsExtrait
+                    visible: !Jetons.canape && !Jetons.lectureSeule && (survolExtrait.hovered || extrait.activeFocus || actionsExtrait.aLeFocus)
+                    anchors { right: parent.right; rightMargin: 0.5 * Jetons.u; verticalCenter: parent.verticalCenter }
+                    montrerMonter: false; montrerDescendre: false
+                    bulleDessous: extrait.index === 0
+                    onRetirer: bibliotheque.retirerExtrait(extrait.modelData.identifiant)
                 }
                 HoverHandler { id: survolExtrait }
                 CadreDeFocus { ligne: extrait }
@@ -399,7 +422,7 @@ Item {
                 readonly property bool enMain: vuePlaylists.rangEnMain === index
                 readonly property string precision: (serie !== "" ? serie + " · " + repere : rayon) + (duree > 0 ? " · " + Jetons.dureeDite(duree) : "")
                 color: enMain ? Jetons.crete : survolElement.hovered || activeFocus ? Jetons.surface : "transparent"
-                activeFocusOnTab: Jetons.canape
+                activeFocusOnTab: true          // au Bureau aussi : ses pictogrammes ne paraissent qu'au survol ou au focus
                 function ouvrir() { if (enMain) vuePlaylists.poser(); else vuePlaylists.lireDepuis(index) }
                 function menu() { if (!enMain) vuePlaylists.menuElement(element) }
                 // Le focus est parti ailleurs (un film lancé du téléphone) : le titre lâché revient à sa place.
@@ -419,29 +442,41 @@ Item {
                     if (event.key === Qt.Key_Up) vuePlaylists.deplacerEnMain(-1)
                     else if (event.key === Qt.Key_Down) vuePlaylists.deplacerEnMain(1)
                 }
-                TapHandler { enabled: Jetons.canape; onTapped: element.ouvrir(); onLongPressed: element.menu() }
-                TapHandler { enabled: Jetons.canape; acceptedButtons: Qt.RightButton; onTapped: element.menu() }
+                // Un clic sur la ligne lit la playlist à partir d'elle, au Bureau comme en Canapé (audit designer 0.65, I12).
+                TapHandler { onTapped: (point) => { if (!vuePlaylists.surActions(actionsElement, element, point)) element.ouvrir() }
+                             onLongPressed: element.menu() }
+                TapHandler { acceptedButtons: Qt.RightButton; onTapped: element.menu() }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
-                // Pastille à l'encre du rayon d'origine : une playlist mêle les rayons.
-                Rectangle { id: origine; x: 0.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(element.rayon).encre }
-                Texte { anchors { left: origine.right; leftMargin: 0.9 * Jetons.u; right: Jetons.canape ? parent.right : boutonsElement.left; rightMargin: element.enMain ? 4 * Jetons.u : Jetons.u }
+                readonly property bool gestesVisibles: !Jetons.canape && vuePlaylists.modifiable && (survolElement.hovered || activeFocus || poignee.enCours || actionsElement.aLeFocus)
+                // Pastille à l'encre du rayon d'origine : une playlist mêle les rayons. Au survol, la poignée prend sa place.
+                Rectangle { id: origine; x: 0.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width
+                            color: Jetons.rayon(element.rayon).encre; opacity: element.gestesVisibles ? 0 : 1 }
+                Poignee {
+                    id: poignee
+                    visible: element.gestesVisibles
+                    anchors { horizontalCenter: origine.horizontalCenter; verticalCenter: parent.verticalCenter }
+                    onGlisse: position => vuePlaylists.glisserVers(element.index, position)
+                    onLache: vuePlaylists.lacher()
+                }
+                Texte { anchors { left: origine.right; leftMargin: 0.9 * Jetons.u; right: actionsElement.visible ? actionsElement.left : parent.right; rightMargin: element.enMain ? 4 * Jetons.u : Jetons.u }
                     Accessible.ignored: true
                     y: 0.45 * Jetons.u; text: element.titre; color: element.enMain ? Jetons.fond : Jetons.texte }
                 Texte {
-                    anchors { left: origine.right; leftMargin: 0.9 * Jetons.u; right: Jetons.canape ? parent.right : boutonsElement.left; rightMargin: element.enMain ? 4 * Jetons.u : Jetons.u }
+                    anchors { left: origine.right; leftMargin: 0.9 * Jetons.u; right: actionsElement.visible ? actionsElement.left : parent.right; rightMargin: element.enMain ? 4 * Jetons.u : Jetons.u }
                     Accessible.ignored: true
                     y: 1.8 * Jetons.u; color: element.enMain ? Jetons.fond : Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u
                     text: element.precision
                 }
-                Row {
-                    id: boutonsElement
-                    visible: !Jetons.canape
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    spacing: 0.3 * Jetons.u
-                    Bouton { texte: "Lire"; implicitHeight: 2.4 * Jetons.u; onClique: hote.lire(bibliotheque.cheminsPlaylist(), element.index) }
-                    Bouton { visible: vuePlaylists.modifiable; texte: "Monter"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.deplacerElement(element.index, element.index - 1) }
-                    Bouton { visible: vuePlaylists.modifiable; texte: "Descendre"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.deplacerElement(element.index, element.index + 1) }
-                    Bouton { visible: vuePlaylists.modifiable; texte: "Retirer"; implicitHeight: 2.4 * Jetons.u; onClique: bibliotheque.retirerElement(element.index) }
+                ActionsLigne {
+                    id: actionsElement
+                    visible: element.gestesVisibles
+                    anchors { right: parent.right; rightMargin: 0.5 * Jetons.u; verticalCenter: parent.verticalCenter }
+                    peutMonter: element.index > 0
+                    peutDescendre: element.index < listeElements.count - 1
+                    bulleDessous: element.index === 0
+                    onMonter: bibliotheque.deplacerElement(element.index, element.index - 1)
+                    onDescendre: bibliotheque.deplacerElement(element.index, element.index + 1)
+                    onRetirer: bibliotheque.retirerElement(element.index)
                 }
                 HoverHandler { id: survolElement }
                 Texte { id: fleches; visible: element.enMain; Accessible.ignored: true; anchors { right: parent.right; rightMargin: 0.8 * Jetons.u; verticalCenter: parent.verticalCenter }

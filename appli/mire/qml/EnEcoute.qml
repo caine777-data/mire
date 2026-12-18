@@ -10,7 +10,6 @@ FocusScope {
     required property var hote
     readonly property var infos: hote.enCours.chemin ? bibliotheque.infos(hote.enCours.chemin) : ({})
     readonly property bool radio: hote.enCours.genre === "radio"
-    readonly property int lignesMax: 6
 
     signal fermer()
     function entrer() { boutonLecture.forceActiveFocus() }
@@ -142,9 +141,12 @@ FocusScope {
             id: file
             anchors { top: ligneeFile.visible ? ligneeFile.bottom : titreFile.bottom; topMargin: 0.8 * Jetons.u; left: parent.left; right: parent.right }
             height: Math.min(contentHeight, parent.height - y)
-            interactive: false
+            // Elle défile (audit designer 0.65, I12) : la ligne choisie aux flèches reste à l'écran, la molette la parcourt.
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            highlightMoveDuration: 0
             keyNavigationEnabled: false
-            model: ecoute.hote.aSuivre.slice(0, ecoute.lignesMax)
+            model: ecoute.hote.aSuivre
             delegate: Rectangle {
                 id: ligne
                 required property string modelData
@@ -170,12 +172,6 @@ FocusScope {
                 else if (event.key === Qt.Key_Left) { event.accepted = true; ecoute.entrer() }
                 else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { event.accepted = true; ecoute.hote.lireDeLaSuite(currentIndex) }
             }
-        }
-        Texte {
-            visible: ecoute.hote.aSuivre.length > ecoute.lignesMax
-            anchors { top: file.bottom; topMargin: 0.5 * Jetons.u }
-            color: Jetons.texte2; taille: 0.9 * Jetons.u
-            text: "et " + (ecoute.hote.aSuivre.length - ecoute.lignesMax) + " autres"
         }
     }
 
