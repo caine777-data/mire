@@ -13,7 +13,9 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import date
-from pathlib import Path
+from functools import lru_cache
+
+from mire.albums import dossier_de
 
 ANNEE_MIN = 1900
 ANNEE_MAX = date.today().year + 1
@@ -284,6 +286,12 @@ def cle_de_serie(nom: str) -> frozenset[str]:
     return frozenset(re.findall(r"[a-z0-9]+", sans_accents)) - MOTS_VIDES
 
 
+@lru_cache(maxsize=4096)
+def _cle_sans_saison(serie: str) -> frozenset[str]:
+    """cle_de_serie(sans_saison(serie)), gardée en mémoire : une série compte des dizaines d'épisodes du même nom."""
+    return cle_de_serie(sans_saison(serie))
+
+
 def series_a_reunir(episodes: list[tuple[str, str]]) -> dict[str, str]:
     """Pour des épisodes (chemin, série), dit lesquels doivent changer de nom de série : chemin -> nom retenu.
 
@@ -296,9 +304,12 @@ def series_a_reunir(episodes: list[tuple[str, str]]) -> dict[str, str]:
     """
     groupes: dict[tuple[frozenset[str], str], dict[str, list[str]]] = {}
     for chemin, serie in episodes:
-        cle = cle_de_serie(sans_saison(serie))
+        cle = _cle_sans_saison(serie)
         if cle:
-            groupes.setdefault((cle, str(Path(chemin).parent.parent).lower()), {}).setdefault(serie, []).append(chemin)
+            # Découpe de chaîne plutôt que Path(chemin).parent.parent : ce passage a lieu à chaque lancement, et
+            # pathlib en faisait l'essentiel (audit de rapidité 0.65, I5). Les deux barres sont lues comme Windows
+            # les lit ; sur Mac et Linux la clé change d'écriture mais regroupe les mêmes dossiers.
+            groupes.setdefault((cle, dossier_de(dossier_de(chemin)).lower()), {}).setdefault(serie, []).append(chemin)
     changements = {}
     for noms in groupes.values():
         # Un nom sans saison passe devant, même porté par moins d'épisodes. À égalité, le premier par ordre
