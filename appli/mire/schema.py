@@ -52,6 +52,9 @@ INDEX = (
     # index partiel, presque vide, que SQLite ne prend que pour cette condition écrite à l'identique. Sans lui, la
     # relecture parcourait toute la table pour n'en garder que quelques lignes (65 ms à 90 000 titres).
     "CREATE INDEX IF NOT EXISTS medias_en_versions ON medias (chemin) WHERE (version_de != '' OR versions > 0)",
+    # Tailles partagées, pour repérer les fichiers en double (Bibliotheque.fichiersAVerifier) sans relire la table.
+    # Partiel : SQLite ne le prend que pour cette condition, il ne détourne aucune autre requête.
+    "CREATE INDEX IF NOT EXISTS medias_par_taille ON medias (taille, duree) WHERE taille > 0 AND duree > 0",
     "CREATE INDEX IF NOT EXISTS elements_par_playlist ON elements (playlist, rang)",
     "CREATE INDEX IF NOT EXISTS extraits_par_chemin ON extraits (chemin)",
 )

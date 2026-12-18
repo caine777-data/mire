@@ -573,9 +573,15 @@ class Bibliotheque(QObject):
         Chaque ligne : chemin, nom et dossier du fichier, code du constat, nom de son groupe, phrase à montrer.
         Un fichier absent (disque éteint) n'y paraît pas, un constat ignoré non plus.
         """
+        # Seuls les fichiers qui ont un constat, une coupure, ou une taille partagée par un autre (condition d'un
+        # double, voir constats.doubles) sont lus : relire toute la table coûtait 0,4 s à 90 000 titres, et ce compte
+        # est fait dès l'ouverture des Réglages (audit de rapidité 0.65, I6). Les tailles partagées ratissent plus large
+        # que la règle des doubles (même taille ET même durée, fichiers présents seulement) : constats.doubles fait le
+        # tri exact sur ce reste. Elles se lisent dans l'index partiel medias_par_taille, sans relire la table.
         lignes = self._base.execute(
             "SELECT chemin, taille, duree, constat, coupe_a, constats_ignores FROM medias "
-            f"WHERE absent_depuis = 0 AND genre != '{GENRE_RADIO}'").fetchall()
+            f"WHERE absent_depuis = 0 AND genre != '{GENRE_RADIO}' AND (constat != '' OR coupe_a != 0 OR taille IN ("
+            "SELECT taille FROM medias WHERE taille > 0 AND duree > 0 GROUP BY taille HAVING COUNT(*) > 1))").fetchall()
         en_double = constats.doubles((ligne["chemin"], ligne["taille"], ligne["duree"]) for ligne in lignes)
         trouves = []
         for ligne in lignes:
