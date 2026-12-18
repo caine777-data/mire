@@ -2133,3 +2133,34 @@ Décisions de Cédric (2026-12-18) : taille du Canapé liée à la fenêtre gard
 Vérifié : `essais/tout.py`, 47 conformes sur 47 (après `be54675`) ; Mire lancée sur une base vide, vues Accueil, Playlists, Réglages, Musique, code 0 et aucune erreur QML.
 NON vérifié : un vrai refus de TMDB (seulement un serveur local qui répond 401) ; Linux réel ; le préchargement sur une vraie discothèque.
 Limites : la recherche d'une seule lettre ne donne plus rien, même sur une petite bibliothèque. Attendent Cédric : la maquette Vie privée (champ de clé et texte du blocage).
+
+## 0.74.10 (2026-12-18) : Vie privée, clé TMDB de l'utilisateur et texte du blocage à distance (maquette `etudes/maquette_vie_privee_074.png` validée par Cédric)
+
+- `PageReglages.qml`, section `vie-privee`. Trois états :
+  - normal : la note du bas décrit le blocage à distance (deux fichiers publics lus au démarrage, interrupteur de l'éditeur, retenu même hors ligne) ;
+  - clé de Mire refusée par TMDB : le message s'affiche en `Refus` (filet blanc, gras), puis « Votre clé TMDB » avec un champ masqué (`echoMode: Password`, sans bouton pour afficher) et « Utiliser cette clé » ;
+  - clé de l'utilisateur en place : « Mire emploie la clé que vous avez saisie. » et « Revenir à la clé de Mire ».
+- Une clé acceptée vide le champ. Un texte qui n'a pas la forme d'une clé est refusé sous le champ. « Pas de réseau » reste une phrase ordinaire.
+- Télécommande : le texte d'aide sépare « Relancer la recherche » du champ, et la règle de voisinage menait au sommaire. Des `KeyNavigation` relient le bouton au champ (ou à « Revenir à la clé de Mire »), dans les deux sens.
+- Levier d'essai `MIRE_CLE_REFUSEE=1` (`lancer.py`) : simule le refus de la clé sans rien demander à TMDB.
+- Essai `essais/test_vie_privee.py` : vraie appli sans fenêtre, en Canapé. Une clé factice tapée au clavier est gardée, et n'apparaît ni dans la sortie ni dans `mire.log`. Un texte mal formé n'est pas gardé. « Revenir » efface la clé.
+- Contraste mesuré : texte secondaire `#a2a29b` à 7,6:1 sur le fond et 7,2:1 sur la surface ; filet du champ `#6a6a6a` à 3,6:1.
+
+Vérifié :
+- `essais/tout.py` : 48 conformes sur 48 ;
+- captures de la fenêtre de Mire : trois états en Bureau, état refusé en Canapé, clé factice tapée (points seulement) ;
+- touches rejouées en Canapé : contenu, Relancer, champ, « Utiliser cette clé », retour au champ, retour à Relancer ; « Revenir » atteint et quitté par Haut.
+
+NON vérifié :
+- un vrai refus de TMDB dans l'appli (seulement par le levier, et par un serveur local qui répond 401 dans `test_fiches`) ;
+- le collage par Ctrl+V au clavier, une vraie télécommande, le Narrateur.
+
+Écarts avec la maquette :
+- en Canapé, « Oui / Non » passe sous le libellé et le message de refus se coupe en deux lignes (règles de la page) ;
+- le champ porte une indication « Collez votre clé ici » ;
+- quand la clé de l'utilisateur est elle-même refusée, le champ ET « Revenir à la clé de Mire » sont présents (la maquette ne montrait pas ce cas) ;
+- sans aucune clé (compilation sans secret), la section reste comme avant, sans champ.
+
+Limites :
+- sous Linux, la note parle encore du numéro de version, que Mire n'y lit plus (0.74.4) ;
+- la note ne se tient pas en entier à l'écran en Canapé dans une fenêtre de 900 px : elle se lit en défilant.
