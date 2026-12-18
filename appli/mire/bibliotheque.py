@@ -10,7 +10,6 @@ La base n'est lue et écrite que dans le fil d'interface. Les deux fils de fond
 résultats par signal.
 """
 
-import hashlib
 import logging
 import os
 import queue
@@ -30,15 +29,16 @@ from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
 from mire.noms import analyser, series_a_reunir
-from mire import accueil, famille, musique, playlists, recherche, sauvegarde_base, schema, suivi_fichiers, tri, versions
+from mire import accueil, famille, fiches_base, musique, playlists, recherche, sauvegarde_base, schema, suivi_fichiers, tri, versions
 from mire.cadence import Cadence
 from mire.constantes import (
-    A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_TROUVEE, FIN_DE_PREFIXE,
+    A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_TROUVEE, FIN_DE_PREFIXE,
     GENRE_RADIO, PREFIXE_SAISON, PREFIXE_SERIE, RAYON_FILMS, RAYON_MUSIQUE, RAYON_PERSO, RAYON_SERIES, SEPARATEUR_NOMS, SEUIL_REPRISE_S, SOUS_DOSSIER)
 from mire.modeles import ModeleMedias, ModelePlaylists
 from mire.schema import REVISION_COURANTE, BaseTropRecente
 # Noms sortis de ce module au découpage (0.65.2) et encore importés depuis lui par lancer.py ou les essais.
 from mire.accueil import RECENTS_MAX  # noqa: F401
+from mire.constantes import FICHE_INTROUVABLE, FICHE_REFUSEE  # noqa: F401  (fiches.py et les essais les lisent ici)
 from mire.musique import lire_morceaux  # noqa: F401
 from mire.suivi_fichiers import EXTENSIONS_VIDEO, OUBLI_APRES_S, RETRAIT_MASSIF_MIN, relever  # noqa: F401
 
@@ -80,7 +80,6 @@ DOSSIER_PARLANT_MAX = 30
 GENERIQUE_SON = "son"           # trouvé par le son commun aux épisodes de la saison
 GENERIQUE_MANUEL = "manuel"     # marqué par l'utilisateur sur cet épisode
 GENERIQUE_REFUS = "refus"
-FICHE_REFUSEE = 4         # l'utilisateur n'en veut pas : on ne cherche plus
 PART_VU = 0.95                # au-delà de 95 %, le titre est tenu pour vu (le générique ne compte pas)
 # Colonne « sonde » : 0 à ouvrir, 1 ouvert. Un morceau passe à 3 quand sa pochette et ses étiquettes (artiste, album...)
 # ont été lues dans le fichier : ceux qu'une version précédente avait ouverts (1, ou 2 en 0.29.0 : pochette seule)
@@ -785,115 +784,20 @@ class Bibliotheque(QObject):
     # --- Fiches en ligne (voir fiches.py) ---
 
     def sans_fiche(self, avant: float) -> list[tuple[str, str, int, bool, int]]:
-        """Ce qui attend une fiche, ou dont la fiche date d'avant l'instant donné.
-
-        Rend (cible, titre, année, est une série, identifiant). L'identifiant n'est donné que pour une fiche
-        choisie à la main : elle se redemande telle quelle, sans nouvelle recherche. Films et séries seulement ;
-        une série ne donne qu'une recherche, sous la cible « serie:Nom ». Une fiche refusée n'est jamais redemandée.
-        """
-        attente = f"(fiche_etat = {FICHE_A_CHERCHER} OR (fiche_etat IN ({FICHE_TROUVEE}, {FICHE_INTROUVABLE}, {FICHE_CHOISIE}) AND fiche_le < ?))"
-        # Une fiche rangée avant que Mire ne garde son titre est redemandée une fois, pour le recevoir.
-        sans_titre = f"(fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND titre_fiche = '')"
-        films = self._base.execute(f"SELECT chemin, titre, annee, fiche_etat, fiche_id FROM presents WHERE {A_FICHES_DE_FILM} AND ({attente} OR {sans_titre})", (avant,))
-        cibles = [(f["chemin"], f["titre"], f["annee"], False, f["fiche_id"] if f["fiche_etat"] == FICHE_CHOISIE else 0) for f in films]
-        # Tous les épisodes d'une série portent la même fiche : un seul suffit à la décrire.
-        series = self._base.execute(f"SELECT serie, MAX(fiche_etat) AS etat, MAX(fiche_id) AS identifiant FROM presents "
-                                    f"WHERE rayon = ? AND serie != '' AND {attente} GROUP BY serie", (RAYON_SERIES, avant))
-        return cibles + [(PREFIXE_SERIE + s["serie"], s["serie"], 0, True, s["identifiant"] if s["etat"] == FICHE_CHOISIE else 0) for s in series]
+        return fiches_base.sans_fiche(self, avant)
 
     @Slot(result="QVariantList")
     def titresSansFiche(self) -> list[dict]:
-        """Les films et les séries que la recherche n'a pas reconnus, pour la page « Sans fiche ».
-
-        « fichier » rappelle d'où vient le titre lu : c'est souvent le nom du fichier qui explique l'échec.
-        """
-        films = self._base.execute(f"SELECT chemin, titre, annee FROM presents WHERE {A_FICHES_DE_FILM} AND fiche_etat = ? "
-                                   "ORDER BY titre COLLATE NOCASE", (FICHE_INTROUVABLE,))
-        series = self._base.execute("SELECT serie, COUNT(*) AS episodes FROM presents WHERE rayon = ? AND serie != '' AND fiche_etat = ? "
-                                    "GROUP BY serie ORDER BY serie COLLATE NOCASE", (RAYON_SERIES, FICHE_INTROUVABLE))
-        liste = [{"cible": f["chemin"], "titre": f["titre"], "annee": f["annee"], "serie": False, "fichier": Path(f["chemin"]).name} for f in films]
-        return liste + [{"cible": PREFIXE_SERIE + s["serie"], "titre": s["serie"], "annee": 0, "serie": True,
-                         "fichier": f"{s['episodes']} épisode" + ("s" if s["episodes"] > 1 else "")} for s in series]
-
-    def _image_tiree(self, chemin: str) -> str:
-        """L'image que la sonde a tirée de la vidéo, si elle existe encore ("" sinon)."""
-        image = self._dossier_vignettes / (hashlib.sha1(chemin.encode()).hexdigest() + ".jpg")
-        return str(image) if image.exists() else ""
+        return fiches_base.titres_sans_fiche(self)
 
     def noter_fiche(self, cible: str, fiche: dict) -> None:
-        """Range le résultat d'une recherche. La jaquette trouvée ne remplace jamais celle que l'utilisateur a posée."""
-        etat = fiche["etat"]
-        valeurs = (etat, fiche.get("identifiant", 0), time.time(), fiche.get("resume", ""), fiche.get("genres", ""))
-        if cible.startswith(PREFIXE_SERIE):
-            affiche = fiche.get("affiche", "")
-            # Sans nouvelle jaquette (téléchargement manqué), on garde celle qu'on avait. Sauf après un choix ou un refus
-            # fait à la main : celle qu'on avait était alors celle de la mauvaise fiche.
-            garder = 0 if etat in (FICHE_CHOISIE, FICHE_REFUSEE) else 1
-            # L'année de la série est répétée sur ses épisodes, comme sa jaquette : les filtres du rayon s'y appuient.
-            # Une fiche sans année laisse celle qu'on avait.
-            annee = int(fiche.get("annee", 0))
-            self._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, "
-                               "affiche_serie = CASE WHEN ? = '' AND ? = 1 THEN affiche_serie ELSE ? END, "
-                               "annee = CASE WHEN ? > 0 THEN ? ELSE annee END WHERE rayon = ? AND serie = ?",
-                               (*valeurs, affiche, garder, affiche, annee, annee, RAYON_SERIES, cible[len(PREFIXE_SERIE):]))
-            self._valider_bientot()
-            self._relecture_fiches.demander()
-            self.ficheNotee.emit()
-            return
-        ligne = self._base.execute("SELECT affiche, vignette, titre, fiche_id, saga_id FROM medias WHERE chemin = ?", (cible,)).fetchone()
-        if ligne is None:
-            return
-        image = ligne["vignette"]
-        if not ligne["affiche"]:
-            if fiche.get("affiche"):
-                image = fiche["affiche"]
-            elif etat in (FICHE_CHOISIE, FICHE_REFUSEE):
-                # La jaquette en place était celle de la mauvaise fiche : on revient à l'image de la vidéo.
-                image = self._image_tiree(cible)
-        # Le titre de la fiche ne vaut que pour une fiche trouvée ou choisie : refusée ou introuvable, le nom du fichier reprend la main.
-        # Une fiche sans titre garde celui du fichier : la colonne n'est jamais vide quand la fiche est là, ce qui
-        # évite de la redemander à chaque lancement (voir sans_fiche).
-        titre_fiche = (fiche.get("titre") or ligne["titre"]) if etat in (FICHE_TROUVEE, FICHE_CHOISIE) else ""
-        # Saga : celle de la fiche. Une fiche trouvée qui n'en dit rien la laisse « pas encore demandée » (voir sans_saga) ;
-        # sans fiche, le film n'est d'aucune saga.
-        a_une_fiche = etat in (FICHE_TROUVEE, FICHE_CHOISIE)
-        saga_id = fiche.get("saga_id") if a_une_fiche else 0
-        self._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, vignette = ?, "
-                           "realisateur = ?, titre_fiche = ?, saga_id = ?, saga = ?, sortie = ? WHERE chemin = ?",
-                           (*valeurs, image, fiche.get("realisateur", ""), titre_fiche, saga_id,
-                            fiche.get("saga", "") if a_une_fiche else "", fiche.get("sortie", "") if a_une_fiche else "", cible))
-        # Cette fiche est peut-être celle d'un film déjà rangé (deux versions), ou ne l'est plus (fiche corrigée).
-        # Un film qui n'avait pas de fiche (0) n'était la version d'aucun autre : chercher les « 0 » relisait toute la
-        # musique et les vidéos perso, à chaque fiche d'une première recherche (27 ms à 92 000 titres).
-        concernees = (ligne["fiche_id"], fiche.get("identifiant", 0)) if ligne["fiche_id"] else (fiche.get("identifiant", 0),)
-        cartes_changees = any(concernees) and self._reunir_versions(concernees)
-        self._valider_bientot()
-        # Un film de saga peut faire apparaître sa carte : on relit sans chercher à le savoir. Le savoir
-        # (sagas_montrees) lisait toute la table à chaque fiche ; la relecture, elle, est regroupée par la cadence.
-        # L'ancienne saga compte aussi : une fiche refusée laissait sa carte de saga dans la grille.
-        if cartes_changees or saga_id or ligne["saga_id"]:
-            self._relecture_fiches.demander()
-        else:
-            self._rafraichir_media(cible)
-        self.ficheNotee.emit()
+        fiches_base.noter_fiche(self, cible, fiche)
 
     def sans_saga(self) -> list[tuple[str, int]]:
-        """Les films qui ont une fiche mais dont la saga n'a jamais été demandée : (chemin, identifiant TMDB).
-
-        Ce sont les fiches rangées avant que Mire ne garde les sagas ; les nouvelles la reçoivent avec la fiche.
-        """
-        films = self._base.execute(f"SELECT chemin, fiche_id FROM presents WHERE {A_FICHES_DE_FILM} AND fiche_id > 0 "
-                                   f"AND fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND saga_id IS NULL")
-        return [(f["chemin"], f["fiche_id"]) for f in films]
+        return fiches_base.sans_saga(self)
 
     def noter_saga(self, chemin: str, saga: dict) -> None:
-        """Range la saga d'un film et sa date de sortie (voir fiches.saga_de) ; « saga_id » nul : il n'en a pas."""
-        self._base.execute("UPDATE medias SET saga_id = ?, saga = ?, sortie = ? WHERE chemin = ?",
-                           (saga.get("saga_id", 0), saga.get("saga", ""), saga.get("sortie", ""), chemin))
-        self._valider_bientot()
-        if saga.get("saga_id"):
-            self._relecture_fiches.demander()
-        self.ficheNotee.emit()
+        fiches_base.noter_saga(self, chemin, saga)
 
     # --- Versions d'un film et sagas (voir sagas.py) ---
 

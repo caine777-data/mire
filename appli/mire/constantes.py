@@ -33,5 +33,6 @@ FICHE_A_CHERCHER = 0
 FICHE_TROUVEE = 1         # trouvée par la recherche automatique
 FICHE_INTROUVABLE = 2     # la recherche n'a rien rendu d'assez sûr
 FICHE_CHOISIE = 3         # choisie à la main : se rafraîchit par son identifiant, jamais par une nouvelle recherche
+FICHE_REFUSEE = 4         # l'utilisateur n'en veut pas : on ne cherche plus
 SEUIL_REPRISE_S = 30          # en dessous, on considère que le titre n'a pas été commencé
 COLONNES = ("chemin", "titre", "sous_titre", "rayon", "genre", "duree", "position", "vu", "vignette", "serie", "saison", "episode")
