@@ -1,4 +1,4 @@
-// Page Réglages : huit sections, une seule visible à la fois.
+// Page Réglages : une section visible à la fois, choisie dans le sommaire.
 // Chaque choix s'applique tout de suite et s'enregistre ; il n'y a pas de bouton « Valider ».
 import QtQuick
 import QtQuick.Controls
@@ -23,6 +23,7 @@ Item {
     readonly property var sections: [
         { cle: "sources", nom: "Sources" }, { cle: "lecture", nom: "Lecture" }, { cle: "antenne", nom: "Antenne" }, { cle: "soustitres", nom: "Sous-titres" },
         { cle: "image-son", nom: "Image et son" }, { cle: "telecommande", nom: "Télécommande" }, { cle: "famille", nom: "Famille" }, { cle: "bibliotheque", nom: "Bibliothèque" },
+        { cle: "sauvegarde", nom: "Sauvegarde et postes" }, { cle: "vie-privee", nom: "Vie privée" },
         { cle: "apropos", nom: "À propos" }
     ]
     // Ce que Mire embarque ou interroge, avec la licence de chacun (section « À propos »).
@@ -666,7 +667,14 @@ Item {
                     options: [{ v: "non", t: "Image nette" }, { v: "oui", t: "Image floutée" }] }
                 LigneReglage { titre: "Accueil : cacher ce qui est déjà vu"; aide: "Dans « Ajoutés récemment » et « Vidéos perso ». La rangée « Films » le fait déjà."; cle: "accueil_sans_vus"
                     options: [{ v: "non", t: "Tout montrer" }, { v: "oui", t: "Cacher le vu" }] }
-                Rubrique { text: "Sauvegarde" }
+            }
+
+            // ---------- Sauvegarde et postes ----------
+            Column {
+                visible: page.section === "sauvegarde"
+                width: parent.width
+                Titre { text: "Sauvegarde et postes"; bottomPadding: 0.2 * Jetons.u }
+                Rubrique { text: "Sauvegarde"; topPadding: 0.8 * Jetons.u }
                 Note { width: parent.width; text: "Positions de lecture, playlists et réglages, copiés dans un dossier « Sauvegarde Mire » à l'endroit choisi (votre NAS, par exemple). Vos fichiers ne sont pas copiés." }
                 Item { width: 1; height: 0.8 * Jetons.u }
                 Row {
@@ -734,7 +742,13 @@ Item {
                     nameFilters: ["Listes de lecture (*.m3u *.m3u8)"]
                     onAccepted: page.messageBibliotheque = bibliotheque.importerPlaylist(selectedFile)
                 }
-                Rubrique { text: "Vie privée" }
+            }
+
+            // ---------- Vie privée : ce qui sort du poste, dans une section à soi (c'était le bas d'un fourre-tout) ----------
+            Column {
+                visible: page.section === "vie-privee"
+                width: parent.width
+                Titre { text: "Vie privée"; bottomPadding: 0.6 * Jetons.u }
                 LigneReglage { visible: fiches.aUneCle(); titre: "Jaquettes et résumés en ligne"; aide: "Mire envoie à TMDB le titre et l'année de vos films et séries. Jamais vos vidéos perso ni votre musique."; cle: "fiches_en_ligne"
                     options: [{ v: true, t: "Oui" }, { v: false, t: "Non" }] }
                 // Où en est la recherche, et de quoi la relancer (après une coupure du réseau, par exemple).

@@ -4,11 +4,17 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    // Deux distances d'usage : bureau (15 px) et canapé (24 px). Toutes les tailles en découlent.
+    // Deux distances d'usage : bureau (15 px) et canapé. Toutes les tailles en découlent.
+    // En Canapé l'unité suit la hauteur de la fenêtre (24 px en 1080p), entre deux bornes : à taille fixe, une petite
+    // fenêtre ne montrait qu'un coin de page et un écran 1440p retrouvait un format de bureau (audit designer 0.65, C14).
+    property real hauteurFenetre: 1080       // posée par Principal.qml
+    readonly property real partCanape: 45    // l'unité vaut un quarante-cinquième de la hauteur
+    readonly property real uCanapeMin: 16
+    readonly property real uCanapeMax: 36
     property bool canape: false
     // Réglage « Épisodes pas encore vus : image floutée » ; posé par Principal.qml, lu par les cartes.
     property bool episodesFlous: false
-    readonly property real u: canape ? 24 : 15
+    readonly property real u: canape ? Math.max(uCanapeMin, Math.min(uCanapeMax, Math.round(hauteurFenetre / partCanape))) : 15
 
     readonly property color fond: "#0c0c0c"
     readonly property color surface: "#141414"

@@ -10,6 +10,7 @@ ApplicationWindow {
     id: fenetre
     width: 1440
     height: 900
+    Binding { target: Jetons; property: "hauteurFenetre"; value: fenetre.height }
     // En dessous, le rail, la grille et la barre de lecture ne tiennent plus côte à côte.
     minimumWidth: 960
     minimumHeight: 600

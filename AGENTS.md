@@ -2067,3 +2067,15 @@ Limites : « à froid » (stations, fond du Guide, lignée au premier appel apr�
 Erreur à ne pas refaire : deux commits ont d'abord embarqué des changements non commités d'une autre discussion dans `bibliotheque.py` et `versions.py` (même fichier, hunks différents). Refaits hunk par hunk (`git apply --cached` d'un patch filtré) ; le travail de l'autre discussion est resté intact et non commité. Avant tout `git add` d'un fichier partagé : `git diff <fichier>`.
 
 Attendent Cédric : recherche à partir de deux lettres ou non ; relire les morceaux en fond au lancement (supprime le « à froid ») ; plan de découpage de `bibliotheque.py` (C6) ; I9, C5, I8 de l'audit développeur. Détail dans le compte rendu de la session.
+
+## 0.70.0 (2026-12-18) : audit designer 0.65, C8, C13, C14 (maquettes validées par Cédric, `etudes/maquette_070_*.jpg`)
+
+- **C14** : en Canapé, `Jetons.u` vaut un quarante-cinquième de la hauteur de la fenêtre, entre 16 et 36 px (24 px en 1080p, **20 px dans la fenêtre d'essai de 1440 × 900**).
+  `Jetons.hauteurFenetre` est posée par `Principal.qml`. **Les coordonnées de clic relevées en Canapé avant cette version ne valent plus** : en reprendre sur une capture neuve.
+- **C13** (« En écoute ») : bouton « Arrêter » (pictogramme `arret`), « Dans la lignée » écrit en toutes lettres.
+- **C8** (Réglages) : « Bibliothèque » ne garde que l'emplacement et « Ce que Mire montre » ; sections nouvelles « Sauvegarde et postes » (`sauvegarde` : sauvegardes, plusieurs postes,
+  playlists en fichiers) et « Vie privée » (`vie-privee` : fiches en ligne, relance, mention TMDB).
+- Vérifié : 44 essais ; captures des trois sections, de « En écoute », de l'accueil en Canapé à 960 × 600, 1920 × 1080 et 2560 × 1440 ; touches rejouées : « Arrêter » ferme
+  « En écoute » et rend le focus à la grille.
+- NON vérifié : un téléviseur 4K (mise à l'échelle de Windows), toutes les pages en Canapé à 16 px et à 36 px (seul l'accueil a été regardé aux trois tailles).
+- Restent : **C4** (titres d'une saga sur deux lignes, accord donné) et la fin de **C2** (« Tous les films » en lien), tous deux dans `PageRayon.qml`, tenue par la discussion I10 à I13.

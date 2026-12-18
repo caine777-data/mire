@@ -101,10 +101,12 @@ FocusScope {
                 cote: 3.2 * Jetons.u; onClique: lecteur.basculerPause() }
             ReglageVolume { cote: 3.2 * Jetons.u }
             BoutonPicto { picto: "suivant"; texte: "Suivant"; cote: 3.2 * Jetons.u; visible: !ecoute.radio && ecoute.hote.file.length > 1; onClique: ecoute.hote.suivant() }
-            BoutonPicto {
-                picto: "lignee"; texte: ecoute.hote.refusMontre ? ecoute.hote.refusDeLignee : "Dans la lignée"; cote: 3.2 * Jetons.u
+            BoutonPicto { picto: "arret"; texte: "Arrêter"; cote: 3.2 * Jetons.u; onClique: ecoute.hote.arreterLecture() }
+            // En toutes lettres : le pictogramme de la lignée ne se comprenait que par sa bulle (audit designer 0.65, C13).
+            Bouton {
+                texte: ecoute.hote.refusMontre ? ecoute.hote.refusDeLignee : "Dans la lignée"; implicitHeight: 3.2 * Jetons.u
                 visible: ecoute.hote.enCours.genre === "audio" && !ecoute.hote.enChaine && ecoute.hote.extraitsLus.length === 0
-                actif: ecoute.hote.ligneeEnRoute
+                retenu: ecoute.hote.ligneeEnRoute
                 opacity: ecoute.hote.refusDeLignee !== "" ? 0.45 : 1
                 onClique: ecoute.hote.lancerLignee()
             }

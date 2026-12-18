@@ -43,6 +43,7 @@ Canvas {
         ctx.fillStyle = couleur
         const rad = Math.PI / 180
         switch (nom) {
+        case "arret": ligne(ctx, [[6, 6], [18, 6], [18, 18], [6, 18]], true); break
         case "lecture": ligne(ctx, [[8, 5], [19, 12], [8, 19]], true); break
         case "pause":
             if (plein) { ctx.fillRect(6, 4, 4, 16); ctx.fillRect(14, 4, 4, 16) }
