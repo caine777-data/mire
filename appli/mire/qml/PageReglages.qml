@@ -885,8 +885,30 @@ Item {
                 visible: page.section === "apropos"
                 width: parent.width
                 Titre { text: "À propos"; bottomPadding: 0.6 * Jetons.u }
-                Texte { width: parent.width; text: "Mire " + application.version }
-                Note { width: parent.width; topPadding: 0.2 * Jetons.u; text: "Un lecteur de bureau et de salon pour vos films, vos séries, vos vidéos et votre musique. Édité par Icare & Dédale." }
+                // En-tête : le logo de l'éditeur à gauche, la version et la présentation à droite.
+                Row {
+                    width: parent.width
+                    spacing: 1.1 * Jetons.u
+                    Image {
+                        id: logoEditeur
+                        source: "../icone/icare_dedale.png"
+                        // Haut comme sur la maquette validée (environ 110 px au Bureau) ; en Canapé l'unité
+                        // grandit déjà avec l'écran, d'où un facteur plus petit.
+                        height: (Jetons.canape ? 5.5 : 7) * Jetons.u
+                        width: height * implicitWidth / Math.max(1, implicitHeight)
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                        mipmap: true            // l'image est réduite près de cinq fois : sans cela, ses traits fins scintillent
+                        Accessible.ignored: true // le texte d'à côté dit déjà « Icare & Dédale »
+                    }
+                    Column {
+                        width: parent.width - logoEditeur.width - parent.spacing
+                        anchors.verticalCenter: logoEditeur.verticalCenter
+                        Texte { width: parent.width; text: "Mire " + application.version }
+                        Note { width: parent.width; topPadding: 0.2 * Jetons.u; text: "Un lecteur de bureau et de salon pour vos films, vos séries, vos vidéos et votre musique." }
+                        Note { width: parent.width; topPadding: 0.2 * Jetons.u; text: "Édité par Icare & Dédale" }
+                    }
+                }
                 Item { width: 1; height: 0.8 * Jetons.u }
                 Bouton { texte: "Refaire les réglages de départ"; onClique: page.demanderDepart() }
                 Rubrique { text: "En cas de problème" }

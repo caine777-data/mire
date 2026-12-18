@@ -2180,3 +2180,15 @@ Limites :
 - Vérifié : `essais/tout.py` 48 conformes sur 48 ; fenêtre de Mire capturée en Canapé 1440 × 900, clé refusée : depuis le champ, un appui sur Bas amène toute la note et la mention TMDB à l'écran ; YAML du workflow relu par `yaml.safe_load` (8 champs, trois conditions).
 - NON vérifié : la note sur un vrai poste Linux (seule la branche Windows a été vue) ; le workflow lui-même avec une case décochée (à lancer par Cédric) ; vraie télécommande.
 - Limite : une fois la zone au bout, Bas saute encore de biais dans le sommaire des réglages (comportement d'avant).
+
+## 0.75.0 (2026-12-18) : logo d'Icare & Dédale dans « À propos » et dans l'installeur (maquettes validées par Cédric)
+
+- `appli/mire/icone/icare_dedale.png` : le logo de l'éditeur sans son fond bleu marine, fabriqué par `essais/fabriquer_logo_editeur.py`
+  depuis `Downloads\IcareEtDedale\integration\ludus-latinus\logo_icare_dedale_sombre.png` (hors dépôt ; le PNG produit est versionné).
+- Réglages, « À propos » : logo à gauche (7 u au Bureau, 5,5 u en Canapé), à droite la version, la phrase de présentation et « Édité par Icare & Dédale ».
+  Le logo est ignoré par les lecteurs d'écran (le texte voisin le dit).
+- Installeur Windows (`outils/visuels_installeur.py`) : les barres s'arrêtent au-dessus d'une bande noire (24 % du bas) qui porte le logo.
+  Le script refuse de dessiner si le logo manque.
+- Vérifié : captures « À propos » en Bureau et en Canapé (1440 × 900), image de l'assistant regénérée et regardée.
+- NON vérifié : l'installeur réel (à la prochaine compilation) ; un écran à forte densité ; le Narrateur.
+- Limite : le détourage laisse un léger halo sombre sur les bords si la source change de fond ; mieux vaudrait un logo à fond transparent fourni par Cédric.

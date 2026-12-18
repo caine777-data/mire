@@ -2,7 +2,8 @@
 Visuels de l'installeur Windows (Inno Setup), aux couleurs de Mire.
 
 Dessine deux images BMP dans le dossier donné en argument :
-  - assistant.bmp : grand visuel de la première et de la dernière page (logo, filet, sept barres de mire) ;
+  - assistant.bmp : grand visuel de la première et de la dernière page (logo, filet, sept barres de mire,
+                    logo de l'éditeur dans une bande noire en bas) ;
   - vignette.bmp  : petite mire carrée, en haut à droite des autres pages.
 Elles sont redessinées à chaque build plutôt que gardées dans le dépôt : couleurs et police viennent de
 l'appli, elles ne peuvent pas diverger.
@@ -22,6 +23,8 @@ from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QImage,
 
 RACINE = Path(__file__).resolve().parent.parent
 POLICE_TITRE = RACINE / "appli" / "mire" / "polices" / "Unbounded.ttf"
+# Logo de l'éditeur, déjà détouré (essais/fabriquer_logo_editeur.py) : le même que dans « À propos ».
+LOGO_EDITEUR = RACINE / "appli" / "mire" / "icone" / "icare_dedale.png"
 
 # Les mêmes valeurs que dans appli/mire/qml/Jetons.qml (fond, blanc de crête, une encre par rayon).
 FOND = "#0c0c0c"
@@ -38,6 +41,8 @@ HAUT_LOGO = 0.10            # haut du logo, en part de la hauteur
 CORPS_LOGO = 0.17           # hauteur des lettres, en part de la largeur
 FILET = 0.012               # épaisseur du filet sous le logo, en part de la hauteur
 HAUT_BARRES = 0.38          # la mire occupe le bas du visuel, à partir de cette hauteur
+PART_BANDE_EDITEUR = 0.24   # bande noire du bas, sous les barres, qui porte le logo de l'éditeur
+PART_LOGO_EDITEUR = 0.86    # hauteur du logo de l'éditeur, en part de cette bande
 GRAISSE_LOGO = 700
 
 
@@ -50,7 +55,14 @@ def peindre_barres(peintre: QPainter, zone: QRectF) -> None:
         peintre.fillRect(QRectF(gauche, zone.top(), droite - gauche, zone.height()), QColor(encre))
 
 
-def dessiner_assistant(famille: str) -> QImage:
+def peindre_logo_editeur(peintre: QPainter, zone: QRectF, logo: QImage) -> None:
+    """Logo de l'éditeur centré dans la zone, aussi haut que PART_LOGO_EDITEUR le permet."""
+    hauteur = PART_LOGO_EDITEUR * zone.height()
+    largeur = logo.width() * hauteur / logo.height()
+    peintre.drawImage(QRectF(zone.center().x() - largeur / 2, zone.center().y() - hauteur / 2, largeur, hauteur), logo)
+
+
+def dessiner_assistant(famille: str, logo_editeur: QImage) -> QImage:
     largeur, hauteur = TAILLE_ASSISTANT
     image = QImage(largeur, hauteur, QImage.Format.Format_RGB32)
     image.fill(QColor(FOND))
@@ -66,7 +78,12 @@ def dessiner_assistant(famille: str) -> QImage:
     peintre.drawText(cadre, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, "Mire")
     # Le filet aux sept couleurs sous le logo, comme dans la colonne de gauche de l'appli.
     peindre_barres(peintre, QRectF(marge, cadre.bottom() + 0.012 * hauteur, cadre.width(), max(2, round(FILET * hauteur))))
-    peindre_barres(peintre, QRectF(0, round(HAUT_BARRES * hauteur), largeur, hauteur - round(HAUT_BARRES * hauteur)))
+    # Les barres s'arrêtent au-dessus de la bande de l'éditeur, qui signe le bas du visuel.
+    haut_barres = round(HAUT_BARRES * hauteur)
+    haut_bande = hauteur - round(PART_BANDE_EDITEUR * hauteur)
+    peindre_barres(peintre, QRectF(0, haut_barres, largeur, haut_bande - haut_barres))
+    peintre.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    peindre_logo_editeur(peintre, QRectF(0, haut_bande, largeur, hauteur - haut_bande), logo_editeur)
     peintre.end()
     return image
 
@@ -93,7 +110,11 @@ def main() -> int:
     if not familles:
         print(f"Police du logo introuvable : {POLICE_TITRE}", file=sys.stderr)
         return 1
-    for nom, image in (("assistant.bmp", dessiner_assistant(familles[0])), ("vignette.bmp", dessiner_vignette())):
+    logo_editeur = QImage(str(LOGO_EDITEUR))
+    if logo_editeur.isNull():
+        print(f"Logo de l'éditeur introuvable : {LOGO_EDITEUR}", file=sys.stderr)
+        return 1
+    for nom, image in (("assistant.bmp", dessiner_assistant(familles[0], logo_editeur)), ("vignette.bmp", dessiner_vignette())):
         if not image.save(str(sortie / nom), "BMP"):
             print(f"Image non écrite : {sortie / nom}", file=sys.stderr)
             return 1
