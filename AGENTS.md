@@ -2288,3 +2288,14 @@ Limites :
 - **NON vérifié** : vraie télécommande, Narrateur. **Limites** : la croix est pour la souris (ni Tab ni flèches n'y mènent) ; le sommaire des Réglages,
   quand il déborde en Canapé, n'a pas de fondu.
 - **Reste de C6, à maquetter avant code** : cartes sans affiche (titre écrit deux fois). Le champ de recherche réduit en Canapé est écarté.
+
+## Le Guide lisible en salon (2026-12-19) : audit expert, I9 et P1, maquette envoyée, RIEN DE CODÉ dans l'appli
+
+- Maquette `etudes/maquette_076_guide.jpg` (non suivie), faite avec le vrai QML dans une copie hors dépôt : noms de chaînes entiers, titres de blocs sur deux lignes, vignette
+  couchée du programme présenté, compteur « ‹ 05 / 17 › », plus de « OK » en double, trait de l'heure derrière les blocs, graduation cachée sous l'heure.
+- **L'audit se trompe sur un point** : la chaîne Souvenirs tire ses clips au sort un à un, donc un bloc « Été 2024 · 12 clips » serait faux sans changer l'ordre de passage.
+  Deux variantes : 1 (recommandée) des séances par saison, la chaîne change d'ordre (`chaines.py`, module neuf `seances_perso.py`) ; 2 regroupement à l'affichage seul, « 11 vidéos courtes ».
+- **Vérifié** : peigne reproduit en Bureau et en Canapé ; prototype capturé dans les deux modes ; essais joués sur la copie du prototype (variante 1), un seul échec :
+  `test_guide`, « mêmes horaires que la page Chaînes, rangée par rangée », à réécrire puisque les blocs sont réunis (3 fichiers d'essai passés, faute d'échantillons dans la copie).
+- **NON vérifié** : télécommande, vraies vidéos perso, vraies affiches. **Limites** : la page Chaînes garde le peigne (hors de cette livraison) ; une vidéo courte isolée reste un bloc sans titre.
+- **Attend Cédric** : variante 1 ou 2, et l'accord sur le reste de la planche.
