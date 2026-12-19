@@ -23,13 +23,13 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 
-from . import guide
+from . import guide, seances_perso
 from .moments import ECART_CE_JOUR_LA, NOMS_MOIS, ecart_au_jour
 from .bibliotheque import RAYON_MUSIQUE, RAYON_PERSO, RAYON_SERIES, Bibliotheque
 from .constantes import SEUIL_REPRISE_S
@@ -127,6 +127,10 @@ class Emission:
     precision: str
     rayon: str
     pistes: tuple[Piste, ...]
+    # Séance de la chaîne Souvenirs dont ce clip fait partie (seances_perso.py) ; aucune ailleurs.
+    seance: str = ""
+    rang_seance: int = 0
+    total_seance: int = 0
 
     @property
     def duree(self) -> float:
@@ -335,8 +339,10 @@ def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: d
     proposer(Chaine(NUMERO_COURTS, "Formats courts", "Tout ce qui dure moins de 30 minutes", ENCRE_MELEE, [_emission(v) for v in ordre]))
 
     # 5. Souvenirs.
-    ordre = melange(perso, tirage(NUMERO_SOUVENIRS))
-    proposer(Chaine(NUMERO_SOUVENIRS, "Souvenirs", "Vos vidéos perso", RAYON_PERSO, [_emission(v) for v in ordre]))
+    # Des séances tirées au sort, chaque séance dans l'ordre du tournage : on suit un été, pas des clips en vrac.
+    ordre = melange(seances_perso.decouper(perso), tirage(NUMERO_SOUVENIRS))
+    proposer(Chaine(NUMERO_SOUVENIRS, "Souvenirs", "Vos vidéos perso", RAYON_PERSO, [
+        replace(_emission(v), seance=s.nom, rang_seance=rang, total_seance=len(s.videos)) for s in ordre for rang, v in enumerate(s.videos, 1)]))
 
     # 6. Musique : des albums entiers.
     proposer(Chaine(NUMERO_MUSIQUE, "Musique", "Vos albums, en entier", RAYON_MUSIQUE, melange(_albums(morceaux), tirage(NUMERO_MUSIQUE))))
@@ -829,7 +835,8 @@ class Chaines(QObject):
     @staticmethod
     def _decrire(passage: Passage, decalage: float) -> dict:
         return {"debut": (passage.debut + decalage) / MINUTE_S, "fin": (passage.fin + decalage) / MINUTE_S,
-                "titre": passage.emission.titre, "precision": passage.emission.precision, "rayon": passage.emission.rayon}
+                "titre": passage.emission.titre, "precision": passage.emission.precision, "rayon": passage.emission.rayon,
+                "seance": passage.emission.seance, "rangSeance": passage.emission.rang_seance, "totalSeance": passage.emission.total_seance}
 
     @Slot(result=float)
     def minute(self) -> float:
@@ -901,9 +908,11 @@ class Chaines(QObject):
         """
         maintenant = self.minute()
         debut, duree = guide.fenetre_soiree(maintenant)
-        return {"maintenant": maintenant, "debut": debut, "duree": duree,
-                "rangees": guide.rangees(self.antenne(debut, duree), maintenant),
-                "presentees": guide.a_presenter(self._a_l_antenne(None), maintenant)}
+        # La grille est lue d'un peu plus tôt que la fenêtre : une séance commencée avant elle garde sa vraie heure de début.
+        recul = min(debut, guide.RECUL_SEANCE_MIN)
+        rangees = guide.rangees(self.antenne(debut - recul, duree + recul), maintenant, debut)
+        return {"maintenant": maintenant, "debut": debut, "duree": duree, "rangees": rangees,
+                "presentees": guide.a_presenter(self._a_l_antenne(None), maintenant, rangees)}
 
     @Slot(int, int, result=int)
     def voisineAvecGuide(self, numero: int, pas: int) -> int:

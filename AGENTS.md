@@ -2325,3 +2325,17 @@ Limites :
 - **Limites** : à côté d'une vraie affiche, la légende n'a qu'une ligne et le titre n'est pas au même endroit ; un mot très long s'écrit plus petit. Les tuiles « En ce moment » sans image restent unies.
 - **Constaté, antérieur, non corrigé** : en Canapé, la première carte de « Reprendre » est 12 px plus bas que les suivantes (`y: 0.6 * Jetons.u` du délégué de `PageAccueil.qml`).
 - **Attend Cédric (P3)** : fil tactile et niveau du volume sur le téléphone, maquette `etudes/maquette_075_telephone.png` (non suivie), rien de codé.
+
+## 0.76.0 (2026-12-19) : le Guide lisible en salon (audit expert, I9 et P1 ; maquette `etudes/maquette_076_guide.jpg`, séances par saison choisies par Cédric)
+
+- **Chaîne Souvenirs en séances** (`seances_perso.py`, calcul seul) : les clips d'une même saison se suivent dans l'ordre du tournage, par séances de 15 à 45 min, tirées au sort chaque jour
+  (« Été 2024 », « Hiver 2024-25 ») ; saisons maigres réunies en « Année 2019 », puis « Souvenirs mêlés » avec les clips sans date. Les autres chaînes gardent leur ordre.
+- **Grille du Guide** (`guide.regrouper`) : une séance = un bloc (« Été 2024 · 12 clips ») ; ailleurs, les suites de titres de moins de 6 min se réunissent par demi-heure (« 11 vidéos courtes »).
+  `leGuide` lit la grille une heure plus tôt que la fenêtre pour garder la vraie heure de début d'une séance. Le bloc « À l'antenne » dit la séance et « Clip 5 sur 12 ».
+- **Écran** (`LeGuide.qml`) : noms de chaînes entiers (deux lignes au besoin), titres de blocs sur deux lignes, vignette couchée (mini-mire sans image), compteur « ‹ 05 / 17 › »,
+  plus de « OK » en double, trait de l'heure derrière les blocs, graduation cachée sous le cartouche de l'heure.
+- **Vérifié** : 59 essais conformes sur 59 (copie propre de HEAD plus ces fichiers, échantillons compris), dont `test_seances_perso.py` (nouveau) et `test_guide.py` (horaires toujours ceux de la page
+  Chaînes) ; captures Bureau et Canapé jusqu'à la dernière rangée ; télécommande rejouée hors écran : droite, gauche, OK ouvre la chaîne, Retour revient à la tuile du Guide.
+- **NON vérifié** : vraie télécommande, vraies vidéos perso et affiches, Narrateur, image de remplacement (mini-mire) à l'écran, mouvement réduit.
+- **Limites** : la page Chaînes garde le peigne de Souvenirs (hors livraison) ; une vidéo courte isolée reste un bloc sans titre ; en Canapé, « Hiver 2024-25 » ou « Souvenirs mêlés »
+  peuvent perdre leur nombre de clips dans un bloc étroit ; les titres d'épisodes y sont encore coupés. Deux postes sur deux versions de Mire n'ont pas la même chaîne 5.

@@ -21,7 +21,7 @@ Rectangle {
     readonly property int pauseAuxBoutsMs: 3000            // la grille marque un temps en haut et en bas avant de repartir
     readonly property int periodePageMs: 10000             // mouvement réduit : une page de rangées toutes les dix secondes
     readonly property real hauteurRangee: (Jetons.canape ? 3.4 : 3) * Jetons.u
-    readonly property real colonne: (Jetons.canape ? 12 : 13) * Jetons.u
+    readonly property real colonne: (Jetons.canape ? 14.5 : 17) * Jetons.u
     readonly property real marge: 2.2 * Jetons.u
 
     color: Jetons.fond
@@ -123,13 +123,20 @@ Rectangle {
         border.color: Jetons.trait
         // Filet à l'encre de la chaîne présentée : il dit de quelle chaîne il s'agit sans un mot.
         Rectangle { width: 0.3 * Jetons.u; height: parent.height; color: guide.presentee ? Jetons.rayon(guide.presentee.encre).encre : Jetons.trait }
+        // Cadre couché et fixe : le texte ne bouge pas d'une chaîne à l'autre. Une affiche dressée y est cadrée sur son
+        // tiers haut, comme sur les tuiles « En ce moment ».
         Rectangle {
             id: affiche
-            x: 1.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter
-            width: (Jetons.canape ? 5 : 6) * Jetons.u; height: 1.5 * width
+            x: 1.2 * Jetons.u; anchors.verticalCenter: parent.verticalCenter
+            width: 13.6 * Jetons.u; height: width * 9 / 16
             color: Jetons.surface2
             clip: true
-            Image { anchors.fill: parent; source: guide.affiche; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 320; visible: status === Image.Ready }
+            Row {
+                anchors.fill: parent; opacity: 0.35
+                visible: vignette.status !== Image.Ready
+                Repeater { model: Jetons.rayons; Rectangle { required property var modelData; width: affiche.width / Jetons.rayons.length; height: affiche.height; color: modelData.encre } }
+            }
+            ImageCadree { id: vignette; source: guide.affiche; sourceSize.width: 640 }
         }
         Column {
             id: textesAntenne
@@ -137,10 +144,9 @@ Rectangle {
             spacing: 0.5 * Jetons.u
             Item {
                 width: parent.width; height: surtitre.height
-                Titre { id: surtitre; anchors { left: parent.left; right: rappelOk.left; rightMargin: Jetons.u } taille: 0.8 * Jetons.u; graisse: 600; color: Jetons.texte2
+                Titre { id: surtitre; anchors { left: parent.left; right: parent.right } taille: 0.8 * Jetons.u; graisse: 600; color: Jetons.texte2
                     font.capitalization: Font.AllUppercase
                     text: guide.presentee ? "À l'antenne · chaîne " + guide.presentee.numero + " · " + guide.presentee.nom : "À l'antenne" }
-                Texte { id: rappelOk; anchors.right: parent.right; visible: guide.presentee !== null && Jetons.canape; graisse: 600; color: Jetons.crete; text: "OK : regarder cette chaîne" }
             }
             Titre { width: parent.width; taille: 2.1 * Jetons.u; color: Jetons.crete
                 text: guide.presentee ? guide.presentee.titre : "Aucune chaîne à l'antenne en ce moment" }
@@ -151,7 +157,7 @@ Rectangle {
                     : guide.presentee.precision + " · commencé à " + Jetons.heureDite(guide.presentee.debut) + " · fin à " + Jetons.heureDite(guide.presentee.fin)
             }
             Item {
-                width: parent.width; height: Math.max(reste.height, cases.height)
+                width: parent.width; height: Math.max(reste.height, compteur.height)
                 visible: guide.presentee !== null
                 Rectangle {
                     id: jauge
@@ -163,16 +169,12 @@ Rectangle {
                 }
                 Texte { id: reste; anchors { left: jauge.right; leftMargin: Jetons.u } color: Jetons.texte2; taille: 0.85 * Jetons.u
                     text: guide.presentee ? "reste " + Jetons.dureeDite(Math.max(1, guide.presentee.fin - guide.minute) * 60) : "" }
-                // Une case par chaîne présentée : la pleine est celle qu'on voit.
-                Row {
-                    id: cases
+                // Où l'on en est dans les chaînes présentées ; les flèches disent le geste (gauche, droite).
+                Titre {
+                    id: compteur
                     anchors { right: parent.right; verticalCenter: reste.verticalCenter }
-                    spacing: 0.3 * Jetons.u
-                    Repeater {
-                        model: guide.presentees.length
-                        Rectangle { required property int index; width: 0.7 * Jetons.u; height: width
-                            color: index === guide.rang ? Jetons.crete : "transparent"; border.width: 1; border.color: Jetons.texte2 }
-                    }
+                    taille: 1.1 * Jetons.u; graisse: 600; color: Jetons.crete; font.features: ({ "tnum": 1 })
+                    text: "‹  " + String(guide.rang + 1).padStart(2, "0") + " / " + String(guide.presentees.length).padStart(2, "0") + "  ›"
                 }
             }
         }
@@ -201,6 +203,8 @@ Rectangle {
             Repeater {
                 model: Math.floor(guide.donnees.duree / 30)
                 Texte { required property int index
+                    // Sous le cartouche de l'heure, la graduation n'en laissait voir que deux chiffres.
+                    visible: x + width < cartoucheHeure.x || x > cartoucheHeure.x + cartoucheHeure.width
                     x: guide.colonne + index * 30 / Math.max(1, guide.donnees.duree) * grille.largeurPiste + 0.4 * Jetons.u
                     anchors.verticalCenter: parent.verticalCenter
                     color: Jetons.texte2; taille: 0.85 * Jetons.u; font.features: ({ "tnum": 1 })
@@ -208,6 +212,7 @@ Rectangle {
             }
             // Cartouche de l'heure : le blanc de crête, réservé au présent.
             Rectangle {
+                id: cartoucheHeure
                 x: guide.colonne + guide.part(guide.minute) * grille.largeurPiste - width / 2
                 anchors.verticalCenter: parent.verticalCenter
                 width: heureCartouche.implicitWidth + 0.8 * Jetons.u; height: parent.height - 0.6 * Jetons.u
@@ -246,7 +251,8 @@ Rectangle {
                     Rectangle { id: encre; anchors { left: numero.right; leftMargin: 0.6 * Jetons.u; verticalCenter: parent.verticalCenter }
                         width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(rangee.modelData.encre).encre }
                     Texte { anchors { left: encre.right; right: parent.right; leftMargin: 0.7 * Jetons.u; rightMargin: 0.5 * Jetons.u; verticalCenter: parent.verticalCenter }
-                        graisse: 600; color: Jetons.crete; text: rangee.modelData.nom }
+                        graisse: 600; color: Jetons.crete; text: rangee.modelData.nom
+                        wrapMode: Text.Wrap; maximumLineCount: 2; lineHeight: 0.95 }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: guide.regarder(rangee.modelData.numero) }
                 }
@@ -275,9 +281,10 @@ Rectangle {
                             border.color: modelData.enCours ? Jetons.texte2 : Jetons.trait
                             Texte { anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 0.6 * Jetons.u; rightMargin: 0.4 * Jetons.u }
                                 visible: bloc.width > 2.4 * Jetons.u
-                                taille: (Jetons.canape ? 1 : 0.9) * Jetons.u; graisse: bloc.modelData.enCours ? 700 : 400
+                                taille: (Jetons.canape ? 0.95 : 0.87) * Jetons.u; graisse: bloc.modelData.enCours ? 700 : 400
                                 color: bloc.modelData.enCours ? Jetons.crete : Jetons.texte
-                                text: bloc.modelData.titre }
+                                text: bloc.modelData.titre + (bloc.modelData.detail ? "\n" + bloc.modelData.detail : "")
+                                wrapMode: Text.Wrap; maximumLineCount: bloc.width > 5 * Jetons.u ? 2 : 1; lineHeight: 0.92 }
                         }
                     }
                 }
@@ -314,9 +321,9 @@ Rectangle {
                 liste.contentY = Math.min(liste.course, guide.page * parPage * guide.hauteurRangee)
             }
         }
-        // Le trait de l'heure, par-dessus les rangées.
+        // Le trait de l'heure passe derrière les blocs : il ne barre plus les titres des émissions en cours.
         Rectangle {
-            z: 3
+            z: -1
             x: guide.colonne + guide.part(guide.minute) * grille.largeurPiste
             y: heures.y + heures.height / 2
             width: 2
