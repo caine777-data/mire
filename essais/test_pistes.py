@@ -11,14 +11,15 @@ from mire.lecteur import LecteurMpv  # noqa: E402
 PISTES = [{"id": 1, "type": "video"}, {"id": 1, "type": "audio", "lang": "fre"}, {"id": 2, "type": "audio"},
           {"id": 1, "type": "sub", "lang": "fre"}, {"id": 2, "type": "sub"}, {"id": 3, "type": "sub", "lang": "eng"}]
 
-class FauxMpv(dict):
-    track_list = PISTES
-
 class Faux:
     """Ce que les deux méthodes lisent de LecteurMpv, sans Qt ni mpv."""
     def __init__(self, voulues):
-        self.mpv, self._pistes_voulues, self.annonces = FauxMpv(), voulues, []
+        self.mpv, self._pistes_voulues, self.annonces = {}, voulues, []
         self.pisteChoisie = type("S", (), {"emit": lambda _s, *a: self.annonces.append(a)})()
+    def _poser(self, propriete, valeur):
+        self.mpv[propriete] = valeur
+    def _lire_depuis_mpv(self, propriete):
+        return PISTES if propriete == "track-list" else self.mpv[propriete]
 
 def apres(voulues):
     faux = Faux(voulues)

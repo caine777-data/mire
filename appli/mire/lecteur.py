@@ -10,8 +10,10 @@ fonctions OpenGL sont demandées à Qt, qui sait les trouver sous Windows, macOS
 """
 
 import hashlib
-import sys
+import logging
+import os
 import tempfile
+import threading
 from pathlib import Path
 
 import mpv
@@ -24,8 +26,13 @@ from mire import constats, generiques, niveaux
 from mire.guide import FOND_MORCEAUX_MAX
 from mire.reglages_mpv import a_besoin_d_ombrage, couper_ytdl, options_mpv, regard_effectif, texte_ombrage
 
+journal = logging.getLogger(__name__)
+
 # Ombrages écrits à la demande (un petit fichier par regard). Dossier temporaire : rien à sauvegarder.
 DOSSIER_OMBRAGES = Path(tempfile.gettempdir()) / "mire_ombrages"
+# Un curseur « Affiner » promené écrit un fichier par cran : seuls les derniers sont gardés. Plus d'un, car mpv
+# n'ouvre le fichier qu'à l'image suivante : celui qu'il s'apprête à lire ne doit pas disparaître.
+OMBRAGES_GARDES = 8
 
 PROPORTION_ETROITE = 1.5      # en dessous (4/3 = 1,33), l'image laisse de larges bandes sur un écran 16/9
 
@@ -151,6 +158,8 @@ class LecteurMpv(QQuickFramebufferObject):
     a_enregistrer = Signal(str, float, float)     # chemin, position, durée
     coupe = Signal(str, float, float)             # chemin, position, durée : le fichier a fini bien avant sa durée annoncée
     ferme = Signal()                              # mpv est arrêté proprement : l'appli peut quitter
+    _son_recu = Signal(str, object)               # volume ou coupure tels que mpv les annonce, reçus dans son fil
+    _son_pose = Signal()                          # mpv a répondu à une pose de volume ou de coupure
     _fichier_charge = Signal()
     _echec_ouverture = Signal()
     _rendu_libere = Signal()
@@ -186,7 +195,19 @@ class LecteurMpv(QQuickFramebufferObject):
         # peuvent encore être celles du titre d'avant : rien n'est noté pour la reprise.
         self._charge = False
         self._sortie_son = SORTIE_SON_SYSTEME
+        # Volume et coupure sont gardés ici : l'interface les lit à chaque seconde quand la télécommande est allumée,
+        # et demander une propriété à mpv attend son cœur (jusqu'à 320 ms mesurées à l'ouverture d'une vidéo 4K).
+        self._volume = round(self.mpv.volume or 0)
+        self._muet = bool(self.mpv.mute)
+        self._poses_de_son = 0              # poses auxquelles mpv n'a pas encore répondu (voir _poser_son)
         self._en_pause = False
+        # Dernier état connu de mpv, tenu par ses rappels, pour la même raison.
+        self._pistes_brutes: list[dict] = []
+        self._params_image: dict = {}
+        self._params_son: dict = {}
+        # Interdit aux rappels de lire mpv pendant qu'on l'arrête (voir _lire_depuis_mpv).
+        self._verrou_arret = threading.Lock()
+        self._mpv_en_arret = False
         self._pistes_son: list[dict] = []
         self._sous_titres: list[dict] = []
         self._chapitres: list[dict] = []
@@ -215,6 +236,8 @@ class LecteurMpv(QQuickFramebufferObject):
         self._fichier_charge.connect(self._apres_chargement)
         self._echec_ouverture.connect(self._signaler_echec)
         self._rendu_libere.connect(self._finir)
+        self._son_recu.connect(self._noter_son)
+        self._son_pose.connect(self._apres_pose_du_son)
         self._fond_rang_recu.connect(self._noter_fond_rang)
         # Le volume se règle aussi pendant le Guide (télécommande, téléphone) : le fond suit, à sa part.
         self.sonChanged.connect(self._accorder_fond)
@@ -234,13 +257,54 @@ class LecteurMpv(QQuickFramebufferObject):
         self.mpv.observe_property("chapter-list", self._sur_chapitres)
         self.mpv.observe_property("eof-reached", self._sur_fin)
         self.mpv.observe_property(f"af-metadata/{niveaux.ETIQUETTE}", self._sur_niveaux)
-        self.mpv.event_callback("file-loaded")(lambda _evenement: self._fichier_charge.emit())
+        self.mpv.observe_property("volume", lambda _nom, valeur: self._son_recu.emit("volume", valeur))
+        self.mpv.observe_property("mute", lambda _nom, valeur: self._son_recu.emit("mute", valeur))
+        self.mpv.observe_property("video-params", self._sur_params_image)
+        self.mpv.observe_property("audio-params", self._sur_params_son)
+        self.mpv.event_callback("file-loaded")(self._sur_fichier_charge)
         self.mpv.event_callback("end-file")(self._sur_fin_de_fichier)
 
     def createRenderer(self) -> RenduMpv:
         return RenduMpv(self)
 
+    # --- Commandes envoyées à mpv (fil d'interface) ---
+
+    def _commander(self, *commande, ensuite=None, lecteur: mpv.MPV | None = None) -> None:
+        """Envoie une commande à mpv sans attendre sa réponse. ensuite : appelé dans le fil de mpv quand elle est faite.
+
+        Attendre depuis le fil d'interface peut figer l'appli pour de bon : mpv attend le fil de rendu, qui attend
+        lui-même le fil d'interface (constaté en ouvrant les curseurs pendant la lecture). Les commandes ainsi
+        envoyées restent exécutées dans l'ordre ; en mêler une bloquante la ferait passer devant les autres.
+        """
+        def repondu(erreur, _resultat) -> None:
+            # Un nom de réglage (« set volume ») dit mieux ce qui est refusé que « set » seul ; jamais un chemin de fichier.
+            self._noter_refus(" ".join(commande[:2]) if commande[0] in ("set", "cycle", "af") else commande[0], erreur)
+            if ensuite is not None:
+                ensuite()
+
+        (lecteur or self.mpv).command_async(*commande, callback=repondu)
+
+    def _poser(self, propriete: str, valeur, ensuite=None) -> None:
+        self._commander("set", propriete, str(valeur), ensuite=ensuite)
+
     # --- Rappels mpv (fil de mpv) ---
+
+    def _lire_depuis_mpv(self, propriete: str):
+        """Lit une propriété depuis le fil de mpv ; None pendant l'arrêt, où la lecture ferait tomber l'appli."""
+        with self._verrou_arret:
+            return None if self._mpv_en_arret else getattr(self.mpv, propriete.replace("-", "_"))
+
+    def _sur_fichier_charge(self, _evenement) -> None:
+        # Lues ici : l'annonce de changement des pistes peut arriver après celle du chargement, et le fil
+        # d'interface choisirait alors dans les pistes du titre d'avant.
+        self._pistes_brutes = list(self._lire_depuis_mpv("track-list") or [])
+        self._fichier_charge.emit()
+
+    def _sur_params_image(self, _nom, valeur) -> None:
+        self._params_image = valeur or {}
+
+    def _sur_params_son(self, _nom, valeur) -> None:
+        self._params_son = valeur or {}
 
     def _sur_position(self, _nom, valeur) -> None:
         if valeur is not None and abs(valeur - self._position) >= PAS_POSITION_S:
@@ -263,6 +327,7 @@ class LecteurMpv(QQuickFramebufferObject):
         self.enPauseChanged.emit()
 
     def _sur_pistes(self, _nom, pistes) -> None:
+        self._pistes_brutes = list(pistes or [])
         son, sous_titres = [], []
         par_genre = {"audio": son, "sub": sous_titres}
         totaux = {genre: sum(1 for piste in pistes or [] if piste["type"] == genre) for genre in par_genre}
@@ -304,11 +369,11 @@ class LecteurMpv(QQuickFramebufferObject):
     @Slot()
     def _apres_chargement(self) -> None:
         # La reprise ne vaut que pour le fichier qu'on vient d'ouvrir.
-        self.mpv["start"] = "none"
+        self._poser("start", "none")
         # Le titre d'avant a pu envoyer une dernière position après « ouvrir » : on repart de la reprise.
         self._position = self._reprise_s
         self._charge = True
-        pistes = self.mpv.track_list or []
+        pistes = self._pistes_brutes
         self._pistes_son_a_essayer = [p["id"] for p in pistes if p["type"] == "audio" and not p.get("selected")]
         self._choisir_sous_titres(pistes)
         self._appliquer_pistes_voulues(pistes)
@@ -322,7 +387,7 @@ class LecteurMpv(QQuickFramebufferObject):
             # Son déjà en français : pas de sous-titres. Langue inconnue ou étrangère : on les montre.
             langue_son = next((p.get("lang") or "" for p in pistes if p["type"] == "audio" and p.get("selected")), "")
             regle = "jamais" if langue_son.lower().startswith("fr") else "toujours"
-        self.mpv["sid"] = "no" if regle == "jamais" else "auto"
+        self._poser("sid", "no" if regle == "jamais" else "auto")
 
     def _appliquer_pistes_voulues(self, pistes: list[dict]) -> None:
         """Reprend les langues retenues pour la série. Une langue absente du fichier laisse le choix ordinaire."""
@@ -338,14 +403,14 @@ class LecteurMpv(QQuickFramebufferObject):
 
         voulues = self._pistes_voulues
         if (son := piste_en("audio", voulues.get("son", ""))) is not None:
-            self.mpv["aid"] = son
+            self._poser("aid", son)
         if voulues.get("st") == SANS_PISTE:
-            self.mpv["sid"] = "no"
+            self._poser("sid", "no")
         elif (st := piste_en("sub", voulues.get("st", ""))) is not None:
-            self.mpv["sid"] = st
+            self._poser("sid", st)
         # Le deuxième sous-titre ne se devine jamais : sans choix retenu, il est éteint à chaque titre.
         second = piste_en("sub", voulues.get("st2", ""))
-        self.mpv["secondary-sid"] = second if second is not None else "no"
+        self._poser("secondary-sid", second if second is not None else "no")
 
     # --- Réglages d'image, de son et de sous-titres ---
 
@@ -355,12 +420,32 @@ class LecteurMpv(QQuickFramebufferObject):
         if not a_besoin_d_ombrage(regard):
             return ""
         texte = texte_ombrage(regard, moitie=self._comparaison)
-        # Un nom par contenu : mpv ne recharge un ombrage que si son chemin change.
+        # Un nom par contenu : mpv garde en mémoire le texte lu à un chemin et ne le relit jamais. Réécrire un même
+        # fichier (ou en alterner deux) laisserait l'ancien regard à l'image (vérifié le 2026-12-19).
         DOSSIER_OMBRAGES.mkdir(exist_ok=True)
         fichier = DOSSIER_OMBRAGES / (hashlib.sha1(texte.encode()).hexdigest()[:16] + ".glsl")
-        if not fichier.exists():
+        try:
+            os.utime(fichier)       # déjà écrit : il redevient le plus récent
+        except FileNotFoundError:
             fichier.write_text(texte, encoding="utf-8")
+        self._purger_ombrages(fichier)
         return str(fichier)
+
+    @staticmethod
+    def _purger_ombrages(en_service: Path) -> None:
+        """Ne garde que les derniers ombrages écrits, celui qui sert compris."""
+        autres = []
+        for ombrage in DOSSIER_OMBRAGES.glob("*.glsl"):
+            try:
+                if ombrage != en_service:
+                    autres.append((ombrage.stat().st_mtime_ns, ombrage))
+            except OSError:
+                continue        # une autre Mire purge le même dossier
+        for _date, ancien in sorted(autres, reverse=True)[OMBRAGES_GARDES - 1:]:
+            try:
+                ancien.unlink(missing_ok=True)
+            except OSError:
+                journal.debug("Ombrage gardé, encore ouvert : %s", ancien.name)
 
     def _poser_options(self) -> None:
         for nom, valeur in options_mpv(self._reglages, self._ecrire_ombrage()).items():
@@ -368,16 +453,13 @@ class LecteurMpv(QQuickFramebufferObject):
             if self._options_posees.get(nom) == valeur:
                 continue
             self._options_posees[nom] = valeur
-            # Pose sans attendre la réponse de mpv. Une pose bloquante depuis le fil d'interface peut figer
-            # l'appli pour de bon : mpv attend le fil de rendu, qui attend lui-même le fil d'interface
-            # (constaté en ouvrant les curseurs pendant la lecture).
-            self.mpv.command_async("set", nom, str(valeur), callback=lambda erreur, _resultat, nom=nom, valeur=valeur: self._noter_refus(nom, valeur, erreur))
+            self._poser(nom, valeur)
             if nom == "af" and self._mesure_niveaux:
                 # Poser « af » remplace toute la chaîne de son : le filtre de mesure est à remettre derrière.
                 self._poser_mesure()
 
     def _poser_mesure(self) -> None:
-        self.mpv.command_async("af", "add", niveaux.FILTRE, callback=lambda erreur, _resultat: self._noter_refus("af add", niveaux.ETIQUETTE, erreur))
+        self._commander("af", "add", niveaux.FILTRE)
 
     @Slot(bool)
     def mesurerNiveaux(self, actif: bool) -> None:
@@ -389,15 +471,16 @@ class LecteurMpv(QQuickFramebufferObject):
         if actif:
             self._poser_mesure()
             return
-        self.mpv.command_async("af", "remove", "@" + niveaux.ETIQUETTE)
+        self._commander("af", "remove", "@" + niveaux.ETIQUETTE)
         self._niveaux = [0.0] * len(niveaux.BANDES_HZ)
         self.niveauxChanged.emit()
 
-    def _noter_refus(self, nom: str, valeur, erreur) -> None:
-        """Appelé par mpv après chaque pose. Une option refusée est signalée une seule fois dans la console."""
-        if erreur and nom not in self._options_refusees:
+    def _noter_refus(self, nom: str, erreur) -> None:
+        """Appelé par mpv après chaque commande. Un même refus n'est écrit au journal qu'une fois par lancement."""
+        # À l'arrêt, mpv refuse ce qui attendait encore : ce n'est pas un défaut.
+        if erreur and not isinstance(erreur, mpv.ShutdownError) and nom not in self._options_refusees:
             self._options_refusees.add(nom)
-            print(f"Option mpv refusée : {nom}={valeur!r} ({erreur})", file=sys.stderr)
+            journal.warning("Commande mpv refusée : %s (%s)", nom, erreur)
 
     @Slot("QVariantMap")
     def appliquer(self, reglages: dict) -> None:
@@ -430,6 +513,9 @@ class LecteurMpv(QQuickFramebufferObject):
 
         On ne garde que les vrais appareils (leur nom porte le pilote, « wasapi/… », « coreaudio/… ») et la
         sortie du système : les entrées de pilote seul (« openal ») doublent celle-ci sans rien dire à l'utilisateur.
+
+        Seule lecture de mpv qui reste bloquante : l'interface attend la liste pour l'afficher. mpv interroge alors
+        le système (70 à 110 ms mesurées) ; ne pas l'appeler pendant une lecture sans geste de l'utilisateur.
         """
         sorties = [{"v": SORTIE_SON_SYSTEME, "t": "Celle du système"}]
         for appareil in self.mpv.audio_device_list or []:
@@ -440,11 +526,13 @@ class LecteurMpv(QQuickFramebufferObject):
     @Slot(str)
     def choisirSortieSon(self, nom: str) -> None:
         """Envoie le son vers cette sortie. Une sortie débranchée depuis le dernier lancement ramène à celle du système."""
-        if nom not in [sortie["v"] for sortie in self.sortiesSon()]:
+        # Le système sait toujours répondre : inutile de lui demander la liste de ses appareils (le cas de presque
+        # chaque lancement).
+        if nom != SORTIE_SON_SYSTEME and nom not in [sortie["v"] for sortie in self.sortiesSon()]:
             nom = SORTIE_SON_SYSTEME
         if nom == self._get_sortie_son():
             return
-        self.mpv.audio_device = nom
+        self._poser("audio-device", nom)
         self._sortie_son = nom
         self.sortieSonChanged.emit()
 
@@ -458,7 +546,7 @@ class LecteurMpv(QQuickFramebufferObject):
         if self._mpv_essai is None:
             self._mpv_essai = mpv.MPV(vid="no")
         self._mpv_essai.audio_device = self._get_sortie_son()
-        self._mpv_essai.volume = self.mpv.volume or 0
+        self._mpv_essai.volume = self._volume
         self._mpv_essai.play(NOTE_D_ESSAI)
 
     @Slot()
@@ -469,7 +557,7 @@ class LecteurMpv(QQuickFramebufferObject):
         et le souffle part sans retard. Le créer à chaque fois le ferait arriver après la neige. Après une minute
         sans zapping il est arrêté (voir REPOS_DU_SOUFFLE_MS) : seul le premier zapping d'une série attend.
         """
-        if self.mpv.mute:
+        if self._muet:
             return
         self._repos_du_souffle.stop()
         if self._mpv_souffle is None:
@@ -478,7 +566,7 @@ class LecteurMpv(QQuickFramebufferObject):
         sortie = self._get_sortie_son()
         if self._mpv_souffle.audio_device != sortie:
             self._mpv_souffle.audio_device = sortie
-        self._mpv_souffle.volume = self.mpv.volume or 0
+        self._mpv_souffle.volume = self._volume
         self._mpv_souffle.pause = False
 
     @Slot()
@@ -506,25 +594,23 @@ class LecteurMpv(QQuickFramebufferObject):
             self._mpv_fond = mpv.MPV(vid="no", loop_playlist="inf")
             # Rappel dans le fil de mpv : il ne fait que transmettre le rang au fil d'interface.
             self._mpv_fond.observe_property("playlist-pos", lambda _nom, rang: self._fond_rang_recu.emit(-1 if rang is None else int(rang)))
-        self._mpv_fond.audio_device = self._get_sortie_son()
+        self._commander("set", "audio-device", self._get_sortie_son(), lecteur=self._mpv_fond)
         self._accorder_fond()
-        retenus = chemins[:FOND_MORCEAUX_MAX]
-        self._mpv_fond.command("loadfile", retenus[0], "replace")
-        for chemin in retenus[1:]:
-            self._mpv_fond.command("loadfile", chemin, "append")
-        self._mpv_fond.pause = False
+        for rang, chemin in enumerate(chemins[:FOND_MORCEAUX_MAX]):
+            self._commander("loadfile", chemin, "append" if rang else "replace", lecteur=self._mpv_fond)
+        self._commander("set", "pause", "no", lecteur=self._mpv_fond)
 
     @Slot()
     def taireFond(self) -> None:
         if self._mpv_fond is not None:
-            self._mpv_fond.command("stop")
+            self._commander("stop", lecteur=self._mpv_fond)
         self._noter_fond_rang(-1)
 
     def _accorder_fond(self) -> None:
         if self._mpv_fond is None:
             return
-        self._mpv_fond.volume = (self.mpv.volume or 0) * PART_VOLUME_FOND
-        self._mpv_fond.mute = bool(self.mpv.mute)
+        self._commander("set", "volume", str(self._volume * PART_VOLUME_FOND), lecteur=self._mpv_fond)
+        self._commander("set", "mute", "yes" if self._muet else "no", lecteur=self._mpv_fond)
 
     def _noter_fond_rang(self, rang: int) -> None:
         if rang != self._fond_rang:
@@ -541,22 +627,22 @@ class LecteurMpv(QQuickFramebufferObject):
         """Vérifie qu'une image et du son sortent vraiment ; essaie les autres pistes son sinon."""
         if not self._chemin:
             return
-        pistes = self.mpv.track_list or []
+        pistes = self._pistes_brutes
         a_du_son = any(p["type"] == "audio" for p in pistes)
         a_de_l_image = any(p["type"] == "video" and not p.get("albumart") for p in pistes)
         # Image nettement moins large qu'un écran 16/9 (4/3, vidéo de téléphone) : l'interface peut proposer de remplir.
-        proportion = (self.mpv.video_params or {}).get("aspect") or 0
+        proportion = self._params_image.get("aspect") or 0
         etroite = a_de_l_image and 0 < proportion < PROPORTION_ETROITE
         if etroite != self._image_etroite:
             self._image_etroite = etroite
             self.cheminChanged.emit()
-        if a_de_l_image and not self.mpv.video_params:
+        if a_de_l_image and not self._params_image:
             codec = next((p.get("codec") for p in pistes if p["type"] == "video"), "inconnu")
             self.alerte.emit(f"L'image de ce fichier n'a pas pu être décodée (format {codec}). Le son continue.")
-        if a_du_son and not self.mpv.audio_params:
+        if a_du_son and not self._params_son:
             if self._pistes_son_a_essayer:
                 # Une piste illisible ne doit pas rendre le film muet : on passe à la suivante.
-                self.mpv.aid = self._pistes_son_a_essayer.pop(0)
+                self._poser("aid", self._pistes_son_a_essayer.pop(0))
                 self._minuterie_verification.start()
                 return
             codec = next((p.get("codec") for p in pistes if p["type"] == "audio"), "inconnu")
@@ -604,24 +690,25 @@ class LecteurMpv(QQuickFramebufferObject):
     def _ouvrir_maintenant(self) -> None:
         # La vitesse ne vaut que pour le titre où elle a été choisie.
         self._vitesse = VITESSE_NORMALE
-        self.mpv.speed = VITESSE_NORMALE
+        self._poser("speed", VITESSE_NORMALE)
         self.vitesseChanged.emit()
-        self.mpv["start"] = f"{self._reprise_s:.1f}" if self._reprise_s > 0 else "none"
-        self.mpv.play(self._chemin)
+        self._poser("start", f"{self._reprise_s:.1f}" if self._reprise_s > 0 else "none")
+        self._commander("loadfile", self._chemin)
         # Après le chargement demandé, pas avant : avec keep-open, un titre arrivé au bout laisse mpv en pause
         # interne (la propriété « pause » se lit pourtant « non ») et le titre suivant démarrait figé à 0:00.
         # Remettre la pause à non avant le chargement ne suffit pas (vérifié sur mpv seul le 2026-12-16).
-        self.mpv.pause = False
+        self._poser("pause", "no")
 
     @Slot()
     def basculerPause(self) -> None:
         if self._chemin:
-            self.mpv.pause = not self._en_pause
+            # « cycle » et non une valeur calculée ici : deux appuis rapprochés partiraient du même état connu.
+            self._commander("cycle", "pause")
 
     @Slot(float)
     def allerA(self, secondes: float) -> None:
         if self._chemin and self._duree > 0:
-            self.mpv.seek(max(0.0, min(secondes, self._duree - 1)), "absolute")
+            self._commander("seek", str(max(0.0, min(secondes, self._duree - 1))), "absolute", "keyframes")
 
     @Slot(bool)
     def garderTrace(self, oui: bool) -> None:
@@ -642,35 +729,62 @@ class LecteurMpv(QQuickFramebufferObject):
         self._minuterie_verification.stop()
         self._oublier_le_titre()
         self._chemin = ""
-        self.mpv.stop()
+        self._commander("stop")
         self.cheminChanged.emit()
+
+    def _poser_son(self, volume: int, muet: bool) -> None:
+        """Retient le volume et la coupure, les montre, et les envoie à mpv."""
+        self._volume, self._muet = max(0, min(VOLUME_MAX, volume)), muet
+        self._poses_de_son += 2
+        self._poser("volume", self._volume, ensuite=self._son_pose.emit)
+        self._poser("mute", "yes" if muet else "no", ensuite=self._son_pose.emit)
+        self.sonChanged.emit()
+
+    @Slot()
+    def _apres_pose_du_son(self) -> None:
+        self._poses_de_son -= 1
+
+    @Slot(str, object)
+    def _noter_son(self, propriete: str, valeur) -> None:
+        """Suit un volume ou une coupure annoncés par mpv."""
+        # Plusieurs crans envoyés de suite : l'annonce du premier arrive quand le dernier est déjà retenu ici. La
+        # suivre ferait reculer le volume sous le doigt, on attend que mpv ait répondu à tout.
+        if self._poses_de_son or valeur is None:
+            return
+        connu = (self._volume, self._muet)
+        if propriete == "volume":
+            self._volume = round(valeur)
+        else:
+            self._muet = bool(valeur)
+        if (self._volume, self._muet) != connu:
+            self.sonChanged.emit()
 
     @Slot(int)
     def changerVolume(self, pas: int) -> None:
         """Monte ou baisse le son de ce nombre de points, entre 0 et 100 ; monter le son le rétablit s'il était coupé."""
-        self.mpv.volume = max(0, min(VOLUME_MAX, round(self.mpv.volume or 0) + pas))
-        if pas > 0:
-            self.mpv.mute = False
-        self.sonChanged.emit()
+        self._poser_son(self._volume + pas, False if pas > 0 else self._muet)
 
     @Slot(int)
     def reglerVolume(self, volume: int) -> None:
         """Pose le volume gardé pour cette sortie audio (voir reglages.volumeSon), au lancement."""
-        self.mpv.volume = max(0, min(VOLUME_MAX, volume))
-        self.sonChanged.emit()
+        self._poser_son(volume, self._muet)
 
     @Slot()
     def basculerMuet(self) -> None:
-        self.mpv.mute = not self.mpv.mute
-        self.sonChanged.emit()
+        self._poser_son(self._volume, not self._muet)
 
     def _annoncer_piste(self, genre: str, propriete: str) -> None:
-        """Dit quelle langue vient d'être choisie à la main, pour que l'interface la retienne (voir Reglages.pistesDeSerie)."""
-        numero = self.mpv[propriete]
+        """Dit quelle langue vient d'être choisie à la main, pour que l'interface la retienne (voir Reglages.pistesDeSerie).
+
+        Appelée dans le fil de mpv, une fois la commande faite : c'est lui qui sait sur quelle piste « la suivante » est tombée.
+        """
+        numero = self._lire_depuis_mpv(propriete)
+        if numero is None:
+            return      # mpv s'arrête
         if not numero or numero == "no":
             self.pisteChoisie.emit(genre, SANS_PISTE)
             return
-        du_genre = [p for p in self.mpv.track_list or [] if p["type"] == ("audio" if genre == "son" else "sub")]
+        du_genre = [p for p in self._lire_depuis_mpv("track-list") or [] if p["type"] == ("audio" if genre == "son" else "sub")]
         rang = next((r for r, p in enumerate(du_genre, start=1) if p["id"] == numero), 0)
         if not rang:
             return
@@ -681,35 +795,30 @@ class LecteurMpv(QQuickFramebufferObject):
 
     @Slot()
     def pisteSonSuivante(self) -> None:
-        self.mpv.command("cycle", "aid")
-        self._annoncer_piste("son", "aid")
+        self._commander("cycle", "aid", ensuite=lambda: self._annoncer_piste("son", "aid"))
 
     @Slot()
     def sousTitresSuivants(self) -> None:
-        self.mpv.command("cycle", "sid")
-        self._annoncer_piste("st", "sid")
+        self._commander("cycle", "sid", ensuite=lambda: self._annoncer_piste("st", "sid"))
 
     @Slot(int)
     def choisirPisteSon(self, numero: int) -> None:
-        self.mpv["aid"] = numero
-        self._annoncer_piste("son", "aid")
+        self._poser("aid", numero, ensuite=lambda: self._annoncer_piste("son", "aid"))
 
     @Slot(int)
     def choisirSousTitres(self, numero: int) -> None:
         """Affiche cette piste de sous-titres ; 0 les éteint."""
         # La même piste en haut et en bas n'aurait pas de sens : le deuxième sous-titre lui cède la place.
-        if numero and self.mpv["secondary-sid"] == numero:
+        if numero and any(p["seconde"] and p["id"] == numero for p in self._sous_titres):
             self.choisirSecondSousTitre(0)
-        self.mpv["sid"] = numero or "no"
-        self._annoncer_piste("st", "sid")
+        self._poser("sid", numero or "no", ensuite=lambda: self._annoncer_piste("st", "sid"))
 
     @Slot(int)
     def choisirSecondSousTitre(self, numero: int) -> None:
         """Affiche une deuxième piste de sous-titres en haut de l'image ; 0 l'éteint."""
-        if numero and self.mpv["sid"] == numero:
+        if numero and any(p["choisie"] and p["id"] == numero for p in self._sous_titres):
             return
-        self.mpv["secondary-sid"] = numero or "no"
-        self._annoncer_piste("st2", "secondary-sid")
+        self._poser("secondary-sid", numero or "no", ensuite=lambda: self._annoncer_piste("st2", "secondary-sid"))
 
     @Slot("QVariantMap")
     def vouloirPistes(self, langues: dict) -> None:
@@ -719,14 +828,14 @@ class LecteurMpv(QQuickFramebufferObject):
     @Slot(float)
     def reglerVitesse(self, vitesse: float) -> None:
         self._vitesse = vitesse
-        self.mpv.speed = vitesse
+        self._poser("speed", vitesse)
         self.vitesseChanged.emit()
 
     # --- État exposé à l'interface ---
 
     position = Property(float, lambda self: self._position, notify=positionChanged)
-    volume = Property(int, lambda self: round(self.mpv.volume or 0), notify=sonChanged)
-    muet = Property(bool, lambda self: bool(self.mpv.mute), notify=sonChanged)
+    volume = Property(int, lambda self: self._volume, notify=sonChanged)
+    muet = Property(bool, lambda self: self._muet, notify=sonChanged)
     duree = Property(float, lambda self: self._duree, notify=dureeChanged)
     vitesse = Property(float, lambda self: self._vitesse, notify=vitesseChanged)
     enPause = Property(bool, lambda self: self._en_pause, notify=enPauseChanged)
@@ -780,6 +889,8 @@ class LecteurMpv(QQuickFramebufferObject):
             self._mpv_souffle = None
         if self._mpv_fond is not None:
             self._mpv_fond.terminate()
+        with self._verrou_arret:
+            self._mpv_en_arret = True
         self.mpv.terminate()
         self.arrete_proprement = True
         self.ferme.emit()
