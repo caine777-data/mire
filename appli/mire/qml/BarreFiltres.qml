@@ -24,6 +24,7 @@ Column {
     // Un rayon sans genre ni année connus (fiches pas encore arrivées) garde tout de même « pas encore vus ».
     readonly property real largeurLibelle: 5.5 * Jetons.u
     readonly property int delaiConfirmationMs: 4000
+    readonly property string suiteDuRetrait: "ses titres iront dans Films"
     signal renommer(string nom)
     signal retirer()
     spacing: 0.6 * Jetons.u
@@ -36,25 +37,42 @@ Column {
                       ordre = rayon !== "" ? reglages.valeur("tri@" + rayon) : "titre" }
     function trier(v) { ordre = v; reglages.regler("tri@" + rayon, v); bibliotheque.retrier() }
 
-    Row {
+    // Passe à la ligne au lieu de sortir de l'écran : fenêtre étroite, filtre posé, catégorie personnelle en Canapé.
+    Flow {
+        id: commandes
+        width: barre.width
         spacing: 0.6 * Jetons.u
         Bouton {
+            id: boutonFiltres
             texte: barre.nombreActifs > 0 ? "Filtres (" + barre.nombreActifs + ")" : "Filtres"
             retenu: barre.ouvert || barre.nombreActifs > 0
             onClique: { barre.ouvert = !barre.ouvert; if (barre.ouvert) barre.relire() }
         }
-        Bouton { visible: barre.nombreActifs > 0; texte: "Tout montrer"; onClique: barre.vider() }
-        // Trier, à côté des filtres (audit designer 0.65, I10). Écarté d'eux par une marge : ce n'est pas un filtre.
-        Item { visible: barre.triable && !barre.renommage; width: 0.8 * Jetons.u; height: 1 }
-        Texte { visible: barre.triable && !barre.renommage; text: "Trier"; color: Jetons.texte2; anchors.verticalCenter: parent.verticalCenter }
-        Choix {
+        Bouton { id: boutonToutMontrer; visible: barre.nombreActifs > 0; texte: "Tout montrer"; onClique: barre.vider() }
+        // Trier, à côté des filtres (audit designer 0.65, I10) : le mot et ses choix passent à la ligne ensemble.
+        Item {
+            id: groupeTrier
+            // Écarté des filtres par une marge, ce n'en est pas un ; en début de ligne, la marge n'a plus rien à séparer.
+            // Calculé sur les largeurs, pas sur la place obtenue : la place dépend de cette marge, la liaison tournerait en rond.
+            readonly property real avant: boutonFiltres.width + (boutonToutMontrer.visible ? boutonToutMontrer.width + commandes.spacing : 0) + commandes.spacing
+            readonly property real marge: avant + 0.8 * Jetons.u + contenuTrier.implicitWidth <= commandes.width ? 0.8 * Jetons.u : 0
             visible: barre.triable && !barre.renommage
-            anchors.verticalCenter: parent.verticalCenter
-            // Une série n'a pas de durée à elle : l'ordre par durée n'y voudrait rien dire.
-            options: [{ v: "titre", t: "Titre" }, { v: "ajout", t: "Ajout" }, { v: "annee", t: "Année" }]
-                     .concat(barre.rayon === "Séries" ? [] : [{ v: "duree", t: "Durée" }])
-            valeur: barre.ordre
-            onChoisi: v => barre.trier(v)
+            width: marge + contenuTrier.implicitWidth; height: boutonFiltres.height
+            Row {
+                id: contenuTrier
+                x: groupeTrier.marge
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 0.6 * Jetons.u
+                Texte { text: "Trier"; color: Jetons.texte2; anchors.verticalCenter: parent.verticalCenter }
+                Choix {
+                    anchors.verticalCenter: parent.verticalCenter
+                    // Une série n'a pas de durée à elle : l'ordre par durée n'y voudrait rien dire.
+                    options: [{ v: "titre", t: "Titre" }, { v: "ajout", t: "Ajout" }, { v: "annee", t: "Année" }]
+                             .concat(barre.rayon === "Séries" ? [] : [{ v: "duree", t: "Durée" }])
+                    valeur: barre.ordre
+                    onChoisi: v => barre.trier(v)
+                }
+            }
         }
         Bouton { visible: barre.perso && !barre.renommage; texte: "Renommer"; onClique: { barre.renommage = true; nouveauNom.text = barre.rayon; nouveauNom.forceActiveFocus(); nouveauNom.selectAll() } }
         TextField {
@@ -71,15 +89,26 @@ Column {
         Bouton { visible: barre.renommage; texte: "Valider"; principal: true; encre: barre.encre; surEncre: barre.surEncre; onClique: barre.renommer(nouveauNom.text) }
         Bouton { visible: barre.renommage; texte: "Annuler"; onClique: { barre.renommage = false; barre.refus = "" } }
         // Retirer demande un second appui : un clic de trop ne doit pas défaire un rangement.
-        Bouton {
-            id: boutonRetirer
-            property bool aConfirmer: false
+        Item {
+            id: placeRetirer
+            // La place se compte toujours sur « Retirer la catégorie » : si elle suivait la demande de confirmation, plus
+            // longue, le bouton passerait à la ligne entre les deux appuis et le second tomberait à côté.
             visible: barre.perso && !barre.renommage
-            texte: aConfirmer ? "Confirmer : ses titres iront dans Films" : "Retirer la catégorie"
-            onClique: { if (aConfirmer) { aConfirmer = false; barre.retirer() } else { aConfirmer = true; oubli.restart() } }
-            Timer { id: oubli; interval: barre.delaiConfirmationMs; onTriggered: boutonRetirer.aConfirmer = false }
+            width: mesureRetirer.implicitWidth; height: boutonRetirer.height
+            Bouton { id: mesureRetirer; visible: false; texte: "Retirer la catégorie" }
+            Bouton { id: mesureDemande; visible: false; texte: "Confirmer : " + barre.suiteDuRetrait }
+            Bouton {
+                id: boutonRetirer
+                // Dernier de la ligne : la demande entière déborde à sa droite quand il y a la place, sinon elle s'écrit dessous.
+                readonly property bool demandeTient: placeRetirer.x + mesureDemande.implicitWidth <= commandes.width
+                property bool aConfirmer: false
+                texte: !aConfirmer ? mesureRetirer.texte : demandeTient ? mesureDemande.texte : "Confirmer"
+                onClique: { if (aConfirmer) { aConfirmer = false; barre.retirer() } else { aConfirmer = true; oubli.restart() } }
+                Timer { id: oubli; interval: barre.delaiConfirmationMs; onTriggered: boutonRetirer.aConfirmer = false }
+            }
         }
     }
+    Texte { visible: boutonRetirer.aConfirmer && !boutonRetirer.demandeTient; text: "Si vous confirmez, " + barre.suiteDuRetrait + "." }
     Texte { visible: barre.refus !== ""; text: barre.refus; color: Jetons.crete }
 
     Row {
