@@ -13,6 +13,7 @@ avec reprise à un endroit quelconque du fichier). Un navigateur ne sait pas joi
 une balise vidéo : la page échange donc son jeton contre un témoin (cookie), qui autorise ces lectures.
 """
 
+import base64
 import hashlib
 import hmac
 import ipaddress
@@ -48,6 +49,10 @@ HOTES_LOCAUX = ("localhost",)       # en plus des adresses IP, pour le mode serv
 # Pendant l'envoi d'un film, le téléphone en pause cesse de lire sans avoir raccroché : on patiente bien plus longtemps.
 DELAI_ENVOI_S = 3600
 DELAI_SOCKET_S = 30                 # secondes sans un octet reçu avant de couper la connexion d'un client
+# Chaque connexion occupe un fil. Un navigateur en ouvre six au plus : de quoi servir une quinzaine d'appareils à la fois,
+# sans qu'un client fou ou malveillant n'épuise la mémoire du poste (ou du NAS, en mode serveur).
+CONNEXIONS_MAX = 96
+REFUS_COMPLET = b"HTTP/1.0 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 TAILLE_MAX_REQUETE = 1024          # octets ; une commande tient en quelques dizaines
 ADRESSE_DE_SONDAGE = ("192.0.2.1", 9)   # adresse réservée à la documentation : sert à savoir par quelle carte on sort, rien n'est envoyé
 POLICES = ("Unbounded.ttf", "SchibstedGrotesk.ttf")
@@ -71,6 +76,9 @@ TAILLE_MAX_VALEUR = 600             # caractères ; un chemin de fichier tient l
 NOM_TEMOIN = "mire_jeton"
 DUREE_TEMOIN_S = 365 * 24 * 3600    # comme le jeton gardé par la page : on ne redonne pas le code chaque semaine
 TAILLE_MORCEAU = 256 * 1024         # octets envoyés d'un coup : assez pour un film en 4K, sans charger le fichier en mémoire
+# En-tête Host : un nom ou une adresse IPv4, ou une adresse IPv6 entre crochets (ses « : » ne séparent pas le port), puis le port.
+HOTE = re.compile(r"(?:\[(?P<ipv6>[^\[\]]+)\]|(?P<nom>[^:\[\]]+))(?::\d+)?")
+SCRIPT_DE_LA_PAGE = re.compile(rb"<script>(.*?)</script>", re.DOTALL)
 PLAGE = re.compile(r"bytes=(\d*)-(\d*)$")
 NATURE_PAR_DEFAUT = "application/octet-stream"
 # Questions posées au fil d'interface par le serveur lui-même : la page ne peut pas les poser par /api/liste.
@@ -158,6 +166,19 @@ def _ligne(titre: dict, encres: dict[str, str]) -> dict:
             "encre": encres.get(titre["rayon"], "gris")}
 
 
+def regle_de_contenu(page: bytes = b"") -> str:
+    """L'en-tête Content-Security-Policy : rien ne vient d'ailleurs, et aucun autre site ne peut encadrer la page.
+
+    Le script de la page est dans la page : on l'autorise par son empreinte, pas par « unsafe-inline », pour qu'un script
+    glissé dans un nom de fichier ne s'exécute jamais. Les styles restent libres : les jauges posent leur largeur ainsi.
+    """
+    # Le navigateur calcule l'empreinte après avoir ramené les fins de ligne à « \n » : git peut les avoir changées sous Windows.
+    scripts = SCRIPT_DE_LA_PAGE.findall(page.replace(b"\r\n", b"\n"))
+    empreintes = " ".join(f"'sha256-{base64.b64encode(hashlib.sha256(s).digest()).decode()}'" for s in scripts)
+    return (f"default-src 'self'; script-src {empreintes or "'none'"}; style-src 'self' 'unsafe-inline'; object-src 'none'; "
+            "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+
 class _Requete(BaseHTTPRequestHandler):
     """Une requête du téléphone. Tout ce qui n'est pas la page, une police ou l'API est refusé."""
 
@@ -173,6 +194,15 @@ class _Requete(BaseHTTPRequestHandler):
 
     # --- Réponses ---
 
+    def _entetes_de_garde(self, page: bytes = b"") -> None:
+        """Les en-têtes de protection, les mêmes pour toute réponse ; « page » : le HTML servi, dont le script est autorisé."""
+        self.send_header("X-Content-Type-Options", "nosniff")
+        # Le code d'appairage peut être dans l'adresse (QR code) : il ne doit pas fuir vers un autre site.
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", regle_de_contenu(page))
+        # Doublon de « frame-ancestors » pour les vieux navigateurs : une page tierce pourrait faire appuyer sur nos touches à l'insu de l'utilisateur.
+        self.send_header("X-Frame-Options", "DENY")
+
     def _repondre(self, statut: HTTPStatus, corps: bytes = b"", nature: str = "application/json; charset=utf-8", en_cache: bool = False,
                   entetes: dict | None = None) -> None:
         self.send_response(statut)
@@ -181,9 +211,7 @@ class _Requete(BaseHTTPRequestHandler):
         self.send_header("Content-Type", nature)
         self.send_header("Content-Length", str(len(corps)))
         self.send_header("Cache-Control", "public, max-age=86400" if en_cache else "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        # Le code d'appairage peut être dans l'adresse (QR code) : il ne doit pas fuir vers un autre site.
-        self.send_header("Referrer-Policy", "no-referrer")
+        self._entetes_de_garde(corps if nature.startswith("text/html") else b"")
         self.end_headers()
         self.wfile.write(corps)
 
@@ -247,7 +275,8 @@ class _Requete(BaseHTTPRequestHandler):
             self._repondre(HTTPStatus.NOT_FOUND)
             return
         try:
-            taille = Path(chemin).stat().st_size
+            # La taille du fichier ouvert, pas celle du chemin : il a pu être remplacé entre les deux.
+            taille = os.fstat(fichier.fileno()).st_size
             plage = self._plage(taille)
             if plage is None or taille == 0:
                 self._repondre(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE, entetes={"Content-Range": f"bytes */{taille}"})
@@ -261,7 +290,7 @@ class _Requete(BaseHTTPRequestHandler):
             if partiel:
                 self.send_header("Content-Range", f"bytes {premier}-{dernier}/{taille}")
             self.send_header("Cache-Control", "private, max-age=86400" if en_cache else "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
+            self._entetes_de_garde()
             self.end_headers()
             self.connection.settimeout(DELAI_ENVOI_S)
             fichier.seek(premier)
@@ -372,6 +401,33 @@ class _Serveur(ThreadingHTTPServer):
 
     allow_reuse_address = sys.platform != "win32"
     daemon_threads = True
+    connexions_max = CONNEXIONS_MAX
+
+    def __init__(self, *arguments, **options) -> None:
+        self._places = threading.BoundedSemaphore(self.connexions_max)
+        super().__init__(*arguments, **options)
+
+    def process_request(self, request, client_address) -> None:
+        """Fil d'écoute : un fil par connexion, jusqu'au plafond ; au-delà, refus immédiat (le navigateur réessaiera)."""
+        if not self._places.acquire(blocking=False):
+            try:
+                request.sendall(REFUS_COMPLET)
+            except OSError:
+                pass                # le client est déjà parti : il n'y a plus personne à prévenir
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            # Le fil n'a pas pu démarrer : c'est lui qui aurait rendu la place.
+            self._places.release()
+            raise
+
+    def process_request_thread(self, request, client_address) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._places.release()
 
 
 class Telecommande(QObject):
@@ -470,7 +526,10 @@ class Telecommande(QObject):
         """
         if not self._hote_impose:
             return entete == self._adresse.removeprefix("http://")
-        nom = entete.rsplit(":", 1)[0].strip("[]") if entete.count(":") != 0 else entete
+        lu = HOTE.fullmatch(entete)
+        if lu is None:
+            return False
+        nom = lu["ipv6"] or lu["nom"]
         if nom in HOTES_LOCAUX:
             return True
         try:

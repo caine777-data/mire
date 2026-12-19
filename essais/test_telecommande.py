@@ -6,6 +6,7 @@ Le serveur écoute sur l'adresse du poste sur le réseau local : sans réseau, l
 """
 
 import json
+import socket
 import sys
 import tempfile
 import threading
@@ -17,7 +18,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "appli"))
 from PySide6.QtCore import QCoreApplication  # noqa: E402
 
-from mire.telecommande import DELAI_SOCKET_S, ESSAIS_MAX, TAILLE_MAX_REQUETE, VERROU_PREMIER_DELAI_S, Telecommande, _Requete  # noqa: E402
+from mire.telecommande import (  # noqa: E402
+    DELAI_SOCKET_S,
+    ESSAIS_MAX,
+    TAILLE_MAX_REQUETE,
+    VERROU_PREMIER_DELAI_S,
+    Telecommande,
+    _Requete,
+    _Serveur,
+    regle_de_contenu,
+)
 
 DOSSIER_APPLI = Path(__file__).parent.parent / "appli" / "mire"
 RESULTATS: list[bool] = []
@@ -64,6 +74,48 @@ def demander(adresse: str, chemin: str, corps: dict | bytes | None = None, jeton
         return CONNEXION_COUPEE, b""
 
 
+def entetes(adresse: str, chemin: str) -> dict:
+    """Les en-têtes d'une réponse, quel que soit son statut."""
+    try:
+        with urllib.request.urlopen(adresse + chemin, timeout=5) as reponse:
+            return reponse.headers
+    except urllib.error.HTTPError as erreur:
+        return erreur.headers
+
+
+def essayer_le_plafond() -> None:
+    """Au-delà du plafond de connexions : refus immédiat ; une place rendue resert aussitôt."""
+    class _PetitServeur(_Serveur):
+        connexions_max = 2
+
+    serveur = _PetitServeur(("127.0.0.1", 0), _Requete)
+    serveur.telecommande = type("Accueillante", (), {"hote_permis": lambda _soi, _entete: True})()
+    serveur.dossier = DOSSIER_APPLI
+    threading.Thread(target=serveur.serve_forever, daemon=True).start()
+    adresse = f"http://127.0.0.1:{serveur.server_port}"
+    # Deux clients qui ouvrent une connexion et se taisent : ils tiennent les deux places.
+    muets = [socket.create_connection(serveur.server_address) for _ in range(2)]
+    time.sleep(0.3)
+    controler("serveur complet : refus tout de suite", demander(adresse, "/")[0] in (503, CONNEXION_COUPEE), True)
+    for muet in muets:
+        muet.close()
+    time.sleep(0.3)
+    controler("les places rendues resservent, plusieurs fois", [demander(adresse, "/")[0] for _ in range(5)], [200] * 5)
+    serveur.shutdown()
+    serveur.server_close()
+
+
+def essayer_les_hotes(dossier: Path) -> None:
+    """En mode serveur : toute adresse en chiffres, IPv6 comprise, avec ou sans port ; jamais un nom."""
+    reglages = ReglagesFactices()
+    reglages.valeurs["telecommande"] = "non"
+    serveur = Telecommande(dossier, DOSSIER_APPLI, reglages, hote="0.0.0.0")
+    permis = ("192.168.1.5", "192.168.1.5:8765", "[2001:db8::1]", "[2001:db8::1]:8765", "[::1]:8765", "localhost", "localhost:8765")
+    refuses = ("", "attaquant.example", "attaquant.example:8765", "[attaquant.example]", "[::1].attaquant.example", "[::1", "192.168.1.5:80:80", "192.168.1.5:abc")
+    controler("adresses acceptées en mode serveur", [h for h in permis if not serveur.hote_permis(h)], [])
+    controler("noms et écritures bancales refusés", [h for h in refuses if serveur.hote_permis(h)], [])
+
+
 def main() -> int:
     appli = QCoreApplication(sys.argv)
     with tempfile.TemporaryDirectory() as dossier:
@@ -85,6 +137,14 @@ def main() -> int:
         controler("commande refusée sans jeton", demander(adresse, "/api/commande", {"action": "haut"})[0], 401)
         controler("commande refusée avec un faux jeton", demander(adresse, "/api/commande", {"action": "haut"}, "faux")[0], 401)
         controler("la socket a un délai de lecture", _Requete.timeout, DELAI_SOCKET_S)
+        controler("toute réponse refuse d'être encadrée et n'accepte rien d'ailleurs",
+                  [(e["X-Frame-Options"], "frame-ancestors 'none'" in e["Content-Security-Policy"]) for e in map(lambda c: entetes(adresse, c), ("/", "/api/etat", "/inconnu"))],
+                  [("DENY", True)] * 3)
+        regle = entetes(adresse, "/")["Content-Security-Policy"]
+        script = regle.split("script-src", 1)[1].split(";")[0]
+        controler("seul le script de la page est autorisé, par son empreinte", ("sha256-" in script, "unsafe-inline" in script), (True, False))
+        controler("l'empreinte ne dépend pas des fins de ligne du fichier",
+                  regle_de_contenu(b"<script>\r\na()\r\n</script>"), regle_de_contenu(b"<script>\na()\n</script>"))
         telecommande._appareils = ["empreinte"]
         telecommande._ecrire_appareils()
         controler("appareils écrits d'un bloc, sans fichier provisoire oublié",
@@ -161,6 +221,8 @@ def main() -> int:
             appli.processEvents()
         controler("une liste demandée est rendue", (reponses[0][0], json.loads(reponses[0][1])), (200, {"resultats": ["BRUME"]}))
 
+        essayer_les_hotes(Path(dossier))
+        essayer_le_plafond()
         telecommande.oublierAppareils()
         controler("un téléphone oublié n'est plus reconnu", demander(adresse, "/api/etat", jeton=jeton)[0], 401)
         telecommande.activer(False)
