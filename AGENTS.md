@@ -2222,6 +2222,7 @@ Limites :
   perdre les autres ; une playlist déjà verrouillée ici par une date folle se laisse reprendre ou supprimer (`_date_locale`).
 - **0.75.7, C5** : `fichiers.remplacer_texte` (fichier voisin puis remplacement) pour l'état du blocage et les réglages restaurés ; réglages abîmés d'une sauvegarde refusés, ceux du
   poste gardés, le message le dit ; un `reglages.json` mal encodé n'empêche plus Mire de s'ouvrir ; export `.m3u8` « Rock_Pop (2) » ; une même recherche réseau à la fois.
+- **0.75.10, C4 (seconde partie)** : `maj.py` et `synchro.py` écrivent leurs échecs au journal (`logging`), plus par `print` sur la sortie d'erreur.
 - **Pièges** : un déclencheur fait tenir à SQLite un journal temporaire par ordre d'écriture, sur disque par défaut (10 000 morceaux ajoutés : 50 → 480 ms), d'où
   `PRAGMA temp_store = MEMORY`. `medias_album_norm` attirait la lecture complète des morceaux : `+genre = 'audio'` l'en écarte.
 - **Vérifié** : réponses de 28 gestes identiques à celles de la 0.75.1 ; plans des 352 requêtes relevées, avec et sans les index : seules les trois visées changent (plus une requête du script de mesure), ni

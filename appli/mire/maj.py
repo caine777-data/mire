@@ -22,6 +22,7 @@ automatique.
 
 import hashlib
 import json
+import logging
 import os
 import re
 import subprocess
@@ -36,6 +37,8 @@ from PySide6.QtGui import QDesktopServices
 
 from mire.fichiers import remplacer_texte
 from mire.reseau_tls import contexte_tls
+
+journal = logging.getLogger(__name__)
 
 DEPOT_PUBLIC = "caine777-data/mire-releases"
 ADRESSE_VERSION = f"https://raw.githubusercontent.com/{DEPOT_PUBLIC}/main/version.json"
@@ -91,7 +94,7 @@ def telecharger_json(adresse: str, delai: float = DELAI_S) -> dict | None:
         with urllib.request.urlopen(requete, timeout=delai, context=contexte_tls()) as reponse:
             donnees = json.loads(reponse.read().decode("utf-8", "replace"))
     except (urllib.error.URLError, OSError, ValueError) as erreur:
-        print(f"Vérification impossible ({adresse.rsplit('/', 1)[-1]}) : {erreur}", file=sys.stderr)
+        journal.warning("Vérification impossible (%s) : %s", adresse.rsplit("/", 1)[-1], erreur)
         return None
     return donnees if isinstance(donnees, dict) else None
 
@@ -183,7 +186,7 @@ def telecharger_installeur(adresse: str, empreinte: str, destination: Path, avan
         provisoire.replace(destination)
     except (urllib.error.URLError, OSError, ValueError) as erreur:
         provisoire.unlink(missing_ok=True)
-        print(f"Téléchargement de la mise à jour impossible : {erreur}", file=sys.stderr)
+        journal.warning("Téléchargement de la mise à jour impossible : %s", erreur)
         raise ErreurInstallation("Le téléchargement n'a pas abouti. Vérifiez la connexion, puis réessayez.") from erreur
     except ErreurInstallation:
         provisoire.unlink(missing_ok=True)
@@ -275,7 +278,7 @@ class Veille(QObject):
             try:
                 remplacer_texte(self._fichier, json.dumps({"bloque": bloque}))
             except OSError as erreur:
-                print(f"État du blocage non retenu sur le poste : {erreur}", file=sys.stderr)
+                journal.warning("État du blocage non retenu sur le poste : %s", erreur)
         if infos is not None and self._annonce:     # sans réponse, une mise à jour déjà annoncée reste annoncée
             self._mise_a_jour = etat_mise_a_jour(self._version, infos) or {}
         self.change.emit()
@@ -338,7 +341,7 @@ class Veille(QObject):
         try:
             lancer_installeur(resultat)
         except OSError as erreur:
-            print(f"L'installeur n'a pas démarré : {erreur}", file=sys.stderr)
+            journal.warning("L'installeur n'a pas démarré : %s", erreur)
             self._etat_installation, self._erreur_installation = ETAT_ERREUR, "L'installeur n'a pas pu démarrer. Utilisez la page de téléchargement."
             self.installationChange.emit()
             return

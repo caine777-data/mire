@@ -14,10 +14,10 @@ source dans le même rayon.
 """
 
 import json
+import logging
 import os
 import socket
 import sqlite3
-import sys
 import threading
 import time
 import unicodedata
@@ -27,6 +27,8 @@ from pathlib import Path
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 
 from mire import etiquettes, profils, vus
+
+journal = logging.getLogger(__name__)
 
 FORMAT = 1                       # change si le contenu du fichier change de sens : un autre format est ignoré
 PREFIXE_FICHIER = "mire-"
@@ -174,10 +176,10 @@ def integrer(base: sqlite3.Connection, etat: dict) -> int:
         base.commit()
     except (sqlite3.Error, ValueError, KeyError, TypeError, AttributeError) as erreur:
         base.rollback()
-        print(f"Synchronisation : état du poste « {_nom_du_poste(etat)} » non repris, annulé ({erreur!r}).", file=sys.stderr)
+        journal.warning("Synchronisation : état du poste « %s » non repris, annulé (%r).", _nom_du_poste(etat), erreur)
         return 0
     if ignorees:
-        print(f"Synchronisation : {ignorees} entrée(s) mal formée(s) ignorée(s) dans l'état du poste « {_nom_du_poste(etat)} ».", file=sys.stderr)
+        journal.warning("Synchronisation : %d entrée(s) mal formée(s) ignorée(s) dans l'état du poste « %s ».", ignorees, _nom_du_poste(etat))
     return changements
 
 
@@ -303,7 +305,7 @@ def lire_etats(dossier: Path, poste: str) -> list[dict]:
         try:
             etat = json.loads(fichier.read_text(encoding="utf-8"))
         except (OSError, ValueError) as erreur:
-            print(f"Synchronisation : {fichier.name} illisible ({erreur}).", file=sys.stderr)
+            journal.warning("Synchronisation : %s illisible (%s).", fichier.name, erreur)
             continue
         if isinstance(etat, dict) and etat.get("format") == FORMAT:
             etats.append(etat)
@@ -424,7 +426,7 @@ class Synchro(QObject):
             try:
                 ecrire_etat(dossier, self._poste, etat)
             except OSError as erreur:
-                print(f"Synchronisation : état final non déposé ({erreur}).", file=sys.stderr)
+                journal.warning("Synchronisation : état final non déposé (%s).", erreur)
 
         fil = threading.Thread(target=deposer, daemon=True)
         fil.start()
