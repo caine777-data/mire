@@ -15,6 +15,7 @@ Rectangle {
     readonly property bool enCours: !finie
 
     // Le dessin du logo : mêmes couleurs et hauteurs que l'icône (essais/fabriquer_icone.py), sur une grille de 120.
+    // Ce ne sont pas les encres de Jetons.rayons, très proches : l'ouverture dessine l'icône, elle doit lui rester égale.
     readonly property var barres: [["#c9c9c1", 96], ["#e6d21a", 72], ["#1fb8cd", 52], ["#2fb344", 36], ["#d43fc0", 52], ["#e8452c", 72], ["#3a55e0", 96]]
     readonly property real grille: 120
     readonly property real petitCote: Math.min(width, height)
@@ -73,7 +74,7 @@ Rectangle {
     Rectangle {
         id: ecran
         anchors.fill: parent
-        color: "#141414"
+        color: Jetons.surface
         property real ouvert: ouverture.animee ? 0 : 1
         transform: Scale { origin.y: ecran.height / 2; yScale: ecran.ouvert }
         SequentialAnimation {
@@ -95,7 +96,7 @@ Rectangle {
                 radius: 0.217 * width
                 color: "#0b0b0b"
                 border.width: 1
-                border.color: "#2e2e2e"
+                border.color: Jetons.trait
                 readonly property real pas: width / ouverture.grille     // une case de la grille du logo
 
                 Repeater {
@@ -126,7 +127,7 @@ Rectangle {
                 id: nom
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "Mire"
-                color: "#d9d9d2"
+                color: Jetons.texte
                 font.family: Jetons.policeTitre
                 // « taille » à part : l'interlettrage en dépend sans boucle de liaison (comme dans Titre.qml).
                 readonly property real taille: 0.09 * ouverture.petitCote
@@ -170,7 +171,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width
         height: Math.max(2, 0.0045 * ouverture.petitCote)
-        color: "#f6f6f0"
+        color: Jetons.crete
         opacity: 0
         property real etendue: 0.006
         transform: Scale { origin.x: trait.width / 2; xScale: trait.etendue }
