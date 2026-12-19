@@ -15,10 +15,11 @@ retient un (`retenir`) ou renonce à toute fiche (`refuser`).
 
 Une série reçoit une seule fiche, répétée sur ses épisodes ; chaque épisode garde sa propre image.
 
-Un film reçoit aussi le nom de son réalisateur (une demande de plus), dont vit la chaîne Cycle.
+Un film reçoit aussi son réalisateur, dont vit la chaîne Cycle, et sa saga : une seule demande de plus pour les deux.
 """
 
 import difflib
+import http.client
 import json
 import os
 import queue
@@ -42,6 +43,7 @@ ADRESSE_API = "https://api.themoviedb.org/3"
 ADRESSE_IMAGES = "https://image.tmdb.org/t/p/w500"     # taille donnée en exemple par la documentation
 LANGUE = "fr-FR"
 DELAI_S = 10
+IMAGE_MAX_OCTETS = 10 * 1024 * 1024      # une jaquette « w500 » pèse environ 100 Ko : au-delà, ce n'en est pas une
 VARIABLE_CLE = "MIRE_CLE_TMDB"
 FICHIER_CLE = "cle_tmdb.txt"            # à côté de ce module, hors dépôt ; posé par le build à partir d'un secret
 # Clé saisie par l'utilisateur quand TMDB refuse celle de Mire (décision de Cédric, 2026-12-18) : dans le dossier de
@@ -184,17 +186,26 @@ def demander(chemin: str, parametres: dict, cle: str) -> dict:
         if erreur.code in CODES_CLE_REFUSEE:
             raise ErreurCleRefusee(f"HTTP {erreur.code}") from erreur
         raise ErreurReseau(f"HTTP {erreur.code}") from erreur
-    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as erreur:
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ValueError, OSError) as erreur:
         raise ErreurReseau(str(erreur)) from erreur
 
 
 def telecharger_image(chemin_image: str, destination: Path) -> bool:
     """Enregistre une jaquette. Renvoie False si elle n'a pas pu être lue : la fiche reste sans image."""
+    # Un nom par fil : « Ce n'est pas le bon film » télécharge parfois la même jaquette que le fil de fond.
+    provisoire = destination.with_suffix(f".{threading.get_ident()}.tmp")
     try:
         with urllib.request.urlopen(ADRESSE_IMAGES + chemin_image, timeout=DELAI_S, context=contexte_tls()) as reponse:
-            destination.write_bytes(reponse.read())
+            image = reponse.read(IMAGE_MAX_OCTETS + 1)
+            annonce = reponse.headers.get("Content-Length") or ""
+        # Lue par « read(n) », une réponse coupée en route ne lève rien : seule la taille annoncée la trahit.
+        if not image or len(image) > IMAGE_MAX_OCTETS or (annonce.isdigit() and int(annonce) != len(image)):
+            return False
+        provisoire.write_bytes(image)
+        os.replace(provisoire, destination)     # d'un bloc : une coupure ne laisse pas une jaquette à moitié écrite
         return True
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError):
+        provisoire.unlink(missing_ok=True)
         return False
 
 
@@ -266,8 +277,11 @@ def _chercher_raccourci(titre: str, annee: int, est_une_serie: bool, cle: str, a
 
 
 def details(identifiant: int, est_une_serie: bool, cle: str, appel=demander) -> dict:
-    """La fiche d'un film ou d'une série dont on connaît l'identifiant TMDB."""
-    return appel(f"/{'tv' if est_une_serie else 'movie'}/{identifiant}", {"language": LANGUE}, cle)
+    """La fiche d'un film ou d'une série dont on connaît l'identifiant TMDB. Celle d'un film porte aussi son équipe."""
+    if est_une_serie:
+        return appel(f"/tv/{identifiant}", {"language": LANGUE}, cle)
+    # « append_to_response » joint l'équipe à la même réponse : un appel au lieu de deux par film.
+    return appel(f"/movie/{identifiant}", {"language": LANGUE, "append_to_response": "credits"}, cle)
 
 
 def saga_de(film: dict) -> dict:
@@ -289,10 +303,15 @@ def saga_de(film: dict) -> dict:
     return {"saga_id": saga_id, "saga": nom if isinstance(nom, str) else "", "sortie": sortie if isinstance(sortie, str) else ""}
 
 
-def realisateur_de(identifiant: int, cle: str, appel=demander) -> str:
-    """Le ou les réalisateurs d'un film, séparés par « , » ("" si TMDB n'en donne pas)."""
-    equipe = appel(f"/movie/{identifiant}/credits", {"language": LANGUE}, cle).get("crew", [])
+def realisateurs_dans(credits: dict) -> str:
+    """Le ou les réalisateurs lus dans l'équipe d'un film, séparés par « , » ("" s'il n'y en a pas)."""
+    equipe = credits.get("crew") or []
     return ", ".join(dict.fromkeys(p["name"] for p in equipe if p.get("job") == METIER_REALISATEUR and p.get("name")))
+
+
+def realisateur_de(identifiant: int, cle: str, appel=demander) -> str:
+    """Les réalisateurs d'un film dont on n'a besoin de rien d'autre."""
+    return realisateurs_dans(appel(f"/movie/{identifiant}/credits", {"language": LANGUE}, cle))
 
 
 def _message_d_echec(erreur: ErreurReseau) -> str:
@@ -322,6 +341,9 @@ class Fiches(QObject):
         self._dossier_affiches.mkdir(parents=True, exist_ok=True)
         self._file: queue.Queue[tuple[str, str, int, bool, int]] = queue.Queue()
         self._en_file: set[str] = set()
+        # La file et ce compte changent ensemble : sans verrou, une relance tombée pendant que le fil de fond vide
+        # la file après une panne laissait des demandes en attente et un compte à zéro.
+        self._verrou_file = threading.Lock()
         self._genres: dict[bool, dict[int, str]] = {}      # noms des genres, films (False) et séries (True)
         self._message = ""
         self._detail_echec = ""
@@ -408,28 +430,44 @@ class Fiches(QObject):
         self._cle_refusee = False           # « Relancer » réessaie : si la clé est toujours refusée, TMDB le redira
         if self.disponible:
             limite = time.time() - RAFRAICHIR_APRES_S
-            for demande in self._bibliotheque.sans_fiche(limite):
-                if demande[0] not in self._en_file:
-                    self._en_file.add(demande[0])
-                    self._file.put(demande)
-            # Après les fiches : les réalisateurs des films rangés avant que Mire ne les garde.
-            for chemin, identifiant in self._bibliotheque.sans_realisateur():
-                cible = PREFIXE_REALISATEUR + chemin
-                if cible not in self._en_file and chemin not in self._en_file:
-                    self._en_file.add(cible)
-                    self._file.put((cible, "", 0, False, identifiant))
-            # Et leur saga : un appel par film, une seule fois.
-            for chemin, identifiant in self._bibliotheque.sans_saga():
-                cible = PREFIXE_COLLECTION + chemin
-                if cible not in self._en_file and chemin not in self._en_file:
-                    self._en_file.add(cible)
-                    self._file.put((cible, "", 0, False, identifiant))
+            demandes = self._bibliotheque.sans_fiche(limite)
+            # Après les fiches, les films rangés avant que Mire ne garde leur saga ou leur réalisateur : un appel chacun.
+            # La demande de saga rapporte aussi le réalisateur : un film à qui il manque les deux n'est demandé qu'une fois.
+            sans_saga = self._bibliotheque.sans_saga()
+            avec_saga = {chemin for chemin, _identifiant in sans_saga}
+            complements = [(PREFIXE_REALISATEUR, chemin, identifiant) for chemin, identifiant in self._bibliotheque.sans_realisateur()
+                           if chemin not in avec_saga]
+            complements += [(PREFIXE_COLLECTION, chemin, identifiant) for chemin, identifiant in sans_saga]
+            with self._verrou_file:
+                for demande in demandes:
+                    self._mettre_en_file(demande)
+                for prefixe, chemin, identifiant in complements:
+                    if chemin not in self._en_file:
+                        self._mettre_en_file((prefixe + chemin, "", 0, False, identifiant))
         self.avance.emit()
+
+    def _mettre_en_file(self, demande: tuple[str, str, int, bool, int]) -> None:
+        """Ajoute une demande, sauf si elle attend déjà. À appeler en tenant _verrou_file."""
+        if demande[0] not in self._en_file:
+            self._en_file.add(demande[0])
+            self._file.put(demande)
+
+    def _sortir_de_la_file(self, cible: str) -> None:
+        with self._verrou_file:
+            self._en_file.discard(cible)
+
+    def _vider_la_file(self) -> None:
+        with self._verrou_file:
+            while True:
+                try:
+                    self._file.get_nowait()
+                except queue.Empty:
+                    break
+            self._en_file.clear()
 
     @Slot(str, bool)
     def _noter_echec(self, detail: str, cle_refusee: bool) -> None:
         """TMDB injoignable ou clé refusée : la file a été vidée par le fil de fond, on le dit et on attend une relance."""
-        self._en_file.clear()
         self._detail_echec = detail         # gardé pour les essais et le débogage ; l'utilisateur lit le message
         self._cle_refusee = cle_refusee
         if not cle_refusee:
@@ -460,9 +498,10 @@ class Fiches(QObject):
             annee = (resultat.get("first_air_date") or "")[:4]
             fiche["annee"] = int(annee) if annee.isdigit() else 0
         else:
-            fiche["realisateur"] = realisateur_de(resultat["id"], self._cle)
-            # La saga n'est donnée que par la fiche complète : un résultat de recherche ne la porte pas.
-            fiche.update(saga_de(resultat if "belongs_to_collection" in resultat else details(resultat["id"], False, self._cle)))
+            # Saga et réalisateur ne sont donnés que par la fiche complète : un résultat de recherche ne les porte pas.
+            complete = resultat if "credits" in resultat else details(resultat["id"], False, self._cle)
+            fiche["realisateur"] = self._realisateur_lu(complete, resultat["id"])
+            fiche.update(saga_de(complete))
             # Le titre de la fiche remplace à l'affichage celui tiré du nom du fichier (casse, accents, ponctuation).
             fiche["titre"] = resultat.get("title") or ""
         image = resultat.get("poster_path")
@@ -473,19 +512,26 @@ class Fiches(QObject):
                 fiche["affiche"] = str(destination)
         return fiche
 
+    def _realisateur_lu(self, complete: dict, identifiant: int) -> str:
+        """Le réalisateur joint à la fiche complète ; redemandé à part si TMDB ne l'y a pas joint."""
+        credits = complete.get("credits")
+        return realisateurs_dans(credits) if isinstance(credits, dict) else realisateur_de(identifiant, self._cle)
+
     def _travailler(self) -> None:
         """Fil de fond : une recherche après l'autre. Au premier échec du réseau, il abandonne la file et attend une relance."""
         while True:
             cible, titre, annee, est_une_serie, identifiant = self._file.get()
             if not self.disponible:
-                self._en_file.discard(cible)
+                self._sortir_de_la_file(cible)
                 continue
             try:
                 if cible.startswith(PREFIXE_REALISATEUR):
                     self._realisateur_trouve.emit(cible[len(PREFIXE_REALISATEUR):], realisateur_de(identifiant, self._cle))
                     continue
                 if cible.startswith(PREFIXE_COLLECTION):
-                    self._saga_trouvee.emit(cible[len(PREFIXE_COLLECTION):], saga_de(details(identifiant, False, self._cle)))
+                    chemin, complete = cible[len(PREFIXE_COLLECTION):], details(identifiant, False, self._cle)
+                    self._realisateur_trouve.emit(chemin, self._realisateur_lu(complete, identifiant))
+                    self._saga_trouvee.emit(chemin, saga_de(complete))
                     continue
                 if identifiant:
                     # Fiche choisie à la main : on la redemande telle quelle, sans refaire de recherche.
@@ -496,16 +542,12 @@ class Fiches(QObject):
                 self._trouvee.emit(cible, fiche)
             except ErreurReseau as erreur:
                 # Inutile d'essayer les suivantes sans réseau : on vide la file, rien n'est marqué, tout se redemandera.
-                while True:
-                    try:
-                        self._file.get_nowait()
-                    except queue.Empty:
-                        break
+                self._vider_la_file()
                 self._echec.emit(str(erreur), isinstance(erreur, ErreurCleRefusee))
 
     @Slot(str, dict)
     def _ranger(self, cible: str, fiche: dict) -> None:
-        self._en_file.discard(cible)
+        self._sortir_de_la_file(cible)
         self._bibliotheque.noter_fiche(cible, fiche)
         # « change » fait relire aux pages le compte des titres sans fiche (30 ms à 90 000 titres) : regroupé en rafale.
         self._annonce.demander()
@@ -513,13 +555,13 @@ class Fiches(QObject):
 
     @Slot(str, str)
     def _ranger_realisateur(self, chemin: str, realisateur: str) -> None:
-        self._en_file.discard(PREFIXE_REALISATEUR + chemin)
+        self._sortir_de_la_file(PREFIXE_REALISATEUR + chemin)
         self._bibliotheque.noter_realisateur(chemin, realisateur)
         self.avance.emit()
 
     @Slot(str, dict)
     def _ranger_saga(self, chemin: str, saga: dict) -> None:
-        self._en_file.discard(PREFIXE_COLLECTION + chemin)
+        self._sortir_de_la_file(PREFIXE_COLLECTION + chemin)
         self._bibliotheque.noter_saga(chemin, saga)
         self.avance.emit()
 

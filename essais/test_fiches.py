@@ -10,6 +10,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -165,8 +166,17 @@ def main() -> int:
     os.environ[fiches.VARIABLE_CLE] = "cle-d-essai"
     biblio.base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, serie, affiche, vignette) VALUES ('f/Neuf.mkv', 'Neuf', '', 'Films', 'video', 0, '', 0, '')")
     fiches.ADRESSE_API = ADRESSE_MUETTE
+    # Le compte retombe dès que le fil de fond constate la panne : on le retient le temps de lire le compte.
+    feu = threading.Event()
+    chercher_vraiment = fiches.chercher
+
+    def chercher_au_feu_vert(*arguments, **options):
+        feu.wait(ATTENTE_MAX_S)
+        return chercher_vraiment(*arguments, **options)
+    fiches.chercher = chercher_au_feu_vert
     service = fiches.Fiches(biblio, Reglages(donnees / "reglages.json", lambda chemin: "Films"), donnees)
     controler("au lancement, la fiche manquante est comptée", service.restant() == 1)
+    feu.set()
     attendre(lambda: service.etat() != "")
     controler("sans réseau : un message clair, plus rien en attente", service.etat() == fiches.MESSAGE_ARRET and service.restant() == 0)
     controler("sans réseau : le film n'est pas marqué introuvable", ligne("f/Neuf.mkv")["fiche_etat"] == fiches.A_CHERCHER)
@@ -179,7 +189,6 @@ def main() -> int:
     print("Clé refusée par TMDB, clé de l'utilisateur")
     # Un vrai serveur local qui répond 401 : demander doit le dire « clé refusée », pas « pas de réseau ».
     import http.server
-    import threading
 
     class Refus(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
@@ -209,6 +218,7 @@ def main() -> int:
     controler("serveur muet : pas de réseau, pas « clé refusée »", muet is not None and not isinstance(muet, fiches.ErreurCleRefusee))
 
     def refuser_la_cle(*arguments, **options):
+        feu.wait(ATTENTE_MAX_S)
         raise fiches.ErreurCleRefusee("HTTP 401")
     fiches.chercher = refuser_la_cle
     biblio.base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, serie, affiche, vignette) VALUES ('f/Autre.mkv', 'Autre', '', 'Films', 'video', 0, '', 0, '')")
@@ -217,9 +227,11 @@ def main() -> int:
     controler("clé refusée : message à part, signalé comme tel", service.etat() == fiches.MESSAGE_CLE_REFUSEE and service.cleRefusee())
     del os.environ[fiches.VARIABLE_CLE]         # la variable passe avant la clé saisie : on la retire pour la suite
     controler("une clé mal formée n'est pas gardée", service.poserClePerso("pas une clé") == fiches.MESSAGE_FORME_CLE and not service.aUneClePerso())
+    feu.clear()
     cle_perso = "eyJhbGciOiJIUzI1NiJ9.essai-de-cle-saisie.signature_42"
     controler("une clé bien formée est gardée, recherche relancée", service.poserClePerso(f"  {cle_perso}\n") == "" and service.aUneClePerso()
               and not service.cleRefusee() and service.restant() == 1)
+    feu.set()
     controler("elle est employée", fiches.lire_cle(donnees) == cle_perso and service._cle == cle_perso)
     controler("elle n'est pas dans les réglages", cle_perso not in (donnees / "reglages.json").read_text(encoding="utf-8")
               if (donnees / "reglages.json").exists() else True)
