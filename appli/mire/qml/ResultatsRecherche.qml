@@ -61,7 +61,7 @@ Flickable {
             Column {
                 id: rangee
                 required property var modelData
-                property alias liste: liste
+                property alias liste: rangeeDeCartes
                 readonly property string format: modelData.format
                 width: colonne.width
                 spacing: 0.7 * Jetons.u
@@ -72,7 +72,7 @@ Flickable {
                     Texte { text: rangee.modelData.detail; color: Jetons.texte2; anchors.baseline: parent.children[0].baseline }
                 }
                 ListView {
-                    id: liste
+                    id: rangeeDeCartes
                     Accessible.role: Accessible.List
                     Accessible.name: rangee.modelData.rayon
                     readonly property real largeurCarte: rangee.format === "paysage" ? 16 * Jetons.u : 10 * Jetons.u
@@ -92,18 +92,18 @@ Flickable {
                         rayon: modelData.rayon; genre: modelData.genre; avance: modelData.avance; vu: modelData.vu
                         vignette: modelData.vignette; duree: modelData.duree; serie: modelData.serie; repere: modelData.repere
                         paysage: rangee.format === "paysage"
-                        largeur: liste.largeurCarte
+                        largeur: rangeeDeCartes.largeurCarte
                         montrerEncre: false        // la rangée dit déjà le rayon
                         y: 0.6 * Jetons.u
-                        enFocus: ListView.isCurrentItem && liste.activeFocus
+                        enFocus: ListView.isCurrentItem && rangeeDeCartes.activeFocus
                         onOuvrir: resultats.ouvrir(chemin)
                         onMenu: if (!/^(album|station):/.test(chemin)) hote.ouvrirCartouche(chemin, carte)
                     }
                     Keys.onReturnPressed: if (currentItem) resultats.ouvrir(currentItem.chemin)
                     Keys.onLeftPressed: event => { if (Jetons.canape && currentIndex <= 0) hote.focusRail(); else event.accepted = false }
-                    Keys.onUpPressed: event => { if (Jetons.canape) resultats.voisine(liste, -1); else event.accepted = false }
-                    Keys.onDownPressed: event => { if (Jetons.canape) resultats.voisine(liste, 1); else event.accepted = false }
-                    FonduDroit { liste: liste }
+                    Keys.onUpPressed: event => { if (Jetons.canape) resultats.voisine(rangeeDeCartes, -1); else event.accepted = false }
+                    Keys.onDownPressed: event => { if (Jetons.canape) resultats.voisine(rangeeDeCartes, 1); else event.accepted = false }
+                    FonduDroit { liste: rangeeDeCartes }
                 }
             }
         }

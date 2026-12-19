@@ -49,6 +49,7 @@ Rectangle {
         spacing: 1.6 * Jetons.u
         Titre { text: "Raccourcis"; taille: 2.6 * Jetons.u }
         Grid {
+            id: deuxColonnes
             width: parent.width
             columns: 2
             columnSpacing: 3 * Jetons.u
@@ -58,7 +59,7 @@ Rectangle {
                 Column {
                     id: groupe
                     required property var modelData
-                    width: (parent.width - parent.columnSpacing) / 2
+                    width: (deuxColonnes.width - deuxColonnes.columnSpacing) / 2
                     spacing: 0.5 * Jetons.u
                     Titre { text: groupe.modelData.titre }
                     Rectangle { width: parent.width; height: 1; color: Jetons.trait }

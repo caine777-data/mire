@@ -310,7 +310,7 @@ Item {
                                     model: detail.visible ? mois.momentOuvert.clips : []
                                     // Un clip du moment : son heure de tournage. La lecture part de lui et va au bout du moment.
                                     Item {
-                                        id: clip
+                                        id: unClip
                                         required property var modelData
                                         required property int index
                                         width: frise.largeurClip
@@ -320,24 +320,24 @@ Item {
                                         Accessible.role: Accessible.Button
                                         Accessible.name: titreClip
                                         Accessible.onPressAction: lancer()
-                                        onActiveFocusChanged: if (activeFocus) frise.dernierFocus = clip
+                                        onActiveFocusChanged: if (activeFocus) frise.dernierFocus = unClip
                                         Keys.onReturnPressed: lancer()
                                         Keys.onEnterPressed: lancer()
                                         readonly property string titreClip: mois.momentOuvert ? mois.momentOuvert.jour + " " + mois.momentOuvert.annee + (modelData.heure ? ", " + modelData.heure : "") : ""
                                         Keys.onPressed: event => frise.toucheMenu(event, [modelData.chemin], titreClip)
-                                        Vignette { id: imageClip; width: parent.width; height: width * 9 / 16; source: clip.modelData.vignette }
+                                        Vignette { id: imageClip; width: parent.width; height: width * 9 / 16; source: unClip.modelData.vignette }
                                         // Hors de la vignette, qui rogne ce qui dépasse d'elle.
-                                        Item { anchors.fill: imageClip; Cadre { visible: clip.activeFocus } }
+                                        Item { anchors.fill: imageClip; Cadre { visible: unClip.activeFocus } }
                                         Column {
                                             id: legendeClip
                                             anchors { top: imageClip.bottom; topMargin: 0.4 * Jetons.u }
                                             width: parent.width
-                                            Texte { Accessible.ignored: true; width: parent.width; text: clip.modelData.heure || clip.modelData.titre; graisse: 600 }
-                                            Texte { Accessible.ignored: true; width: parent.width; color: Jetons.texte2; taille: frise.petit; text: Jetons.dureeDite(clip.modelData.duree) + (clip.modelData.etiquettes.length ? " · " + clip.modelData.etiquettes.join(", ") : "") }
+                                            Texte { Accessible.ignored: true; width: parent.width; text: unClip.modelData.heure || unClip.modelData.titre; graisse: 600 }
+                                            Texte { Accessible.ignored: true; width: parent.width; color: Jetons.texte2; taille: frise.petit; text: Jetons.dureeDite(unClip.modelData.duree) + (unClip.modelData.etiquettes.length ? " · " + unClip.modelData.etiquettes.join(", ") : "") }
                                         }
                                         HoverHandler { cursorShape: Qt.PointingHandCursor }
-                                        TapHandler { onTapped: clip.lancer() }
-                                        TapHandler { acceptedButtons: Qt.RightButton; onTapped: frise.etiqueter([clip.modelData.chemin], clip.titreClip) }
+                                        TapHandler { onTapped: unClip.lancer() }
+                                        TapHandler { acceptedButtons: Qt.RightButton; onTapped: frise.etiqueter([unClip.modelData.chemin], unClip.titreClip) }
                                     }
                                 }
                             }
