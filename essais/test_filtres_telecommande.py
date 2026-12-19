@@ -24,7 +24,7 @@ ICI = Path(__file__).parent
 FACTEUR_BASE = "0.01"       # environ 900 titres : assez pour des genres, des décennies et des stations
 DELAI_MAX_S = 150
 DEPART_MS = 5000            # l'appli s'ouvre, les rayons se remplissent
-PAS_MS = 900                # entre deux touches ; rejouer_touches lit le focus 400 ms après chacune
+PAS_MS = 450                # entre deux touches, au moins : rejouer_touches attend d'avoir lu le focus de la précédente
 CATEGORIE = "Concerts"
 CARTE, BOUTON_DOSSIER = "QQuickGridView", 'Bouton "Ajouter un dossier"'
 
@@ -114,8 +114,9 @@ def main() -> int:
         with base:
             base.execute("INSERT INTO categories (nom, encre) VALUES (?, 2)", (CATEGORIE,))
         base.close()
-        # Les rayons sont indépendants, chacun sur sa copie : joués ensemble, l'essai prend le temps du plus long.
-        with ThreadPoolExecutor(len(PARCOURS)) as groupe:
+        # Les rayons sont indépendants, chacun sur sa copie : joués ensemble, l'essai prend le temps du plus long. Pas plus
+        # de lancements que de cœurs : les touches partent à heures fixes, Mire doit avoir fini de s'ouvrir.
+        with ThreadPoolExecutor(min(len(PARCOURS), os.cpu_count() or 1)) as groupe:
             echecs = [e for liste in groupe.map(lambda rayon: jouer(rayon, modele, dossier), PARCOURS) for e in liste]
     for echec in echecs:
         print("ÉCHEC :", echec)

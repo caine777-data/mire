@@ -56,18 +56,23 @@ def lancer(donnees: Path, suite: tuple[str, ...], refusee: bool, en_ligne: bool 
 VERS_LE_CHAMP = ("touche:Right", "touche:Right", "touche:Down", "touche:Down")
 
 
-def cle_gardee_puis_rendue(donnees: Path) -> list[tuple[bool, str]]:
+def cle_gardee(donnees: Path) -> list[tuple[bool, str]]:
     sortie = lancer(donnees, VERS_LE_CHAMP + (f"texte:{CLE_FACTICE}", "touche:Return"), refusee=True)
     fichier = donnees / FICHIER_CLE
-    controles = [
+    return [
         (fichier.exists() and fichier.read_text(encoding="utf-8") == CLE_FACTICE,
-         "la clé tapée dans le champ est gardée dans le dossier de données"),
+         "la clé tapée dans le champ est gardée dans le dossier de données, telle quelle"),
         (CLE_FACTICE not in sortie, "la clé n'apparaît ni dans la sortie de Mire ni dans son journal"),
         ("ReferenceError" not in sortie and "TypeError" not in sortie, "aucune erreur QML"),
     ]
-    # Clé gardée, TMDB ne l'a pas (encore) refusée : la section propose d'y renoncer, Bas y mène depuis « Relancer ».
+
+
+def cle_rendue(donnees: Path) -> list[tuple[bool, str]]:
+    # Le fichier de départ est celui que cle_gardee contrôle à la lettre : les deux lancements peuvent aller ensemble.
+    # TMDB n'a pas (encore) refusé cette clé : la section propose d'y renoncer, Bas y mène depuis « Relancer ».
+    (donnees / FICHIER_CLE).write_text(CLE_FACTICE, encoding="utf-8")
     lancer(donnees, VERS_LE_CHAMP + ("touche:Return",), refusee=False)
-    return controles + [(not fichier.exists(), "« Revenir à la clé de Mire » efface la clé saisie")]
+    return [(not (donnees / FICHIER_CLE).exists(), "« Revenir à la clé de Mire » efface la clé saisie")]
 
 
 def texte_mal_forme(donnees: Path) -> list[tuple[bool, str]]:
@@ -89,8 +94,8 @@ def non_avec_cle_gardee(donnees: Path) -> list[tuple[bool, str]]:
 
 
 def main() -> int:
-    scenarios = (cle_gardee_puis_rendue, texte_mal_forme, non_sans_champ, non_avec_cle_gardee)
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as dossier, ThreadPoolExecutor(len(scenarios)) as groupe:
+    scenarios = (cle_gardee, cle_rendue, texte_mal_forme, non_sans_champ, non_avec_cle_gardee)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as dossier, ThreadPoolExecutor(min(len(scenarios), os.cpu_count() or 1)) as groupe:
         def jouer(scenario) -> list[tuple[bool, str]]:
             donnees = Path(dossier) / scenario.__name__       # chacun son dossier : ils se jouent ensemble
             donnees.mkdir()

@@ -10,6 +10,7 @@ Usage (Git Bash, libmpv dans le PATH, QT_QPA_PLATFORM=offscreen) :
   MIRE_GESTES="4000:touche:Return;5000:etat:titresAvantFin=1;6000:appel:finDeTitre;7000:touche:Return;8000:quitter:" \\
   python essais/rejouer_touches.py
 Chaque geste s'écrit « délai en ms:geste:valeur » ; gestes : touche, appel, etat, telecommande, voir, quitter.
+Le délai compte depuis le lancement, mais un geste n'est joué qu'une fois le focus du précédent écrit.
 """
 import os
 import runpy
@@ -26,7 +27,7 @@ sys.path.insert(0, str(APPLI))
 if not os.environ.get("MIRE_DONNEES"):
     sys.exit("MIRE_DONNEES est obligatoire : cet outil écrit dans la base qu'il ouvre.")
 
-from PySide6.QtCore import QMetaObject, Qt, QTimer  # noqa: E402
+from PySide6.QtCore import QElapsedTimer, QMetaObject, Qt, QTimer  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
 from mire import essais_gestes  # noqa: E402
@@ -55,7 +56,8 @@ def montrer(fenetre, quoi: str) -> None:
     print(f"[{quoi}] {etats}\n      focus : {' < '.join(chaine)}", flush=True)
 
 
-def jouer(fenetre, telecommande, geste: str, valeur: str) -> None:
+def jouer(fenetre, telecommande, geste: str, valeur: str, ensuite) -> None:
+    """Joue un geste, écrit où est le focus une fois l'interface reposée, puis appelle « ensuite »."""
     if geste == "touche":
         QTest.keyClick(fenetre, *essais_gestes.lire_touche(valeur))
     elif geste == "appel":
@@ -70,14 +72,28 @@ def jouer(fenetre, telecommande, geste: str, valeur: str) -> None:
         return
     elif geste != "voir":
         raise ValueError(f"geste inconnu : {geste}")
-    QTimer.singleShot(REPOS_MS, lambda: montrer(fenetre, f"{geste} {valeur}"))
+
+    def conclure() -> None:
+        montrer(fenetre, f"{geste} {valeur}")
+        ensuite()
+
+    QTimer.singleShot(REPOS_MS, conclure)
 
 
 def programmer(fenetre, description: str, telecommande=None) -> None:
     """Remplace essais_gestes.programmer_gestes, qui poste les touches à l'élément sans passer par les Shortcut."""
-    for morceau in filter(None, (m.strip() for m in description.split(";"))):
-        delai, geste, valeur = morceau.split(":", 2)
-        QTimer.singleShot(int(delai), lambda g=geste, v=valeur: jouer(fenetre, telecommande, g, v))
+    # L'un après l'autre, et non chacun à son heure : sur un poste chargé, une touche en retard était décrite après la
+    # suivante, et le focus lu n'était pas le sien.
+    attente = [morceau.split(":", 2) for morceau in (m.strip() for m in description.split(";")) if morceau]
+    depuis = QElapsedTimer()
+    depuis.start()
+
+    def suivant() -> None:
+        if attente:
+            delai, geste, valeur = attente.pop(0)
+            QTimer.singleShot(max(0, int(delai) - depuis.elapsed()), lambda: jouer(fenetre, telecommande, geste, valeur, suivant))
+
+    suivant()
 
 
 essais_gestes.programmer_gestes = programmer

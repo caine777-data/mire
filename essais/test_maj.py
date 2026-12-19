@@ -16,8 +16,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "appli"))
 
+from mire import maj  # noqa: E402
 from mire.maj import (ErreurInstallation, Veille, adresse_installeur, comparer_versions, etat_blocage, etat_mise_a_jour,  # noqa: E402
                       telecharger_installeur, telecharger_json, versions_annoncees)
+
+# Le délai de Mire (30 s) face à un serveur muet, raccourci ici : l'essai contrôle l'abandon, pas la patience.
+DELAI_ESSAI_S = 2
 
 PUBLIEE = {"version": "1.4.0", "notes": "Chaînes thématiques.", "version_minimale": "1.2.0", "obligatoire": True}
 
@@ -79,7 +83,8 @@ def main() -> int:
                 pass
             verifier(nom + " : rien ne reste sur le disque", sorted(p.name for p in cible.parent.iterdir()), [])
         serveur.shutdown()
-        verifier("serveur arrêté", telecharger_json(adresse + "/version.json", delai=2), None)
+        verifier("serveur arrêté", telecharger_json(adresse + "/version.json", delai=DELAI_ESSAI_S), None)
+        maj.DELAI_TELECHARGEMENT_S = DELAI_ESSAI_S
         try:
             telecharger_installeur(adresse + "/Setup.exe", bonne, cible)
             verifier("installeur, serveur arrêté", "accepté", "refusé")
