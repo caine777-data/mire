@@ -90,13 +90,18 @@ Item {
     property bool titreAAnnoncer: false
     property string cheminVu: ""        // dernier chemin pour lequel l'annonce a été armée (voir onCheminChanged)
 
-    MouseArea {
+    ClicOuDouble {
+        id: zoneImage
+        // Un titre ouvert pendant l'attente du clic (téléphone, enchaînement) ne doit pas recevoir la pause du précédent.
+        property string cheminClique: ""
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: habillage.montre ? Qt.ArrowCursor : Qt.BlankCursor
         onPositionChanged: habillage.montrer()
-        onClicked: { lecteur.basculerPause(); habillage.montrer() }
-        onDoubleClicked: hote.basculerPleinEcran()
+        onClicked: { cheminClique = lecteur.chemin; habillage.montrer() }
+        onClicSimple: if (lecteur.chemin === cheminClique) lecteur.basculerPause()
+        onClicAnnule: if (lecteur.chemin === cheminClique) lecteur.basculerPause()
+        onClicDouble: hote.basculerPleinEcran()
         onWheel: molette => { molette.accepted = true; hote.changerVolume(molette.angleDelta.y > 0 ? 1 : -1) }
     }
     RepereVolume {
