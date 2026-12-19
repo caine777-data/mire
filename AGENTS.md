@@ -2375,3 +2375,18 @@ Limites :
   simulée depuis son début : clips dans l'ordre jusqu'au dernier, sans alerte, puis retour sur la chaîne.
 - **NON vérifié** : vraies vidéos perso, vraie télécommande, accueil et téléphone à l'écran, changement de piste constaté sur un vrai épisode à deux pistes (déduit du code).
 - **Limites** : Formats courts, Jamais vus et « Ce jour-là » gardent de fines barres pour les vidéos courtes sur la page Chaînes. Pendant une séance, le bandeau dit la séance, pas le clip.
+
+## 0.78.1 à 0.78.3 (2026-12-19) : ménage du QML (audit expert, livraison 9, C7)
+
+- **0.78.1, `qmllint`** : identifiants qui masquaient une propriété ou un alias 14 → 0 avertissements, `parent.columnSpacing` 1 → 0 ; 1 712 avertissements en tout au lieu de 1 725, dont 1 644
+  « unqualified » (accès par le contexte, voulu dans Mire). Dans `PageRayon.qml` les identifiants sont `grilleTitres`, `boutonAjouter`, `boutonNonReconnus`, `filtresDuRayon`, `stationsEtAlbum` ;
+  **les alias publics n'ont pas changé** (`pageRayon.grille`, `boutonDossier`...).
+- **0.78.2, `Ouverture.qml`** : les quatre neutres égaux à ceux de `Jetons` y sont lus. Les sept encres restent celles de l'icône : elles diffèrent à peine de `Jetons.rayons`, mais
+  l'ouverture dessine l'icône. Les aligner changerait l'affichage : non fait, à décider par Cédric.
+- **0.78.3, `chaines.composer`** : dossier lu par découpe (`albums.dossier_de`) et morceaux triés album par album : 1,2 s → 0,6 s sur 92 000 titres, dont 80 000 morceaux ; la lecture de la base (1 s) n'a pas bougé.
+- **Essais** : `test_maj` 33 → 6 s (attente de 30 s d'un serveur muet ramenée à 2 s, l'abandon est toujours contrôlé) ; `test_vie_privee` 27 → 17 s (deux lancements en parallèle au lieu de l'un après l'autre).
+  `rejouer_touches.py` attend d'avoir lu le focus avant la touche suivante : sur un poste chargé, `test_filtres_telecommande` avait échoué une fois pour cela.
+- **Vérifié** : 60 essais conformes sur 60, dans le dossier et sur copie propre ; grilles de trois jours et playlists identiques à l'ancienne version, avec et sans sources, albums homonymes compris ;
+  sept écrans comparés avant et après : écart d'un niveau sur 255 au plus, le même qu'entre deux captures de l'ancienne version ; ouverture en logo fixe identique au pixel.
+- **NON vérifié** : ouverture animée image par image ; Mac et Linux (deux albums de même nom peuvent s'y ranger autrement qu'avant).
+- **Attend Cédric** : plan d'extraction de la navigation de `Principal.qml`, rien n'est déplacé.
