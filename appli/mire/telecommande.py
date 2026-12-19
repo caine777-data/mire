@@ -67,8 +67,12 @@ TOUCHES = {
 # Les autres sont rendues à l'interface, qui sait ce qui se joue (voir Principal.qml).
 AUTRES_ACTIONS = frozenset({"accueil", "lecture", "reculer", "avancer", "son_moins", "son_plus", "muet", "piste_son", "sous_titres", "generique",
                             "soiree", "fin_programmes",
-                            # Celles-ci portent une valeur : un numéro de chaîne, un titre, un rang dans la file « À suivre ».
-                            "chaine", "lire", "suite", "suite_monter", "suite_retirer"})
+                            # Celles-ci portent une valeur : un numéro de chaîne, un titre, un rang dans la file « À suivre »,
+                            # un instant du titre en cours (en secondes).
+                            "chaine", "lire", "suite", "suite_monter", "suite_retirer", "aller_a"})
+# Un instant en secondes, jamais négatif. Refusé ici, « nan » ou « 1e999 » n'atteint pas mpv ; la fin du titre, elle, est
+# bornée par lecteur.allerA, seul à connaître la durée au moment du saut.
+INSTANT = re.compile(r"[0-9]{1,6}(?:\.[0-9]{1,3})?")
 DELAI_REPONSE_S = 3                 # temps laissé au fil d'interface pour fournir une liste ; au-delà le téléphone reçoit une liste vide
 TAILLE_MAX_VALEUR = 600             # caractères ; un chemin de fichier tient largement
 
@@ -545,8 +549,10 @@ class Telecommande(QObject):
     # --- Commandes ---
 
     def recevoir(self, action: str, valeur: str = "") -> bool:
-        """Fil du serveur : passe l'action au fil d'interface ; faux si elle n'existe pas."""
+        """Fil du serveur : passe l'action au fil d'interface ; faux si elle n'existe pas ou si sa valeur est illisible."""
         if (action not in TOUCHES and action not in AUTRES_ACTIONS) or len(valeur) > TAILLE_MAX_VALEUR:
+            return False
+        if action == "aller_a" and not INSTANT.fullmatch(valeur):
             return False
         self._recue.emit(action, valeur)
         return True

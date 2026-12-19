@@ -32,6 +32,8 @@ ApplicationWindow {
             else if (action === "lecture") lecteur.basculerPause()
             else if (action === "reculer") lecteur.sauter(-fenetre.sautArriere)
             else if (action === "avancer") lecteur.sauter(fenetre.sautAvant)
+            // Le fil d'avancement du téléphone. Rien en lecture ou radio (sans durée) : allerA ne fait rien, et il borne à la fin du titre.
+            else if (action === "aller_a") lecteur.allerA(parseFloat(valeur) || 0)
             else if (action === "son_moins") lecteur.changerVolume(-fenetre.pasVolume)
             else if (action === "son_plus") lecteur.changerVolume(fenetre.pasVolume)
             else if (action === "muet") lecteur.basculerMuet()

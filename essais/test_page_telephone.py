@@ -86,6 +86,74 @@ def essayer_les_touches(page: navigateur.Navigateur, telecommande: Telecommande,
     controler("un film joue : sa touche agit", recues[-1], "lecture")
 
 
+def essayer_le_fil(page: navigateur.Navigateur, telecommande: Telecommande, recues: list[str], photos: Path | None) -> None:
+    """Le fil d'avancement se touche et se glisse ; le film saute quand le doigt se lève (P3)."""
+    film = {"enLecture": True, "titre": "Film 0002", "duree": 6000, "position": 600, "volume": 65}
+    vu = "[document.querySelector('#temps-ecoule').textContent, document.querySelector('#cible').hidden, document.querySelector('#fil').classList.contains('tenu')]"
+
+    def publier(**change) -> None:
+        telecommande.publier(film | change)
+        page.patienter(1.3)         # la page relit l'état chaque seconde
+
+    publier()
+    recues.clear()
+    page.glisser("#fil", [0.1, 0.3, 0.5], lever="")
+    controler("doigt posé : l'instant visé se lit, rien n'est encore envoyé", (page.evaluer(vu), recues[:]), (["50:00", False, True], []))
+    if photos:
+        page.photographier(photos / "telephone_fil.png")
+    page.patienter(1.3)
+    controler("l'état relu chaque seconde n'arrache pas le fil au doigt", page.evaluer(vu), ["50:00", False, True])
+    page.lever()
+    page.patienter(0.3)
+    controler("doigt levé : un seul saut, à l'instant visé", recues[:], ["aller_a:3000"])
+    controler("l'anneau ne revient pas en arrière en attendant le film", page.evaluer(vu), ["50:00", True, False])
+    publier(position=3004)
+    controler("le film y est : la vraie position reprend", page.evaluer(vu)[0], "50:04")
+    recues.clear()
+    page.toucher("#fil")
+    page.patienter(0.2)
+    page.glisser("#fil", [0.5, 5])
+    page.patienter(0.2)
+    controler("un simple appui saute ; au-delà du bout, la fin du titre", recues[:], ["aller_a:3000", "aller_a:6000"])
+    # Posé 20 px au-dessus du trait : la zone prise au doigt est plus haute que le dessin.
+    controler("le fil se prend sur 44 px de haut au moins", page.evaluer(
+        "(() => { const r = document.querySelector('#fil').getBoundingClientRect(), y = r.y + r.height / 2; return [-22, 22].every(d => document.elementFromPoint(r.x + 50, y + d)?.closest('#fil')); })()"))
+    controler("le film n'a pas suivi : la page finit par dire où il en est", page.attendre("document.querySelector('#temps-ecoule').textContent === '50:04'", 5))
+    recues.clear()
+    page.glisser("#fil", [0.2, 0.8], lever="touchCancel")
+    page.patienter(0.2)
+    controler("geste repris par le système : rien ne saute", (recues[:], page.evaluer(vu)), ([], ["50:04", True, False]))
+    page.glisser("#fil", [0.2, 0.8], lever="")
+    publier(titre="Film 0003", position=5)
+    page.lever()
+    page.patienter(0.2)
+    controler("le titre change sous le doigt : rien ne saute", (recues[:], page.evaluer(vu)), ([], ["0:05", True, False]))
+    publier(titre="Radio", duree=0, position=40)
+    page.glisser("#fil", [0.2, 0.8])
+    page.patienter(0.2)
+    controler("une radio n'a pas de fil à parcourir", (recues[:], page.evaluer("document.querySelector('#fil').getAttribute('aria-disabled')")), ([], "true"))
+
+
+def essayer_le_niveau(page: navigateur.Navigateur, telecommande: Telecommande, photos: Path | None) -> None:
+    """Volume − et + montrent le niveau rendu par le poste, un instant seulement (P3)."""
+    niveau = "(() => { const n = document.querySelector('#niveau'); return n.hidden ? null : n.textContent.trim(); })()"
+    film = {"enLecture": True, "titre": "Film 0002", "duree": 6000, "position": 600}
+    telecommande.publier(film | {"volume": 65})
+    page.patienter(1.3)
+    controler("sans appui, pas de niveau", page.evaluer(niveau), None)
+    # Le poste agit puis publie, comme Principal.qml.
+    reponses = iter(({"volume": 70}, {"volume": 70, "muet": True}))
+    relais = telecommande.commande.connect(lambda _a, _v: telecommande.publier(film | next(reponses, {"volume": 70})))
+    page.toucher("[data-action=son_plus]")
+    controler("Volume + : le niveau du poste", page.attendre(f"{niveau} === '70 %'", 1))
+    if photos:
+        page.photographier(photos / "telephone_volume.png")
+    controler("il s'efface de lui-même", page.attendre(f"{niveau} === null", 3))
+    page.toucher("[data-action=muet]")
+    controler("Muet : « Son coupé »", page.attendre(f"{niveau} === 'Son coupé'", 1))
+    telecommande.commande.disconnect(relais)
+
+
 def essayer_la_bibliotheque(page: navigateur.Navigateur, photos: Path | None) -> None:
     """Trois mille films : par tranches, filtre compris, avec un mot d'attente quand le poste tarde (C2)."""
     page.toucher("[data-onglet=bibliotheque]")
@@ -131,7 +199,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as dossier:
         telecommande = Telecommande(Path(dossier), DOSSIER_APPLI, ReglagesFactices(), hote="127.0.0.1")
         recues: list[str] = []
-        telecommande.commande.connect(lambda action, _valeur: recues.append(action))
+        telecommande.commande.connect(lambda action, valeur: recues.append(action + (":" + valeur if valeur else "")))
         telecommande.fournisseurs = fournisseurs(fabriquer_vignette(Path(dossier)))
         try:
             page = navigateur.Navigateur(appli.processEvents)
@@ -150,6 +218,8 @@ def main() -> int:
                 page.patienter(1.2)
                 page.photographier(photos / "telephone_touches.png")
             essayer_les_touches(page, telecommande, recues)
+            essayer_le_fil(page, telecommande, recues, photos)
+            essayer_le_niveau(page, telecommande, photos)
             essayer_la_bibliotheque(page, photos)
             controler("un script ajouté à la page est refusé", page.evaluer(
                 "(() => { const s = document.createElement('script'); s.textContent = 'window.pirate = 2'; document.body.append(s); return window.pirate === undefined; })()"))

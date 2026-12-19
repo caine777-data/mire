@@ -189,6 +189,23 @@ class Navigateur:
         self.demander("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": x, "y": y}])
         self.demander("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
 
+    def glisser(self, selecteur: str, parts: list[float], lever: str = "touchEnd") -> None:
+        """Pose le doigt sur l'élément, le mène aux endroits donnés (parts de sa largeur), puis le lève.
+
+        « lever » : "touchEnd" ; "touchCancel" quand le système reprend le geste ; "" pour laisser le doigt posé.
+        """
+        x, y, largeur, hauteur = self.evaluer(f"(() => {{ const r = document.querySelector({json.dumps(selecteur)}).getBoundingClientRect();"
+                                              " return [r.x, r.y, r.width, r.height]; })()")
+        for rang, part in enumerate(parts):
+            self.demander("Input.dispatchTouchEvent", type="touchMove" if rang else "touchStart",
+                          touchPoints=[{"x": x + part * largeur, "y": y + hauteur / 2}])
+        self.patienter(0.1)         # le navigateur ne livre les mouvements à la page qu'à l'image suivante
+        if lever:
+            self.lever(lever)
+
+    def lever(self, nature: str = "touchEnd") -> None:
+        self.demander("Input.dispatchTouchEvent", type=nature, touchPoints=[])
+
     def photographier(self, fichier: Path) -> None:
         fichier.write_bytes(base64.b64decode(self.demander("Page.captureScreenshot", format="png")["data"]))
 

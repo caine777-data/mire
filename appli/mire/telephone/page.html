@@ -45,6 +45,17 @@ small { color: var(--texte-2); font-size: .85rem; }
 .fil i { position: absolute; inset: 0 100% 0 0; background: var(--sur-crete); }
 /* Anneau « vous êtes ici », le même que sur la barre de lecture de l'appli. */
 .fil i::after { content: ""; position: absolute; right: -.55rem; top: -.4rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: var(--crete); border: .24rem solid var(--sur-crete); }
+/* Le fil se prend au doigt : une zone de 45 px de haut autour d'un trait de 5. Le geste lui appartient (pas de défilement). */
+.fil.prenable { touch-action: none; cursor: pointer; }
+.fil.prenable::before { content: ""; position: absolute; inset: -1.25rem 0; }
+.fil:focus-visible { outline: 2px solid currentColor; outline-offset: .6rem; }
+.fil.tenu i::after { width: 1.7rem; height: 1.7rem; right: -.85rem; top: -.7rem; }
+/* L'instant visé, au-dessus du doigt qui cache le fil ; il reste dans l'écran aux deux bouts. */
+#cible { position: absolute; bottom: 1.5rem; left: clamp(2.8rem, var(--part), 100% - 2.8rem); transform: translateX(-50%); padding: .3rem .7rem; background: var(--sur-crete); color: var(--crete); font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-size: 1.25rem; font-variant-numeric: tabular-nums; pointer-events: none; }
+.tete-lecture { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 1.4rem; }
+/* Le niveau du son ne paraît qu'après un appui, dans un coin libre : rien ne bouge autour. */
+#niveau { display: flex; align-items: center; gap: .6rem; font-weight: 700; font-size: .95rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#jauge-niveau { width: 6rem; height: .5rem; background: color-mix(in srgb, currentColor 22%, transparent); } #jauge-niveau i { display: block; height: 100%; background: currentColor; }
 .temps { display: flex; justify-content: space-between; font-size: .85rem; font-variant-numeric: tabular-nums; min-height: 1.15em; }
 
 main { overflow-y: auto; padding: 1rem max(1rem, env(safe-area-inset-right)) 1rem max(1rem, env(safe-area-inset-left)); }
@@ -167,10 +178,13 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
   </section>
 
   <header id="en-lecture" hidden>
-    <small id="etat-lecture">Rien en lecture</small>
+    <div class="tete-lecture">
+      <small id="etat-lecture">Rien en lecture</small>
+      <div id="niveau" role="status" hidden><span id="jauge-niveau"><i></i></span><span id="mot-niveau"></span></div>
+    </div>
     <strong id="titre">Mire attend</strong>
     <small id="sous-titre"></small>
-    <div class="fil"><i id="avancement"></i></div>
+    <div class="fil" id="fil" role="slider" aria-label="Position dans le titre" aria-valuemin="0"><i id="avancement"></i><span id="cible" hidden></span></div>
     <div class="temps"><span id="temps-ecoule"></span><span id="temps-restant"></span></div>
   </header>
 
@@ -267,6 +281,11 @@ const DELAI_ATTENTE_MS = 250;        // en dessous, « Chargement… » ne ferai
 const DELAI_FILTRE_MS = 150;        // pause de frappe avant de filtrer la bibliothèque
 const TRANCHE_BIBLIO = 100;         // lignes ajoutées d'un coup : un rayon de 3 000 films figeait le téléphone
 const AVANCE_TRANCHE_PX = 800;      // la tranche suivante se prépare avant que le doigt n'arrive au bout
+const TOUCHES_DU_SON = ['son_moins', 'son_plus', 'muet'];
+const DUREE_NIVEAU_MS = 1500;       // le niveau du son reste affiché ce temps après le dernier appui
+const DELAI_RELECTURE_SON_MS = 80;  // le poste répond avant d'avoir agi : on lui laisse le temps de changer le volume
+const DELAI_SAUT_MS = 2000;         // temps laissé au film pour arriver à l'instant demandé
+const ECART_SAUT_S = 15;            // le film se pose sur l'image clé voisine : à cet écart près, il est arrivé
 const CLE_ONGLET = 'mire.onglet';
 const ONGLETS = ['telecommande', 'chaines', 'recherche', 'suite', 'bibliotheque'];
 const PERIODE_POSITION_MS = 10000;          // envoi de la position pendant la lecture dans le navigateur, pour la reprise sur les autres postes
@@ -385,6 +404,100 @@ function formaterTemps(secondes) {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
+// --- Fil d'avancement : on le touche ou on le fait glisser, le film saute quand le doigt se lève ---
+let enCours = { titre: '', duree: 0, position: 0 };     // le titre tel que le fil le montre ; durée 0 : rien à parcourir (radio, ou rien en lecture)
+let vise = null;                // instant sous le doigt, en secondes ; null quand personne ne tient le fil
+let saut = { instant: 0, jusqua: 0 };
+
+function dessinerLeFil(position, enLecture = true) {
+  const duree = enCours.duree;
+  const part = duree > 0 ? Math.min(POURCENT, Math.max(0, position / duree * POURCENT)) : 0;
+  $('avancement').style.right = (POURCENT - part) + '%';
+  $('temps-ecoule').textContent = enLecture ? formaterTemps(position) : '';
+  $('temps-restant').textContent = enLecture ? '− ' + formaterTemps(duree - position) : '';
+  $('cible').style.setProperty('--part', part + '%');
+  $('cible').textContent = formaterTemps(position);
+  $('fil').setAttribute('aria-valuenow', Math.round(position));
+  $('fil').setAttribute('aria-valuetext', formaterTemps(position));
+}
+
+function lacherLeFil() {
+  vise = null;
+  $('cible').hidden = true;
+  $('fil').classList.remove('tenu');
+}
+
+function relireLeFil(etat, enLecture) {
+  const titre = etat.titre || '';
+  const duree = enLecture ? Number(etat.duree) || 0 : 0;
+  // Le titre a changé sous le doigt : l'instant visé était celui de l'ancien, il ne vaut plus rien.
+  if (titre !== enCours.titre || duree !== enCours.duree) { lacherLeFil(); saut.jusqua = 0; }
+  let position = Number(etat.position) || 0;
+  // Juste après un saut, le poste annonce encore l'ancienne position : l'anneau reviendrait en arrière un instant.
+  if (Date.now() < saut.jusqua) {
+    if (Math.abs(position - saut.instant) > ECART_SAUT_S) position = saut.instant; else saut.jusqua = 0;
+  }
+  enCours = { titre, duree, position };
+  $('fil').hidden = !enLecture;
+  $('fil').classList.toggle('prenable', duree > 0);
+  $('fil').tabIndex = duree > 0 ? 0 : -1;
+  $('fil').setAttribute('aria-disabled', duree > 0 ? 'false' : 'true');
+  $('fil').setAttribute('aria-valuemax', Math.round(duree));
+  if (vise === null) dessinerLeFil(position, enLecture);
+}
+
+function viser(e) {
+  const cadre = $('fil').getBoundingClientRect();
+  vise = Math.min(1, Math.max(0, (e.clientX - cadre.left) / cadre.width)) * enCours.duree;
+  dessinerLeFil(vise);
+}
+$('fil').addEventListener('pointerdown', e => {
+  if (enCours.duree <= 0 || !e.isPrimary || e.button > 0) return;
+  $('fil').setPointerCapture(e.pointerId);      // le doigt peut déborder du fil sans le perdre
+  $('fil').classList.add('tenu');
+  $('cible').hidden = false;
+  if (navigator.vibrate) navigator.vibrate(VIBRATION_MS);
+  viser(e);
+});
+$('fil').addEventListener('pointermove', e => { if (vise !== null && e.isPrimary) viser(e); });
+$('fil').addEventListener('pointerup', e => {
+  if (vise === null || !e.isPrimary) return;
+  const instant = Math.round(vise);
+  lacherLeFil();
+  saut = { instant, jusqua: Date.now() + DELAI_SAUT_MS };
+  envoyerCommande('aller_a', String(instant));
+});
+// Geste repris par le système (appel, retour à l'accueil) : le film ne bouge pas.
+$('fil').addEventListener('pointercancel', () => { if (vise !== null) { lacherLeFil(); dessinerLeFil(enCours.position); } });
+// Au clavier ou au lecteur d'écran : les mêmes sauts que les touches − 10 s et + 30 s.
+$('fil').addEventListener('keydown', e => {
+  const action = { ArrowLeft: 'reculer', ArrowRight: 'avancer' }[e.key];
+  if (!action || enCours.duree <= 0) return;
+  e.preventDefault();
+  envoyerCommande(action);
+});
+
+// --- Niveau du son : montré un instant après Volume −, Volume + ou Muet ---
+let niveauJusqua = 0;
+let minuterieNiveau = null;
+
+function demanderNiveau() {
+  niveauJusqua = Date.now() + DUREE_NIVEAU_MS;
+  clearTimeout(minuterieNiveau);
+  minuterieNiveau = setTimeout(() => { $('niveau').hidden = true; }, DUREE_NIVEAU_MS);
+  // Le chiffre vient du poste, jamais d'un calcul d'ici : un autre téléphone ou la télévision règlent aussi le son.
+  setTimeout(relireEtat, DELAI_RELECTURE_SON_MS);
+}
+
+function afficherNiveau(etat) {
+  if (Date.now() >= niveauJusqua) return;
+  const volume = Math.round(Math.min(POURCENT, Math.max(0, Number(etat.volume) || 0)));
+  $('niveau').hidden = false;
+  $('jauge-niveau').hidden = !!etat.muet;
+  $('jauge-niveau').firstElementChild.style.width = volume + '%';
+  $('mot-niveau').textContent = etat.muet ? 'Son coupé' : volume + ' %';
+}
+
 function afficherEtat(etat) {
   const enLecture = !!etat.enLecture;
   $('etat-lecture').textContent = enLecture ? 'En lecture' : 'Rien en lecture';
@@ -393,11 +506,8 @@ function afficherEtat(etat) {
   $('en-lecture').classList.toggle('attente', !enLecture);
   // Les touches du film ne font rien sans lecture : éteintes plutôt que muettes.
   document.querySelectorAll('[data-film]').forEach(b => { b.disabled = !enLecture; });
-  document.querySelector('.fil').hidden = !enLecture;
-  $('temps-ecoule').textContent = enLecture ? formaterTemps(etat.position) : '';
-  $('temps-restant').textContent = enLecture ? '− ' + formaterTemps((etat.duree || 0) - (etat.position || 0)) : '';
-  const part = etat.duree > 0 ? Math.min(POURCENT, Math.max(0, etat.position / etat.duree * POURCENT)) : 0;
-  $('avancement').style.right = (POURCENT - part) + '%';
+  relireLeFil(etat, enLecture);
+  afficherNiveau(etat);
 
   // Rien en lecture : la touche éteinte montre « lecture », ce qu'elle ferait si un titre jouait.
   const enPause = !!etat.enPause || !enLecture;
@@ -465,6 +575,7 @@ async function envoyerCommande(action, valeur) {
     if (reponse.status === 401) { oublierJeton(); return false; }
     reussi = reponse.ok;
     if (reussi) noterReponse(); else noterEchec();
+    if (reussi && TOUCHES_DU_SON.includes(action)) demanderNiveau();
   } catch (e) {
     noterEchec();
   }

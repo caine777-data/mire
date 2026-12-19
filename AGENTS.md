@@ -2349,3 +2349,16 @@ Limites :
   « Oui » à « Non » en direct ; touches rejouées dans les deux sens.
 - **NON vérifié** : vraie télécommande, Narrateur, texte propre à Linux. **Écarts avec la maquette** : aucun à l'écran.
 - **Limite** : en Canapé à 1440 × 900, les cinq points se lisent en faisant défiler (Bas).
+
+## 0.77.0 (2026-12-19) : téléphone, fil d'avancement tactile et niveau du son (audit expert, P3 ; maquette `etudes/maquette_075_telephone.png` validée par Cédric) : livraison 10 close
+
+- Le fil du bandeau se touche ou se glisse : l'instant visé se lit au-dessus du doigt, le film saute quand il se lève. Commande `aller_a` (secondes) : forme contrôlée par `telecommande.INSTANT` (400 sinon),
+  fin du titre bornée par `lecteur.allerA`. Mêmes contrôles que − 10 s et + 30 s (jeton) ; pas de `bibliotheque.permis` : elle n'ouvre aucun titre, et `permis` refuserait un bonus ou une seconde version en cours.
+- Rien ne saute si le système reprend le geste, si le titre change sous le doigt, ou pour une radio (sans durée). Après un saut, l'anneau attend le film deux secondes au lieu de revenir en arrière.
+- Volume −, Volume + et Muet montrent 1,5 s le niveau publié par le poste (« 70 % », « Son coupé »).
+- `essais/navigateur.py` : geste `glisser`. Le script de la page garde sa seule balise : la règle de contenu (CSP) n'a pas changé.
+- **Vérifié** : 59 essais conformes sur 59 (copie propre, cinq à la fois), dont la page glissée au doigt dans Edge sans fenêtre ; vraie appli sur une vidéo de dix minutes, commande simulée :
+  `aller_a=420` mène à 7:00 à l'image clé près, un instant au-delà de la fin mène au bout du titre.
+- **NON vérifié** : un vrai téléphone (Safari compris), un film du NAS, le fil sous un lecteur d'écran.
+- **Écarts avec la maquette** : aucun. Ajout : au clavier, gauche et droite sur le fil valent − 10 s et + 30 s.
+- **Limites** : le saut se pose sur l'image clé voisine, comme sur le poste ; glisser jusqu'au bout termine le titre et le marque vu.
