@@ -162,6 +162,7 @@ class LecteurMpv(QQuickFramebufferObject):
     _son_pose = Signal()                          # mpv a répondu à une pose de volume ou de coupure
     _fichier_charge = Signal()
     _echec_ouverture = Signal()
+    _params_relus = Signal()                      # formats de l'image et du son relus, juste avant de les vérifier
     _rendu_libere = Signal()
 
     def __init__(self, parent=None) -> None:
@@ -243,7 +244,8 @@ class LecteurMpv(QQuickFramebufferObject):
         self.sonChanged.connect(self._accorder_fond)
 
         self._minuterie_verification = QTimer(self, singleShot=True, interval=DELAI_VERIFICATION_MS)
-        self._minuterie_verification.timeout.connect(self._verifier_image_et_son)
+        self._minuterie_verification.timeout.connect(self._demander_params)
+        self._params_relus.connect(self._verifier_image_et_son)
         self._minuterie_sauvegarde = QTimer(self, interval=INTERVALLE_SAUVEGARDE_MS)
         self._minuterie_sauvegarde.timeout.connect(self._enregistrer_position)
         self._minuterie_sauvegarde.start()
@@ -305,6 +307,13 @@ class LecteurMpv(QQuickFramebufferObject):
 
     def _sur_params_son(self, _nom, valeur) -> None:
         self._params_son = valeur or {}
+
+    def _relire_params(self) -> None:
+        # mpv n'annonce pas toujours le retour d'un format identique d'un fichier au suivant : l'observation reste alors
+        # sur « rien », et Mire croyait muet le deuxième épisode d'une série, dont elle changeait la piste son.
+        self._params_image = self._lire_depuis_mpv("video-params") or {}
+        self._params_son = self._lire_depuis_mpv("audio-params") or {}
+        self._params_relus.emit()
 
     def _sur_position(self, _nom, valeur) -> None:
         if valeur is not None and abs(valeur - self._position) >= PAS_POSITION_S:
@@ -621,6 +630,11 @@ class LecteurMpv(QQuickFramebufferObject):
     def fondRang(self) -> int:
         """Rang, dans la liste passée à jouerFond, du morceau qu'on entend ; -1 quand le fond se tait."""
         return self._fond_rang
+
+    @Slot()
+    def _demander_params(self) -> None:
+        # Commande sans effet : elle ne sert qu'à faire lire les formats dans le fil de mpv, sans l'attendre ici.
+        self._commander("ignore", ensuite=self._relire_params)
 
     @Slot()
     def _verifier_image_et_son(self) -> None:
