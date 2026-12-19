@@ -2312,3 +2312,16 @@ Limites :
 - **NON vérifié** : vraie télécommande ; renommage d'une catégorie au clavier en Canapé ; Retour pendant ce renommage.
 - **Limites** : une touche de plus des cartes à « Ajouter un dossier » ; filtres dépliés, une touche par ligne de genres (six depuis les cartes à 1440 × 900).
 - **Attend Cédric** : maquette « Vie privée », `etudes/maquette_075_vie_privee.jpg` (non suivie), rien n'est codé : clé TMDB cachée sur « Non », pavé en cinq points, signature retirée.
+
+## 0.75.16 (2026-12-19) : cartes sans affiche (audit expert, P2 et fin de C6 ; piste B choisie par Cédric sur `etudes/maquette_075_cartes_b.png`)
+
+- `SansAffiche.qml` : pour une vidéo, une série ou une saga sans image, le titre s'écrit en grand dans la case, sous un filet à l'encre du rayon, avec l'année ou « S2 É4 » au-dessus. La
+  légende ne le répète plus : il n'y reste que la durée, le temps restant, les versions ou le titre de l'épisode. Les morceaux gardent leur mini-mire. Écartées : initiales et grand millésime (A), mire du rayon (C).
+- `Carte.sansImage` : pas d'image, ou image disparue du disque. Pendant qu'une affiche se charge, la case reste unie (avant, le titre y clignotait).
+- **Écarts avec la maquette** : corps minimal un peu plus petit (0,8 u) et cinq lignes au lieu de trois en 16/9, pour qu'un titre de 67 lettres tienne entier.
+- Outil : `essais/fabriquer_bibliotheque_sans_affiches.py <dossier>` (aucun appel à TMDB).
+- **Vérifié** : `essais/test_carte_sans_affiche.py` (27 contrôles) ; 58 essais conformes sur 58 (copie propre de HEAD avec ces seuls fichiers, quatre à la fois) ; captures Bureau (Films, accueil, recherche) et Canapé (accueil).
+- **NON vérifié** : une vraie bibliothèque sans fiches ; un vrai téléviseur ; le Narrateur (le nom annoncé par la carte n'a pas changé).
+- **Limites** : à côté d'une vraie affiche, la légende n'a qu'une ligne et le titre n'est pas au même endroit ; un mot très long s'écrit plus petit. Les tuiles « En ce moment » sans image restent unies.
+- **Constaté, antérieur, non corrigé** : en Canapé, la première carte de « Reprendre » est 12 px plus bas que les suivantes (`y: 0.6 * Jetons.u` du délégué de `PageAccueil.qml`).
+- **Attend Cédric (P3)** : fil tactile et niveau du volume sur le téléphone, maquette `etudes/maquette_075_telephone.png` (non suivie), rien de codé.

@@ -1,4 +1,4 @@
-// Carte d'un média : jaquette (ou aplat avec le titre), jauge de reprise, légende.
+// Carte d'un média : jaquette (ou le titre en lettres, voir SansAffiche.qml), jauge de reprise, légende.
 import QtQuick
 import QtQuick.Effects
 
@@ -37,6 +37,13 @@ Item {
     // Films, épisodes et séries entières se montrent en affiche (2/3) ; musique et radios en carré.
     readonly property bool enAffiche: genre === "video" || genre === "serie" || genre === "saga"
     readonly property bool estSaga: genre === "saga"
+    // Sans image du tout, pas « image encore en chargement » : sinon la légende sauterait à l'arrivée de chaque affiche.
+    readonly property bool sansImage: vignette === "" || image.status === Image.Error
+    // Une vidéo sans affiche écrit son titre dans la case ; la légende ne garde alors que la précision.
+    readonly property bool enLettres: sansImage && enAffiche
+    // « 1982 » ou « 1982 · 3 versions » : l'année passe dans la case, le reste demeure dans la légende.
+    readonly property var millesime: enLettres && genre === "video" ? /^(\d{4})(?: · |$)/.exec(sousTitre) : null
+    readonly property string precision: millesime ? sousTitre.slice(millesime[0].length) : sousTitre
     readonly property real partMiniMire: 0.4       // part de la case occupée par la mini-mire d'un morceau sans pochette
     readonly property real opaciteMiniMire: 0.35   // atténuée : elle habille la case, elle ne nomme aucun rayon
     property real largeur: 10 * Jetons.u
@@ -91,7 +98,7 @@ Item {
         // le répéter dans une case carrée ne laissait que deux mots coupés.
         Row {
             id: miniMire
-            visible: !image.visible && !carte.enAffiche
+            visible: carte.sansImage && !carte.enAffiche
             width: parent.width
             height: parent.height * carte.partMiniMire
             opacity: carte.opaciteMiniMire
@@ -115,15 +122,14 @@ Item {
             color: Jetons.crete
             taille: 2.6 * Jetons.u
         }
-        // Une vidéo sans image : le titre tient lieu de jaquette.
-        Titre {
-            Accessible.ignored: true
-            visible: !image.visible && !miniMire.visible
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 0.7 * Jetons.u; bottomMargin: 1.1 * Jetons.u }
-            text: carte.titre
-            wrapMode: Text.WordWrap
-            maximumLineCount: 4
-            taille: 0.95 * Jetons.u
+        SansAffiche {
+            objectName: "sansAffiche"
+            anchors.fill: parent
+            visible: carte.enLettres
+            titre: carte.serie || carte.titre
+            mention: carte.serie !== "" ? carte.repere : carte.millesime ? carte.millesime[1] : ""
+            encre: Jetons.rayon(carte.rayon).encre
+            couchee: carte.paysage
         }
         // Bandeau clair : la carte ouvre une saga, pas un film.
         Rectangle {
@@ -152,7 +158,7 @@ Item {
             id: encre
             anchors.bottom: parent.bottom
             width: parent.width
-            height: carte.montrerEncre ? 0.3 * Jetons.u : 0
+            height: carte.montrerEncre && !carte.enLettres ? 0.3 * Jetons.u : 0
             color: Jetons.rayon(carte.rayon).encre
         }
     }
@@ -162,24 +168,27 @@ Item {
         width: parent.width
         // En Canapé, deux lignes : à trois mètres, un titre coupé se lit comme une faute.
         Texte {
+            objectName: "legendeTitre"
             Accessible.ignored: true
+            visible: !carte.enLettres
             width: parent.width; text: carte.serie !== "" ? carte.serie : Jetons.sansOrphelin(carte.titre); taille: (Jetons.canape ? 1 : 0.9) * Jetons.u
             wrapMode: Jetons.canape || carte.titreSurDeux ? Text.WordWrap : Text.NoWrap
             maximumLineCount: Jetons.canape || carte.titreSurDeux ? 2 : 1
         }
         Texte {
+            objectName: "legendePrecision"
             Accessible.ignored: true
             width: parent.width
             color: Jetons.texte2
             taille: (Jetons.canape ? 1 : 0.87) * Jetons.u
-            text: carte.serie !== "" ? [carte.repere, carte.titreEpisode, carte.reste || (carte.duree > 0 ? Jetons.dureeDite(carte.duree) : "")].filter(Boolean).join(" · ")
+            text: carte.serie !== "" ? [carte.enLettres ? "" : carte.repere, carte.titreEpisode, carte.reste || (carte.duree > 0 ? Jetons.dureeDite(carte.duree) : "")].filter(Boolean).join(" · ")
                 : carte.reste !== "" ? carte.reste
                 // Un film à versions dit « 3 versions » sans durée : chaque version a la sienne, et la ligne se coupait.
                 // Un album dit son artiste ; sa durée, en plus, faisait couper les deux. En Canapé, « 53 épisodes » s'abrège pour la même raison.
                 : carte.genre === "album" ? carte.sousTitre
                 : carte.genre === "serie" && Jetons.canape ? carte.sousTitre.replace(/(\d+|nouveaux) épisodes?/, "$1 ép.")
-                : carte.duree > 0 && !/ \d+ versions$/.test(carte.sousTitre) ? [carte.sousTitre, Jetons.dureeDite(carte.duree)].filter(Boolean).join(" · ")
-                : carte.sousTitre
+                : carte.duree > 0 && !/ \d+ versions$/.test(carte.sousTitre) ? [carte.precision, Jetons.dureeDite(carte.duree)].filter(Boolean).join(" · ")
+                : carte.precision
         }
     }
     Rectangle {
