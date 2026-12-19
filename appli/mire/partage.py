@@ -83,33 +83,33 @@ def _nombre_dit(nombre: int, singulier: str, pluriel: str) -> str:
     return f"{nombre} {singulier if nombre == 1 else pluriel}"
 
 
-def albums_du_rayon(base: sqlite3.Connection, rayon: str = RAYON_MUSIQUE) -> list[dict]:
+def lire_albums(base: sqlite3.Connection) -> list[dict]:
+    """Les cartes d'albums lues dans la base : le repli d'un service qui n'a pas la liste gardée par la bibliothèque."""
+    return albums.regrouper([dict(e) for e in base.execute(
+        "SELECT chemin, titre, artiste, album, annee, piste, vignette, duree, vu, rayon FROM presents WHERE rayon = ? AND +genre = 'audio'",
+        (RAYON_MUSIQUE,))])
+
+
+def lignes_d_albums(cartes: list[dict]) -> list[dict]:
     """La musique en albums, comme sur le poste (audit designer 0.65, I13) : un album par dossier.
 
     Une liste de 3 000 morceaux à plat ne se parcourt pas au pouce. L'image d'un album est celle du premier de ses
     morceaux qui en a une ; sans image, la page dessine une mini-mire à l'encre du rayon.
     """
-    morceaux = [dict(e) for e in base.execute(
-        "SELECT chemin, titre, artiste, album, annee, piste, vignette, duree, vu, rayon FROM presents WHERE rayon = ? AND genre = 'audio'", (rayon,))]
-    image_de: dict[str, str] = {}
-    for morceau in sorted(morceaux, key=albums.ordre_des_pistes):
-        dossier = albums.dossier_de(morceau["chemin"])
-        if morceau["vignette"] and dossier not in image_de:
-            image_de[dossier] = morceau["chemin"]
     lignes = []
-    for carte in albums.regrouper(morceaux)[:LIGNES_MAX]:
-        dossier = carte["chemin"][len(albums.PREFIXE):]
-        image = image_de.get(dossier, "")
+    for carte in cartes[:LIGNES_MAX]:
+        image = carte["image_de"]
         precision = " · ".join(p for p in (carte["sous_titre"], _nombre_dit(carte["nombre"], "morceau", "morceaux")) if p)
-        lignes.append({"album": dossier, "titre": carte["titre"], "precision": precision,
+        lignes.append({"album": carte["chemin"][len(albums.PREFIXE):], "titre": carte["titre"], "precision": precision,
                        "cle": cle_de(image) if image else "", "image": bool(image)})
     return lignes
 
 
 def morceaux_de_l_album(base: sqlite3.Connection, dossier: str) -> list[dict]:
     """Les morceaux d'un album (un dossier), dans l'ordre de leurs pistes."""
-    bas, haut = albums.sous_le_dossier(dossier)
-    lignes = [e for e in base.execute(f"SELECT {COLONNES}, piste FROM presents WHERE genre = 'audio' AND replace(chemin, '/', '\\') BETWEEN ? AND ?", (bas, haut))
+    # Écrit comme l'index medias_album_norm (voir schema.INDEX) : sans lui, toute la table était parcourue.
+    lignes = [e for e in base.execute(f"SELECT {COLONNES}, piste FROM presents WHERE rayon = ? AND genre = 'audio' "
+                                      "AND replace(chemin, '/', '\\') BETWEEN ? AND ?", (RAYON_MUSIQUE, *albums.sous_le_dossier(dossier)))
               if albums.dossier_de(e["chemin"]) == dossier]
     lignes.sort(key=lambda e: albums.ordre_des_pistes(dict(e)))
     encres = categories.encres(base)
@@ -150,12 +150,16 @@ def films_de_la_saga(base: sqlite3.Connection, saga: str) -> list[dict]:
     return lignes
 
 
-def contenu_du_rayon(base: sqlite3.Connection, rayon: str) -> dict:
-    """Ce que la page montre en ouvrant un rayon : des séries, des albums, ou des titres (sagas comprises)."""
+def contenu_du_rayon(base: sqlite3.Connection, rayon: str, cartes_d_albums: Callable[[], list[dict]] | None = None) -> dict:
+    """Ce que la page montre en ouvrant un rayon : des séries, des albums, ou des titres (sagas comprises).
+
+    « cartes_d_albums » : les albums déjà faits par la bibliothèque, pour ne pas relire 80 000 morceaux pendant
+    que le poste attend (1 s mesurée, audit expert 0.75.1, I3) ; sans elle, ils sont lus dans la base.
+    """
     if rayon == RAYON_SERIES:
         return {"series": series(base)}
     if rayon == RAYON_MUSIQUE:
-        return {"albums": albums_du_rayon(base, rayon)}
+        return {"albums": lignes_d_albums(cartes_d_albums() if cartes_d_albums else lire_albums(base))}
     if rayon in RAYONS_SANS_SAGA:
         return {"titres": titres_du_rayon(base, rayon)}
     return {"titres": _titres_avec_sagas(base, rayon)}
@@ -180,8 +184,10 @@ def episodes(base: sqlite3.Connection, serie: str) -> list[dict]:
 class Partage:
     """Les réponses faites au réseau. S'utilise sur le fil qui possède la base, sauf mention contraire."""
 
-    def __init__(self, base: sqlite3.Connection, noter_position: Callable[[str, float, float], None], ouvert: Callable[[], bool]) -> None:
+    def __init__(self, base: sqlite3.Connection, noter_position: Callable[[str, float, float], None], ouvert: Callable[[], bool],
+                 cartes_d_albums: Callable[[], list[dict]] | None = None) -> None:
         self._base = base
+        self._cartes_d_albums = cartes_d_albums     # la bibliothèque : ses albums gardés en mémoire (voir contenu_du_rayon)
         self._noter_position = noter_position       # la bibliothèque : (chemin, position, durée)
         self._ouvert = ouvert                       # le réglage « partage », relu à chaque demande
         self._chemins: dict[str, str] = {}          # clé -> chemin, redressé quand une clé manque
@@ -254,7 +260,7 @@ class Partage:
         """
         ouverts = {
             "rayons": lambda _texte: {"rayons": rayons(self._base)},
-            "rayon": lambda texte: contenu_du_rayon(self._base, texte),
+            "rayon": lambda texte: contenu_du_rayon(self._base, texte, self._cartes_d_albums),
             "serie": lambda texte: {"titres": episodes(self._base, texte)},
             "album": lambda texte: {"titres": morceaux_de_l_album(self._base, texte)},
             "saga": lambda texte: {"titres": films_de_la_saga(self._base, texte)},

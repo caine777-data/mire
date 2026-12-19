@@ -97,7 +97,7 @@ def main() -> int:
     chaines = Chaines(bibliotheque, datetime.now)
     synchro = Synchro(bibliotheque, reglages, arguments.donnees)
     telecommande = Telecommande(arguments.donnees, DOSSIER / "mire", reglages, hote=arguments.hote)
-    partage = Partage(bibliotheque.base, bibliotheque.noterPosition, lambda: True)
+    partage = Partage(bibliotheque.base, bibliotheque.noterPosition, lambda: True, bibliotheque.albums_en_memoire)
     for changement in (bibliotheque.profilsChanged, bibliotheque.restauree):
         changement.connect(partage.oublier)
     telecommande.fournisseurs = {"chaines": lambda _texte: {"chaines": chaines_pour_telephone(chaines)},

@@ -62,6 +62,14 @@ INDEX = (
     # « bonus_de != '' » pour que SQLite le prenne. Un index entier serait choisi pour la vue « presents »
     # (bonus_de = '', vrai pour presque toutes les lignes) et la ralentirait.
     "CREATE INDEX IF NOT EXISTS medias_bonus ON medias (bonus_de) WHERE bonus_de != ''",
+    # Titres commencés (accueil.a_reprendre, relu à chaque changement de l'accueil) : une poignée de lignes, rangées par
+    # dernière lecture. Partiel : la requête doit porter « vu = 0 AND position > 0 » écrit en clair pour que SQLite le
+    # prenne. Sans lui, « Reprendre » parcourait toute la table (audit expert 0.75.1, I3).
+    "CREATE INDEX IF NOT EXISTS medias_en_cours ON medias (lu_le DESC) WHERE vu = 0 AND position > 0",
+    # Les morceaux d'un album : son dossier se compare barres unifiées (les chemins rangés mêlent « / » et « \\ »), ce que
+    # la clé de la table ne sait pas faire. L'expression et « genre = 'audio' » doivent être écrites à l'identique dans
+    # la requête (musique.morceaux_du_rayon, partage.morceaux_de_l_album).
+    "CREATE INDEX IF NOT EXISTS medias_album_norm ON medias (rayon, replace(chemin, '/', '\\')) WHERE genre = 'audio'",
     "CREATE INDEX IF NOT EXISTS elements_par_playlist ON elements (playlist, rang)",
     "CREATE INDEX IF NOT EXISTS extraits_par_chemin ON extraits (chemin)",
 )

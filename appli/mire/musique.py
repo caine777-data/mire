@@ -38,7 +38,9 @@ def lire_morceaux(base: sqlite3.Connection) -> list[dict]:
     Sert au fil d'interface (Bibliotheque._morceaux) comme au fil de préchargement, chacun par sa connexion :
     la même requête des deux côtés, donc la même liste.
     """
-    curseur = base.execute(f"SELECT {', '.join(COLONNES_MORCEAUX)} FROM presents WHERE genre = 'audio'")
+    # « +genre » écarte l'index medias_album_norm : pour lire tous les morceaux, il ferait sauter d'une ligne à l'autre
+    # du fichier au lieu de le lire d'un trait, et changerait leur ordre.
+    curseur = base.execute(f"SELECT {', '.join(COLONNES_MORCEAUX)} FROM presents WHERE +genre = 'audio'")
     curseur.row_factory = None
     return [dict(zip(COLONNES_MORCEAUX, ligne)) for ligne in curseur]
 
@@ -125,8 +127,8 @@ def morceaux_du_rayon(biblio: "Bibliotheque", dossier: str = "") -> list[dict]:
     """Les morceaux du rayon Musique que les filtres laissent passer, avec ce qu'il faut pour en faire des albums.
 
     Avec « dossier » (un album, tel que albums.dossier_de l'écrit) : ceux de ce dossier seulement. La base les
-    écarte d'abord par une comparaison de chaînes faite par SQLite (les chemins rangés mêlent « / » et « \\ ») ;
-    lire les 80 000 morceaux pour un album coûtait 0,5 s (audit de rapidité 0.65, I3).
+    retrouve par l'index medias_album_norm (les chemins rangés mêlent « / » et « \\ », l'index les unifie) : 0,1 ms,
+    que la liste en mémoire soit à jour ou non.
     """
     conditions, valeurs = biblio._conditions_filtres()
     if not dossier and not conditions:
@@ -145,8 +147,21 @@ def pistes_ou_albums(biblio: "Bibliotheque") -> list[dict]:
     """La grille du rayon Musique : les albums, ou les pistes de l'album ouvert dans l'ordre du disque.
     Les stations n'y sont plus : elles ont leur rangée au-dessus (voir stationsMusique)."""
     if not biblio._album_ouvert:
-        return albums.regrouper(morceaux_du_rayon(biblio))
+        return albums.regrouper(morceaux_du_rayon(biblio)) if biblio._conditions_filtres()[0] else albums_en_memoire(biblio)
     return sorted(morceaux_du_rayon(biblio, biblio._album_ouvert), key=albums.ordre_des_pistes)
+
+
+def albums_en_memoire(biblio: "Bibliotheque") -> list[dict]:
+    """Les albums du rayon Musique, sans filtre, gardés tant que la liste des morceaux est la même.
+
+    La grille du poste et la page du téléphone les lisent : les refaire à chaque visite coûtait 0,3 s à 80 000
+    morceaux, et le téléphone relisait en plus toute la base (audit expert 0.75.1, I3). Même règle que
+    candidats_de_lignee : l'identité de la liste date le calcul. Les cartes sont partagées : ne pas les modifier.
+    """
+    source = morceaux_en_memoire(biblio)
+    if biblio._cache_albums is None or biblio._cache_albums[0] is not source:
+        biblio._cache_albums = (source, albums.regrouper([m for m in source if m["rayon"] == RAYON_MUSIQUE]))
+    return list(biblio._cache_albums[1])
 
 
 def montrer_album(biblio: "Bibliotheque", carte: str) -> None:
@@ -173,24 +188,46 @@ def stations_musique(biblio: "Bibliotheque") -> list[dict]:
             for s in stations_maison(biblio)]
 
 
+def suivre_les_ecritures(biblio: "Bibliotheque") -> None:
+    """Fait compter par SQLite toute écriture qui touche un morceau, dans biblio._version_audio.
+
+    « total_changes » comptait aussi les films, les fiches et le journal des lectures : une rafale de fiches faisait
+    relire 80 000 morceaux au geste musical suivant (audit expert 0.75.1, I3). Des déclencheurs plutôt qu'un
+    compteur avancé à la main : une vingtaine d'endroits écrivent dans « medias », un seul oubli laisserait une
+    liste périmée à l'écran. Déclencheurs TEMPORAIRES : propres à cette connexion, rien n'entre dans le fichier de
+    la base, donc ni numéro de révision, ni gêne pour une Mire plus ancienne.
+    """
+    def noter() -> None:
+        biblio._version_audio += 1
+
+    # Dès qu'un déclencheur existe, SQLite tient un journal temporaire par ordre d'écriture ; sur disque, il décuplait
+    # le temps d'ajout des morceaux (50 à 480 ms pour 10 000). À poser avant les déclencheurs : ce réglage vide le temporaire.
+    biblio._base.execute("PRAGMA temp_store = MEMORY")
+    biblio._base.create_function("mire_audio_change", 0, noter)
+    for geste, condition in (("INSERT", "NEW.genre = 'audio'"), ("DELETE", "OLD.genre = 'audio'"),
+                             ("UPDATE", "OLD.genre = 'audio' OR NEW.genre = 'audio'")):
+        biblio._base.execute(f"CREATE TEMP TRIGGER IF NOT EXISTS mire_audio_{geste.lower()} AFTER {geste} ON main.medias "
+                             f"WHEN {condition} BEGIN SELECT mire_audio_change(); END")
+
+
 def morceaux_en_memoire(biblio: "Bibliotheque") -> list[dict]:
-    """Tous les morceaux visibles (vue « presents »), gardés en mémoire tant que la base n'a pas changé.
+    """Tous les morceaux visibles (vue « presents »), gardés en mémoire tant qu'aucun morceau n'a changé.
 
     Stations, fond du Guide, lignée et albums du rayon Musique les lisent : relire 80 000 morceaux coûtait 0,4 s
-    à chacun (audit de rapidité 0.65, I4). « total_changes » compte les lignes écrites par cette connexion : toute
-    écriture (une sonde, un parcours) rend la liste périmée, relue à la demande suivante, sauf la position notée
-    pendant une écoute, reportée sur place (_suivre_note_en_memoire). Les stations, qui gardent leur calcul tant
-    que la liste est la même et que l'heure n'a pas tourné, voient donc un morceau écouté au plus une heure après. Une
+    à chacun (audit de rapidité 0.65, I4). Toute écriture sur un morceau (sonde, parcours, marquage) fait avancer
+    « _version_audio » (suivre_les_ecritures) et rend la liste périmée, relue à la demande suivante ; une fiche de
+    film ou le journal des lectures n'y touchent pas. Exception : la position notée pendant une écoute, reportée
+    sur place (_suivre_note_en_memoire). Les stations, qui gardent leur calcul tant que la liste est la même et que l'heure n'a pas tourné, voient donc un morceau écouté au plus une heure après. Une
     restauration (Connection.backup) et un changement de profil (vue refaite) changent ce que la vue montre sans
-    compter dans « total_changes » : ils oublient la liste eux-mêmes. Les lignes rendues sont partagées : ne pas les modifier.
+    passer par ces déclencheurs : ils oublient la liste eux-mêmes. Les lignes rendues sont partagées : ne pas les modifier.
     """
     if not morceaux_a_jour(biblio):
-        biblio._cache_morceaux = (biblio._base.total_changes, lire_morceaux(biblio._base))
+        biblio._cache_morceaux = (biblio._version_audio, lire_morceaux(biblio._base))
     return biblio._cache_morceaux[1]
 
 
 def morceaux_a_jour(biblio: "Bibliotheque") -> bool:
-    return biblio._cache_morceaux is not None and biblio._cache_morceaux[0] == biblio._base.total_changes
+    return biblio._cache_morceaux is not None and biblio._cache_morceaux[0] == biblio._version_audio
 
 
 def precharger_apres(biblio: "Bibliotheque", fenetre) -> None:
@@ -198,7 +235,7 @@ def precharger_apres(biblio: "Bibliotheque", fenetre) -> None:
 
     Sans cela, le premier geste musical (rayon Musique, station, Guide, lignée) relisait 80 000 morceaux sur le fil
     d'interface : 0,9 s de gel (audit de rapidité 0.65, I4, décision de Cédric du 2026-12-18). Après une écriture
-    (sonde, fiche, parcours), la liste redevient périmée et le geste suivant la relit comme avant.
+    sur un morceau (sonde, parcours), la liste redevient périmée et le geste suivant la relit comme avant.
     """
     # Mise en file : frameSwapped est émis par le fil de rendu, la bibliothèque ne se touche que depuis le fil d'interface.
     fenetre.frameSwapped.connect(biblio._image_vue_pour_morceaux, Qt.ConnectionType.QueuedConnection)
@@ -222,7 +259,7 @@ def precharger(biblio: "Bibliotheque") -> None:
     biblio._valider()
     fichier = biblio._base.execute("PRAGMA database_list").fetchone()[2]
     biblio._lecture_morceaux_en_cours = True
-    threading.Thread(target=biblio._lire_morceaux_en_fond, args=(fichier, biblio._base.total_changes, biblio._epoque_morceaux),
+    threading.Thread(target=biblio._lire_morceaux_en_fond, args=(fichier, biblio._version_audio, biblio._epoque_morceaux),
                      name="préchargement des morceaux", daemon=True).start()
 
 
@@ -248,7 +285,7 @@ def recevoir(biblio: "Bibliotheque", resultat: tuple) -> None:
     biblio._lecture_morceaux_en_cours = False
     if morceaux is None or biblio._ferme:
         return
-    if jalon == biblio._base.total_changes and epoque == biblio._epoque_morceaux:
+    if jalon == biblio._version_audio and epoque == biblio._epoque_morceaux:
         if not morceaux_a_jour(biblio):
             biblio._cache_morceaux = (jalon, morceaux)
     elif biblio._essais_prechargement < ESSAIS_PRECHARGEMENT:
@@ -260,16 +297,21 @@ def suivre_note_en_memoire(biblio: "Bibliotheque", chemin: str) -> None:
 
     La position est notée toutes les cinq secondes pendant une écoute : sans ce report, chaque note videra le
     cache et la lignée, demandée au changement de morceau, relirait toujours les 80 000 morceaux (0,9 s mesurée).
-    Une note ne change qu'une ligne ; celle d'un film n'est pas dans le cache et n'y entre pas.
+    Une note ne change qu'une ligne. Celle d'un film ne périme rien : il n'y a alors rien à reporter.
     """
+    if morceaux_a_jour(biblio):
+        return
     cle, morceaux = biblio._cache_morceaux
     ligne = biblio._base.execute("SELECT duree, position, vu, lu_le, lectures FROM medias WHERE chemin = ?", (chemin,)).fetchone()
     for morceau in morceaux:
         if morceau["chemin"] == chemin:
             if ligne is not None:
+                # Une carte d'album porte la durée et le « vu » de ses morceaux : elle ne vaut plus s'ils changent.
+                if (morceau["duree"], morceau["vu"]) != (ligne["duree"], ligne["vu"]):
+                    biblio._cache_albums = None
                 morceau.update(dict(ligne))
             break
-    biblio._cache_morceaux = (biblio._base.total_changes, morceaux)
+    biblio._cache_morceaux = (biblio._version_audio, morceaux)
 
 
 def oublier(biblio: "Bibliotheque") -> None:

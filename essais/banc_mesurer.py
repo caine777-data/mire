@@ -40,7 +40,7 @@ SEUILS_MS = {
     "recherche « film 12 »": 200, "recherche « fi »": 200, "accueil": 100, "note de position": 100,
     "stations, à froid": 500, "stations, en mémoire": 50, "fond du Guide, à froid": 500, "fond du Guide, en mémoire": 50,
     "lignée, à froid": 500, "lignée, en mémoire": 150, "lignée après une note de position": 200, "refus de lignée": 150, "fichiers à vérifier": 200,
-    "titres sans fiche": 50, "chaînes : lecture de la base": 500, "chaînes : composition du jour": 800,
+    "titres sans fiche": 50, "stations après une fiche de film": 50, "téléphone : albums": 100, "téléphone : un album": 100, "chaînes : lecture de la base": 500, "chaînes : composition du jour": 800,
     "50 fiches notées, rayon Films ouvert": 500,
 }
 
@@ -69,6 +69,7 @@ def mesurer_slots(donnees: Path) -> list[tuple[str, float]]:
     from mire.bibliotheque import Bibliotheque
     from mire.chaines import Chaines
     from mire.constantes import FICHE_TROUVEE
+    from mire.partage import Partage
 
     application = QGuiApplication(sys.argv)  # noqa: F841
     copie = recopier(donnees)
@@ -126,6 +127,13 @@ def mesurer_slots(donnees: Path) -> list[tuple[str, float]]:
     noter("refus de lignée", lambda: biblio.refusDeLignee(morceau["chemin"]))
     noter("fichiers à vérifier", biblio.fichiersAVerifier)
     noter("titres sans fiche", biblio.titresSansFiche)
+
+    # Une fiche ou une note de film ne doit plus faire relire les morceaux (musique.suivre_les_ecritures).
+    noter("stations après une fiche de film", lambda: (
+        base.execute("UPDATE medias SET fiche_le = fiche_le + 1 WHERE chemin = ?", (film["chemin"],)), biblio.stationsMusique()))
+    telephone = Partage(base, biblio.noterPosition, lambda: True, biblio.albums_en_memoire).fournisseurs()
+    noter("téléphone : albums", lambda: telephone["rayon"]("Musique"))
+    noter("téléphone : un album", lambda: telephone["album"](carte_album.removeprefix("album:")))
 
     chaines = Chaines(biblio)
     noter("chaînes : lecture de la base", chaines._lire_base)

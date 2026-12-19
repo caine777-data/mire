@@ -45,7 +45,8 @@ def regrouper(morceaux: list[dict]) -> list[dict]:
 
     Chaque morceau porte chemin, titre, artiste, album, annee, piste, vignette, duree, vu. Une carte porte les clés
     d'une ligne de la grille (chemin, titre, sous_titre, rayon, genre, duree, position, vu, vignette) et le nombre de
-    morceaux. L'image est celle du premier morceau, dans l'ordre des pistes, qui en a une.
+    morceaux. L'image est celle du premier morceau, dans l'ordre des pistes, qui en a une ; « image_de » est son
+    chemin, dont le téléphone tire la clé de l'image.
     """
     par_dossier: dict[str, list[dict]] = {}
     for morceau in morceaux:
@@ -53,6 +54,7 @@ def regrouper(morceaux: list[dict]) -> list[dict]:
     cartes = []
     for dossier, pistes in par_dossier.items():
         pistes.sort(key=ordre_des_pistes)
+        illustre = next((p for p in pistes if p.get("vignette")), None)
         noms = Counter(p["album"] for p in pistes if p.get("album"))
         artistes = {p["artiste"].strip() for p in pistes if (p.get("artiste") or "").strip()}
         artiste = artistes.pop() if len(artistes) == 1 else ARTISTES_VARIES if artistes else ""
@@ -64,7 +66,8 @@ def regrouper(morceaux: list[dict]) -> list[dict]:
             "rayon": pistes[0].get("rayon", "Musique"), "genre": "album",
             "duree": sum(p.get("duree") or 0.0 for p in pistes), "position": 0.0,
             "vu": all(p.get("vu") for p in pistes),
-            "vignette": next((p["vignette"] for p in pistes if p.get("vignette")), ""),
+            "vignette": illustre["vignette"] if illustre else "",
+            "image_de": illustre["chemin"] if illustre else "",
             "annee": min(annees) if annees else 0,
             "nombre": len(pistes),
         })

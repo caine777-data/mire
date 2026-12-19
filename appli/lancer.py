@@ -283,7 +283,8 @@ def main() -> int:
     telecommande.fournisseurs = {"chaines": lambda _texte: {"chaines": chaines_pour_telephone(chaines)},
                                  "recherche": lambda texte: {"resultats": resultats_pour_telephone(bibliotheque, texte)},
                                  "suite": lambda _texte: {"suite": suite_pour_telephone(bibliotheque, telecommande.suite())}}
-    partage = Partage(bibliotheque.base, bibliotheque.noterPosition, lambda: reglages.valeur("partage") == "oui")
+    partage = Partage(bibliotheque.base, bibliotheque.noterPosition, lambda: reglages.valeur("partage") == "oui",
+                      bibliotheque.albums_en_memoire)
     for signal in (bibliotheque.profilsChanged, bibliotheque.restauree):
         signal.connect(partage.oublier)
     telecommande.fournisseurs.update(partage.fournisseurs())

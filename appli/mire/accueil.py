@@ -44,7 +44,8 @@ def a_reprendre(biblio: "Bibliotheque") -> list:
     """
     colonnes = ", ".join(COLONNES)
     cartes = [(ligne["lu_le"], ligne) for ligne in biblio._base.execute(
-        f"SELECT {colonnes}, lu_le FROM presents WHERE position > ? AND vu = 0 ORDER BY lu_le DESC LIMIT ?",
+        # « position > 0 » redit le seuil en clair : c'est ce qui permet à SQLite de prendre l'index medias_en_cours.
+        f"SELECT {colonnes}, lu_le FROM presents WHERE position > 0 AND position > ? AND vu = 0 ORDER BY lu_le DESC LIMIT ?",
         (SEUIL_REPRISE_S, REPRENDRE_MAX))]
     deja = {ligne["chemin"] for _, ligne in cartes}
     for serie in biblio._base.execute(

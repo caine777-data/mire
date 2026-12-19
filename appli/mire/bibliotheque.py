@@ -200,6 +200,8 @@ class Bibliotheque(QObject):
             # Avant toute retouche du schéma : si une mise à jour abîme la base, la copie d'avant existe.
             self._sauvegarder_du_jour()
         schema.preparer_schema(self)
+        self._version_audio = 0         # avance à chaque écriture sur un morceau (voir musique.suivre_les_ecritures)
+        musique.suivre_les_ecritures(self)
 
         self.modele_rayon = ModeleMedias(self)
         self.modele_reprendre = ModeleMedias(self)
@@ -239,9 +241,10 @@ class Bibliotheque(QObject):
         self._minuterie_conclusion.timeout.connect(self._conclure_parcours)
         self._relecture_fiches = Cadence(self._recharger, INTERVALLE_RELECTURE_FICHES_MS, self)
         self._cache_morceaux: tuple[int, list[dict]] | None = None     # voir _morceaux
+        self._cache_albums: tuple[list[dict], list[dict]] | None = None  # voir musique.albums_en_memoire
         self._cache_lignee: tuple[list[dict], dict] | None = None       # voir _candidats_de_lignee
         # Préchargement des morceaux (voir precharger_morceaux_apres). L'époque change à chaque oubli de la liste :
-        # un profil changé ou une base restaurée ne comptent pas dans total_changes.
+        # un profil changé ou une base restaurée n'avancent pas _version_audio.
         self._epoque_morceaux = 0
         self._lecture_morceaux_en_cours = False
         self._essais_prechargement = 0
@@ -876,7 +879,7 @@ class Bibliotheque(QObject):
             return
         vu = duree > 0 and position >= self.part_vu * duree
         # Le cache des morceaux suit cette note au lieu d'être jeté (voir _morceaux) : relevé avant toute écriture.
-        cache_a_jour = self._cache_morceaux is not None and self._cache_morceaux[0] == self._base.total_changes
+        cache_a_jour = self._morceaux_a_jour()
         # Une lecture de plus, comptée une seule fois : la position est notée plusieurs fois pendant les dernières
         # secondes, mais dès la première elle est remise à zéro. Un titre très court n'est noté qu'à sa fin : pour lui,
         # c'est le temps passé depuis la dernière note qui dit qu'il s'agit bien d'une nouvelle écoute.
@@ -1633,6 +1636,10 @@ class Bibliotheque(QObject):
     @Slot(str, result="QVariantMap")
     def ficheAlbum(self, carte: str) -> dict:
         return musique.fiche_album(self, carte)
+
+    def albums_en_memoire(self) -> list[dict]:
+        """Les albums du rayon Musique, pour la page du téléphone (voir partage.py)."""
+        return musique.albums_en_memoire(self)
 
     @Slot(result="QVariantList")
     def stationsMusique(self) -> list[dict]:
