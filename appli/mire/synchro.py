@@ -10,7 +10,7 @@ contrairement à une base SQLite ouverte par plusieurs postes sur un partage.
 Limites connues : les horloges des postes doivent être à peu près à l'heure
 (c'est la date de lecture qui départage) ; un titre se reconnaît par son rayon
 et son chemin sous la source, donc les deux postes doivent ranger la même
-source dans le même rayon ; la suppression d'une playlist ne se propage pas.
+source dans le même rayon.
 """
 
 import json
@@ -120,7 +120,8 @@ def _position_valide(entree) -> bool:
 def integrer(base: sqlite3.Connection, etat: dict) -> int:
     """Retient de l'état d'un autre poste ce qui est plus récent qu'ici. Renvoie le nombre de changements.
 
-    Les entrées mal formées sont ignorées (et comptées dans le journal). Si l'intégration de ce poste échoue
+    Les entrées mal formées ou datées dans le futur sont ignorées une à une (et comptées dans le journal) : les
+    bonnes qui les accompagnent sont reprises. Si l'intégration de ce poste échoue
     malgré tout, elle est annulée en entier : un état à moitié repris vaudrait pire que pas d'état.
     """
     try:
@@ -128,11 +129,16 @@ def integrer(base: sqlite3.Connection, etat: dict) -> int:
         changements = 0
         ignorees = 0
         meme_profil = etat.get("profil", "") == _profil_actif(base)
-        positions = etat.get("positions", {}) if meme_profil else {}
-        if not isinstance(positions, dict):
-            ignorees += 1
-            positions = {}
-        vus_recus = etat.get("vus", {}) if meme_profil else {}
+        # Une rubrique absente (poste d'une version plus ancienne) est vide ; d'un autre type que prévu, elle est ignorée.
+        rubriques = {"positions": {}, "vus": {}, "playlists_retirees": {}, "playlists": [], "etiquettes": []}
+        for nom, vide in rubriques.items():
+            recue = etat.get(nom, vide)
+            if isinstance(recue, type(vide)):
+                rubriques[nom] = recue
+            else:
+                ignorees += 1
+        positions = rubriques["positions"] if meme_profil else {}
+        vus_recus = rubriques["vus"] if meme_profil else {}
         dates, changes, refusees = _integrer_vus(base, vus_recus, index)
         changements += changes
         ignorees += refusees
@@ -156,11 +162,15 @@ def integrer(base: sqlite3.Connection, etat: dict) -> int:
                 (position, vu, lu_le, duree, local["chemin"]),
             )
             changements += 1
-        changements += _integrer_retraits(base, etat.get("playlists_retirees", {}))
-        for playlist in etat.get("playlists", []):
+        changements += _integrer_retraits(base, rubriques["playlists_retirees"])
+        for playlist in rubriques["playlists"]:
+            if not _playlist_valide(playlist):
+                ignorees += 1
+                continue
             changements += _integrer_playlist(base, playlist, index)
-        # Un poste d'une version sans étiquettes n'en envoie pas : la clé manque, rien ne change.
-        changements += etiquettes.integrer(base, etat.get("etiquettes", []), lambda cle: index[cle]["chemin"] if cle in index else "")
+        datees = [ligne for ligne in rubriques["etiquettes"] if _etiquette_datee(ligne)]
+        ignorees += len(rubriques["etiquettes"]) - len(datees)
+        changements += etiquettes.integrer(base, datees, lambda cle: index[cle]["chemin"] if cle in index else "")
         base.commit()
     except (sqlite3.Error, ValueError, KeyError, TypeError, AttributeError) as erreur:
         base.rollback()
@@ -178,6 +188,24 @@ def _nom_du_poste(etat) -> str:
 
 def _date_valide(date) -> bool:
     return isinstance(date, (int, float)) and not isinstance(date, bool) and 0 < date <= time.time() + AVANCE_MAX_S
+
+
+def _date_locale(date: float) -> float:
+    """Une date rangée ici, ou 0 si elle est folle : une version d'avant a pu retenir une playlist datée dans le futur,
+    qu'aucun autre poste ne pourrait plus ni changer ni supprimer."""
+    return date if _date_valide(date) else 0
+
+
+def _playlist_valide(playlist) -> bool:
+    """Vrai si la playlist d'un autre poste a les champs attendus et une date plausible."""
+    return (isinstance(playlist, dict) and isinstance(playlist.get("cle"), str) and playlist["cle"] != ""
+            and isinstance(playlist.get("nom"), str) and _date_valide(playlist.get("modifie"))
+            and isinstance(playlist.get("titres"), list) and all(isinstance(titre, str) for titre in playlist["titres"]))
+
+
+def _etiquette_datee(ligne) -> bool:
+    """Vrai si la ligne est « [titre, nom, date, retirée] » avec une date plausible ; etiquettes.integrer juge le reste."""
+    return isinstance(ligne, list) and len(ligne) == 4 and isinstance(ligne[0], str) and _date_valide(ligne[2])
 
 
 def _integrer_vus(base: sqlite3.Connection, recus: dict, index: dict[str, sqlite3.Row]) -> tuple[dict[str, float], int, int]:
@@ -212,7 +240,7 @@ def _integrer_retraits(base: sqlite3.Connection, retraits: dict) -> int:
             continue
         locale = base.execute("SELECT id, modifie FROM playlists WHERE cle = ?", (cle,)).fetchone()
         if locale is not None:
-            if locale["modifie"] > date:
+            if _date_locale(locale["modifie"]) > date:
                 continue
             base.execute("DELETE FROM elements WHERE playlist = ?", (locale["id"],))
             base.execute("DELETE FROM playlists WHERE id = ?", (locale["id"],))
@@ -233,7 +261,7 @@ def _integrer_playlist(base: sqlite3.Connection, playlist: dict, index: dict[str
             return 0    # supprimée ici depuis : l'autre poste ne le sait pas encore
         base.execute("DELETE FROM playlists_retirees WHERE cle = ?", (playlist["cle"],))
     locale = base.execute("SELECT id, modifie FROM playlists WHERE cle = ?", (playlist["cle"],)).fetchone()
-    if locale is not None and playlist["modifie"] <= locale["modifie"] + TOLERANCE_S:
+    if locale is not None and playlist["modifie"] <= _date_locale(locale["modifie"]) + TOLERANCE_S:
         return 0
     if locale is None:
         identifiant = base.execute(
@@ -373,7 +401,7 @@ class Synchro(QObject):
             self._bibliotheque.etiquettesChanged.emit()
         if silencieux:
             return
-        noms = ", ".join(sorted(etat.get("nom", "?") for etat in self._etats))
+        noms = ", ".join(sorted(_nom_du_poste(etat) for etat in self._etats))
         heure = time.strftime("%H:%M")
         if not self._etats:
             self._dire(f"Synchronisé à {heure}. Aucun autre poste n'a encore déposé son état dans ce dossier.")
