@@ -18,6 +18,7 @@ import socket
 import subprocess
 import sys
 import threading
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, unquote
 
@@ -212,19 +213,41 @@ class Reseau(QObject):
     partagePret = Signal(str, str)               # adresse où ouvrir le sélecteur de dossier, ou message d'échec
     remontageFini = Signal(bool)
 
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._recherches: set[tuple] = set()      # recherches en cours (voir _chercher)
+
     @staticmethod
     def _en_fond(travail) -> None:
         threading.Thread(target=travail, daemon=True).start()
 
+    def _chercher(self, cle: tuple, recherche: Callable[[], list], annoncer: Callable[[list], None]) -> None:
+        """Lance cette recherche en fond, sauf si la même court déjà : son résultat répondra aux deux demandes.
+
+        Sans cela, chaque clic impatient ouvrait 64 fils de plus vers les 254 adresses voisines.
+        """
+        if cle in self._recherches:
+            return
+        self._recherches.add(cle)
+
+        def chercher() -> None:
+            try:
+                trouves = recherche()
+            finally:
+                # Avant l'annonce : une nouvelle demande faite en recevant le résultat doit pouvoir partir.
+                self._recherches.discard(cle)
+            annoncer(trouves)
+        self._en_fond(chercher)
+
     @Slot()
     def chercherPostes(self) -> None:
-        self._en_fond(lambda: self.postesTrouves.emit(postes_qui_partagent()))
+        self._chercher(("postes",), postes_qui_partagent, self.postesTrouves.emit)
 
     @Slot(str)
     def chercherPartages(self, poste: str) -> None:
         poste = poste.strip().strip("\\/")
         if poste:
-            self._en_fond(lambda: self.partagesTrouves.emit(poste, partages_de(poste)))
+            self._chercher(("partages", poste), lambda: partages_de(poste), lambda noms: self.partagesTrouves.emit(poste, noms))
 
     @Slot(list)
     def verifierSources(self, chemins: list) -> None:

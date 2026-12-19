@@ -34,6 +34,7 @@ from pathlib import Path
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
+from mire.fichiers import remplacer_texte
 from mire.reseau_tls import contexte_tls
 
 DEPOT_PUBLIC = "caine777-data/mire-releases"
@@ -272,7 +273,7 @@ class Veille(QObject):
         if bloque is not None and bloque != self._bloquee:
             self._bloquee = bloque
             try:
-                self._fichier.write_text(json.dumps({"bloque": bloque}), encoding="utf-8")
+                remplacer_texte(self._fichier, json.dumps({"bloque": bloque}))
             except OSError as erreur:
                 print(f"État du blocage non retenu sur le poste : {erreur}", file=sys.stderr)
         if infos is not None and self._annonce:     # sans réponse, une mise à jour déjà annoncée reste annoncée

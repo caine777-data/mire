@@ -100,8 +100,11 @@ class Reglages(QObject):
             # Un fichier abîmé ne doit pas empêcher l'appli de s'ouvrir : on repart des valeurs d'usine
             # en gardant l'ancien fichier de côté pour qu'il reste récupérable.
             try:
-                self._donnees.update(json.loads(self._fichier.read_text(encoding="utf-8-sig")))
-            except (json.JSONDecodeError, OSError):
+                lues = json.loads(self._fichier.read_text(encoding="utf-8-sig"))
+                if not isinstance(lues, dict):
+                    raise ValueError("les réglages ne sont pas un dictionnaire")
+                self._donnees.update(lues)
+            except (ValueError, OSError):      # ValueError couvre le JSON abîmé et un mauvais encodage
                 self._fichier.replace(self._fichier.with_suffix(".abime.json"))
 
     @Slot()

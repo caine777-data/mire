@@ -6,6 +6,7 @@ base par-dessus la base ouverte, relit tout, et lit ou écrit les listes .m3u8. 
 choisies à l'écran sont converties en chemins par les slots de la bibliothèque, passée en paramètre.
 """
 
+import json
 import logging
 import shutil
 import sqlite3
@@ -14,6 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from mire import playlists, sauvegarde, schema
+from mire.fichiers import remplacer_texte
 from mire.schema import REVISION_COURANTE
 
 if TYPE_CHECKING:
@@ -68,6 +70,33 @@ def revenir_a_sauvegarde(biblio: "Bibliotheque", fichier: str) -> str:
     return reprendre_base(biblio, Path(fichier), None, autre_poste=False)
 
 
+def lire_reglages(fichier: Path | None) -> str | None:
+    """Le texte d'un fichier de réglages s'il est bien formé, "" s'il est abîmé, None s'il n'y en a pas.
+
+    Contrôlé avant d'être repris : un fichier illisible ferait repartir Mire sur ses valeurs d'usine, et les
+    réglages de ce poste seraient perdus pour rien.
+    """
+    if fichier is None or not fichier.is_file():
+        return None
+    try:
+        texte = fichier.read_text(encoding="utf-8-sig")
+        return texte if isinstance(json.loads(texte), dict) else ""
+    except (OSError, ValueError):       # ValueError couvre le JSON abîmé et un mauvais encodage
+        return ""
+
+
+def reprendre_reglages(biblio: "Bibliotheque", texte: str) -> bool:
+    """Met ces réglages à la place de ceux du poste. Faux s'ils sont abîmés ou n'ont pas pu être écrits."""
+    if not texte:
+        return False
+    try:
+        remplacer_texte(biblio._dossier_donnees / "reglages.json", texte)
+    except OSError as erreur:
+        journal.warning("Réglages de la sauvegarde non repris : %s", erreur)
+        return False
+    return True
+
+
 def reprendre_base(biblio: "Bibliotheque", fichier_base: Path, fichier_reglages: Path | None, autre_poste: bool) -> str:
     """Recopie une base sauvegardée par-dessus la base ouverte, puis relit tout. Rend un message pour l'écran.
 
@@ -93,8 +122,6 @@ def reprendre_base(biblio: "Bibliotheque", fichier_base: Path, fichier_reglages:
                 copie.backup(biblio._base)
         finally:
             copie.close()
-        if fichier_reglages is not None and fichier_reglages.is_file():
-            shutil.copy2(fichier_reglages, biblio._dossier_donnees / "reglages.json")
     except (OSError, sqlite3.Error) as erreur:
         return f"La restauration a échoué : {erreur}"
     try:
@@ -111,6 +138,8 @@ def reprendre_base(biblio: "Bibliotheque", fichier_base: Path, fichier_reglages:
     biblio._base.commit()
     for ligne in biblio._base.execute("SELECT chemin FROM medias WHERE sonde = 0").fetchall():
         biblio._file_sondes.put(ligne["chemin"])
+    reglages = lire_reglages(fichier_reglages)
+    reglages_repris = reglages is None or reprendre_reglages(biblio, reglages)
     biblio._playlist_ouverte = 0
     biblio._parcours_en_cours: set[str] = set()   # dossiers dont le parcours n'est pas fini (un NAS éteint répond très tard)
     biblio._dernier_parcours = time.time()
@@ -119,17 +148,30 @@ def reprendre_base(biblio: "Bibliotheque", fichier_base: Path, fichier_reglages:
     playlists.charger_elements(biblio)
     biblio.dossiersChanged.emit()
     biblio.restauree.emit()
-    return "Sauvegarde restaurée."
+    return "Sauvegarde restaurée." if reglages_repris else (
+        "Sauvegarde restaurée, sauf les réglages : leur fichier n'a pas pu être repris. Ceux de ce poste sont gardés.")
+
+
+def nom_de_fichier(nom: str, pris: set[str]) -> str:
+    """Un nom de fichier pour cette playlist, différent de ceux déjà pris (« Rock_Pop », puis « Rock_Pop (2) »)."""
+    propre = "".join(c if c not in '<>:"/\\|?*' else "_" for c in nom).strip() or "playlist"
+    candidat, rang = propre, 1
+    # Windows et macOS ne distinguent pas les majuscules : « Rock » et « rock » s'écraseraient aussi.
+    while candidat.casefold() in pris:
+        rang += 1
+        candidat = f"{propre} ({rang})"
+    pris.add(candidat.casefold())
+    return candidat
 
 
 def exporter_playlists(biblio: "Bibliotheque", dossier: Path) -> str:
     """Écrit une liste .m3u8 par playlist : le format que lisent VLC, Kodi et la plupart des lecteurs."""
-    playlists = biblio._base.execute("SELECT id, nom FROM playlists ORDER BY nom").fetchall()
+    playlists = biblio._base.execute("SELECT id, nom FROM playlists ORDER BY nom, id").fetchall()
+    pris: set[str] = set()
     try:
         for playlist in playlists:
             chemins = biblio.chemins_de_playlist(playlist["id"])
-            nom = "".join(c if c not in '<>:"/\\|?*' else "_" for c in playlist["nom"]).strip() or f"playlist {playlist['id']}"
-            (dossier / f"{nom}.m3u8").write_text("#EXTM3U\n" + "\n".join(chemins) + "\n", encoding="utf-8")
+            (dossier / f"{nom_de_fichier(playlist['nom'], pris)}.m3u8").write_text("#EXTM3U\n" + "\n".join(chemins) + "\n", encoding="utf-8")
     except OSError as erreur:
         return f"L'export a échoué : {erreur}"
     return f"{len(playlists)} playlist(s) écrite(s) dans {dossier}"
