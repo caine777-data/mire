@@ -189,44 +189,7 @@ Rectangle {
                 text: hote.refusCategorie; color: Jetons.crete; taille: 0.87 * Jetons.u }
         }
     }
-    // Fondus : ils disent qu'il reste des entrées au-dessus ou au-dessous de ce qu'on voit. Ils ne prennent pas la souris.
-    Repeater {
-        model: [{ enBas: false }, { enBas: true }]
-        Rectangle {
-            required property var modelData
-            readonly property color fond: Jetons.surface
-            readonly property color fondEfface: Qt.rgba(fond.r, fond.g, fond.b, 0)
-            x: defile.x; width: defile.width; height: hauteurFondu
-            y: modelData.enBas ? defile.y + defile.height - height : defile.y
-            // La marge d'un pixel évite un fondu qui clignote sur un arrondi de position.
-            visible: modelData.enBas ? defile.contentY < defile.contentHeight - defile.height - 1 : defile.contentY > 1
-            gradient: Gradient {
-                GradientStop { position: 0; color: modelData.enBas ? fondEfface : fond }
-                GradientStop { position: 1; color: modelData.enBas ? fond : fondEfface }
-            }
-            // Un chevron sur le fondu : seul, le fondu ne se remarquait pas quand la barre de la musique réduit la
-            // colonne (audit designer 0.61, C3).
-            Canvas {
-                id: chevron
-                readonly property bool versLeBas: parent.modelData.enBas
-                width: 1.1 * Jetons.u; height: 0.6 * Jetons.u
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: versLeBas ? parent.height - height - 0.3 * Jetons.u : 0.3 * Jetons.u
-                onPaint: {
-                    const ctx = getContext("2d")
-                    ctx.reset()
-                    ctx.strokeStyle = Jetons.texte2
-                    ctx.lineWidth = Math.max(1.5, 0.12 * Jetons.u)
-                    ctx.lineCap = "square"
-                    const marge = ctx.lineWidth
-                    ctx.beginPath()
-                    if (versLeBas) { ctx.moveTo(marge, marge); ctx.lineTo(width / 2, height - marge); ctx.lineTo(width - marge, marge) }
-                    else { ctx.moveTo(marge, height - marge); ctx.lineTo(width / 2, marge); ctx.lineTo(width - marge, height - marge) }
-                    ctx.stroke()
-                }
-            }
-        }
-    }
+    FondusVerticaux { defilant: defile; fond: Jetons.surface; hauteur: hauteurFondu }
     // Réglages : en bas du rail, carré au filet (ce n'est pas un rayon, il n'a pas d'encre).
     Rectangle {
         id: entreeReglages

@@ -184,8 +184,12 @@ Item {
         }
     }
 
+    // Rien ne disait qu'une section continuait sous le bas de l'écran (audit expert, C6). Même signe que dans la colonne de gauche.
+    FondusVerticaux { defilant: zoneSection; visible: zoneSection.visible; z: 1 }
+
     // --- Section visible ---
     Flickable {
+        id: zoneSection
         anchors { left: sommaire.right; leftMargin: 2.4 * Jetons.u; right: parent.right; top: sommaire.top; bottom: parent.bottom }
         contentHeight: corps.height + 3 * Jetons.u
         clip: true
