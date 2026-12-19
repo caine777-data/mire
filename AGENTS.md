@@ -2339,3 +2339,13 @@ Limites :
 - **NON vérifié** : vraie télécommande, vraies vidéos perso et affiches, Narrateur, image de remplacement (mini-mire) à l'écran, mouvement réduit.
 - **Limites** : la page Chaînes garde le peigne de Souvenirs (hors livraison) ; une vidéo courte isolée reste un bloc sans titre ; en Canapé, « Hiver 2024-25 » ou « Souvenirs mêlés »
   peuvent perdre leur nombre de clips dans un bloc étroit ; les titres d'épisodes y sont encore coupés. Deux postes sur deux versions de Mire n'ont pas la même chaîne 5.
+
+## 0.76.1 (2026-12-19) : « Vie privée » aérée, la clé TMDB s'efface sur « Non » (audit expert, I8, maquette validée par Cédric)
+
+- **Section** (`PageReglages.qml`) : recherche sur « Non », plus de champ ; une clé déjà gardée tient en une ligne, avec « Revenir à la clé de Mire ». Sur « Oui » et clé refusée, « Utiliser
+  cette clé » n'est plein qu'une fois une clé tapée. Le pavé est devenu cinq points titrés (`pointsViePrivee`), sens du texte sur le blocage gardé. Signature en double retirée.
+- **Télécommande** : sur « Non », Bas depuis Oui / Non mène à « Revenir à la clé de Mire », Haut en revient ; ce bouton rend le focus en s'effaçant (il le perdait).
+- **Vérifié** : `test_vie_privee.py` complété (recherche sur « Non », avec et sans clé gardée) ; 59 essais conformes sur 59 sur copie propre ; captures Bureau et Canapé, clé tapée, passage de
+  « Oui » à « Non » en direct ; touches rejouées dans les deux sens.
+- **NON vérifié** : vraie télécommande, Narrateur, texte propre à Linux. **Écarts avec la maquette** : aucun à l'écran.
+- **Limite** : en Canapé à 1440 × 900, les cinq points se lisent en faisant défiler (Bas).

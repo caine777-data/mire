@@ -57,8 +57,16 @@ Item {
     // Ce que Mire lit chez son éditeur au démarrage. Sous Linux, aucune version n'est publiée : elle ne lit que
     // l'interrupteur (voir maj.versions_annoncees), et la note ne doit pas dire le contraire.
     readonly property string fichiersLusAuDemarrage: veille.annonceLesVersions
-        ? "Au démarrage, elle lit deux petits fichiers publics de son éditeur : le numéro de la dernière version, et un interrupteur qui permet à l'éditeur de suspendre Mire sur tous les postes, en cas de défaut grave. Les lire n'envoie rien vous concernant."
-        : "Au démarrage, elle lit un petit fichier public de son éditeur : un interrupteur qui permet à l'éditeur de suspendre Mire sur tous les postes, en cas de défaut grave. Le lire n'envoie rien vous concernant."
+        ? "Mire lit deux petits fichiers publics de son éditeur : le numéro de la dernière version, et un interrupteur qui permet à l'éditeur de suspendre Mire sur tous les postes, en cas de défaut grave. Les lire n'envoie rien vous concernant."
+        : "Mire lit un petit fichier public de son éditeur : un interrupteur qui permet à l'éditeur de suspendre Mire sur tous les postes, en cas de défaut grave. Le lire n'envoie rien vous concernant."
+    // « Vie privée », un point par ligne : d'un seul bloc, ces sept lignes ne se lisaient pas (audit expert, I8).
+    readonly property var pointsViePrivee: [
+        { nom: "Radios", texte: "Le nom que vous tapez pour chercher une radio part à l'annuaire libre Radio Browser." },
+        { nom: "Au démarrage", texte: fichiersLusAuDemarrage },
+        { nom: "Interrupteur", texte: "S'il est actionné, Mire le dit au lancement et reste suspendue, même hors ligne, jusqu'à ce qu'il soit relâché." },
+        { nom: "Vos images", texte: "Une image posée près de vos fichiers (poster.jpg, folder.jpg) passe toujours avant celle trouvée en ligne ; à défaut des deux, l'image est tirée de la vidéo." },
+        { nom: "Le reste", texte: "Mire n'envoie rien d'autre." }
+    ]
     property bool clePerso: fiches.aUneClePerso()
     property string refusCle: ""            // pourquoi la clé saisie n'a pas été gardée (forme), "" sinon
     function relireSources() { sources = bibliotheque.dossiers(); verifierSources(); compterAVerifier() }
@@ -774,7 +782,9 @@ Item {
                 width: parent.width
                 Titre { text: "Vie privée"; bottomPadding: 0.6 * Jetons.u }
                 LigneReglage { visible: fiches.aUneCle(); titre: "Jaquettes et résumés en ligne"; aide: "Mire envoie à TMDB le titre et l'année de vos films et séries. Jamais vos vidéos perso ni votre musique."; cle: "fiches_en_ligne"
-                    options: [{ v: true, t: "Oui" }, { v: false, t: "Non" }] }
+                    options: [{ v: true, t: "Oui" }, { v: false, t: "Non" }]
+                    // Sur « Non », le bouton de la clé gardée est loin à droite : la règle de voisinage lui préférait le sommaire.
+                    Keys.onDownPressed: event => { if (boutonRevenir.visible && !page.fichesActives) boutonRevenir.forceActiveFocus(); else event.accepted = false } }
                 // Où en est la recherche, et de quoi la relancer (après une coupure du réseau, par exemple).
                 Row {
                     visible: fiches.aUneCle() && page.fichesActives
@@ -807,15 +817,17 @@ Item {
                     }
                 }
                 // Votre clé TMDB : n'apparaît que si TMDB refuse la clé employée, ou si l'utilisateur en a saisi une.
+                // Recherche sur « Non », la saisie n'a pas d'objet ; une clé déjà gardée tient en une ligne, pour pouvoir y renoncer.
                 // Le champ masque ce qu'on y colle et n'a pas de bouton pour l'afficher : la clé ne se lit jamais à l'écran.
                 Column {
                     id: votreCle
-                    visible: fiches.aUneCle() && (page.cleRefusee || page.clePerso)
+                    visible: fiches.aUneCle() && (page.clePerso || page.cleRefusee && page.fichesActives)
                     width: parent.width
                     topPadding: 0.6 * Jetons.u
                     bottomPadding: 0.6 * Jetons.u
                     spacing: 0.3 * Jetons.u
-                    Rectangle { width: parent.width; height: 1; color: Jetons.trait }
+                    // Recherche sur « Non » : le filet de la ligne au-dessus suffit, un second le doublerait.
+                    Rectangle { visible: page.fichesActives; width: parent.width; height: 1; color: Jetons.trait }
                     Item {
                         width: parent.width
                         height: Math.max(texteCle.height, boutonRevenir.visible ? boutonRevenir.height : 0)
@@ -826,7 +838,8 @@ Item {
                             Texte { text: "Votre clé TMDB"; graisse: 600; color: Jetons.crete }
                             Note {
                                 width: parent.width; topPadding: 0.2 * Jetons.u
-                                text: page.clePerso && !page.cleRefusee
+                                text: !page.fichesActives ? "Gardée sur ce poste, sans emploi tant que la recherche est sur « Non »."
+                                    : page.clePerso && !page.cleRefusee
                                     ? "Mire emploie la clé que vous avez saisie."
                                     : "Créez un compte gratuit sur themoviedb.org, puis copiez votre « API Read Access Token » (paramètres du compte, rubrique API). Mire la garde sur ce poste seulement, ne l'envoie qu'à TMDB et ne l'affiche jamais."
                             }
@@ -836,12 +849,18 @@ Item {
                             visible: page.clePerso
                             anchors { right: parent.right; top: parent.top; topMargin: 0.6 * Jetons.u }
                             texte: "Revenir à la clé de Mire"
-                            onClique: { page.refusCle = ""; fiches.oublierClePerso() }
-                            KeyNavigation.up: boutonRelancer
+                            onClique: {
+                                // Ce bouton s'efface en servant : le focus passe à l'élément d'avant, sinon la télécommande n'a plus rien en main.
+                                if (activeFocus) nextItemInFocusChain(false).forceActiveFocus()
+                                page.refusCle = ""
+                                fiches.oublierClePerso()
+                            }
+                            KeyNavigation.up: page.fichesActives ? boutonRelancer : null
+                            Keys.onUpPressed: event => { if (page.fichesActives) event.accepted = false; else nextItemInFocusChain(false).forceActiveFocus() }
                         }
                     }
                     Row {
-                        visible: page.cleRefusee
+                        visible: page.cleRefusee && page.fichesActives
                         spacing: 0.6 * Jetons.u
                         topPadding: 0.3 * Jetons.u
                         TextField {
@@ -864,7 +883,8 @@ Item {
                         }
                         Bouton {
                             id: boutonUtiliser
-                            texte: "Utiliser cette clé"; principal: true
+                            texte: "Utiliser cette clé"
+                            principal: champCle.text.trim() !== ""      // le blanc plein attend qu'il y ait une clé à utiliser
                             onClique: {
                                 if (!champCle.text.trim()) return
                                 page.refusCle = fiches.poserClePerso(champCle.text)
@@ -872,9 +892,29 @@ Item {
                             }
                         }
                     }
-                    Refus { width: parent.width; text: page.refusCle }
+                    Refus { width: parent.width; text: page.fichesActives ? page.refusCle : "" }
                 }
-                Note { width: parent.width; text: "En dehors de cette recherche, Mire n'envoie rien, sauf le nom que vous tapez pour chercher une radio, envoyé à l'annuaire libre Radio Browser. " + page.fichiersLusAuDemarrage + " Si l'interrupteur est actionné, Mire le dit au lancement et reste suspendue, même hors ligne, jusqu'à ce qu'il soit relâché. Une image posée près de vos fichiers (poster.jpg, folder.jpg) passe toujours avant celle trouvée en ligne ; à défaut des deux, l'image est tirée de la vidéo." }
+                Rubrique { text: "Ce qui sort du poste, et ce qui n'en sort pas" }
+                Repeater {
+                    model: page.pointsViePrivee
+                    delegate: Item {
+                        id: point
+                        required property var modelData
+                        readonly property real colonne: Jetons.canape ? 0 : 9 * Jetons.u
+                        width: parent.width
+                        height: textePoint.y + textePoint.height + 0.7 * Jetons.u
+                        Texte { id: nomPoint; y: 0.7 * Jetons.u; text: point.modelData.nom; graisse: 600 }
+                        Note {
+                            id: textePoint
+                            topPadding: 0
+                            x: point.colonne; y: Jetons.canape ? nomPoint.y + nomPoint.height + 0.2 * Jetons.u : nomPoint.y + 0.05 * Jetons.u
+                            width: parent.width - x
+                            lineHeight: 1.15
+                            text: point.modelData.texte
+                        }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
+                    }
+                }
                 // Attribution demandée par TMDB : son logo, non modifié et plus discret que celui de Mire, avec sa mention.
                 Row {
                     visible: fiches.aUneCle()
@@ -892,7 +932,6 @@ Item {
                     }
                     Note { id: mentionTmdb; topPadding: 0; width: parent.width - logoTmdb.width - parent.spacing; text: "This product uses the TMDB API but is not endorsed or certified by TMDB." }
                 }
-                Note { width: parent.width; text: "Mire " + application.version + " · Icare & Dédale" }
             }
 
             // ---------- À propos ----------
