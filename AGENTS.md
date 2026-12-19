@@ -2231,3 +2231,27 @@ Limites :
 - **NON vérifié** : l'appli à l'écran ; un vrai téléphone, un vrai NAS, deux vrais postes ; Mac et Linux ; une base réelle à la mise à jour (index créés en 0,1 s et 10 Mo de plus sur la grande base du banc).
 - **Limites** : toute écriture sur un morceau (sonde, parcours) fait encore relire la liste au geste suivant (0,37 s à 80 000 morceaux), au téléphone aussi. Ajouter 10 000 morceaux
   prend 148 ms au lieu de 72. Pas d'index en mémoire par dossier, demandé par l'audit : celui de SQLite répond en 0,2 ms même liste périmée. `exporter_playlists` n'efface pas les fichiers d'un export précédent.
+
+## 0.75.2, 0.75.3, 0.75.8, 0.75.9 (2026-12-19) : audit expert, livraisons 5 et 6 (C3, C2, I4, I10, I7)
+
+- **0.75.2, serveur du téléphone (C3)** : toute réponse porte une règle de contenu (CSP) et `X-Frame-Options: DENY`. Le script de la page est autorisé
+  par son empreinte, calculée à chaque envoi (`regle_de_contenu`), pas par « unsafe-inline » : **la page ne doit garder qu'une balise `<script>` sans
+  attribut, et aucun `onclick=` dans le HTML**, sinon le navigateur les refuse. `hote_permis` lit les adresses IPv6 entre crochets. 96 connexions à la
+  fois au plus (`CONNEXIONS_MAX`), 503 au-delà. Taille lue sur le fichier ouvert (`os.fstat`).
+- **0.75.3, page du téléphone (C2, I4)** : la bibliothèque se dessine par tranches de 100 lignes en défilant, le filtre porte sur toute la liste reçue et
+  attend 150 ms ; « Chargement… » au-dessus des onglets quand le poste met plus de 250 ms. Une touche éteinte n'envoie plus rien, ne vibre plus, ne
+  s'enfonce plus (reproduit avant : trois commandes envoyées par trois touches éteintes). Corrigé en passant : une erreur de script à chaque doigt levé.
+- **0.75.8, `BarreFiltres.qml` (I10)** : passe à la ligne. « Retirer la catégorie » reste en place entre les deux appuis ; quand la demande entière ne
+  tient pas, le bouton dit « Confirmer » et la suite s'écrit dessous.
+- **0.75.9, `ClicOuDouble.qml` (I7)** : le clic sur l'image attend 250 ms ; un double-clic ne touche plus à la lecture, même lent (la pause est défaite).
+- **Outil `essais/navigateur.py`** : pilote Edge ou Chrome sans fenêtre (appuis du doigt, script, photo, plaintes du navigateur), bibliothèque standard
+  seulement. Employé par `test_page_telephone.py`. `test_composants_qml.py` essaie des composants QML pris seuls.
+- **Vérifié** : 53 essais conformes sur 53 (copie de HEAD avec ces seuls changements, quatre essais à la fois) ; page servie par le vrai serveur dans Edge en
+  390 × 844 (liaison par l'adresse du QR code sans rien taper, polices, vignettes, 3 000 films, titre piégé sans effet) ; captures Bureau et
+  Canapé de la barre des filtres et d'un clic sur un film ; cinq états de la barre de 520 à 1 100 px, dans les deux modes.
+- **NON vérifié** : un vrai téléphone, Safari, la lecture d'un film dans la page depuis la CSP (même origine, donc permise) ; le double-clic à la souris
+  réelle dans Mire ; `test_page_telephone.py` sur les machines de la CI (il se passe de lui-même si le navigateur ne démarre pas).
+- **Limites** : un seul appareil peut tenir les 96 places (pas de plafond par adresse) ; une liste qui demande plus de 3 s au poste arrive vide, comme
+  avant ; un clic met en pause un quart de seconde plus tard.
+- **Constaté, non corrigé** : en Canapé, les flèches n'atteignent pas la barre des filtres et du tri (Bas depuis « Ajouter un dossier » va à la grille).
+- **Attend Cédric (C6)** : croix pour vider la recherche et repère de défilement des Réglages, maquettes `etudes/maquette_075_*.jpg` (non suivies).
