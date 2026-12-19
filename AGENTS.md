@@ -2225,7 +2225,7 @@ Limites :
 - **Pièges** : un déclencheur fait tenir à SQLite un journal temporaire par ordre d'écriture, sur disque par défaut (10 000 morceaux ajoutés : 50 → 480 ms), d'où
   `PRAGMA temp_store = MEMORY`. `medias_album_norm` attirait la lecture complète des morceaux : `+genre = 'audio'` l'en écarte.
 - **Vérifié** : réponses de 28 gestes identiques à celles de la 0.75.1 ; plans des 352 requêtes relevées, avec et sans les index : seules les trois visées changent (plus une requête du script de mesure), ni
-  la vue `presents` ni la frise ; I2 reproduit avant correction (11 contrôles sur 13 en échec), C5 aussi (13 sur 22) ; `test_musique_en_memoire`, `test_synchro_invalide`,
+  la vue `presents` ni la frise ; I2 reproduit avant correction (11 contrôles sur 13 en échec), C5 aussi (13 sur 20) ; `test_musique_en_memoire`, `test_synchro_invalide`,
   `test_ecritures_sures` ; suite entière avant chaque commit, sur une copie propre (53 sur 53 en 0.75.7). Banc : 1 dépassement avant, 1 après (composition des chaînes, 0,9 s,
   hors du fil d'interface) ; les 11 de l'audit venaient d'un poste chargé.
 - **NON vérifié** : l'appli à l'écran ; un vrai téléphone, un vrai NAS, deux vrais postes ; Mac et Linux ; une base réelle à la mise à jour (index créés en 0,1 s et 10 Mo de plus sur la grande base du banc).
