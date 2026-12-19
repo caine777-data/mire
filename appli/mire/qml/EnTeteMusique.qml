@@ -70,7 +70,7 @@ Column {
             if (event.key === Qt.Key_Right) { event.accepted = true; if (currentIndex < count - 1) { currentIndex++; positionViewAtIndex(currentIndex, ListView.Contain) } }
             else if (event.key === Qt.Key_Left) { event.accepted = true; if (currentIndex > 0) { currentIndex--; positionViewAtIndex(currentIndex, ListView.Contain) } else enTete.hote.focusRail() }
             else if (event.key === Qt.Key_Down) { event.accepted = true; enTete.liste.currentIndex = Math.max(0, enTete.liste.currentIndex); rangee.focus = false; enTete.liste.forceActiveFocus() }
-            else if (event.key === Qt.Key_Up) { event.accepted = true; enTete.hote.toucheVoisins(event, { haut: [enTete.hote.boutonDuRayon()] }) }
+            else if (event.key === Qt.Key_Up) { event.accepted = true; enTete.hote.toucheVoisins(event, { haut: enTete.hote.monterDuContenu }) }
             else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { event.accepted = true; enTete.hote.ouvrirCarte(enTete.stations[currentIndex].chemin, currentIndex) }
         }
     }
@@ -101,9 +101,9 @@ Column {
                 spacing: 0.6 * Jetons.u
                 Bouton { id: boutonLireAlbum; principal: true; encre: Jetons.rayon("Musique").encre; surEncre: Jetons.rayon("Musique").surEncre
                     texte: "Lire l'album"; onClique: enTete.hote.lireAlbum(false)
-                    Keys.onPressed: event => enTete.hote.toucheVoisins(event, { droite: boutonMelanger, bas: enTete.hote.entrerContenu, haut: enTete.hote.boutonDuRayon(), gauche: enTete.hote.focusRail }) }
+                    Keys.onPressed: event => enTete.hote.toucheVoisins(event, { droite: boutonMelanger, bas: enTete.hote.entrerContenu, haut: enTete.hote.monterDuContenu, gauche: enTete.hote.focusRail }) }
                 Bouton { id: boutonMelanger; texte: "Mélanger"; onClique: enTete.hote.lireAlbum(true)
-                    Keys.onPressed: event => enTete.hote.toucheVoisins(event, { gauche: boutonLireAlbum, bas: enTete.hote.entrerContenu, haut: enTete.hote.boutonDuRayon() }) }
+                    Keys.onPressed: event => enTete.hote.toucheVoisins(event, { gauche: boutonLireAlbum, bas: enTete.hote.entrerContenu, haut: enTete.hote.monterDuContenu }) }
             }
         }
     }

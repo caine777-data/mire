@@ -29,6 +29,19 @@ Item {
     readonly property bool sousPage: hote.vueRayon && (hote.serieOuverte !== "" || hote.sagaOuverte !== 0 || hote.albumOuvert !== "")
     // Ce qu'on atteint en montant depuis le contenu.
     readonly property Item hautDePage: sousPage ? lienRayon : boutonDossier
+    // Télécommande, dans l'ordre de l'écran : boutons du haut, barre des filtres et du tri (quand elle se montre), contenu.
+    // On entre dans la barre par sa ligne la plus proche : la première en descendant, la dernière en montant.
+    function monterAuxBoutons() {
+        const cible = [hautDePage, boutonSansFiche, boutonCanape].find(element => element.visible)
+        if (cible) cible.forceActiveFocus()
+    }
+    function monterDuContenu() { if (!barreFiltres.visible || !hote.premierFocus(barreFiltres, true)) monterAuxBoutons() }
+    function descendreAuContenu() { if (!barreFiltres.visible || !hote.premierFocus(barreFiltres)) hote.entrerContenu() }
+    function descendreDesFiltres() {
+        const musique = hote.enTeteMusiqueVisible()      // les stations, entre la barre et les albums
+        if (musique) musique.forceActiveFocus()
+        else hote.entrerContenu()
+    }
     LienRetour {
         id: lienRayon
         visible: pageRayon.sousPage
@@ -61,7 +74,7 @@ Item {
     // Les titres que TMDB n'a pas reconnus : une page pour les corriger à la chaîne.
     Bouton {
         id: boutonSansFiche
-        Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, droite: boutonDossier, haut: boutonCanape, bas: hote.entrerContenu })
+        Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, droite: boutonDossier, haut: boutonCanape, bas: pageRayon.descendreAuContenu })
         visible: hote.nombreSansFiche > 0 && !hote.serieOuverte && !hote.sagaOuverte && (Jetons.aFiches(hote.vue) || hote.vue === "Séries")
         anchors { right: boutonDossier.left; rightMargin: 0.6 * Jetons.u; verticalCenter: titreRayon.verticalCenter }
         texte: hote.nombreSansFiche + " sans fiche"
@@ -70,7 +83,7 @@ Item {
     Bouton {
         id: boutonDossier
         Keys.onPressed: event => hote.toucheVoisins(event, { gauche: [boutonGrille, boutonSansFiche, hote.focusRail], haut: boutonCanape,
-            bas: [hote.boutonSerie(), hote.entrerContenu] })
+            bas: [hote.boutonSerie(), pageRayon.descendreAuContenu] })
         // « Ajouter un dossier » n'est pas proposé à un profil enfant. Une série, une saga ou un album ouverts : le retour est le lien au-dessus du titre.
         visible: hote.vueRayon && grille.count > 0 && !pageRayon.sousPage && !hote.profilEnfant
         anchors { right: parent.right; rightMargin: hote.marge; verticalCenter: titreRayon.verticalCenter }
@@ -85,7 +98,7 @@ Item {
         texte: "Grille"
         retenu: hote.affichagePerso === "grille"; z: retenu ? 1 : 0
         onClique: hote.afficherPerso("grille")
-        Keys.onPressed: event => hote.toucheVoisins(event, { gauche: boutonFrise, droite: boutonDossier, haut: boutonCanape, bas: hote.entrerContenu })
+        Keys.onPressed: event => hote.toucheVoisins(event, { gauche: boutonFrise, droite: boutonDossier, haut: boutonCanape, bas: pageRayon.descendreAuContenu })
     }
     Bouton {
         id: boutonFrise
@@ -94,7 +107,7 @@ Item {
         texte: "Frise"
         retenu: hote.affichagePerso === "frise"; z: retenu ? 1 : 0
         onClique: hote.afficherPerso("frise")
-        Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, droite: boutonGrille, haut: boutonCanape, bas: hote.entrerContenu })
+        Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, droite: boutonGrille, haut: boutonCanape, bas: pageRayon.descendreAuContenu })
     }
     // Filtres du rayon, et pour une catégorie personnelle son nom et son retrait (voir BarreFiltres.qml).
     // Elle reste là quand un filtre ne laisse rien : c'est d'ici qu'on le retire.
@@ -106,8 +119,9 @@ Item {
         perso: hote.rayonCourant.perso === true
         encre: hote.rayonCourant.encre; surEncre: hote.rayonCourant.surEncre
         onRenommer: nom => hote.renommerCategorie(nom)
-        onRetirer: { const nom = hote.vue; hote.aller("Films"); bibliotheque.retirerCategorie(nom) }
-        Keys.onPressed: event => hote.toucheSpatiale(event, barreFiltres, hote.focusRail, () => pageRayon.hautDePage.forceActiveFocus())
+        // Le bouton qui portait le focus disparaît avec la catégorie : la télécommande repart de la colonne.
+        onRetirer: { const nom = hote.vue; hote.aller("Films"); bibliotheque.retirerCategorie(nom); if (Jetons.canape) Qt.callLater(hote.focusRail) }
+        Keys.onPressed: event => hote.toucheSpatiale(event, barreFiltres, hote.focusRail, pageRayon.monterAuxBoutons, pageRayon.descendreDesFiltres)
     }
     FrisePerso {
         id: frisePerso
@@ -278,10 +292,10 @@ Item {
             }
         }
         Keys.onReturnPressed: if (currentItem) hote.ouvrirCarte(currentItem.model.chemin, currentIndex)
-        // Télécommande : haut depuis la première ligne mène aux boutons au-dessus de la grille.
+        // Télécommande : haut depuis la première ligne mène à ce qui est juste au-dessus (en-tête, barre des filtres, boutons).
         Keys.onUpPressed: event => {
             if (Jetons.canape && currentIndex < Math.max(1, Math.floor(width / cellWidth)))
-                hote.toucheVoisins(event, { haut: [hote.boutonSerie(), hote.enTeteMusiqueVisible(), pageRayon.hautDePage, boutonSansFiche, boutonCanape] })
+                hote.toucheVoisins(event, { haut: [hote.boutonSerie(), hote.enTeteMusiqueVisible(), pageRayon.monterDuContenu] })
             else event.accepted = false
         }
         // Télécommande : bas depuis la dernière ligne mène à la barre de la musique, s'il y en a une.
@@ -322,7 +336,7 @@ Item {
     // Rayon vide : la mire de service occupe le rayon, la barre du rayon domine.
     MireService {
         id: mireRayon
-        Keys.onPressed: event => hote.toucheSpatiale(event, mireRayon, hote.focusRail)
+        Keys.onPressed: event => hote.toucheSpatiale(event, mireRayon, hote.focusRail, pageRayon.monterDuContenu)
         visible: grille.count === 0
         anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u; rightMargin: hote.marge; bottomMargin: 1.4 * Jetons.u }
         // Un rayon sans titre pendant que Mire parcourt les dossiers n'est pas vide : il se remplit.

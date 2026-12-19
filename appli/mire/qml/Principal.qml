@@ -147,6 +147,8 @@ ApplicationWindow {
         if (pageRayon.barreFiltres.refus !== "") return
         pageRayon.barreFiltres.renommage = false
         aller(nom.trim().split(/\s+/).join(" "))
+        // Le champ qui portait le focus vient de disparaître : la télécommande repart de la catégorie renommée.
+        if (Jetons.canape) Qt.callLater(focusRail)
     }
     readonly property real marge: Jetons.canape ? width * 0.05 : 2.2 * Jetons.u   // zone sûre de 5 % sur une télé
     readonly property real margeV: Jetons.canape ? height * 0.05 : 1.4 * Jetons.u
@@ -191,7 +193,7 @@ ApplicationWindow {
         const musique = enTete.enTeteMusique
         return musique.enAlbum ? musique.boutonLireAlbum : musique.rangee.visible ? musique.rangee : null
     }
-    function boutonDuRayon() { return pageRayon.hautDePage }
+    function monterDuContenu() { pageRayon.monterDuContenu() }
     // Lit la saga ouverte à partir du premier film pas encore vu ; les suivants s'enchaînent.
     function lireSaga() { lire(bibliotheque.cheminsRayon(), sagaDecrite.rangSuivant || 0) }
     property string ficheOuverte: ""     // chemin du film dont on regarde la page (voir FicheTitre.qml)
@@ -854,7 +856,11 @@ ApplicationWindow {
         const cible = vue !== "accueil" ? (pageRayon.grille.visible ? pageRayon.grille : null) : pageAccueil.premiereRangee()
         // Page vide : ses seuls gestes sont les boutons de la mire de service (« Ajouter un dossier »…).
         // Sans cela la télécommande n'y entrait pas, et un rayon vide ne pouvait pas être rempli depuis le canapé.
-        if (!cible || cible.count === 0) { premierFocus(vue !== "accueil" ? pageRayon.mireVide : pageAccueil.mireVide); return }
+        // Un profil enfant n'a pas ce bouton : sous un filtre qui ne laisse rien, il lui reste la barre qui le retire.
+        if (!cible || cible.count === 0) {
+            if (!premierFocus(vue !== "accueil" ? pageRayon.mireVide : pageAccueil.mireVide) && pageRayon.barreFiltres.visible) premierFocus(pageRayon.barreFiltres)
+            return
+        }
         // Une vue qui n'a encore rien de sélectionné avalerait le premier appui sans rien montrer.
         // De même une sélection restée au-delà de la fin, après un rechargement.
         if (cible.currentIndex < 0 || cible.currentIndex >= cible.count) cible.currentIndex = 0
@@ -961,15 +967,16 @@ ApplicationWindow {
         defilant.contentY = cible
         return true
     }
-    function premierFocus(racine) {
-        // L'élément le plus haut, puis le plus à gauche.
+    function premierFocus(racine, parLeBas) {
+        // L'élément le plus haut (le plus bas quand on arrive par-dessous), puis le plus à gauche. Deux éléments d'une
+        // même ligne n'ont pas toujours la même hauteur : à un pixel près, leurs centres comptent pour égaux.
         const trouves = atteignables(racine, [])
         if (trouves.length === 0) return false
-        trouves.sort((a, b) => { const pa = centre(a), pb = centre(b); return pa.y - pb.y || pa.x - pb.x })
+        trouves.sort((a, b) => { const pa = centre(a), pb = centre(b); return Math.abs(pa.y - pb.y) > 1 ? (parLeBas ? pb.y - pa.y : pa.y - pb.y) : pa.x - pb.x })
         prendreFocus(trouves[0])
         return true
     }
-    function toucheSpatiale(event, racine, sortieGauche, sortieHaut) {
+    function toucheSpatiale(event, racine, sortieGauche, sortieHaut, sortieBas) {
         if (!Jetons.canape) return
         const sens = event.key === Qt.Key_Left ? [-1, 0] : event.key === Qt.Key_Right ? [1, 0]
                    : event.key === Qt.Key_Up ? [0, -1] : event.key === Qt.Key_Down ? [0, 1] : null
@@ -999,6 +1006,7 @@ ApplicationWindow {
         if (meilleur) prendreFocus(meilleur)
         else if (sens[0] === -1 && sortieGauche) sortieGauche()
         else if (sens[1] === -1 && sortieHaut) sortieHaut()
+        else if (sens[1] === 1 && sortieBas) sortieBas()
         else if (sens[1] === 1 && racine !== pied.boutons) entrerPied()
     }
 
@@ -1290,7 +1298,7 @@ ApplicationWindow {
                 Item { width: parent.width - saisie.width - modeCanape.width - 2 * parent.spacing; height: 1 }
                 // Un seul bouton pour les deux modes (voir BoutonBascule.qml). Il garde le nom « modeCanape » : les pages y renvoient le focus.
                 BoutonBascule { id: modeCanape; onClique: Jetons.canape = !Jetons.canape
-                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, bas: [pageRayon.hautDePage, pageRayon.boutonSansFiche, fenetre.entrerContenu] }) }
+                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, bas: [pageRayon.hautDePage, pageRayon.boutonSansFiche, pageRayon.descendreAuContenu] }) }
             }
 
             // ---------- Accueil ----------

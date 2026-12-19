@@ -31,7 +31,14 @@ Column {
 
     function relire() { possibles = bibliotheque.filtresPossibles(rayon) }
     function appliquer() { bibliotheque.filtrer(genre, decennie, nonVus) }
-    function vider() { genre = ""; decennie = 0; nonVus = false; appliquer() }
+    function vider() {
+        // « Tout montrer » s'efface en servant : le focus passe à « Filtres », sinon la télécommande n'a plus rien en main.
+        const avaitLeFocus = boutonToutMontrer.activeFocus
+        genre = ""; decennie = 0; nonVus = false
+        if (avaitLeFocus) boutonFiltres.forceActiveFocus()
+        appliquer()
+    }
+    function annulerRenommage() { renommage = false; refus = ""; boutonRenommer.forceActiveFocus() }
     // La bibliothèque oublie les filtres en changeant de rayon : la barre fait de même, sans la rappeler.
     onRayonChanged: { genre = ""; decennie = 0; nonVus = false; ouvert = false; renommage = false; refus = ""; relire()
                       ordre = rayon !== "" ? reglages.valeur("tri@" + rayon) : "titre" }
@@ -74,7 +81,7 @@ Column {
                 }
             }
         }
-        Bouton { visible: barre.perso && !barre.renommage; texte: "Renommer"; onClique: { barre.renommage = true; nouveauNom.text = barre.rayon; nouveauNom.forceActiveFocus(); nouveauNom.selectAll() } }
+        Bouton { id: boutonRenommer; visible: barre.perso && !barre.renommage; texte: "Renommer"; onClique: { barre.renommage = true; nouveauNom.text = barre.rayon; nouveauNom.forceActiveFocus(); nouveauNom.selectAll() } }
         TextField {
             id: nouveauNom
             visible: barre.renommage
@@ -84,10 +91,10 @@ Column {
             color: Jetons.texte; leftPadding: 0.9 * Jetons.u
             background: Rectangle { color: Jetons.surface; border.width: nouveauNom.activeFocus ? 0.2 * Jetons.u : 1; border.color: nouveauNom.activeFocus ? Jetons.crete : Jetons.traitChamp }
             onAccepted: barre.renommer(text)
-            Keys.onEscapePressed: { barre.renommage = false; barre.refus = "" }
+            Keys.onEscapePressed: barre.annulerRenommage()
         }
         Bouton { visible: barre.renommage; texte: "Valider"; principal: true; encre: barre.encre; surEncre: barre.surEncre; onClique: barre.renommer(nouveauNom.text) }
-        Bouton { visible: barre.renommage; texte: "Annuler"; onClique: { barre.renommage = false; barre.refus = "" } }
+        Bouton { visible: barre.renommage; texte: "Annuler"; onClique: barre.annulerRenommage() }
         // Retirer demande un second appui : un clic de trop ne doit pas défaire un rangement.
         Item {
             id: placeRetirer

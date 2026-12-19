@@ -2299,3 +2299,16 @@ Limites :
   `test_guide`, « mêmes horaires que la page Chaînes, rangée par rangée », à réécrire puisque les blocs sont réunis (3 fichiers d'essai passés, faute d'échantillons dans la copie).
 - **NON vérifié** : télécommande, vraies vidéos perso, vraies affiches. **Limites** : la page Chaînes garde le peigne (hors de cette livraison) ; une vidéo courte isolée reste un bloc sans titre.
 - **Attend Cédric** : variante 1 ou 2, et l'accord sur le reste de la planche.
+
+## 0.75.15 (2026-12-19) : la barre des filtres et du tri à la télécommande ; « Vie privée », maquette en attente (audit expert, I8)
+
+- **Parcours** en Canapé, dans l'ordre de l'écran : contenu, barre « Filtres / Trier », boutons du haut, et retour par le même chemin. Haut depuis la première rangée de cartes (ou les stations
+  de Musique, ou la mire d'un rayon vide) entre dans la barre par sa ligne la plus proche ; Gauche au bord va à la colonne, Retour aussi. Avant, la barre était enjambée dans les deux sens.
+- **Code** : `PageRayon.monterDuContenu`, `monterAuxBoutons`, `descendreAuContenu`, `descendreDesFiltres`. **Tout nouveau contenu de rayon monte par `monterDuContenu`, jamais droit à `hautDePage`.**
+  `toucheSpatiale` prend une cinquième sortie (bas), `premierFocus(racine, parLeBas)` entre par le bas.
+- **Focus perdu, corrigé** quand le bouton tenu disparaît : « Tout montrer », « Annuler » d'un renommage, catégorie renommée ou retirée.
+- **Vérifié** : `test_filtres_telecommande.py` (nouveau : Films, Musique, catégorie vide) conforme, et 29 échecs sur l'ancien code ; 57 essais conformes sur 57 (copie propre, quatre à la fois) ;
+  profil enfant devant un filtre qui ne laisse rien, rejoué à part ; captures Bureau et Canapé, filtres dépliés.
+- **NON vérifié** : vraie télécommande ; renommage d'une catégorie au clavier en Canapé ; Retour pendant ce renommage.
+- **Limites** : une touche de plus des cartes à « Ajouter un dossier » ; filtres dépliés, une touche par ligne de genres (six depuis les cartes à 1440 × 900).
+- **Attend Cédric** : maquette « Vie privée », `etudes/maquette_075_vie_privee.jpg` (non suivie), rien n'est codé : clé TMDB cachée sur « Non », pavé en cinq points, signature retirée.

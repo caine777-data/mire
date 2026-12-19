@@ -35,7 +35,10 @@ from mire import essais_gestes  # noqa: E402
 def decrire(element) -> str:
     """Le type QML d'un élément, son texte, son rang dans une liste, et s'il est en déplacement ou invisible."""
     nom = element.metaObject().className().split("_QML")[0]
-    texte = next((v for v in map(element.property, ("texte", "text", "mots", "titre", "nom")) if isinstance(v, str) and v), "")
+    # Une option de Choix.qml ne porte pas son libellé elle-même : il est dans le texte qu'elle contient.
+    porteurs = [element, *element.childItems()] if nom == "QQuickRectangle" else [element]
+    texte = next((v for porteur in porteurs for v in map(porteur.property, ("texte", "text", "mots", "titre", "nom"))
+                  if isinstance(v, str) and v), "")
     rang = element.property("index")
     suite = (f" n°{rang}" if isinstance(rang, int) else "") + (" EN MAIN" if element.property("enMain") else "")
     return nom + (f' "{texte}"' if texte else "") + suite + ("" if element.property("visible") else " (INVISIBLE)")
