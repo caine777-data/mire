@@ -26,6 +26,9 @@ Flickable {
     // Le film du soir (voir chaines.rendezVous) ; vide hors de ses heures et les jours sans rendez-vous.
     property var rendezVous: ({})
     property var enCeMoment: []
+    // Vrai une fois l'antenne lue. Une bibliothèque sans chaîne garde une rangée vide : c'est une réponse, pas une
+    // lecture manquée, et la redemander à chaque battement de l'horloge ne servirait à rien.
+    property bool antenneLue: false
     property bool deuxPointsAllumes: true
     // Tuiles vides montrées pendant que les chaînes se composent en fond (grande bibliothèque, au lancement).
     readonly property int tuilesEnAttente: 4
@@ -34,6 +37,7 @@ Flickable {
     // Le modèle est remplacé d'un bloc : sans précaution, la tuile choisie et le défilement reviendraient
     // au début à chaque minute, et un OK pressé à cet instant ouvrirait une autre chaîne que celle visée.
     function relireAntenne() {
+        antenneLue = true
         const rang = listeAntenne.currentIndex, defilement = listeAntenne.contentX
         // En tête, le Guide (chaîne 0) : il n'a pas de programme, il mène à tous les autres. Sans chaîne à l'antenne, rien.
         // Chaînes pas encore composées : la rangée garde sa place avec des tuiles vides, remplies sans rien déplacer
@@ -61,10 +65,11 @@ Flickable {
             pageAccueil.minute = chaines.minute()
             pageAccueil.deuxPointsAllumes = application.mouvementReduit || !pageAccueil.deuxPointsAllumes
             // Les tuiles ne changent qu'à la minute : un programme finit, un autre commence.
-            if (Math.floor(pageAccueil.minute) !== avant || pageAccueil.enCeMoment.length === 0) pageAccueil.relireAntenne()
+            if (Math.floor(pageAccueil.minute) !== avant || !pageAccueil.antenneLue) pageAccueil.relireAntenne()
         }
     }
-    Connections { target: chaines; function onChange() { if (pageAccueil.visible) pageAccueil.relireAntenne() } }
+    // Page cachée : la relecture attend son retour à l'écran, que l'horloge annonce dès son premier battement.
+    Connections { target: chaines; function onChange() { if (pageAccueil.visible) pageAccueil.relireAntenne(); else pageAccueil.antenneLue = false } }
 
     // --- Focus au clavier et à la télécommande : les rangées visibles, de haut en bas ---
     readonly property bool antenneEnAttente: enCeMoment.length > 0 && enCeMoment[0].vide === true

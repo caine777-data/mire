@@ -46,7 +46,7 @@ Item {
     property string messageSauvegarde: ""     // sauvegarde et restauration : écrit sous la liste des sauvegardes, en vue du bouton
     // Relue après chaque restauration : la base d'avant y est mise de côté et doit paraître en tête de liste,
     // pour revenir sur une restauration malheureuse sans quitter la page.
-    property var sauvegardesAuto: bibliotheque.sauvegardesAuto()
+    property var sauvegardesAuto: []
     Connections { target: bibliotheque; function onRestauree() { page.sauvegardesAuto = bibliotheque.sauvegardesAuto() } }
     // Recherche des fiches en ligne : tenus à jour par le signal « avance » de fiches.py.
     property int fichesRestantes: fiches.restant()
@@ -69,9 +69,20 @@ Item {
     function partageConnu(chemin) { reglages.version; return reglages.valeur("partage@" + chemin) || "" }
     function macConnue(hote) { reglages.version; return hote ? reglages.valeur("mac@" + hote.toLowerCase()) || "" : "" }
     Timer { id: recontrole; interval: 20000; onTriggered: page.verifierSources() }
-    Component.onCompleted: relireSources()
-    onVisibleChanged: { if (visible) relireSources(); else aVerifierOuvert = false }
-    Connections { target: bibliotheque; function onDossiersChanged() { page.relireSources() } }
+    // Toutes les pages sont créées au lancement : relever les fichiers à vérifier (fil d'interface, des dizaines de
+    // millisecondes sur une grande bibliothèque) et interroger chaque source attend que celle-ci s'ouvre vraiment.
+    function relireTout() { sauvegardesAuto = bibliotheque.sauvegardesAuto(); relireSources() }
+    Component.onCompleted: if (visible) relireTout()
+    onVisibleChanged: { if (visible) relireTout(); else aVerifierOuvert = false }
+    // Page fermée, seule une source nouvelle est interrogée : l'adresse qui permettra de réveiller son poste ne se
+    // relève que pendant qu'il répond, et le jour où l'on ouvrira les Réglages il sera peut-être éteint.
+    function releverLesNouvelles() {
+        const connues = sources.map(s => s.chemin), actuelles = bibliotheque.dossiers()
+        if (actuelles.every(s => connues.includes(s.chemin))) return
+        sources = actuelles
+        verifierSources()
+    }
+    Connections { target: bibliotheque; function onDossiersChanged() { if (page.visible) page.relireSources(); else page.releverLesNouvelles() } }
     // Fichiers qui clochent (voir PageAVerifier.qml) : la section Sources en donne le compte, la page les détaille.
     property bool aVerifierOuvert: false
     // Essai d'écran (MIRE_A_VERIFIER=1) : ouvre la page une fois les Réglages affichés.
