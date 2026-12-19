@@ -25,11 +25,11 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 
 from . import guide, seances_perso
+from .albums import dossier_de
 from .moments import ECART_CE_JOUR_LA, NOMS_MOIS, ecart_au_jour
 from .bibliotheque import RAYON_MUSIQUE, RAYON_PERSO, RAYON_SERIES, Bibliotheque
 from .constantes import SEUIL_REPRISE_S
@@ -213,15 +213,24 @@ def _souvenirs_du_jour(perso: list[dict], jour: date) -> list[Emission]:
     return emissions
 
 
+def _rang_universel(media: dict) -> tuple[str, str]:
+    """Clé de tri d'un titre par son nom valable sur tous les postes, puis par son chemin."""
+    return media["cle"], media["chemin"]
+
+
 def _albums(morceaux: list[dict]) -> list[Emission]:
     """Les morceaux regroupés par dossier : un album passe en entier, dans l'ordre de ses fichiers.
 
     Par dossier et non par « Artiste · Album » : une compilation, où l'artiste change à chaque piste, reste entière.
     L'album porte le sous-titre de sa première piste.
+    Les morceaux arrivent dans un ordre quelconque : rangés ici album par album, ce sont des tris de dix titres au lieu
+    d'un tri de toute la musique. Le dossier se lit par découpe : pathlib y passait plus de la moitié de la composition.
     """
     par_dossier: dict[str, list[dict]] = {}
     for morceau in morceaux:
-        par_dossier.setdefault(str(Path(morceau["chemin"]).parent), []).append(morceau)
+        par_dossier.setdefault(dossier_de(morceau["chemin"]), []).append(morceau)
+    for pistes in par_dossier.values():
+        pistes.sort(key=_rang_universel)
     albums = []
     # Rangés par nom d'album, puis par dossier : deux albums de même nom gardent toujours le même ordre.
     for _dossier, pistes in sorted(par_dossier.items(), key=lambda paire: (paire[1][0]["sous_titre"], paire[0])):
@@ -289,15 +298,15 @@ def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: d
     playlists : (nom, chemins) dans l'ordre d'affichage.
     Fonction pure : même entrée, même sortie, sur tous les postes.
     """
-    # Seuls les titres mesurés comptent, triés par leur nom universel : l'ordre de départ
+    # Seuls les titres mesurés comptent, et chaque liste est triée par leur nom universel : l'ordre de départ
     # ne dépend ainsi ni de la lettre du lecteur ni de l'ordre d'arrivée dans la base.
-    medias = sorted((m for m in medias if m["duree"] > 0), key=lambda m: (m["cle"], m["chemin"]))
-    videos = [m for m in medias if m["genre"] == "video"]
+    medias = [m for m in medias if m["duree"] > 0]
+    videos = sorted((m for m in medias if m["genre"] == "video"), key=_rang_universel)
     # Films : le rayon Films et les catégories personnelles (Documentaires, Concerts...), qui sont faites sur son modèle.
     films = [m for m in videos if m["rayon"] not in (RAYON_SERIES, RAYON_PERSO)]
     episodes = [m for m in videos if m["rayon"] == RAYON_SERIES]
     perso = [m for m in videos if m["rayon"] == RAYON_PERSO]
-    morceaux = [m for m in medias if m["genre"] == "audio"]
+    morceaux = [m for m in medias if m["genre"] == "audio"]      # rangés par _albums, seul à s'en servir
     minuit = datetime.combine(jour, datetime.min.time()).timestamp()
 
     def tirage(numero: int, repere: date = jour) -> random.Random:
