@@ -2208,3 +2208,26 @@ Limites :
   (gardé comme source vectorielle).
 - Limites : refaire le logo demande Edge et le dossier du studio ; si le studio change la structure de son SVG (`#labyrinthe`, `#aile`),
   l'outil s'arrête avec un message.
+
+## 0.75.4, 0.75.6, 0.75.7 (2026-12-19) : audit expert 0.75.1, livraisons 2 et 3 (I3, I2, C5)
+
+- **0.75.4, I3, rapidité** (grande base du banc, 92 000 titres, poste au repos, avant puis après) : rayon Musique 119 → 38 ms au banc (7 ms une fois
+  les albums gardés), album ouvert 42 → 0,2 ms, accueil 44 → 18 ms, station après une fiche de film 361 → 0 ms ; au téléphone, Musique 358 → 3 ms et un album 41 → 0,4 ms.
+  - Index `medias_en_cours` (partiel) et `medias_album_norm` (expression `replace(chemin, '/', '\')`). Ils ne servent que si la requête porte leur condition
+    écrite à l'identique. Pas de numéro de révision : un index de plus ne gêne pas une Mire plus ancienne (règle de la 0.65.5).
+  - `musique.suivre_les_ecritures` remplace `total_changes` : trois déclencheurs SQLite TEMPORAIRES (rien dans le fichier de la base) avancent `_version_audio` à toute
+    écriture sur une ligne « audio ». **Rien à faire à la main quand un nouveau code écrit dans `medias`.**
+  - `musique.albums_en_memoire` : cartes d'albums gardées tant que la liste des morceaux est la même, lues par le rayon et par le téléphone (`Partage`, quatrième paramètre).
+- **0.75.6, I2, synchronisation** : playlists et étiquettes datées dans le futur ou mal formées ignorées une à une ; une rubrique d'un autre type que prévu ne fait plus
+  perdre les autres ; une playlist déjà verrouillée ici par une date folle se laisse reprendre ou supprimer (`_date_locale`).
+- **0.75.7, C5** : `fichiers.remplacer_texte` (fichier voisin puis remplacement) pour l'état du blocage et les réglages restaurés ; réglages abîmés d'une sauvegarde refusés, ceux du
+  poste gardés, le message le dit ; un `reglages.json` mal encodé n'empêche plus Mire de s'ouvrir ; export `.m3u8` « Rock_Pop (2) » ; une même recherche réseau à la fois.
+- **Pièges** : un déclencheur fait tenir à SQLite un journal temporaire par ordre d'écriture, sur disque par défaut (10 000 morceaux ajoutés : 50 → 480 ms), d'où
+  `PRAGMA temp_store = MEMORY`. `medias_album_norm` attirait la lecture complète des morceaux : `+genre = 'audio'` l'en écarte.
+- **Vérifié** : réponses de 28 gestes identiques à celles de la 0.75.1 ; plans des 352 requêtes relevées, avec et sans les index : seules les trois visées changent (plus une requête du script de mesure), ni
+  la vue `presents` ni la frise ; I2 reproduit avant correction (11 contrôles sur 13 en échec), C5 aussi (13 sur 22) ; `test_musique_en_memoire`, `test_synchro_invalide`,
+  `test_ecritures_sures` ; suite entière avant chaque commit, sur une copie propre (53 sur 53 en 0.75.7). Banc : 1 dépassement avant, 1 après (composition des chaînes, 0,9 s,
+  hors du fil d'interface) ; les 11 de l'audit venaient d'un poste chargé.
+- **NON vérifié** : l'appli à l'écran ; un vrai téléphone, un vrai NAS, deux vrais postes ; Mac et Linux ; une base réelle à la mise à jour (index créés en 0,1 s et 10 Mo de plus sur la grande base du banc).
+- **Limites** : toute écriture sur un morceau (sonde, parcours) fait encore relire la liste au geste suivant (0,37 s à 80 000 morceaux), au téléphone aussi. Ajouter 10 000 morceaux
+  prend 148 ms au lieu de 72. Pas d'index en mémoire par dossier, demandé par l'audit : celui de SQLite répond en 0,2 ms même liste périmée. `exporter_playlists` n'efface pas les fichiers d'un export précédent.
