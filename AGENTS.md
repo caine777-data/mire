@@ -2256,3 +2256,24 @@ Limites :
   avant ; un clic met en pause un quart de seconde plus tard.
 - **Constaté, non corrigé** : en Canapé, les flèches n'atteignent pas la barre des filtres et du tri (Bas depuis « Ajouter un dossier » va à la grille).
 - **Attend Cédric (C6)** : croix pour vider la recherche et repère de défilement des Réglages, maquettes `etudes/maquette_075_*.jpg` (non suivies).
+
+## Audit expert 0.75.1, livraisons 1 et 4 (2026-12-19) : 0.75.5, 0.75.11, 0.75.12
+
+- **I1, fil d'interface (0.75.5)** : `lecteur.py` n'attend plus mpv. Volume et coupure gardés en Python (`_volume`, `_muet`), suivis par l'observation de
+  mpv sauf tant qu'une pose attend sa réponse (`_poses_de_son`), sinon le volume reculerait entre deux crans. **Toute commande passe par `_commander` ou
+  `_poser`** (asynchrones, dans l'ordre) ; une commande bloquante passerait devant. Une lecture se fait par les états observés, ou dans le fil de mpv
+  (`_lire_depuis_mpv`, sous verrou à cause de l'arrêt). Mesure (`essais/banc_appels_mpv.py`, vidéo 4K, télécommande allumée, 30 s) : 817 appels
+  bloquants, 352 à 649 ms, pire 323 ms, puis 12 appels, tous à la construction, 0,2 ms.
+- **C4 (0.75.5 ; `maj.py` et `synchro.py` en 0.75.10)** : refus de mpv au journal. Ombrages : les 8 derniers gardés. **Ne pas réemployer un nom de fichier
+  d'ombrage** (les deux fichiers tournants proposés par l'audit) : mpv garde le texte lu à un chemin et ne le relit jamais (essayé : l'ancienne couleur reste).
+- **I6, TMDB (0.75.11)** : une recherche et un appel par film (`append_to_response=credits`), au lieu de deux après la recherche ; un film ancien sans
+  réalisateur ni saga : un appel pour les deux. Jaquette : 10 Mo au plus, taille contrôlée, rangée d'un bloc. Une coupure pendant une jaquette n'arrête plus le fil
+  des fiches. File et compte changent ensemble : une relance tombée pendant une panne n'est plus perdue.
+- **I5 et C1 (0.75.12)** : accueil sans chaîne, antenne lue 1 fois au lieu de 2 par seconde. Réglages : fichiers à vérifier, sauvegardes et état des sources
+  relevés à l'ouverture. Gardé exprès : une source nouvelle est interrogée même Réglages fermés, pour retenir l'adresse qui réveille son poste.
+- **Vérifié** : chaque défaut reproduit sur l'ancien code (les nouveaux essais `test_fil_interface`, `test_fiches_appels`, `test_repos` y échouent) ; tous
+  les essais sur une copie propre, 56 conformes sur 56 (trois à la fois) ; à l'écran, lecture 4K avec regard Cinéma et volet ouvert, page Réglages, sortie avec le code 0.
+- **NON vérifié** : un vrai appel à TMDB (réponses simulées ; si TMDB ne joint pas l'équipe, Mire la redemande à part) ; blocage mutuel franc, jamais
+  provoqué, seulement des attentes ; radio, Guide et sous-titres doubles à l'écran ; vrai téléphone ; libmpv LGPL ; Mac et Linux.
+- **Limites** : `sortiesSon` (liste des sorties audio, 70 à 110 ms) attend encore mpv, à l'ouverture de « Image et son » et au lancement si une sortie autre que
+  celle du système est choisie ; les petits mpv sans image du souffle et de la note d'essai restent bloquants (aucun rendu à attendre).
