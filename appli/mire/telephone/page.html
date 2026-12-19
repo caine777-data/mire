@@ -114,7 +114,9 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
 #onglets button[aria-current="page"] { color: var(--crete); border-top-color: var(--crete); font-weight: 700; }
 
 /* Bandeau discret quand le poste ne répond plus : il ne masque aucune touche. */
-#bandeau { position: fixed; left: 0; right: 0; bottom: calc(3.8rem + env(safe-area-inset-bottom)); padding: .5rem 1rem; text-align: center; font-size: .85rem; background: var(--surface-2); color: var(--texte); border-top: 1px solid var(--rouge); }
+#bandeau, #attente { position: fixed; left: 0; right: 0; bottom: calc(3.8rem + env(safe-area-inset-bottom)); padding: .5rem 1rem; text-align: center; font-size: .85rem; background: var(--surface-2); color: var(--texte); border-top: 1px solid var(--rouge); }
+/* Même place que le bandeau de panne, visible même au milieu d'une longue liste ; le rouge reste à la panne. */
+#attente { border-top-color: var(--trait); color: var(--texte-2); }
 
 /* --- Bibliothèque --- */
 /* Sur tablette, la page s'élargit pour que la liste passe sur deux colonnes ; le téléphone garde sa colonne étroite. */
@@ -229,6 +231,7 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
       </div>
       <label class="champ" id="biblio-champ" hidden><svg><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="biblio-filtre" type="search" autocomplete="off" autocapitalize="off" placeholder="Filtrer par titre" aria-label="Filtrer les titres affichés"></label>
       <div class="lignes" id="liste-biblio"></div>
+      <div id="fin-biblio" aria-hidden="true"></div>
       <p class="note" id="vide-biblio" hidden></p>
       <div class="fiche" id="fiche" hidden></div>
     </section>
@@ -242,6 +245,7 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
     <button data-onglet="bibliotheque"><svg><path d="M4 4h6v16H4zM14 4h6v16h-6z"/></svg>Titres</button>
   </nav>
 
+  <div id="attente" role="status" hidden>Chargement…</div>
   <div id="bandeau" role="status" hidden>Mire ne répond plus</div>
 </div>
 
@@ -259,6 +263,10 @@ const ECHECS_AVANT_BANDEAU = 3;     // échecs réseau de suite avant d'avertir
 const PERIODE_CHAINES_MS = 15000;   // relecture de la grille des chaînes tant qu'elle est affichée
 const DELAI_RECHERCHE_MS = 350;     // pause de frappe avant de lancer la recherche
 const MIN_CARACTERES_RECHERCHE = 2; // en dessous, la liste serait trop large pour être utile
+const DELAI_ATTENTE_MS = 250;        // en dessous, « Chargement… » ne ferait que clignoter
+const DELAI_FILTRE_MS = 150;        // pause de frappe avant de filtrer la bibliothèque
+const TRANCHE_BIBLIO = 100;         // lignes ajoutées d'un coup : un rayon de 3 000 films figeait le téléphone
+const AVANCE_TRANCHE_PX = 800;      // la tranche suivante se prépare avant que le doigt n'arrive au bout
 const CLE_ONGLET = 'mire.onglet';
 const ONGLETS = ['telecommande', 'chaines', 'recherche', 'suite', 'bibliotheque'];
 const PERIODE_POSITION_MS = 10000;          // envoi de la position pendant la lecture dans le navigateur, pour la reprise sur les autres postes
@@ -474,7 +482,8 @@ function arreterRepetition() {
 
 document.addEventListener('pointerdown', e => {
   const touche = e.target.closest('[data-action]');
-  if (!touche || (e.button !== undefined && e.button > 0)) return;
+  // Le navigateur tait le clic d'un bouton éteint, pas l'appui du doigt : sans ce contrôle la touche vibrait et commandait.
+  if (!touche || touche.disabled || (e.button !== undefined && e.button > 0)) return;
   touche.classList.add('enfonce');
   if (navigator.vibrate) navigator.vibrate(VIBRATION_MS);
   const action = touche.dataset.action;
@@ -490,7 +499,8 @@ document.addEventListener('pointerdown', e => {
   document.addEventListener(nom, e => {
     // pointerleave ne remonte pas : on l'écoute en capture, mais seule la sortie de la touche elle-même compte
     // (sortir d'un pictogramme à l'intérieur de la touche ne doit pas couper la répétition).
-    if (nom === 'pointerleave' && !e.target.matches('[data-action]')) return;
+    // Doigt qui se lève : la cible est parfois le document lui-même, qui n'a pas de matches().
+    if (nom === 'pointerleave' && !e.target.matches?.('[data-action]')) return;
     arreterRepetition();
     document.querySelectorAll('.enfonce').forEach(t => t.classList.remove('enfonce'));
   }, true);
@@ -521,6 +531,20 @@ async function demanderListe(corps) {
   } catch (e) {
     noterEchec();
     return null;
+  }
+}
+
+// Dit « Chargement… » si la demande en cours tarde. Pour ce que l'utilisateur attend, pas pour les relectures de fond.
+let attentes = 0;
+async function enPatientant(demande) {
+  attentes++;
+  const minuterie = setTimeout(() => { $('attente').hidden = false; }, DELAI_ATTENTE_MS);
+  try {
+    return await demande;
+  } finally {
+    clearTimeout(minuterie);
+    // Deux demandes peuvent se chevaucher (deux appuis rapides) : c'est la dernière qui éteint.
+    if (--attentes === 0) $('attente').hidden = true;
   }
 }
 
@@ -584,7 +608,8 @@ function afficherChaines() {
 }
 
 async function relireChaines() {
-  const donnees = await demanderListe({ quoi: 'chaines' });
+  const demande = demanderListe({ quoi: 'chaines' });
+  const donnees = await (derniereListeChaines ? demande : enPatientant(demande));
   if (!donnees || !Array.isArray(donnees.chaines)) return;
   derniereListeChaines = donnees.chaines;
   afficherChaines();
@@ -650,7 +675,7 @@ async function lancerRecherche() {
   const texte = $('saisie').value.trim();
   const numero = ++numeroRecherche;
   if (texte.length < MIN_CARACTERES_RECHERCHE) { afficherResultats([]); $('vide-resultats').hidden = true; return; }
-  const donnees = await demanderListe({ quoi: 'recherche', texte });
+  const donnees = await enPatientant(demanderListe({ quoi: 'recherche', texte }));
   // Une frappe plus récente a relancé une recherche : cette réponse-ci est périmée.
   if (numero !== numeroRecherche || !donnees || !Array.isArray(donnees.resultats)) return;
   afficherResultats(donnees.resultats);
@@ -842,10 +867,10 @@ async function aller(nouveau) {
   const numero = ++numeroBiblio;
   const vue = nouveau[nouveau.length - 1];
   if (!temoinPose) await poserTemoin();
-  const donnees = await demanderListe(corpsDeVue(vue));
+  const donnees = await enPatientant(demanderListe(corpsDeVue(vue)));
   if (numero !== numeroBiblio) return;   // une navigation plus récente a pris le relais
   if (!donnees) {
-    if (!biblioAffichee) { $('liste-biblio').replaceChildren(); noteBiblio('Mire ne répond plus.'); }
+    if (!biblioAffichee) { montrerLignes([]); noteBiblio('Mire ne répond plus.'); }
     return;
   }
   fermerLecteur();
@@ -860,7 +885,7 @@ function reinitialiserBibliotheque() {
   chemin = [];
   biblioAffichee = false;
   temoinPose = false;
-  $('liste-biblio').replaceChildren();
+  montrerLignes([]);
   $('fiche').replaceChildren();
   noteBiblio('');
 }
@@ -871,41 +896,69 @@ function dessinerVue(vue, donnees) {
   $('biblio-titre').textContent = vue.quoi === 'rayons' ? 'Bibliothèque' : String(vue.libelle || '');
   $('biblio-retour').hidden = chemin.length < 2;
   $('biblio-champ').hidden = !filtrable;
+  clearTimeout(minuterieFiltre);   // un filtre encore en attente porterait sur la vue qu'on quitte
   $('biblio-filtre').value = '';
+  document.querySelector('main').scrollTop = 0;
   $('liste-biblio').hidden = estFiche;
   $('fiche').hidden = !estFiche;
   noteBiblio('');
-  if (estFiche) { $('liste-biblio').replaceChildren(); dessinerFiche(donnees.titre, vue); return; }
+  if (estFiche) { lignesBiblio = []; montrerLignes([]); dessinerFiche(donnees.titre, vue); return; }
   $('fiche').replaceChildren();
+  // Une ligne est d'abord un nom (pour le filtre) et de quoi la dessiner : elle ne l'est que si on arrive jusqu'à elle.
   let lignes;
   let videVide;
+  const aDessiner = (liste, dessiner) => (Array.isArray(liste) ? liste : []).map(e => ({ nom: nomPourFiltre(e), dessiner: () => dessiner(e) }));
   if (vue.quoi === 'rayons') {
-    lignes = (Array.isArray(donnees.rayons) ? donnees.rayons : []).map(r => ligneRayon(r));
+    lignes = aDessiner(donnees.rayons, ligneRayon);
     // « ferme » : le partage est éteint sur le poste. On le dit, plutôt que de laisser croire à une bibliothèque vide.
     videVide = donnees.ferme ? 'Le partage de la bibliothèque est éteint. Il s\'allume sur le poste, dans Réglages, Télécommande.' : 'La bibliothèque est vide.';
   } else if (Array.isArray(donnees.albums)) {
     // La musique en albums, comme sur le poste : une liste de milliers de morceaux ne se parcourt pas au pouce.
-    lignes = donnees.albums.map(a => ligneAlbum(a, vue));
+    lignes = aDessiner(donnees.albums, a => ligneAlbum(a, vue));
     videVide = 'Ce rayon est vide.';
   } else if (Array.isArray(donnees.series)) {
-    lignes = donnees.series.map(s => ligneSerie(s, vue));
+    lignes = aDessiner(donnees.series, s => ligneSerie(s, vue));
     videVide = 'Ce rayon est vide.';
   } else {
     // Une saga possédée en deux films ou plus tient en une ligne, qui ouvre ses films dans l'ordre de sortie.
-    lignes = (Array.isArray(donnees.titres) ? donnees.titres : []).map(l => l.saga ? ligneSaga(l) : ligneTitre(l));
+    lignes = aDessiner(donnees.titres, l => l.saga ? ligneSaga(l) : ligneTitre(l));
     videVide = { serie: 'Cette série est vide.', album: 'Cet album est vide.', saga: 'Aucun film de cette saga.' }[vue.quoi] || 'Ce rayon est vide.';
   }
   vue.videVide = videVide;
   $('liste-biblio').classList.toggle('deux', filtrable);
-  $('liste-biblio').replaceChildren(...lignes);
+  lignesBiblio = lignes;
+  montrerLignes(lignes);
   noteBiblio(lignes.length === 0 ? videVide : '');
 }
+
+// --- Longues listes : dessinées par tranches, à mesure que l'on défile ---
+let lignesBiblio = [];        // toute la vue ouverte, dessinée ou non : le filtre cherche dedans
+let lignesRetenues = [];      // celles que le filtre garde
+let nbDessinees = 0;          // combien de lignes retenues sont à l'écran
+
+function montrerLignes(lignes) {
+  lignesRetenues = lignes;
+  nbDessinees = 0;
+  $('liste-biblio').replaceChildren();
+  dessinerTranche();
+}
+
+function dessinerTranche() {
+  const tranche = lignesRetenues.slice(nbDessinees, nbDessinees + TRANCHE_BIBLIO);
+  nbDessinees += tranche.length;
+  $('liste-biblio').append(...tranche.map(l => l.dessiner()));
+  guetteur.unobserve($('fin-biblio'));
+  // Guetter à nouveau fait revérifier tout de suite : sur un grand écran, une tranche peut ne pas remplir la page.
+  if (nbDessinees < lignesRetenues.length) guetteur.observe($('fin-biblio'));
+}
+
+const guetteur = new IntersectionObserver(vus => { if (vus.some(v => v.isIntersecting)) dessinerTranche(); },
+  { root: document.querySelector('main'), rootMargin: `0px 0px ${AVANCE_TRANCHE_PX}px 0px` });
 
 function ligneRayon(r) {
   const ligne = creer('button');
   ligne.dataset.rayon = String(r.nom || '');
   ligne.dataset.encre = String(r.encre || '');
-  ligne.dataset.nom = String(r.nom || '').toLocaleLowerCase('fr');
   const corps = creer('span', 'corps');
   const nombre = Number(r.nombre) || 0;
   corps.append(creer('span', '', String(r.nom || '')), creer('small', '', nombre + (nombre > 1 ? ' titres' : ' titre')));
@@ -916,7 +969,6 @@ function ligneRayon(r) {
 function ligneSerie(s, vueRayon) {
   const ligne = creer('button');
   ligne.dataset.serie = String(s.nom || '');
-  ligne.dataset.nom = String(s.nom || '').toLocaleLowerCase('fr');
   const corps = creer('span', 'corps');
   const nombre = Number(s.nombre) || 0;
   corps.append(creer('span', '', String(s.nom || '')), creer('small', '', nombre + (nombre > 1 ? ' épisodes' : ' épisode')));
@@ -928,7 +980,6 @@ function ligneAlbum(a, vueRayon) {
   const ligne = creer('button');
   ligne.dataset.album = String(a.album || '');
   ligne.dataset.libelle = String(a.titre || '');
-  ligne.dataset.nom = (String(a.titre || '') + ' ' + String(a.precision || '')).toLocaleLowerCase('fr');
   const corps = creer('span', 'corps');
   corps.append(creer('span', '', String(a.titre || '')), creer('small', '', String(a.precision || '')));
   const initiale = String(a.titre || '?').trim().charAt(0).toLocaleUpperCase('fr') || '?';
@@ -940,7 +991,6 @@ function ligneSaga(l) {
   const ligne = creer('button');
   ligne.dataset.saga = String(l.saga || '');
   ligne.dataset.libelle = String(l.titre || '');
-  ligne.dataset.nom = String(l.titre || '').toLocaleLowerCase('fr');
   const corps = creer('span', 'corps');
   corps.append(creer('span', '', String(l.titre || '')), creer('small', '', String(l.precision || '')));
   ligne.append(creerVignette(l.cle, !!l.image, false, l.encre), corps);
@@ -952,7 +1002,6 @@ function ligneTitre(l) {
   ligne.dataset.titre = String(l.cle || '');
   ligne.dataset.libelle = String(l.titre || '');
   ligne.dataset.encre = String(l.encre || '');
-  ligne.dataset.nom = String(l.titre || '').toLocaleLowerCase('fr');
   const corps = creer('span', 'corps');
   corps.append(creer('span', '', String(l.titre || '')), creer('small', '', String(l.precision || '')));
   const part = Math.min(POURCENT, Math.max(0, Number(l.part) || 0));
@@ -968,20 +1017,24 @@ function ligneTitre(l) {
   return ligne;
 }
 
-// Le filtre travaille sur les lignes déjà affichées : aucune requête.
+// Ce que le filtre compare : un rayon et une série portent un nom, un album se trouve aussi par son artiste.
+function nomPourFiltre(e) {
+  return (e.album !== undefined ? `${e.titre || ''} ${e.precision || ''}` : String(e.titre || e.nom || '')).toLocaleLowerCase('fr');
+}
+
+// Le filtre travaille sur la liste déjà reçue : aucune requête.
+let minuterieFiltre = null;
 function filtrerBiblio() {
   const texte = $('biblio-filtre').value.trim().toLocaleLowerCase('fr');
-  const lignes = [...$('liste-biblio').children];
-  let visibles = 0;
-  lignes.forEach(l => {
-    const garde = !texte || l.dataset.nom.includes(texte);
-    l.hidden = !garde;
-    if (garde) visibles++;
-  });
+  const retenues = texte ? lignesBiblio.filter(l => l.nom.includes(texte)) : lignesBiblio;
+  montrerLignes(retenues);
   const vue = chemin[chemin.length - 1];
-  noteBiblio(lignes.length === 0 ? (vue && vue.videVide) || '' : (visibles === 0 ? 'Rien ne porte ce nom.' : ''));
+  noteBiblio(lignesBiblio.length === 0 ? (vue && vue.videVide) || '' : (retenues.length === 0 ? 'Rien ne porte ce nom.' : ''));
 }
-$('biblio-filtre').addEventListener('input', filtrerBiblio);
+$('biblio-filtre').addEventListener('input', () => {
+  clearTimeout(minuterieFiltre);
+  minuterieFiltre = setTimeout(filtrerBiblio, DELAI_FILTRE_MS);
+});
 
 // --- Fiche d'un titre ---
 function dessinerFiche(t, vue) {
