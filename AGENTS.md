@@ -2277,3 +2277,14 @@ Limites :
   provoqué, seulement des attentes ; radio, Guide et sous-titres doubles à l'écran ; vrai téléphone ; libmpv LGPL ; Mac et Linux.
 - **Limites** : `sortiesSon` (liste des sorties audio, 70 à 110 ms) attend encore mpv, à l'ouverture de « Image et son » et au lancement si une sortie autre que
   celle du système est choisie ; les petits mpv sans image du souffle et de la note d'essai restent bloquants (aucun rendu à attendre).
+
+## 0.75.13 0.75.14 (2026-12-19) : audit expert, C6 sans refonte (choix de Cédric : A, fondu et croix)
+
+- **Réglages** : fondu et chevron en haut ou en bas d'une section qui continue. `FondusVerticaux.qml`, sorti de la colonne de gauche, sert aux deux ;
+  à poser à côté de la zone qui défile, pas dedans. Écartée par Cédric : la barre de défilement à droite (ne pas reproposer).
+- **Recherche** : `CroixEffacer.qml`, dans le champ dès qu'un texte est tapé ; elle le vide, y laisse le curseur et rend la page Recherche vide.
+- **Vérifié** : 56 essais conformes sur 56 (dont les deux composants dans `test_composants_qml.py`) ; captures Bureau et Canapé des Réglages et de la
+  recherche, clic sur la croix, défilement des Réglages à la télécommande simulée, colonne de gauche débordante (onze entrées et plus).
+- **NON vérifié** : vraie télécommande, Narrateur. **Limites** : la croix est pour la souris (ni Tab ni flèches n'y mènent) ; le sommaire des Réglages,
+  quand il déborde en Canapé, n'a pas de fondu.
+- **Reste de C6, à maquetter avant code** : cartes sans affiche (titre écrit deux fois). Le champ de recherche réduit en Canapé est écarté.
