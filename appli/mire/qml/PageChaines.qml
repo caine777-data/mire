@@ -543,9 +543,13 @@ Item {
                             Column {
                                 visible: bloc.width > 2.4 * Jetons.u
                                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: (ligne.melee ? 0.9 : 0.6) * Jetons.u; rightMargin: 0.4 * Jetons.u }
-                                Texte { Accessible.ignored: true; width: parent.width; taille: (Jetons.canape ? 1 : 0.9) * Jetons.u; graisse: bloc.enCours ? 700 : 400; text: bloc.modelData.titre }
-                                Texte { Accessible.ignored: true; width: parent.width; visible: bloc.width > 4.4 * Jetons.u; color: Jetons.texte2; taille: 0.8 * Jetons.u
-                                    font.features: ({ "tnum": 1 }); text: Jetons.heureCourte(bloc.modelData.debut) }
+                                // Le nom d'une séance finit par son année : plutôt que de la couper, il passe à la ligne et prend la place de l'heure.
+                                Texte { id: titreBloc; Accessible.ignored: true; width: parent.width; taille: (Jetons.canape ? 1 : 0.9) * Jetons.u; graisse: bloc.enCours ? 700 : 400; text: bloc.modelData.titre
+                                    wrapMode: bloc.modelData.clips > 1 ? Text.WordWrap : Text.NoWrap; maximumLineCount: bloc.modelData.clips > 1 ? 2 : 1 }
+                                Texte { Accessible.ignored: true; width: parent.width; visible: bloc.width > 4.4 * Jetons.u && titreBloc.lineCount === 1; color: Jetons.texte2; taille: 0.8 * Jetons.u
+                                    font.features: ({ "tnum": 1 }); text: Jetons.heureCourte(bloc.modelData.debut)
+                                        // Une séance de souvenirs dit aussi combien de clips elle réunit.
+                                        + (bloc.modelData.clips > 1 && bloc.width > 8.5 * Jetons.u ? " · " + bloc.modelData.clips + " clips" : "") }
                             }
                             // Temps écoulé du programme en cours : la jauge s'arrête sous le trait « maintenant ».
                             Rectangle {

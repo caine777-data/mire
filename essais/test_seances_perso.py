@@ -64,12 +64,18 @@ def essais_de_la_chaine() -> None:
     medias = [test_chaines.media(f"perso/{a}-{m}-{n}.mp4", "Vidéos perso", 3, tournage=datetime(a, m, n + 1, 12).timestamp())
               for a, m in ((2023, 7), (2024, 4), (2024, 7)) for n in range(8)]
     chaine = next(c for c in chaines.composer(medias, [], JOUR) if c.numero == chaines.NUMERO_SOUVENIRS)
-    controler("chaque clip passe une fois", sorted(e.pistes[0].chemin for e in chaine.emissions) == sorted(m["chemin"] for m in medias))
-    controler("les séances passent entières, clip après clip", [e.rang_seance for e in chaine.emissions] == [*range(1, 9)] * 3
-              and all(len({e.seance for e in chaine.emissions[d:d + 8]}) == 1 for d in (0, 8, 16)))
+    controler("chaque clip passe une fois", sorted(p.chemin for e in chaine.emissions for p in e.pistes) == sorted(m["chemin"] for m in medias))
+    ete = next(e for e in chaine.emissions if e.titre == "Été 2023")
+    controler("une séance est une émission, clip après clip", len(chaine.emissions) == 3 and ete.precision == "Souvenirs, 8 clips"
+              and [p.chemin for p in ete.pistes] == [f"Z:/perso/2023-7-{n}.mp4" for n in range(8)])
+    passage = chaines.Passage(ete, 3600, 3600 + ete.duree)
+    controler("prise en cours de route : le bon clip, au bon endroit", chaines.point_de_lecture(passage, 3600 + 2 * 180 + 30) == (2, 30))
+    seule = chaines.composer([test_chaines.media("perso/Mariage.mp4", "Vidéos perso", 260, tournage=datetime(2024, 7, 1, 12).timestamp())], [], JOUR)
+    controler("une séance d'une seule vidéo garde le titre de la vidéo",
+              [e.titre for c in seule if c.numero == chaines.NUMERO_SOUVENIRS for e in c.emissions] == ["Mariage"])
     a_l_envers = next(c for c in chaines.composer(medias[::-1], [], JOUR) if c.numero == chaines.NUMERO_SOUVENIRS)
     controler("même ordre sur tous les postes", a_l_envers.emissions == chaine.emissions)
-    ordres = {tuple(e.seance for e in next(c for c in chaines.composer(medias, [], date(2026, 12, j)) if c.numero == chaines.NUMERO_SOUVENIRS).emissions)
+    ordres = {tuple(e.titre for e in next(c for c in chaines.composer(medias, [], date(2026, 12, j)) if c.numero == chaines.NUMERO_SOUVENIRS).emissions)
               for j in range(1, 15)}
     controler("l'ordre des séances change selon le jour", len(ordres) > 1)
 

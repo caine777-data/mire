@@ -2362,3 +2362,16 @@ Limites :
 - **NON vérifié** : un vrai téléphone (Safari compris), un film du NAS, le fil sous un lecteur d'écran.
 - **Écarts avec la maquette** : aucun. Ajout : au clavier, gauche et droite sur le fil valent − 10 s et + 30 s.
 - **Limites** : le saut se pose sur l'image clé voisine, comme sur le poste ; glisser jusqu'au bout termine le titre et le marque vu.
+
+## 0.77.1 et 0.78.0 (2026-12-19) : son du deuxième titre, séances de souvenirs sur la page Chaînes (maquette `etudes/maquette_077_page_chaines.jpg` validée)
+
+- **0.77.1, défaut de la 0.75.5** : mpv n'annonce pas le retour d'un format de son inchangé d'un fichier au suivant. Mire croyait muet le deuxième titre : alerte « Le son de ce fichier n'a pas
+  pu être décodé » à tort et, sur un fichier à plusieurs pistes, **piste son changée toute seule**. Les formats sont relus dans le fil de mpv juste avant la vérification
+  (`_demander_params`, `_relire_params`). **Ne pas conclure d'une propriété mpv observée qu'elle est vide : la relire.** Essai `test_son_reconnu.py`, en échec sans le correctif.
+- **0.78.0** : une séance de souvenirs est une seule émission à plusieurs fichiers (`chaines._seance`), comme un album de la chaîne Musique. Page Chaînes, Guide, accueil, téléphone, bandeau du lecteur et
+  « Depuis le début » suivent sans cas particulier ; les champs `seance` de la 0.76.0 ont disparu. `_decrire` donne `clips`. Une séance d'une seule vidéo garde le titre de la vidéo.
+- **Page Chaînes** : dans un bloc étroit, le nom d'une séance passe à la ligne à la place de l'heure ; sinon « 22:41 · 9 clips ».
+- **Vérifié** : 60 essais conformes sur 60 (copie propre de HEAD plus ces fichiers, échantillons compris) ; captures Canapé et Bureau ; séance réelle de huit clips fabriqués, lancée à la télécommande
+  simulée depuis son début : clips dans l'ordre jusqu'au dernier, sans alerte, puis retour sur la chaîne.
+- **NON vérifié** : vraies vidéos perso, vraie télécommande, accueil et téléphone à l'écran, changement de piste constaté sur un vrai épisode à deux pistes (déduit du code).
+- **Limites** : Formats courts, Jamais vus et « Ce jour-là » gardent de fines barres pour les vidéos courtes sur la page Chaînes. Pendant une séance, le bandeau dit la séance, pas le clip.

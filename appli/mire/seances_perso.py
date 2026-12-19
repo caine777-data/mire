@@ -2,7 +2,7 @@
 Séances de la chaîne Souvenirs : les vidéos perso réunies par saison de tournage (« Été 2024 »).
 
 Sans elles, la chaîne passait des clips de deux minutes tirés au sort un à un, et la grille du Guide montrait un
-peigne de blocs sans titre. Une séance dure assez pour porter un nom à l'écran, et se regarde comme une émission.
+peigne de blocs sans titre. Une séance dure assez pour porter un nom à l'écran ; chaines.py en fait une émission à plusieurs fichiers.
 Calcul seul, à partir de lignes déjà lues en base : essayé par essais/test_seances_perso.py.
 """
 

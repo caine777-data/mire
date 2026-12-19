@@ -76,20 +76,10 @@ def essais_des_regles() -> None:
     controler("blocs : un titre court isolé garde son titre",
               [b["titre"] for b in guide.regrouper([programme(0, 50, "A"), programme(50, 52, "B"), programme(52, 99, "C")])] == ["A", "B", "C"])
 
-    def clip(debut: float, seance: str, rang: int, total: int) -> dict:
-        return {**programme(debut, debut + 8), "seance": seance, "rangSeance": rang, "totalSeance": total}
-
-    # Huit minutes par clip, donc au-delà du seuil des titres courts : c'est la séance qui réunit, pas la durée.
-    clips = [clip(1230, "Été 2024", 1, 2), clip(1238, "Été 2024", 2, 2), clip(1246, "Été 2024", 1, 2), clip(1254, "Hiver 2024-25", 1, 1)]
-    blocs = guide.regrouper(clips)
-    controler("blocs : une séance fait un bloc, rejouée elle en fait un autre",
-              [(b["titre"], b["debut"], b["detail"]) for b in blocs] ==
-              [("Été 2024", 1230, "2 clips"), ("Été 2024", 1246, "2 clips"), ("Hiver 2024-25", 1254, "1 clip")])
-    souvenirs = [{"numero": 5, "nom": "Souvenirs", "relache": "", "programmes": clips}]
-    controler("rangées : un bloc fini avant la fenêtre n'y paraît pas", len(guide.rangees(souvenirs, maintenant, 1246)[0]["programmes"]) == 2)
-    presentee = guide.a_presenter([{**clips[1], "numero": 5}], 1240.0, guide.rangees(souvenirs, 1240.0, 1230))[0]
-    controler("présentées : la séance, avec sa vraie heure de début et le clip où l'on en est",
-              (presentee["titre"], presentee["debut"], presentee["fin"], presentee["precision"]) == ("Été 2024", 1230, 1246, "Clip 2 sur 2"))
+    seance = {**programme(1230, 1246, "Été 2024"), "rayon": "Vidéos perso", "clips": 12}
+    controler("blocs : une séance de souvenirs dit combien de clips elle réunit", guide.regrouper([seance])[0]["detail"] == "12 clips")
+    controler("présentées : une séance dit à quel clip elle en est",
+              guide.a_presenter([{**seance, "numero": 5, "rang": 5}], maintenant)[0]["precision"] == "Clip 5 sur 12")
 
     en_cours = [{**programme(1200, 1320), "numero": 10, "nom": "Soir"}, {**programme(1230, 1250), "numero": 2, "nom": "Jamais"},
                 {**programme(0, 1440), "numero": 0, "nom": "Le Guide"}]
@@ -123,17 +113,17 @@ def essais_du_service() -> None:
     controler("Guide : la fenêtre part de 20 h 30", donnees["debut"] == 20 * 60 + 30 and donnees["duree"] == guide.DUREE_SOIREE_MIN)
     controler("Guide : au moins une rangée, aucune en relâche", rangees and all(not r["relache"] for r in rangees))
     controler("Guide : Marathon (lundi, relâche) n'a pas de rangée", 9 not in {r["numero"] for r in rangees})
-    # Le Guide réunit des blocs : chacun doit commencer et finir avec un programme de la page Chaînes (ou plus tôt que la
-    # fenêtre, pour une séance déjà commencée), sans trou entre eux ; les blocs d'un seul titre gardent ce titre.
+    # Le Guide réunit les titres trop courts : chaque bloc doit commencer et finir avec un programme de la page Chaînes,
+    # sans trou entre eux, et les blocs d'un seul titre garder ce titre.
     fideles = True
     for rangee in rangees:
         page = next(ligne for ligne in page_chaines if ligne["numero"] == rangee["numero"])["programmes"]
         debuts, fins = {p["debut"]: p["titre"] for p in page}, {p["fin"] for p in page}
         blocs = rangee["programmes"]
-        fideles &= blocs[-1]["fin"] == page[-1]["fin"] and blocs[0]["debut"] <= page[0]["debut"]
-        fideles &= all(b["fin"] in fins for b in blocs) and all(b["debut"] in debuts for b in blocs[1:])
+        fideles &= blocs[-1]["fin"] == page[-1]["fin"] and blocs[0]["debut"] == page[0]["debut"]
+        fideles &= all(b["fin"] in fins for b in blocs) and all(b["debut"] in debuts for b in blocs)
         fideles &= all(a["fin"] == b["debut"] for a, b in zip(blocs, blocs[1:]))
-        fideles &= all(b["titre"] == debuts[b["debut"]] for b in blocs[1:] if b["nombre"] == 1 and not b["seance"])
+        fideles &= all(b["titre"] == debuts[b["debut"]] for b in blocs if b["nombre"] == 1)
     controler("Guide : mêmes horaires que la page Chaînes, rangée par rangée", bool(fideles))
     controler("Guide : une émission en cours par rangée", all(sum(p["enCours"] for p in r["programmes"]) == 1 for r in rangees))
     presentees = donnees["presentees"]

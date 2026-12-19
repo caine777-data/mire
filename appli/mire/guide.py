@@ -27,8 +27,6 @@ PAS_GRADUATION_MIN = 30
 DUREE_SOIREE_MIN = 150
 # En dessous, un bloc est trop étroit pour porter un titre : il n'y tient que deux ou trois lettres.
 DUREE_LISIBLE_MIN = 6
-# De combien la grille est lue avant la fenêtre : la durée d'une séance de souvenirs, au plus.
-RECUL_SEANCE_MIN = 60
 
 # Fond sonore : la station d'ambiance « Détente » (jazz, blues, classique, folk, reggae).
 # Une station qui n'a pas assez de morceaux n'existe pas (stations.MORCEAUX_MIN) : le Guide est alors muet.
@@ -59,11 +57,10 @@ def fenetre_soiree(maintenant_min: float) -> tuple[float, float]:
 
 
 def regrouper(programmes: list[dict]) -> list[dict]:
-    """Réunit en un seul bloc ce qui serait illisible à la largeur d'un bloc.
+    """Réunit en un seul bloc les suites de titres trop courts pour porter chacun le leur (DUREE_LISIBLE_MIN).
 
-    Les clips d'une même séance (chaîne Souvenirs) se réunissent toujours, sous le nom de la séance. Ailleurs, seules
-    les suites de titres très courts (DUREE_LISIBLE_MIN) le font ; un titre court isolé garde son bloc.
-    Chaque bloc reçoit « nombre » ; un bloc réuni, les bornes du premier et du dernier titre.
+    Un titre court isolé garde son bloc. Chaque bloc reçoit « nombre », et les bornes de son premier et de son dernier
+    titre ; une séance de souvenirs reçoit « detail », le nombre de ses clips.
     """
     groupes: list[list[dict]] = []
     for programme in programmes:
@@ -76,9 +73,6 @@ def regrouper(programmes: list[dict]) -> list[dict]:
 
 
 def _meme_bloc(precedent: dict, suivant: dict) -> bool:
-    if precedent.get("seance") or suivant.get("seance"):
-        # Le rang qui retombe marque un nouveau passage : une chaîne d'une seule séance la rejoue en boucle.
-        return precedent.get("seance") == suivant.get("seance") and suivant["rangSeance"] > precedent["rangSeance"]
     # Une suite de titres courts se coupe à chaque graduation : un seul bloc pour toute la soirée ne dirait rien.
     meme_demi_heure = precedent["debut"] // PAS_GRADUATION_MIN == suivant["debut"] // PAS_GRADUATION_MIN
     return meme_demi_heure and all(p["fin"] - p["debut"] < DUREE_LISIBLE_MIN for p in (precedent, suivant))
@@ -87,10 +81,8 @@ def _meme_bloc(precedent: dict, suivant: dict) -> bool:
 def _bloc(groupe: list[dict]) -> dict:
     premier = groupe[0]
     bloc = {**premier, "fin": groupe[-1]["fin"], "nombre": len(groupe)}
-    if premier.get("seance"):
-        total = premier["totalSeance"]
-        # Le compte est celui de la séance entière, pas des seuls clips encore visibles dans la fenêtre.
-        bloc |= {"titre": premier["seance"], "detail": f"{total} clips" if total > 1 else "1 clip"}
+    if premier.get("clips", 0) > 1:
+        bloc |= {"detail": f"{premier['clips']} clips"}
     elif len(groupe) > 1:
         # Une playlist peut mêler des morceaux aux vidéos.
         quoi = "titres courts" if any(p["rayon"] == RAYON_MUSIQUE for p in groupe) else "vidéos courtes"
@@ -98,41 +90,36 @@ def _bloc(groupe: list[dict]) -> dict:
     return bloc
 
 
-def rangees(lignes: list[dict], maintenant_min: float, debut_min: float = 0.0) -> list[dict]:
+def rangees(lignes: list[dict], maintenant_min: float) -> list[dict]:
     """Les rangées de la grille : une par chaîne qui a quelque chose à montrer dans la fenêtre.
 
     lignes : celles de `Chaines.antenne`. Une chaîne en relâche ou fermée sur toute la fenêtre n'a pas de rangée :
     le Guide dit ce qui passe, la page Chaînes dit le reste. Chaque programme reçoit « enCours », vrai pour celui
     qui est à l'antenne à cet instant, et « passe », vrai pour ceux qui sont finis.
-    debut_min : début de la fenêtre montrée ; les blocs finis avant lui n'y paraissent pas.
     """
     retenues = []
     for ligne in lignes:
         if ligne.get("relache") or not ligne.get("programmes"):
             continue
         programmes = [{**p, "enCours": p["debut"] <= maintenant_min < p["fin"], "passe": p["fin"] <= maintenant_min}
-                      for p in regrouper(ligne["programmes"]) if p["fin"] > debut_min]
+                      for p in regrouper(ligne["programmes"])]
         retenues.append({**ligne, "programmes": programmes})
     return retenues
 
 
-def a_presenter(en_cours: list[dict], maintenant_min: float, lignes: list[dict] | None = None) -> list[dict]:
+def a_presenter(en_cours: list[dict], maintenant_min: float) -> list[dict]:
     """Les chaînes que le haut de l'écran présente tour à tour, dans l'ordre des numéros.
 
     en_cours : les entrées de `Chaines.enCeMoment` (une par chaîne à l'antenne). Chacune reçoit « part »,
     la part déjà passée du programme (0 à 1), et « reste », les minutes qu'il lui reste.
-    lignes : les rangées de la grille, d'où vient la séance en cours de la chaîne Souvenirs.
+    Une séance de souvenirs dit à quel clip elle en est.
     """
-    blocs = {ligne["numero"]: p for ligne in lignes or [] for p in ligne["programmes"] if p["enCours"]}
     presentees = []
     for programme in sorted(en_cours, key=lambda p: p["numero"]):
         if programme["numero"] == NUMERO_GUIDE:
             continue
-        bloc = blocs.get(programme["numero"])
-        if programme.get("seance") and bloc:
-            # La présentation dit la même chose que la grille : la séance, et où l'on en est dedans.
-            programme = {**programme, "titre": bloc["titre"], "debut": bloc["debut"], "fin": bloc["fin"],
-                         "precision": f"Clip {programme['rangSeance']} sur {programme['totalSeance']}"}
+        if programme.get("clips", 0) > 1:
+            programme = {**programme, "precision": f"Clip {programme['rang']} sur {programme['clips']}"}
         duree = max(programme["fin"] - programme["debut"], 1e-6)
         part = min(1.0, max(0.0, (maintenant_min - programme["debut"]) / duree))
         presentees.append({**programme, "part": part, "reste": max(0.0, programme["fin"] - maintenant_min)})
