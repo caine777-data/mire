@@ -1271,6 +1271,7 @@ ApplicationWindow {
                     font.pixelSize: Jetons.u
                     color: Jetons.texte
                     leftPadding: 0.9 * Jetons.u
+                    rightPadding: croixRecherche.visible ? croixRecherche.width : leftPadding
                     background: Rectangle { color: Jetons.surface; border.width: saisie.activeFocus ? 0.2 * Jetons.u : 1; border.color: saisie.activeFocus ? Jetons.crete : Jetons.traitChamp }
                     // La recherche part 250 ms après la dernière lettre, pas à chaque lettre : à 90 000 titres, chacune
                     // coûtait jusqu'à 0,4 s et figeait la frappe (audit de rapidité 0.65, I2). Entrée la lance tout de suite.
@@ -1278,6 +1279,12 @@ ApplicationWindow {
                     onAccepted: if (rechercheDifferee.running) { rechercheDifferee.stop(); fenetre.aller("recherche") }
                     // Télécommande : Bas descend dans les résultats (le champ n'avait aucune sortie vers le bas).
                     Keys.onDownPressed: event => { if (Jetons.canape && fenetre.vue === "recherche") fenetre.entrerContenu(); else event.accepted = false }
+                    CroixEffacer {
+                        id: croixRecherche
+                        champ: saisie; nomAccessible: "Effacer la recherche"
+                        // Ailleurs que dans les résultats, vider le champ ne change pas de page.
+                        onEfface: { rechercheDifferee.stop(); if (fenetre.vue === "recherche") fenetre.aller("recherche") }
+                    }
                     Timer { id: rechercheDifferee; interval: 250; onTriggered: fenetre.aller("recherche") }
                 }
                 Item { width: parent.width - saisie.width - modeCanape.width - 2 * parent.spacing; height: 1 }

@@ -3,6 +3,8 @@ Essai : deux composants QML pris seuls, sans ouvrir Mire.
 
 - BarreFiltres : rien ne dépasse de la largeur donnée, quel que soit l'état (filtre posé, catégorie personnelle,
   renommage, confirmation), et le bouton « Retirer » ne se sauve pas sous la souris entre les deux appuis ;
+- CroixEffacer : elle n'est là que s'il y a un texte, vide le champ et y laisse le curseur ;
+- FondusVerticaux : un fondu de chaque côté où il reste à lire, jamais ailleurs ;
 - ClicOuDouble : un double-clic ne laisse jamais la lecture dans un autre état que celui d'avant.
 
 Les clics passent par QTest, qui les fait entrer comme le système : c'est Qt qui décide du double-clic.
@@ -120,6 +122,34 @@ def essayer_la_barre(fenetre) -> None:
             apres.setProperty("aConfirmer", False)
 
 
+def essayer_la_croix(fenetre) -> None:
+    champ, croix = (fenetre.findChild(QQuickItem, nom) for nom in ("champ", "croix"))
+    controler("champ vide : pas de croix", croix.isVisible(), False)
+    champ.setProperty("text", "quai")
+    QTest.qWait(REPOS_MS)
+    controler("un texte : la croix paraît", croix.isVisible())
+    cliquer(fenetre, croix)
+    controler("elle vide le champ, le dit, et y laisse le curseur",
+              (champ.property("text"), fenetre.property("effaces"), champ.hasActiveFocus(), croix.isVisible()), ("", 1, True, False))
+
+
+def essayer_les_fondus(fenetre) -> None:
+    zone, fondus = (fenetre.findChild(QQuickItem, nom) for nom in ("zone", "fondus"))
+
+    def montres() -> list[str]:
+        QTest.qWait(REPOS_MS)
+        return ["bas" if e.y() > 0 else "haut" for e in fondus.childItems() if e.isVisible() and e.height() > 0]
+
+    controler("en haut du texte : fondu en bas seulement", montres(), ["bas"])
+    zone.setProperty("contentY", 100)
+    controler("au milieu : des deux côtés", sorted(montres()), ["bas", "haut"])
+    zone.setProperty("contentY", 300)
+    controler("au bout : en haut seulement", montres(), ["haut"])
+    zone.setProperty("contentY", 0)
+    zone.setProperty("contentHeight", 50)
+    controler("tout tient : aucun fondu", montres(), [])
+
+
 def essayer_le_double_clic(fenetre) -> None:
     centre = QPoint(int(fenetre.width() / 2), int(fenetre.height()) - 40)
     gauche, aucune = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
@@ -155,6 +185,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as dossier:
         page = Path(dossier) / "essai.qml"
         page.write_text(f"""import QtQuick
+import QtQuick.Controls
 import "{DOSSIER_QML.as_uri()}"
 Window {{
     visible: true; width: 1200; height: 500
@@ -166,6 +197,11 @@ Window {{
     property int pleinsEcrans: 0
     function basculer() {{ enPause = !enPause; bascules++ }}
     BarreFiltres {{ objectName: "barre"; width: 1100; rayon: "Ciné-club"; perso: true }}
+    property int effaces: 0
+    TextField {{ id: champ; objectName: "champ"; y: 280; width: 300; height: 40
+        CroixEffacer {{ objectName: "croix"; champ: champ; onEfface: effaces++ }} }}
+    Flickable {{ id: zone; objectName: "zone"; x: 400; y: 280; width: 300; height: 100; contentHeight: 400 }}
+    FondusVerticaux {{ objectName: "fondus"; defilant: zone }}
     ClicOuDouble {{ y: 400; width: parent.width; height: 100; onClicSimple: basculer(); onClicAnnule: basculer(); onClicDouble: pleinsEcrans++ }}
 }}
 """, encoding="utf-8")
@@ -181,6 +217,8 @@ Window {{
         fenetre = moteur.rootObjects()[0]
         QTest.qWaitForWindowExposed(fenetre)
         essayer_la_barre(fenetre)
+        essayer_la_croix(fenetre)
+        essayer_les_fondus(fenetre)
         essayer_le_double_clic(fenetre)
         controler("aucun avertissement QML", plaintes, [])
         # Avant le contexte : sinon les liaisons se réévaluent sur des objets déjà détruits.
