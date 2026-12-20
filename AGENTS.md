@@ -2413,3 +2413,14 @@ Limites :
 - **NON vérifié** : vrai téléphone, vrai téléviseur, film du NAS.
 - **Limites** : sans geste pendant ces dix secondes, le film se termine et compte comme vu (fin naturelle). Glissé entre 95 % et le bout, ou ramené un peu en arrière par − 10 s, il suit la règle ordinaire
   des 95 %. Le journal des lectures, invisible, note quand même la séance « terminée ». La bulle du téléphone montre la fin du titre, puis le fil se recale.
+
+## Essai `test_composants_qml.py` stabilisé (2026-12-20, pas de changement de version)
+
+- **Cause** : un `Flow` ne range ses éléments qu'au moment de dessiner l'image suivante ; l'essai mesurait après 60 ms fixes, parfois avant cette image. Le QML est juste : sur 1 536 images
+  dessinées pendant les changements d'état de `BarreFiltres`, aucune ne déborde. Défaut de l'essai depuis son écriture (4 échecs sur 30 en 0.75.14), pas de la 0.78.
+- **Correction** : `laisser_poser` attend deux images de suite aux mêmes places ; `attendre` attend un état, avec un garde-fou de 5 s qui fait échouer l'essai. Second contrôle instable trouvé en
+  chemin et corrigé de même : « la pause a bien eu le temps d'agir » (350 ms fixes pour une minuterie de 250 ms).
+- **Règle** : dans un essai QML, pas de mesure de place après un délai fixe ; attendre l'image.
+- **Vérifié** : 30 lancements d'affilée conformes, puis 60 à vingt de front ; l'essai échoue toujours quand la barre ne passe plus à la ligne (19 contrôles) ou quand le double-clic lent ne défait
+  plus la pause ; 62 essais conformes sur 62 sur copie propre.
+- **NON vérifié** : les machines de la CI. **Limite** : le relevé image par image a été fait avec l'écran factice, pas sur un vrai écran.
