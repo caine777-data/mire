@@ -71,7 +71,7 @@ AUTRES_ACTIONS = frozenset({"accueil", "lecture", "reculer", "avancer", "son_moi
                             # un instant du titre en cours (en secondes).
                             "chaine", "lire", "suite", "suite_monter", "suite_retirer", "aller_a"})
 # Un instant en secondes, jamais négatif. Refusé ici, « nan » ou « 1e999 » n'atteint pas mpv ; la fin du titre, elle, est
-# bornée par lecteur.allerA, seul à connaître la durée au moment du saut.
+# bornée par lecteur.allerDuTelephone, seul à connaître la durée au moment du saut.
 INSTANT = re.compile(r"[0-9]{1,6}(?:\.[0-9]{1,3})?")
 DELAI_REPONSE_S = 3                 # temps laissé au fil d'interface pour fournir une liste ; au-delà le téléphone reçoit une liste vide
 TAILLE_MAX_VALEUR = 600             # caractères ; un chemin de fichier tient largement

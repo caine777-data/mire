@@ -109,6 +109,9 @@ LANGUES = {
 # Nombre de canaux d'une piste son, dit comme sur une jaquette.
 CANAUX = {1: "mono", 2: "stéréo", 6: "5.1", 8: "7.1"}
 VITESSE_NORMALE = 1.0
+# Le fil du téléphone glissé jusqu'au bout s'arrête là, avant la fin : sur un petit écran, le doigt dépasse facilement
+# l'instant visé, et il reste le temps de revenir.
+MARGE_FIN_TELEPHONE_S = 10
 SANS_PISTE = "no"               # « aucun sous-titre », retenu comme un choix (le mot de mpv)
 MARQUE_DE_RANG = "#"            # « #2 » : la deuxième piste, quand le fichier ne dit pas sa langue
 RANG_DU_SECOND = 1              # « main-selection » de mpv : 0 pour le sous-titre principal, 1 pour le deuxième
@@ -226,6 +229,7 @@ class LecteurMpv(QQuickFramebufferObject):
         self._niveaux = [0.0] * len(niveaux.BANDES_HZ)
         # Faux pour un titre pris en cours de route sur une chaîne : sa position n'est pas notée.
         self._garde_trace = True
+        self._saute_au_bout = False     # voir allerDuTelephone
         self._fermeture_demandee = False
         self.arrete_proprement = False
 
@@ -669,7 +673,7 @@ class LecteurMpv(QQuickFramebufferObject):
 
     @Slot()
     def _enregistrer_position(self) -> None:
-        if self._charge and self._garde_trace and self._chemin and self._duree > 0 and not self._en_pause:
+        if self._charge and self._garde_trace and not self._saute_au_bout and self._chemin and self._duree > 0 and not self._en_pause:
             self.a_enregistrer.emit(self._chemin, self._position, self._duree)
 
     # --- Commandes offertes à l'interface ---
@@ -692,6 +696,7 @@ class LecteurMpv(QQuickFramebufferObject):
         la durée du titre suivant écrirait en base le nouveau chemin avec l'ancienne durée, et le marquerait
         « vu » à tort (un clip de 5 min suivi d'un film repris à 4 min 50)."""
         self._charge = False
+        self._saute_au_bout = False
         self._duree = 0.0
         self.dureeChanged.emit()
 
@@ -722,7 +727,24 @@ class LecteurMpv(QQuickFramebufferObject):
     @Slot(float)
     def allerA(self, secondes: float) -> None:
         if self._chemin and self._duree > 0:
-            self._commander("seek", str(max(0.0, min(secondes, self._duree - 1))), "absolute", "keyframes")
+            cible = max(0.0, min(secondes, self._duree - 1))
+            if self._saute_au_bout:
+                # Les notes reprennent : elles ne doivent pas partir du bout, que mpv n'a pas encore quitté.
+                self._saute_au_bout = False
+                self._position = cible
+            self._commander("seek", str(cible), "absolute", "keyframes")
+
+    @Slot(float)
+    def allerDuTelephone(self, secondes: float) -> None:
+        """Saut demandé par le fil du téléphone : jamais plus loin que MARGE_FIN_TELEPHONE_S avant la fin.
+
+        Arrivé là, le titre a dépassé la part qui le fait compter comme « vu » : sa position n'est plus notée
+        jusqu'au saut suivant. Arrêté, il garde donc sa reprise d'avant ; laissé jusqu'à sa vraie fin, il est vu.
+        """
+        # Un titre plus court que deux marges reviendrait presque à son début : on s'arrête alors à sa moitié.
+        plafond = max(self._duree - MARGE_FIN_TELEPHONE_S, self._duree / 2)
+        self.allerA(min(secondes, plafond))
+        self._saute_au_bout = self._duree > 0 and secondes >= plafond
 
     @Slot(bool)
     def garderTrace(self, oui: bool) -> None:
@@ -738,7 +760,7 @@ class LecteurMpv(QQuickFramebufferObject):
         """Arrête la lecture en notant la position de reprise."""
         if not self._chemin:
             return
-        if self._charge and self._duree > 0 and self._garde_trace:
+        if self._charge and self._duree > 0 and self._garde_trace and not self._saute_au_bout:
             self.a_enregistrer.emit(self._chemin, self._position, self._duree)
         self._minuterie_verification.stop()
         self._oublier_le_titre()
