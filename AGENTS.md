@@ -2401,3 +2401,15 @@ Limites :
 - **Vérifié** : 29 parcours identiques sur 29 entre la 0.78.3 et la 0.78.4 (36 touches chacun) ; l'outil signale bien une règle de voisinage faussée exprès ; 60 essais conformes sur 60 sur copie propre.
 - **NON vérifié** : vraie télécommande, vrai téléphone (commandes injectées dans l'appli, sans le réseau), Mac et Linux ; l'ouverture d'un élément par OK n'est pas tirée au sort dans ces parcours.
 - **Limites** : la comparaison dure un peu plus de deux minutes ; une page ajoutée à Mire s'ajoute à la main dans `PAGES`.
+
+## 0.78.5 et 0.78.6 (2026-12-20) : deux petits défauts connus, corrigés à la demande de Cédric
+
+- **0.78.5, accueil en Canapé** : la première carte de chaque rangée (pas seulement « Reprendre ») était 12 px plus bas que les autres. Une `ListView` horizontale ramène ses éléments à y = 0 ; seule la
+  première reprenait le `y` du délégué quand la taille change au passage en Canapé. **Pas de `y` dans un délégué de `ListView` horizontale** : un décalage passe par `topMargin`. Le Bureau n'a pas bougé.
+- **0.78.6, fil du téléphone** : `aller_a` passe par `lecteur.allerDuTelephone`, qui s'arrête `MARGE_FIN_TELEPHONE_S` (10 s) avant la fin, ou à la moitié d'un titre de moins de 20 s. Borner ne suffisait
+  pas : Mire marque vu dès 95 %. Après un saut au bout, la position n'est plus notée jusqu'au saut suivant ; un film arrêté là garde sa reprise d'avant. + 30 s, fil du poste et fin naturelle : inchangés.
+- **Vérifié** : `test_rangees_accueil.py` et `test_saut_telephone.py` (nouveaux), en échec sans les correctifs ; 62 essais conformes sur 62 (copie propre, échantillons compris, quatre à la fois) ; captures
+  avant et après, Canapé et Bureau ; vraie appli, commande simulée `aller_a=600` sur une vidéo de dix minutes : image à 595 s, titre non vu.
+- **NON vérifié** : vrai téléphone, vrai téléviseur, film du NAS.
+- **Limites** : sans geste pendant ces dix secondes, le film se termine et compte comme vu (fin naturelle). Glissé entre 95 % et le bout, ou ramené un peu en arrière par − 10 s, il suit la règle ordinaire
+  des 95 %. Le journal des lectures, invisible, note quand même la séance « terminée ». La bulle du téléphone montre la fin du titre, puis le fil se recale.
