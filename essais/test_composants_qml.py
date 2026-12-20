@@ -14,6 +14,8 @@ Lancement : python test_composants_qml.py   (code de sortie 1 si un contrôle é
 import os
 import sys
 import tempfile
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -27,9 +29,9 @@ from PySide6.QtTest import QTest  # noqa: E402
 
 DOSSIER_QML = Path(__file__).parent.parent / "appli" / "mire" / "qml"
 LARGEURS = (1100, 830, 640, 520)        # la dernière : fenêtre la plus étroite (960), colonne et marges ôtées
-REPOS_MS = 60
+ATTENTE_MAX_S = 5                       # garde-fou : au-delà, l'essai échoue au lieu de mesurer n'importe quoi
 CLIC_POSE_MS = 600                      # plus long que l'attente d'un second clic
-SECOND_CLIC_TARDIF_MS = 350             # encore un double-clic pour Windows, mais la pause a déjà agi
+DOUBLE_CLIC_MS = 500                    # la valeur de Windows ; l'écran factice n'en a pas
 TOLERANCE_PX = 0.5
 RESULTATS: list[bool] = []
 
@@ -72,6 +74,37 @@ def visibles(element: QQuickItem):
             yield from visibles(enfant)
 
 
+def attendre(condition: Callable[[], bool], quoi: str) -> None:
+    """Fait vivre l'interface jusqu'à ce que la condition soit vraie ; lève TimeoutError si elle ne vient pas."""
+    limite = time.monotonic() + ATTENTE_MAX_S
+    while not condition():
+        if time.monotonic() > limite:
+            raise TimeoutError(f"{quoi} : rien au bout de {ATTENTE_MAX_S} s")
+        QTest.qWait(1)
+
+
+def laisser_poser(fenetre) -> None:
+    """Attend que la mise en page ne bouge plus d'une image à la suivante.
+
+    Un Flow ne range ses éléments qu'au moment de dessiner l'image suivante. Mesuré avant, il montre des places que
+    l'écran n'affiche jamais : un délai fixe, dépassé sur un poste chargé, faisait échouer l'essai une fois sur six.
+    """
+    def places() -> list[tuple]:
+        return [(e.mapToScene(QPointF(0, 0)).toTuple(), e.width(), e.height()) for e in visibles(fenetre.contentItem())]
+
+    images: list[int] = []
+    lien = fenetre.frameSwapped.connect(lambda: images.append(1), Qt.ConnectionType.QueuedConnection)
+    try:
+        avant = None
+        # Au moins deux images : la première a pu être préparée avant le changement qu'on vient de faire.
+        while (maintenant := places()) != avant or len(images) < 2:
+            avant, vues = maintenant, len(images)
+            fenetre.update()
+            attendre(lambda: len(images) > vues, "une image de plus")
+    finally:
+        fenetre.frameSwapped.disconnect(lien)
+
+
 def debordements(barre: QQuickItem) -> list[str]:
     trop = []
     for e in visibles(barre):
@@ -88,7 +121,7 @@ def bouton(barre: QQuickItem, *textes: str) -> QQuickItem:
 def cliquer(fenetre, element: QQuickItem) -> None:
     milieu = element.mapToScene(element.boundingRect().center()).toPoint()
     QTest.mouseClick(fenetre, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, milieu)
-    QTest.qWait(REPOS_MS)
+    laisser_poser(fenetre)
 
 
 def deposer(fenetre, point: QPoint, *natures: QEvent.Type) -> None:
@@ -108,10 +141,10 @@ def essayer_la_barre(fenetre) -> None:
             for nom, etats in (("au repos", {}), ("filtre posé", {"nonVus": True}), ("renommage", {"renommage": True})):
                 for cle, valeur in ({"nonVus": False, "renommage": False} | etats).items():
                     barre.setProperty(cle, valeur)
-                QTest.qWait(REPOS_MS)
+                laisser_poser(fenetre)
                 controler(f"{mode}, {largeur} px, {nom} : rien ne dépasse", debordements(barre), [])
             barre.setProperty("renommage", False)
-            QTest.qWait(REPOS_MS)
+            laisser_poser(fenetre)
             avant = bouton(barre, "Retirer la catégorie")
             place = avant.mapToScene(QPoint(0, 0))
             cliquer(fenetre, avant)
@@ -126,7 +159,7 @@ def essayer_la_croix(fenetre) -> None:
     champ, croix = (fenetre.findChild(QQuickItem, nom) for nom in ("champ", "croix"))
     controler("champ vide : pas de croix", croix.isVisible(), False)
     champ.setProperty("text", "quai")
-    QTest.qWait(REPOS_MS)
+    laisser_poser(fenetre)
     controler("un texte : la croix paraît", croix.isVisible())
     cliquer(fenetre, croix)
     controler("elle vide le champ, le dit, et y laisse le curseur",
@@ -137,7 +170,7 @@ def essayer_les_fondus(fenetre) -> None:
     zone, fondus = (fenetre.findChild(QQuickItem, nom) for nom in ("zone", "fondus"))
 
     def montres() -> list[str]:
-        QTest.qWait(REPOS_MS)
+        laisser_poser(fenetre)
         return ["bas" if e.y() > 0 else "haut" for e in fondus.childItems() if e.isVisible() and e.height() > 0]
 
     controler("en haut du texte : fondu en bas seulement", montres(), ["bas"])
@@ -159,9 +192,11 @@ def essayer_le_double_clic(fenetre) -> None:
 
     QTest.mouseClick(fenetre, gauche, aucune, centre)
     QTest.qWait(CLIC_POSE_MS)
+    attendre(lambda: fenetre.property("bascules") >= 1, "la pause")
     controler("un clic met en pause", etat(), (True, 1, 0))
     QTest.mouseClick(fenetre, gauche, aucune, centre)
     QTest.qWait(CLIC_POSE_MS)
+    attendre(lambda: fenetre.property("bascules") >= 2, "la reprise")
     controler("un second clic, posément, relance", etat(), (False, 2, 0))
     QTest.mouseDClick(fenetre, gauche, aucune, centre)
     QTest.qWait(CLIC_POSE_MS)
@@ -169,8 +204,8 @@ def essayer_le_double_clic(fenetre) -> None:
     # Double-clic lent : la pause a eu le temps d'agir, elle est défaite.
     # QTest espace toujours deux clics séparés : la suite que Qt enverrait est donc déposée à la main.
     deposer(fenetre, centre, QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease)
-    QTest.qWait(SECOND_CLIC_TARDIF_MS)
-    controler("(la pause a bien eu le temps d'agir)", fenetre.property("enPause"))
+    attendre(lambda: fenetre.property("enPause"), "la pause")
+    controler("la pause agit avant la fin du délai d'un double-clic", fenetre.findChild(QQuickItem, "image").property("attenteMs") < DOUBLE_CLIC_MS)
     deposer(fenetre, centre, QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick, QEvent.Type.MouseButtonRelease)
     QTest.qWait(CLIC_POSE_MS)
     controler("un double-clic lent ne laisse pas le film en pause", (fenetre.property("enPause"), fenetre.property("pleinsEcrans")), (False, 2))
@@ -179,7 +214,7 @@ def essayer_le_double_clic(fenetre) -> None:
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     application = QGuiApplication(sys.argv)
-    application.styleHints().setMouseDoubleClickInterval(500)       # la valeur de Windows ; l'écran factice n'en a pas
+    application.styleHints().setMouseDoubleClickInterval(DOUBLE_CLIC_MS)
     QQuickStyle.setStyle("Basic")       # le style de Windows refuse les champs redessinés et le dit à chaque fois
     plaintes: list[str] = []
     with tempfile.TemporaryDirectory() as dossier:
@@ -202,7 +237,7 @@ Window {{
         CroixEffacer {{ objectName: "croix"; champ: champ; onEfface: effaces++ }} }}
     Flickable {{ id: zone; objectName: "zone"; x: 400; y: 280; width: 300; height: 100; contentHeight: 400 }}
     FondusVerticaux {{ objectName: "fondus"; defilant: zone }}
-    ClicOuDouble {{ y: 400; width: parent.width; height: 100; onClicSimple: basculer(); onClicAnnule: basculer(); onClicDouble: pleinsEcrans++ }}
+    ClicOuDouble {{ objectName: "image"; y: 400; width: parent.width; height: 100; onClicSimple: basculer(); onClicAnnule: basculer(); onClicDouble: pleinsEcrans++ }}
 }}
 """, encoding="utf-8")
         moteur = QQmlApplicationEngine()
