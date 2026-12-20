@@ -2390,3 +2390,14 @@ Limites :
   sept écrans comparés avant et après : écart d'un niveau sur 255 au plus, le même qu'entre deux captures de l'ancienne version ; ouverture en logo fixe identique au pixel.
 - **NON vérifié** : ouverture animée image par image ; Mac et Linux (deux albums de même nom peuvent s'y ranger autrement qu'avant).
 - **Attend Cédric** : plan d'extraction de la navigation de `Principal.qml`, rien n'est déplacé.
+
+## 0.78.4 (2026-12-20) : le déplacement du focus sort de `Principal.qml` (plan accepté par Cédric ; livraison 9 close)
+
+- `qml/Navigation.qml` (124 lignes) : `toucheSpatiale`, `toucheVoisins`, `premierFocus`, `prendreFocus`, `montrerEntier`, `atteignables`, `centre`, `zoneDefilante`, `defilerSansCible`, `boutonsDe`
+  et leurs deux réglages, à corps inchangé. `Principal.qml` : 1 694 → 1 591 lignes. Six relais d'une ligne y restent : **les pages appellent toujours `hote.toucheSpatiale` et les autres**, aucune n'a changé.
+- Restent dans `Principal.qml`, parce qu'ils connaissent chaque page : colonne, entrée dans le contenu, Retour, barre du lecteur, « En écoute ».
+- **Outil `essais/comparer_parcours.py <racine de l'ancienne version>`** : mêmes flèches dans deux versions de Mire, sur 21 pages en Canapé, au clavier et par les commandes du téléphone ; dit où
+  le focus, sa place à l'écran ou l'état diffèrent. À rejouer pour tout remaniement de la navigation. `rejouer_touches.py` écrit aussi la place du focus et attend la fin du défilement.
+- **Vérifié** : 29 parcours identiques sur 29 entre la 0.78.3 et la 0.78.4 (36 touches chacun) ; l'outil signale bien une règle de voisinage faussée exprès ; 60 essais conformes sur 60 sur copie propre.
+- **NON vérifié** : vraie télécommande, vrai téléphone (commandes injectées dans l'appli, sans le réseau), Mac et Linux ; l'ouverture d'un élément par OK n'est pas tirée au sort dans ces parcours.
+- **Limites** : la comparaison dure un peu plus de deux minutes ; une page ajoutée à Mire s'ajoute à la main dans `PAGES`.
