@@ -2424,3 +2424,12 @@ Limites :
 - **Vérifié** : 30 lancements d'affilée conformes, puis 60 à vingt de front ; l'essai échoue toujours quand la barre ne passe plus à la ligne (19 contrôles) ou quand le double-clic lent ne défait
   plus la pause ; 62 essais conformes sur 62 sur copie propre.
 - **NON vérifié** : les machines de la CI. **Limite** : le relevé image par image a été fait avec l'écran factice, pas sur un vrai écran.
+
+## Idée mise de côté : les notes des films et séries (2026-12-20)
+
+Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il en reparle.
+
+- Piste 1 : note du public TMDB sur la fiche et la carte, tri « les mieux notés ».
+- Piste 2 : note personnelle par profil, gardée sur le poste.
+- Piste 3 : les deux, la 1 d'abord (conseillée).
+- État du code : Mire n'enregistre aujourd'hui aucune note. Maquette à valider avant tout code.
