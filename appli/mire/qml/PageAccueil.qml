@@ -139,7 +139,7 @@ Flickable {
             paysage: rangee.paysage || paysageMelee
             hauteurCase: rangee.melee ? rangee.hauteurAffiche : 0
             largeur: paysageMelee ? rangee.largeurPaysageMelee : !rangee.paysage ? rangee.largeurAffiche : rangee.largeurPaysage
-            y: 0.6 * Jetons.u
+            // Pas de « y » ici : la liste ramène ses cartes à 0, et seule la première reprenait le décalage au passage en Canapé.
             enFocus: ListView.isCurrentItem && rangee.activeFocus
             onOuvrir: rangee.ouverte(chemin)
             id: carteRangee
