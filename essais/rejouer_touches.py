@@ -19,6 +19,8 @@ from pathlib import Path
 
 APPLI = Path(__file__).parent.parent / "appli"
 REPOS_MS = 400              # le temps que les appels différés de QML posent le focus avant qu'on le lise
+ANIMATION_MS = 100          # la liste glisse encore tant que l'élément n'a pas la même place deux lectures de suite
+LECTURES_MAX = 20           # au-delà, on écrit ce qu'on voit : quelque chose bouge sans fin
 ANCETRES_MONTRES = 7
 ETATS = ("vue", "enEcoute", "videoOuverte", "ficheOuverte", "serieOuverte", "sagaOuverte", "albumOuvert", "finAffichee", "panneLecture",
          "episodePropose", "suiteSurPage", "cartonEnMain", "telecommandeSurBarre", "titresAvantFin", "guideOuvert")
@@ -27,7 +29,7 @@ sys.path.insert(0, str(APPLI))
 if not os.environ.get("MIRE_DONNEES"):
     sys.exit("MIRE_DONNEES est obligatoire : cet outil écrit dans la base qu'il ouvre.")
 
-from PySide6.QtCore import QElapsedTimer, QMetaObject, Qt, QTimer  # noqa: E402
+from PySide6.QtCore import QElapsedTimer, QMetaObject, QPointF, Qt, QTimer  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 
 from mire import essais_gestes  # noqa: E402
@@ -45,15 +47,27 @@ def decrire(element) -> str:
     return nom + (f' "{texte}"' if texte else "") + suite + ("" if element.property("visible") else " (INVISIBLE)")
 
 
+def place(fenetre) -> str:
+    """La place à l'écran de l'élément qui a le focus : elle dit aussi si la page a défilé jusqu'à lui."""
+    element = fenetre.property("activeFocusItem")
+    if element is None:
+        return ""
+    coin = element.mapToItem(None, QPointF(0, 0))
+    return f"{coin.x():.0f},{coin.y():.0f}"
+
+
 def montrer(fenetre, quoi: str) -> None:
     """Écrit l'état de la fenêtre et la chaîne des parents de l'élément qui a le focus."""
     etats = {nom: fenetre.property(nom) for nom in ETATS}
     etats = {nom: Path(v).name if isinstance(v, str) else v for nom, v in etats.items() if v}
     chaine, element = [], fenetre.property("activeFocusItem")
+    endroit = place(fenetre)
     while element is not None and len(chaine) < ANCETRES_MONTRES:
         chaine.append(decrire(element))
         element = element.parentItem()
     print(f"[{quoi}] {etats}\n      focus : {' < '.join(chaine)}", flush=True)
+    if endroit:
+        print(f"      place : {endroit}", flush=True)
 
 
 def jouer(fenetre, telecommande, geste: str, valeur: str, ensuite) -> None:
@@ -73,11 +87,15 @@ def jouer(fenetre, telecommande, geste: str, valeur: str, ensuite) -> None:
     elif geste != "voir":
         raise ValueError(f"geste inconnu : {geste}")
 
-    def conclure() -> None:
+    def conclure(avant: str, lectures: int) -> None:
+        endroit = place(fenetre)
+        if endroit != avant and lectures < LECTURES_MAX:
+            QTimer.singleShot(ANIMATION_MS, lambda: conclure(endroit, lectures + 1))
+            return
         montrer(fenetre, f"{geste} {valeur}")
         ensuite()
 
-    QTimer.singleShot(REPOS_MS, conclure)
+    QTimer.singleShot(REPOS_MS - ANIMATION_MS, lambda: conclure("?", 0))
 
 
 def programmer(fenetre, description: str, telecommande=None) -> None:
