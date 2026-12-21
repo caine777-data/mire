@@ -1,15 +1,17 @@
 // Vue Chaînes : en tête, la rangée des radios en ligne (une tuile par radio rangée, voir radios.py) ; dessous,
 // la grille d'antenne, calée sur l'horloge. Une ligne par chaîne, un bloc par
 // programme (sa largeur dit sa durée), un trait pour « maintenant », et un panneau qui décrit
-// le programme choisi. Le calcul vient de chaines.py ; ici on ne fait que dessiner.
+// le programme choisi. Les vidéos courtes voisines font un seul bloc (« 6 vidéos »), dont le panneau
+// donne les titres et qui se lit d'un trait. Le calcul vient de chaines.py ; ici on ne fait que dessiner.
 // Les instants sont en minutes depuis minuit.
 import QtQuick
 
 Item {
     id: page
 
-    // debut négatif : prendre l'antenne en cours de route ; sinon le programme qui commence à cette minute.
-    signal regarder(int numero, real debut)
+    // debut négatif : prendre l'antenne en cours de route ; sinon le programme qui commence à cette minute, et tous
+    // ceux qui le suivent jusqu'à fin quand un bloc en réunit plusieurs.
+    signal regarder(int numero, real debut, real fin)
     signal sortirAGauche()      // télécommande : gauche depuis le bord, la fenêtre rend le focus à la colonne
     signal ouvrirGuide()        // la rangée « 0 · Le Guide », en tête de la grille
     signal ecouter(string chemin)       // une radio de la rangée
@@ -22,12 +24,16 @@ Item {
     readonly property int fenetreMin: Jetons.canape ? 120 : 180
     readonly property real colonne: (Jetons.canape ? 11 : 15) * Jetons.u
     readonly property int rafraichirMs: 30000
+    // Le plus petit bloc où « 6 vidéos » et son heure se lisent, puis ce qu'il dure à la largeur de la page. En minutes
+    // entières : la grille n'est refaite que quelques fois pendant qu'on élargit la fenêtre, pas à chaque pixel.
+    readonly property real largeurLisible: 5.6 * Jetons.u
+    readonly property int lisibleMin: Math.min(fenetreMin, Math.ceil(largeurLisible * fenetreMin / Math.max(1, width - marge - colonne)))
 
     property real maintenant: 0
     // La fenêtre démarre à la demi-heure qui précède : le trait « maintenant » reste près du bord gauche.
     readonly property real debut: Math.floor(maintenant / pasGraduation) * pasGraduation
     property var lignes: []
-    property var choix: null        // { numero, debut } du programme montré dans le panneau
+    property var choix: null        // { numero, debut, fin } du bloc montré dans le panneau
 
     // --- Radios ---
     property var niveaux: []            // sept niveaux du son, donnés par la fenêtre pendant une radio
@@ -51,6 +57,8 @@ Item {
 
     readonly property var ligneChoisie: choix ? lignes.find(l => l.numero === choix.numero) || null : null
     readonly property var programmeChoisi: ligneChoisie ? ligneChoisie.programmes.find(p => p.debut === choix.debut) || null : null
+
+    function choisir(numero, programme) { choix = { numero: numero, debut: programme.debut, fin: programme.fin } }
 
     function part(minute) { return (Math.min(debut + fenetreMin, Math.max(debut, minute)) - debut) / fenetreMin }
     // Télécommande : depuis les boutons du panneau, la flèche bas pose le focus sur le programme montré.
@@ -82,12 +90,17 @@ Item {
         // Compté depuis le haut de la liste, qui n'est pas zéro : la rangée du Guide, son en-tête, est posée au-dessus.
         const defilement = liste.contentY - liste.originY, tenaitFocus = grilleALeFocus()
         maintenant = chaines.minute()
-        lignes = chaines.antenne(debut, fenetreMin)
-        // Un choix dont le programme est sorti de la fenêtre revient à ce qui passe sur la première chaîne à l'antenne.
-        if (!programmeChoisi) {
+        lignes = chaines.antenneRegroupee(debut, fenetreMin, lisibleMin)
+        // Un bloc réuni change quand la fenêtre avance : ses premières vidéos en sortent, son début n'est plus le même.
+        // Le choix suit donc le bloc qui recouvre l'ancien, et ne compte pas sur un début inchangé.
+        const reste = ligneChoisie ? ligneChoisie.programmes.find(p => p.debut < choix.fin && p.fin > choix.debut) : undefined
+        if (reste) choisir(choix.numero, reste)
+        else {
+            // Un choix dont le programme est sorti de la fenêtre revient à ce qui passe sur la première chaîne à l'antenne.
             const premiere = lignes.find(l => l.relache === "")
-            const enCours = premiere ? premiere.programmes.find(p => p.debut <= maintenant && maintenant < p.fin) : null
-            choix = enCours ? { numero: premiere.numero, debut: enCours.debut } : null
+            const enCours = premiere ? premiere.programmes.find(p => p.debut <= maintenant && maintenant < p.fin) : undefined
+            if (enCours) choisir(premiere.numero, enCours)
+            else choix = null
         }
         liste.forceLayout()
         liste.contentY = liste.originY + Math.max(0, Math.min(defilement, liste.contentHeight - liste.height))
@@ -96,6 +109,7 @@ Item {
     // Les radios se relisent aussi à l'ouverture : le profil a pu changer, ou une sauvegarde être relue.
     onVisibleChanged: if (visible) { relire(); relireRadios() }
     onFenetreMinChanged: if (visible) relire()
+    onLisibleMinChanged: if (visible) relire()
     Connections { target: chaines; function onChange() { if (page.visible) page.relire() } }
     // L'heure avance : le trait suit.
     // On ne redemande la grille que lorsque la fenêtre change de demi-heure : la redessiner
@@ -283,7 +297,9 @@ Item {
                 Texte { width: parent.width; taille: 1.3 * Jetons.u; graisse: 700; text: panneau.p.titre
                     wrapMode: Jetons.canape ? Text.WordWrap : Text.NoWrap; maximumLineCount: Jetons.canape ? 2 : 1 }
                 // En Canapé la ligne est trop longue pour sa place : deux lignes plutôt que « En cours d… ».
-                Texte { width: parent.width; color: Jetons.texte2; text: panneau.p.precision + " · " + panneau.annonce
+                // Un bloc réuni donne ses titres, après l'horaire : s'il y en a trop, ce sont les derniers qui manquent.
+                Texte { width: parent.width; color: Jetons.texte2
+                    text: panneau.p.titres ? panneau.annonce + " · " + panneau.p.titres.join(" · ") : panneau.p.precision + " · " + panneau.annonce
                     wrapMode: Jetons.canape ? Text.WordWrap : Text.NoWrap; maximumLineCount: Jetons.canape ? 2 : 1 }
             }
             Row {
@@ -296,7 +312,7 @@ Item {
                     id: boutonPrincipal
                     principal: true
                     texte: panneau.enCours ? "Prendre en cours de route" : "Regarder maintenant"
-                    onClique: page.regarder(page.choix.numero, panneau.enCours ? -1 : page.choix.debut)
+                    onClique: page.regarder(page.choix.numero, panneau.enCours ? -1 : page.choix.debut, page.choix.fin)
                     Keys.onDownPressed: page.entrerParLeHaut()
                     Keys.onUpPressed: if (page.rangeeVisible) page.focusRadio(0)
                     Keys.onRightPressed: if (boutonDebut.visible) boutonDebut.forceActiveFocus()
@@ -304,7 +320,12 @@ Item {
                 }
                 Bouton {
                     id: boutonDebut
-                    visible: panneau.enCours; texte: "Depuis le début"; onClique: page.regarder(page.choix.numero, page.choix.debut)
+                    // L'attente du film du soir est « en cours », mais rien n'y a commencé.
+                    readonly property bool utile: panneau.enCours && panneau.p.rayon !== "attente"
+                    visible: utile; texte: "Depuis le début"; onClique: page.regarder(page.choix.numero, page.choix.debut, page.choix.fin)
+                    // Le programme finit pendant que la télécommande est sur ce bouton : un élément caché garde le focus
+                    // de Qt, sans que rien ne le montre. Il passe au bouton qui reste.
+                    onUtileChanged: if (!utile && activeFocus) boutonPrincipal.forceActiveFocus()
                     Keys.onDownPressed: page.entrerParLeHaut()
                     Keys.onUpPressed: if (page.rangeeVisible) page.focusRadio(0)
                     Keys.onLeftPressed: boutonPrincipal.forceActiveFocus()
@@ -378,6 +399,9 @@ Item {
             // L'en-tête grandit quand on passe en Canapé, même grille affichée : une liste qui montrait son haut le montre encore.
             property real hautConnu: 0
             onOriginYChanged: { if (Math.abs(contentY - hautConnu) < 1) contentY = originY; hautConnu = originY }
+            // Les titres d'un bloc réuni donnent une ligne de plus au panneau, que la grille perd en hauteur : la ligne que
+            // tient la télécommande, si elle était la dernière montrée, passerait sous le bord.
+            onHeightChanged: if (page.choix !== null && page.grilleALeFocus() && !headerItem.activeFocus) positionViewAtIndex(page.lignes.findIndex(l => l.numero === page.choix.numero), ListView.Contain)
 
             // Chaîne 0, le Guide : toute la soirée, chaîne par chaîne. Elle n'a pas de programme, seulement un accès.
             header: Rectangle {
@@ -451,7 +475,7 @@ Item {
                     HoverHandler { id: survolChaine; enabled: caseChaine.aLAntenne !== null; cursorShape: Qt.PointingHandCursor }
                     TapHandler {
                         enabled: caseChaine.aLAntenne !== null
-                        onTapped: { page.choix = { numero: ligne.modelData.numero, debut: caseChaine.aLAntenne.debut }; boutonPrincipal.forceActiveFocus() }
+                        onTapped: { page.choisir(ligne.modelData.numero, caseChaine.aLAntenne); boutonPrincipal.forceActiveFocus() }
                     }
                     Texte { id: numero; x: 0.9 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 1.7 * Jetons.u
                         color: Jetons.texte2; font.features: ({ "tnum": 1 }); text: ligne.modelData.numero }
@@ -504,10 +528,11 @@ Item {
                             readonly property bool passe: modelData.fin <= page.maintenant
                             readonly property bool enCours: !passe && modelData.debut <= page.maintenant
                             readonly property bool choisi: page.choix !== null && page.choix.numero === ligne.modelData.numero && page.choix.debut === modelData.debut
-                            function choisir() { page.choix = { numero: ligne.modelData.numero, debut: modelData.debut } }
-                            // Pour les lecteurs d'écran : la chaîne, le programme, ses heures, et s'il passe en ce moment.
+                            function choisir() { page.choisir(ligne.modelData.numero, modelData) }
+                            // Pour les lecteurs d'écran : la chaîne, le programme, ses heures, s'il passe en ce moment, et ce qu'un bloc réunit.
                             Accessible.role: Accessible.Button
                             Accessible.name: ligne.modelData.nom + " : " + modelData.titre + ", de " + Jetons.heureDite(modelData.debut) + " à " + Jetons.heureDite(modelData.fin) + (enCours ? ", en ce moment" : "")
+                                + (modelData.titres ? " : " + modelData.titres.join(", ") : "")
                             Accessible.onPressAction: choisir()
                             // Vers la ligne voisine : le bloc qui passe au même moment (au milieu de la partie visible de celui-ci).
                             function allerLigne(pas) {

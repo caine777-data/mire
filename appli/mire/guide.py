@@ -9,6 +9,7 @@ ce qui le rend testable seul (essais/test_guide.py).
 Contient :
   - l'anneau du zapping, où la chaîne 0 se place avant la première chaîne ;
   - la fenêtre de la soirée montrée par la grille, et ses rangées, où les titres trop courts se réunissent ;
+  - la même réunion pour la page Chaînes, réglée sur la largeur de ses blocs (`reunir_les_courts`) ;
   - les chaînes que le haut de l'écran présente, une à une ;
   - les morceaux du fond sonore, tirés de la station « Détente » (stations.py).
 """
@@ -16,7 +17,7 @@ Contient :
 import random
 
 from . import stations
-from .constantes import RAYON_MUSIQUE
+from .constantes import RAYON_ATTENTE, RAYON_MUSIQUE
 
 NUMERO_GUIDE = 0
 NOM_GUIDE = "Le Guide"
@@ -88,6 +89,67 @@ def _bloc(groupe: list[dict]) -> dict:
         quoi = "titres courts" if any(p["rayon"] == RAYON_MUSIQUE for p in groupe) else "vidéos courtes"
         bloc |= {"titre": f"{len(groupe)} {quoi}"}
     return bloc
+
+
+def reunir_les_courts(programmes: list[dict], debut_min: float, fin_min: float, lisible_min: float) -> list[dict]:
+    """Les blocs de la page Chaînes : un titre trop court pour porter son nom s'unit à ses voisins (« 6 vidéos »).
+
+    debut_min et fin_min bornent la fenêtre montrée : un bloc à cheval sur son bord n'a que sa partie visible pour
+    s'écrire. lisible_min : ce que dure le plus petit bloc où « 6 vidéos » se lit, à la largeur de la page.
+    Un bloc qui n'y arrive pas prend le titre suivant ; s'il n'y en a plus à prendre, il rejoint le bloc d'avant.
+    La règle du Guide (`regrouper`) ne suffit pas ici : ses blocs s'arrêtent à la demi-heure, et dans la fenêtre plus
+    longue de cette page la moitié d'entre eux restaient illisibles.
+
+    Chaque bloc reçoit « nombre » ; un bloc réuni reçoit aussi « titres », la liste de ce qu'il contient.
+    """
+    def visible(groupe: list[dict]) -> float:
+        return min(fin_min, groupe[-1]["fin"]) - max(debut_min, groupe[0]["debut"])
+
+    def rattacher_le_dernier() -> None:
+        """Le dernier groupe ne grandira plus : resté trop étroit, il rejoint celui d'avant."""
+        if len(groupes) > 1 and visible(groupes[-1]) < lisible_min and _s_unissent(groupes[-2] + groupes[-1], lisible_min):
+            dernier = groupes.pop()
+            groupes[-1].extend(dernier)
+
+    groupes: list[list[dict]] = []
+    for programme in programmes:
+        if groupes and visible(groupes[-1]) < lisible_min and _s_unissent([*groupes[-1], programme], lisible_min):
+            groupes[-1].append(programme)
+            continue
+        rattacher_le_dernier()
+        groupes.append([programme])
+    rattacher_le_dernier()
+    return [_bloc_reuni(groupe) for groupe in groupes]
+
+
+def _s_unissent(titres: list[dict], lisible_min: float) -> bool:
+    """Ces titres voisins peuvent ne faire qu'un bloc : aucun ne tiendrait seul, et l'un d'eux au moins est court.
+
+    Sans cette seconde condition, deux épisodes de 13 minutes, dont le nom se lit à moitié, perdraient tout à fait le leur.
+    """
+    return all(_unissable(p, lisible_min) for p in titres) and any(_duree(p) < DUREE_LISIBLE_MIN for p in titres)
+
+
+def _unissable(programme: dict, lisible_min: float) -> bool:
+    # Une séance de souvenirs réunit déjà des clips sous un nom ; l'attente du film du soir n'a aucun fichier à lire.
+    return _duree(programme) < lisible_min and programme.get("clips", 0) <= 1 and programme["rayon"] != RAYON_ATTENTE
+
+
+def _duree(programme: dict) -> float:
+    # Un film coupé à minuit n'occupe que quelques minutes de la grille, mais « Depuis le début » le lirait en entier.
+    return programme.get("dureeEntiere", programme["fin"] - programme["debut"])
+
+
+def _bloc_reuni(groupe: list[dict]) -> dict:
+    bloc = {**groupe[0], "fin": groupe[-1]["fin"], "nombre": len(groupe)}
+    if len(groupe) > 1:
+        bloc |= {"titre": titre_du_bloc([p["rayon"] for p in groupe]), "titres": [p["titre"] for p in groupe]}
+    return bloc
+
+
+def titre_du_bloc(rayons: list[str]) -> str:
+    """« 6 vidéos », ou « 6 titres » si une playlist y mêle des morceaux. rayons : celui de chaque titre réuni."""
+    return f"{len(rayons)} {'titres' if RAYON_MUSIQUE in rayons else 'vidéos'}"
 
 
 def rangees(lignes: list[dict], maintenant_min: float) -> list[dict]:

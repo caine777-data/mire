@@ -32,7 +32,7 @@ from . import guide, seances_perso
 from .albums import dossier_de
 from .moments import ECART_CE_JOUR_LA, NOMS_MOIS, ecart_au_jour
 from .bibliotheque import RAYON_MUSIQUE, RAYON_PERSO, RAYON_SERIES, Bibliotheque
-from .constantes import SEUIL_REPRISE_S
+from .constantes import RAYON_ATTENTE, SEUIL_REPRISE_S
 from .synchro import cle_portable, sources_suivies
 
 RAYON_FILMS = "Films"
@@ -57,11 +57,13 @@ FILMS_MIN_SAGA = 2              # une saga passe au Marathon dès deux films pos
 TITRES_MIN_CE_JOUR_LA = 2
 # Pris en route à moins d'une minute du début : autant commencer au début.
 SEUIL_DEBUT_S = 60
+# Les bornes d'un bloc font l'aller-retour par l'interface, en minutes à virgule : deux instants plus proches que cela
+# sont le même.
+MEME_INSTANT_S = 1
 TUILES_EN_CE_MOMENT_MAX = 5      # rangée « En ce moment » de l'accueil : au-delà, la page Chaînes fait mieux
 # Rendez-vous du soir : sur Ciné du soir, le film du soir commence pile à l'heure réglée.
 # Les minutes qui le précèdent sont une attente (mire et horloge) : on a le temps de s'installer.
 ATTENTE_S = 4 * MINUTE_S
-RAYON_ATTENTE = "attente"       # « rayon » de l'émission d'attente : elle n'a aucun fichier à lire
 DEBUT_ANNONCE_S = 18 * 3600     # l'accueil annonce le film du soir à partir de 18 h
 
 # Jours d'émission, comptés comme datetime.weekday() : lundi = 0.
@@ -846,10 +848,14 @@ class Chaines(QObject):
 
     @staticmethod
     def _decrire(passage: Passage, decalage: float) -> dict:
-        """Un programme pour l'interface ; « clips » dit combien de vidéos perso il réunit (0 pour tout autre programme)."""
+        """Un programme pour l'interface ; « clips » dit combien de vidéos perso il réunit (0 pour tout autre programme).
+
+        « dureeEntiere » dépasse « fin » - « debut » quand minuit coupe le programme : le lire depuis le début dure tout cela.
+        """
         return {"debut": (passage.debut + decalage) / MINUTE_S, "fin": (passage.fin + decalage) / MINUTE_S,
                 "titre": passage.emission.titre, "precision": passage.emission.precision, "rayon": passage.emission.rayon,
-                "clips": len(passage.emission.pistes) if passage.emission.rayon == RAYON_PERSO else 0}
+                "clips": len(passage.emission.pistes) if passage.emission.rayon == RAYON_PERSO else 0,
+                "dureeEntiere": max(passage.emission.duree, passage.fin - passage.debut) / MINUTE_S}
 
     @Slot(result=float)
     def minute(self) -> float:
@@ -883,6 +889,19 @@ class Chaines(QObject):
                 relache = self._hors_antenne(chaine)
             lignes.append({"numero": chaine.numero, "nom": chaine.nom, "origine": chaine.origine, "encre": chaine.encre,
                            "perso": chaine.perso, "relache": relache, "programmes": programmes})
+        return lignes
+
+    @Slot(float, float, float, result="QVariantList")
+    def antenneRegroupee(self, debut_min: float, duree_min: float, lisible_min: float) -> list[dict]:
+        """Les lignes d'`antenne` pour la page Chaînes : les titres courts voisins y font un seul bloc (voir guide.py).
+
+        lisible_min : ce que dure le plus petit bloc lisible, que seule la page connaît (il dépend de sa largeur).
+        Souvenirs garde sa ligne telle quelle : ses vidéos sont déjà réunies en séances, qui ont un nom.
+        """
+        lignes = self.antenne(debut_min, duree_min)
+        for ligne in lignes:
+            if ligne["numero"] != NUMERO_SOUVENIRS:
+                ligne["programmes"] = guide.reunir_les_courts(ligne["programmes"], debut_min, debut_min + duree_min, lisible_min)
         return lignes
 
     @Slot(result="QVariantList")
@@ -1000,12 +1019,36 @@ class Chaines(QObject):
             return self.programme(numero, suivant["fin"] + 1 / MINUTE_S)
         return suivant
 
+    def _bloc_entier(self, numero: int, premier: Passage, decalage: float, fin_min: float) -> Passage:
+        """Les programmes qui se suivent de « premier » à fin_min, réunis en un seul passage à plusieurs fichiers.
+
+        C'est la forme d'une séance de souvenirs ou d'un album : le lecteur enchaîne ses fichiers et revient sur la
+        chaîne après le dernier, sans cas particulier. Rend « premier » lui-même s'il est seul dans le bloc.
+        """
+        fin_s = fin_min * MINUTE_S - decalage
+        passages = [premier]
+        while passages[-1].fin < fin_s - MEME_INSTANT_S:
+            # Un bloc peut passer minuit : c'est `_passage` qui sait dans quelle journée chercher la suite.
+            trouve = self._passage(numero, (passages[-1].fin + decalage + MEME_INSTANT_S) / MINUTE_S)
+            if trouve is None:
+                break
+            suivant, son_decalage = trouve
+            passages.append(Passage(suivant.emission, suivant.debut + son_decalage - decalage, suivant.fin + son_decalage - decalage))
+        if len(passages) == 1:
+            return premier
+        emissions = [passage.emission for passage in passages]
+        reunie = Emission(guide.titre_du_bloc([e.rayon for e in emissions]), "", emissions[0].rayon,
+                          tuple(piste for e in emissions for piste in e.pistes))
+        return Passage(reunie, premier.debut, passages[-1].fin)
+
     @Slot(int, float, result="QVariantMap")
-    def lecture(self, numero: int, debut_min: float) -> dict:
+    @Slot(int, float, float, result="QVariantMap")
+    def lecture(self, numero: int, debut_min: float, fin_min: float = 0.0) -> dict:
         """De quoi lancer la chaîne dans le lecteur.
 
         debut_min négatif : on prend l'antenne en cours de route. Sinon : le programme qui
-        commence à cette minute, depuis son début. Renvoie les chemins à lire, le rang du
+        commence à cette minute, depuis son début, et avec lui tous ceux qui le suivent jusqu'à fin_min
+        (un bloc réuni de la page Chaînes ; sans fin_min, lui seul). Renvoie les chemins à lire, le rang du
         premier et la position où le prendre, plus de quoi remplir le bandeau de chaîne.
         """
         en_direct = debut_min < 0
@@ -1029,6 +1072,8 @@ class Chaines(QObject):
             return {**self._decrire(passage, decalage), "attente": True, "nom": chaine.nom, "encre": chaine.encre,
                     "chaine": numero, "heure": heure_dite(passage.fin), "chemin": film.pistes[0].chemin,
                     "detail": self._detail_du_film(film), "demain": self._film_de_demain(film)}
+        if not en_direct:
+            passage = self._bloc_entier(numero, passage, decalage, fin_min)
         rang, position = point_de_lecture(passage, maintenant * MINUTE_S - decalage) if en_direct else (0, 0.0)
         if en_direct and rang == 0 and position < SEUIL_DEBUT_S:
             position = 0.0

@@ -2509,7 +2509,7 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 
 ## Reprise au 2026-12-21 (0.82.0 commitée, rien de poussé depuis la 0.78.6)
 
-- **En cours, NON commité** : page Chaînes, blocs « 6 vidéos » (`chaines.py`, `guide.py`, `constantes.py`, `PageChaines.qml`, lignes `ouvrirChaine` de `Principal.qml`, `essais/test_chaines_regroupees.py`). Code écrit et captures faites par un agent ; reste : relire, suite entière, version 0.83.0.
+- **Page Chaînes** : commitée depuis, voir la 0.83.0 ci-dessous.
 - **À corriger avant de pousser** (relecture indépendante, tout reproduit, scripts dans `etudes/relecture_080/`) :
   1. morceau renommé : titre, artiste et année lus dans le fichier perdus (`faire_suivre` ne remet pas `sonde` à 0) ; année d'une série perdue de même ;
   2. gros dossier renommé : gel jusqu'à 5 s avec de longues files (régression 0.78.8 : files des profils relues à chaque fichier ; pas d'index sur `seances.chemin`) ;
@@ -2520,3 +2520,11 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
   7. sauvegarde restaurée pendant une lecture : une ligne du journal écrasée.
 - **Pas fini** : relecture indépendante des écrans (0.78.7 à 0.80.0) ; suite entière sur copie propre de la version finale ; puis demander l'accord pour pousser.
 - **Vérifié le 2026-12-21** : vraie base sur copie (révision 5, 15 847 titres intacts), vraie recherche réseau (3,6 s), vraie lecture notée au journal, reprise gardée en vraie lecture.
+
+## Page Chaînes : blocs « 6 vidéos » (0.83.0, audit postures, maquette `maquette_079_chaines.png`)
+
+- **Règle** : `guide.reunir_les_courts` (module pur), appelée par `Chaines.antenneRegroupee` ; la page seule connaît la largeur lisible (`largeurLisible`, convertie en minutes). Restent seuls : Souvenirs, l'attente du film du soir, un titre assez long, un film coupé par minuit. Le Guide et le téléphone gardent `guide.regrouper`.
+- **Lecture** : un bloc devient un passage à plusieurs fichiers, comme une séance (`_bloc_entier`, `regarder(numero, debut, fin)`).
+- **Attente du film du soir** : « Depuis le début » masqué, le focus passe au bouton qui reste.
+- **Écart avec la maquette** : un bloc coupé par le bord de la fenêtre ne compte que sa partie visible, les regroupements diffèrent donc un peu ; un bloc en cours peut contenir des vidéos déjà passées.
+- **Vérifié** : `test_chaines_regroupees.py`, vraie lecture de sept vidéos enchaînées. **NON vérifié** : vraie bibliothèque, télécommande, Mac. **Limites** : titres trop nombreux coupés dans le panneau ; le bandeau dit « 7 vidéos » pendant la lecture, comme pour une séance.

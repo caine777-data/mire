@@ -365,8 +365,9 @@ ApplicationWindow {
     onMesureDuSonChanged: lecteur.mesurerNiveaux(mesureDuSon)
     readonly property var niveauxEcoute: mesureDuSon && !lecteur.enPause && !application.mouvementReduit ? lecteur.niveaux : []
     // debut négatif : on prend l'antenne en cours de route ; sinon le programme qui commence à cette minute, depuis le début.
-    function ouvrirChaine(numero, debut) {
-        const description = chaines.lecture(numero, debut)
+    // fin : celle d'un bloc réuni de la page Chaînes (« 6 vidéos »), dont tous les programmes passent dans la file.
+    function ouvrirChaine(numero, debut, fin) {
+        const description = chaines.lecture(numero, debut, fin || 0)
         attente = ({})
         // Ouvrir une chaîne ferme le Guide, et avec lui son fond sonore.
         guideOuvert = false
@@ -1264,7 +1265,7 @@ ApplicationWindow {
                 visible: fenetre.vue === "chaines"
                 anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
                 marge: fenetre.marge
-                onRegarder: (numero, debut) => fenetre.ouvrirChaine(numero, debut)
+                onRegarder: (numero, debut, fin) => fenetre.ouvrirChaine(numero, debut, fin)
                 onOuvrirGuide: fenetre.ouvrirGuide()
                 niveaux: fenetre.niveauxRadio
                 onEcouter: chemin => fenetre.lire([chemin], 0)
