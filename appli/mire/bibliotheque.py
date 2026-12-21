@@ -1050,8 +1050,9 @@ class Bibliotheque(QObject):
             return {"titre": "", "cartes": []}
         autres = [dict(a) for a in self._base.execute(
             f"SELECT chemin, titre, annee, vignette, realisateur FROM presents WHERE {A_FICHES_DE_FILM} AND chemin != ? ORDER BY annee, titre COLLATE NOCASE", (chemin,))]
-        realisateurs = set(film["realisateur"].split(SEPARATEUR_NOMS)) - {""}
-        du_meme = [a for a in autres if realisateurs & set(a["realisateur"].split(SEPARATEUR_NOMS))]
+        # NULL tant que la fiche n'a pas été demandée (voir schema.py) : c'est le cas de tous les films sans fiches en ligne.
+        realisateurs = set((film["realisateur"] or "").split(SEPARATEUR_NOMS)) - {""}
+        du_meme = [a for a in autres if realisateurs & set((a["realisateur"] or "").split(SEPARATEUR_NOMS))]
         if du_meme:
             return {"titre": "Du même réalisateur", "cartes": du_meme[:LIES_MAX]}
         dossier = Path(chemin).parent
