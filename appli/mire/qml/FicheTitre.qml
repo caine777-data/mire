@@ -1,4 +1,5 @@
 // Page d'un titre : jaquette, résumé et genres, lecture, et de quoi corriger une fiche en ligne erronée.
+// Sans affiche, pas de case vide : le titre prend toute la largeur (maquette 0.79, variante B, choisie par Cédric).
 // Elle ne lit rien elle-même : elle demande à la fenêtre (signaux lire, fermer, menu).
 import QtQuick
 import QtQuick.Controls
@@ -7,7 +8,7 @@ Item {
     id: page
     property string chemin: ""
     property real marge: 0
-    signal lire()
+    signal lire(var position)     // où prendre le film, en secondes ; undefined : la fenêtre décide (reprise ou réglage)
     signal fermer()
     signal menu(var bouton)       // « Ajouter à une playlist »
     signal ouvrir(string chemin)         // un titre lié a été choisi : la fenêtre ouvre sa page
@@ -27,6 +28,9 @@ Item {
     readonly property int lignesResumeCanape: 4
     readonly property int lignesResumeBureau: 12
     property var f: ({})                 // ce que rend bibliotheque.fiche
+    // Une affiche en cours de chargement compte comme une affiche : sinon la page changerait de forme sous les yeux.
+    // Ne pas lire image.visible : il est faux dès que la case est cachée, et l'affiche ne reviendrait jamais.
+    readonly property bool sansAffiche: !f.vignette || image.status === Image.Error
     property bool enLigne: false         // la fiche de ce titre peut venir de TMDB
     property bool choix: false           // panneau « Ce n'est pas le bon film » ouvert
     property bool separation: false      // « Ce n'est pas le même film » : on désigne la version qui n'est pas ce film
@@ -62,15 +66,24 @@ Item {
         function onChange() { page.relire() }
     }
 
+    // Place laissée à gauche du contenu : le contour de focus déborde du bouton, et la zone qui défile le coupait.
+    readonly property real debordFocus: 0.5 * Jetons.u
+
+    // La page continue souvent sous le bas de l'écran (bonus, titres liés) : même signe que dans les Réglages.
+    FondusVerticaux { objectName: "fondus"; defilant: defile; z: 1 }
     Flickable {
+        id: defile
+        objectName: "defile"
         anchors.fill: parent
+        anchors.leftMargin: -page.debordFocus
         anchors.rightMargin: page.marge
         contentHeight: contenu.height + 2 * Jetons.u
         clip: true
 
         Column {
             id: contenu
-            width: parent.width
+            x: page.debordFocus
+            width: parent.width - page.debordFocus
             spacing: 1.4 * Jetons.u
 
             // Retour au rayon : un lien discret, pas un bouton. Échap et Retour arrière restent les vrais chemins,
@@ -83,6 +96,8 @@ Item {
 
                 Rectangle {
                     id: jaquette
+                    objectName: "jaquette"
+                    visible: !page.sansAffiche
                     // Plus étroite en canapé : les caractères y sont plus gros et le texte a besoin de la place.
                     width: (Jetons.canape ? 12 : 15) * Jetons.u
                     height: width * 1.5
@@ -97,23 +112,14 @@ Item {
                         sourceSize.width: 720
                         visible: status === Image.Ready
                     }
-                    // Sans image, le titre tient lieu de jaquette, comme sur les cartes.
-                    Titre {
-                        visible: !image.visible
-                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Jetons.u; bottomMargin: 1.4 * Jetons.u }
-                        text: page.f.titre || ""
-                        wrapMode: Text.WordWrap
-                        maximumLineCount: 5
-                        taille: 1.3 * Jetons.u
-                    }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 0.3 * Jetons.u; color: page.rayon.encre }
                 }
 
                 Column {
-                    width: parent.width - jaquette.width - parent.spacing
+                    width: parent.width - (page.sansAffiche ? 0 : jaquette.width + parent.spacing)
                     spacing: 0.9 * Jetons.u
 
-                    Titre { width: parent.width; text: page.f.titre || ""; taille: 2.6 * Jetons.u; wrapMode: Text.WordWrap; maximumLineCount: 3 }
+                    Titre { objectName: "titreFilm"; width: parent.width; text: page.f.titre || ""; taille: 2.6 * Jetons.u; wrapMode: Text.WordWrap; maximumLineCount: 3 }
                     Texte { width: parent.width; visible: text !== ""; color: Jetons.texte2; text: page.meta; wrapMode: Text.WordWrap; elide: Text.ElideNone }
                     Texte {
                         visible: text !== ""
@@ -125,7 +131,7 @@ Item {
                         maximumLineCount: Jetons.canape ? page.lignesResumeCanape : page.lignesResumeBureau
                         lineHeight: 1.45
                     }
-                    // Flow : en Canapé, trois boutons ne tiennent pas toujours sur une ligne.
+                    // Flow : en Canapé, à côté d'une affiche, les quatre boutons ne tiennent pas sur une ligne.
                     Flow {
                         width: parent.width
                         spacing: 0.6 * Jetons.u
@@ -136,8 +142,9 @@ Item {
                             principal: true
                             encre: page.rayon.encre; surEncre: page.rayon.surEncre
                             texte: page.f.reprise > 0 ? "Reprendre à " + Jetons.minutage(page.f.reprise, page.f.duree) : page.f.vu ? "Revoir" : "Lire"
-                            onClique: page.lire()
+                            onClique: page.lire(undefined)
                         }
+                        Bouton { objectName: "depuisLeDebut"; visible: page.f.reprise > 0; texte: "Depuis le début"; onClique: page.lire(0) }
                         Bouton { id: boutonPlaylists; visible: !Jetons.lectureSeule; texte: "Ajouter à une playlist"; onClique: page.menu(boutonPlaylists) }
                         Bouton {
                             visible: page.etatVu.nombre > 0
@@ -334,7 +341,7 @@ Item {
                     id: rangeeLiee
                     width: parent.width
                     spacing: 1.1 * Jetons.u
-                    readonly property real largeurCarte: (Jetons.canape ? 8 : 7) * Jetons.u
+                    readonly property real largeurCarte: 9 * Jetons.u       // assez pour écrire dans la case le titre d'un film sans affiche
                     // Des lignes pleines seulement : une carte seule sur la dernière ligne a l'air d'un oubli (audit designer 0.61, C1).
                     // Une seule ligne incomplète reste montrée telle quelle, il n'y a rien d'autre.
                     readonly property int parLigne: Math.max(1, Math.floor((width + spacing) / (largeurCarte + spacing)))
@@ -344,7 +351,10 @@ Item {
                         model: page.lies.cartes.slice(0, rangeeLiee.montrees)
                         Item {
                             id: lie
+                            objectName: "titreLie"
                             required property var modelData
+                            // Comme sur les cartes du rayon : le titre est écrit dans la case ou dessous, jamais aux deux endroits.
+                            readonly property bool sansImage: !modelData.vignette || imageLiee.status === Image.Error
                             width: rangeeLiee.largeurCarte
                             height: width * 1.5 + 3.2 * Jetons.u
                             activeFocusOnTab: true
@@ -356,7 +366,17 @@ Item {
                                 id: jaquetteLiee
                                 width: parent.width; height: width * 1.5
                                 color: Jetons.surface2
+                                SansAffiche {
+                                    objectName: "sansAffiche"
+                                    anchors.fill: parent
+                                    visible: lie.sansImage
+                                    titre: lie.modelData.titre
+                                    mention: lie.modelData.annee > 0 ? String(lie.modelData.annee) : ""
+                                    encre: page.rayon.encre
+                                    tailleMin: 0.72 * Jetons.u      // « Transatlantique » tient entier dans 9 u
+                                }
                                 Image {
+                                    id: imageLiee
                                     anchors.fill: parent
                                     source: lie.modelData.vignette ? "file:///" + lie.modelData.vignette : ""
                                     fillMode: Image.PreserveAspectCrop
@@ -365,8 +385,8 @@ Item {
                                 }
                                 Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: lie.activeFocus || survolLie.hovered }
                             }
-                            Texte { Accessible.ignored: true; anchors.top: jaquetteLiee.bottom; anchors.topMargin: 0.4 * Jetons.u; width: parent.width; text: lie.modelData.titre; taille: 0.9 * Jetons.u }
-                            Texte { Accessible.ignored: true; anchors.top: jaquetteLiee.bottom; anchors.topMargin: 1.7 * Jetons.u; width: parent.width; visible: lie.modelData.annee > 0
+                            Texte { Accessible.ignored: true; anchors.top: jaquetteLiee.bottom; anchors.topMargin: 0.4 * Jetons.u; width: parent.width; visible: !lie.sansImage; text: lie.modelData.titre; taille: 0.9 * Jetons.u }
+                            Texte { Accessible.ignored: true; anchors.top: jaquetteLiee.bottom; anchors.topMargin: 1.7 * Jetons.u; width: parent.width; visible: !lie.sansImage && lie.modelData.annee > 0
                                 text: lie.modelData.annee; color: Jetons.texte2; taille: 0.87 * Jetons.u }
                             HoverHandler { id: survolLie; cursorShape: Qt.PointingHandCursor }
                             TapHandler { onTapped: page.ouvrir(lie.modelData.chemin) }

@@ -12,7 +12,7 @@ Item {
 
     // Le corps se réduit jusqu'au minimum pour qu'un titre long ou un mot large (« Transatlantique ») tienne entier.
     readonly property real tailleMax: 1.3 * Jetons.u
-    readonly property real tailleMin: 0.8 * Jetons.u
+    property real tailleMin: 0.8 * Jetons.u      // abaissé par la page d'un film, dont les cases sont plus étroites
     readonly property real marge: 0.7 * Jetons.u
 
     // En tête, pas au pied : le pied est pris par la jauge de reprise.

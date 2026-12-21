@@ -2495,3 +2495,12 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Écarts avec la maquette** : « en cochant Mémoriser » dans la phrase du mot de passe ; à l'étape 3, « Ranger dans » et « Revenir aux rayons » ; à l'étape 2, la liste se ferme après « Ajouter » ; un appareil fermé parmi d'autres devient une ligne.
 - **Vérifié** : `test_depart_reseau.py`, `test_reseau.py`, `lancer_reseau_factice.py` (réseau inventé), captures dans les deux modes. **NON vérifié** : vrai NAS, durée réelle, vraie demande de mot de passe, Mac. Linux : recherche masquée.
 - **Clos** : le champ de recherche « plein cadre » en Canapé de l'audit revient à M6, déjà écarté.
+
+## Page d'un titre sans affiche et « Depuis le début » (0.81.0, maquette `maquette_079_fiche.png`, variante B choisie par Cédric)
+
+- **Sans affiche, pas de case** : le titre prend la largeur. `sansAffiche` ne lit PAS `image.visible` (toujours faux une fois la case cachée, l'affiche ne reviendrait jamais).
+- **« Depuis le début »** : seulement si le film est commencé. `FicheTitre.lire(position)` : `undefined` pour Lire et Reprendre, `0` pour le début ; `Principal.lire(chemins, rang, traite, position)`.
+- **Titres liés** : titre et année dans la case sans affiche. Fondu et chevron plus nets (`FondusVerticaux.qml`, aussi sur le rail et les Réglages).
+- **Écart avec la maquette** : avec une affiche en Canapé, « Marquer comme vu » passe à la ligne.
+- **Vérifié** : `test_fiche_sans_affiche.py` (31), `test_depuis_le_debut.py` (vraie appli aux flèches), `comparer_parcours.py` (26 parcours identiques sur 28, les 2 autres sont cette page). **NON vérifié** : vraie télécommande, Mac.
+- **À décider par Cédric** : « Depuis le début » puis fermeture aussitôt remplace le point de reprise (0,5 s au lieu de 150 s, mesuré).

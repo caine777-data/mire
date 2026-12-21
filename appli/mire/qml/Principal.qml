@@ -229,7 +229,8 @@ ApplicationWindow {
 
     // dUneTraite : la file se lit jusqu'au bout quel que soit le réglage « Enchaîner » (un moment des vidéos perso).
     property bool dUneTraite: false
-    function lire(chemins, rang, traite) {
+    // position : voir lancer. Zéro pour « Depuis le début » de la page d'un titre.
+    function lire(chemins, rang, traite, position) {
         if (!chemins.length) return
         dUneTraite = traite === true
         // Ouvrir un titre par les voies ordinaires fait quitter la chaîne suivie.
@@ -237,7 +238,7 @@ ApplicationWindow {
         extraitsLus = []
         file = chemins
         rangFile = rang
-        lancer()
+        lancer(position)
     }
     // position : où prendre le titre, en secondes ; sans elle, le réglage « Reprise » décide.
     function lancer(position) {
@@ -1233,8 +1234,8 @@ ApplicationWindow {
                 marge: fenetre.marge
                 chemin: fenetre.ficheOuverte
                 // Le film ouvert par la rangée des titres liés peut ne pas être dans la grille affichée (recherche) : on le lit seul.
-                onLire: { const liste = bibliotheque.cheminsRayon(), rang = liste.indexOf(fenetre.ficheOuverte)
-                    if (rang >= 0) fenetre.lire(liste, rang); else fenetre.lire([fenetre.ficheOuverte], 0) }
+                onLire: position => { const liste = bibliotheque.cheminsRayon(), rang = liste.indexOf(fenetre.ficheOuverte)
+                    if (rang >= 0) fenetre.lire(liste, rang, false, position); else fenetre.lire([fenetre.ficheOuverte], 0, false, position) }
                 onOuvrir: chemin => fenetre.ficheOuverte = chemin
                 // La version retenue prend la place de l'autre dans le rayon : la page suit.
                 onVersionChoisie: chemin => { bibliotheque.choisirVersion(chemin); fenetre.ficheOuverte = chemin }

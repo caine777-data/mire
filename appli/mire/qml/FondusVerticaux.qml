@@ -7,6 +7,7 @@ Item {
     required property Flickable defilant     // une zone voisine, pas un parent : dedans, les fondus défileraient avec le texte
     property color fond: Jetons.fond
     property real hauteur: 2 * Jetons.u      // au plus la marge que laisse Principal.montrerEntier : le focus n'est jamais sous le fondu
+    readonly property real partFondue: 0.55  // part de la hauteur où le fondu passe de rien au fond plein
     readonly property color fondEfface: Qt.rgba(fond.r, fond.g, fond.b, 0)
     anchors.fill: defilant
     Repeater {
@@ -19,8 +20,9 @@ Item {
             // La marge d'un pixel évite un fondu qui clignote sur un arrondi de position.
             visible: modelData.enBas ? defilant.contentY < defilant.contentHeight - defilant.height - 1 : defilant.contentY > 1
             gradient: Gradient {
-                GradientStop { position: 0; color: fondu.modelData.enBas ? fondus.fondEfface : fondus.fond }
-                GradientStop { position: 1; color: fondu.modelData.enBas ? fondus.fond : fondus.fondEfface }
+                // Plein sous le chevron, et pas seulement au bord : posé sur le titre d'une carte, il ne se lisait plus.
+                GradientStop { position: fondu.modelData.enBas ? 0 : 1 - fondus.partFondue; color: fondu.modelData.enBas ? fondus.fondEfface : fondus.fond }
+                GradientStop { position: fondu.modelData.enBas ? fondus.partFondue : 1; color: fondu.modelData.enBas ? fondus.fond : fondus.fondEfface }
             }
             Canvas {
                 width: 1.1 * Jetons.u; height: 0.6 * Jetons.u
