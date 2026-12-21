@@ -48,7 +48,7 @@ def jouer_dans_mire(touches: list[str]) -> None:
                 file = fenetre.property("file")
                 file = file.toVariant() if hasattr(file, "toVariant") else file     # QJSValue tant que rien n'a été lancé
                 print(MARQUE + json.dumps({"film": Path(lecteur.property("chemin")).name, "position": round(lecteur.property("position")),
-                                           "rang": fenetre.property("rangFile"), "file": len(file)}), flush=True)
+                                           "rang": fenetre.property("rangFile"), "file": len(file), "tenue": lecteur._reprise_tenue}), flush=True)
             finally:
                 fenetre.close()     # quoi qu'il arrive : Mire laissée ouverte retiendrait l'essai jusqu'à son délai
 
@@ -87,6 +87,7 @@ def main() -> int:
     controler("« Reprendre » ouvre le film où on l'avait laissé", {c: reprendre.get(c) for c in ("film", "rang", "position")}, film | {"position": round(REPRISE_S)})
     controler("« Depuis le début », une flèche à droite, l'ouvre à zéro", {c: debut.get(c) for c in ("film", "rang", "position")}, film | {"position": 0})
     controler("... et la suite du rayon s'enchaîne de même", debut.get("file"), reprendre.get("file", "rien"))
+    controler("L'ancienne reprise n'est tenue que pour « Depuis le début »", [reprendre.get("tenue"), debut.get("tenue")], [False, True])
     controler("Du rail, Droite ramène dans la page du film", {c: rail.get(c) for c in ("film", "position")}, {"film": film["film"], "position": 0})
     for releve in (reprendre, debut, rail):
         if "erreur" in releve:

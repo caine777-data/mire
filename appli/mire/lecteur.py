@@ -38,6 +38,7 @@ PROPORTION_ETROITE = 1.5      # en dessous (4/3 = 1,33), l'image laisse de large
 
 DELAI_VERIFICATION_MS = 2500      # temps laissé à mpv pour sortir une première image et du son
 INTERVALLE_SAUVEGARDE_MS = 5000   # la position de reprise est notée toutes les cinq secondes
+TENUE_REPRISE_S = 30              # un film commencé relancé du début garde son ancienne reprise jusqu'à cette position
 PAS_POSITION_S = 0.25             # l'interface n'a pas besoin d'une position plus fine
 
 # --- Accès aux fonctions OpenGL ---
@@ -229,6 +230,7 @@ class LecteurMpv(QQuickFramebufferObject):
         self._niveaux = [0.0] * len(niveaux.BANDES_HZ)
         # Faux pour un titre pris en cours de route sur une chaîne : sa position n'est pas notée.
         self._garde_trace = True
+        self._reprise_tenue = False     # voir tenirReprise
         self._saute_au_bout = False     # voir allerDuTelephone
         self._fermeture_demandee = False
         self.arrete_proprement = False
@@ -674,8 +676,19 @@ class LecteurMpv(QQuickFramebufferObject):
 
     @Slot()
     def _enregistrer_position(self) -> None:
-        if self._charge and self._garde_trace and not self._saute_au_bout and self._chemin and self._duree > 0 and not self._en_pause:
+        if self._position_a_noter() and not self._en_pause:
             self.a_enregistrer.emit(self._chemin, self._position, self._duree)
+
+    def _position_a_noter(self) -> bool:
+        """Vrai si la position du titre en cours peut remplacer celle que la base garde."""
+        if not (self._charge and self._garde_trace and not self._saute_au_bout and self._chemin and self._duree > 0):
+            return False
+        # Un titre plus court que deux fois la tenue n'est tenu que sur sa première moitié : il doit pouvoir être noté.
+        if self._reprise_tenue and self._position < min(TENUE_REPRISE_S, self._duree / 2):
+            return False
+        # Passé ce point, le film est vraiment recommencé : revenir ensuite en arrière se note comme d'habitude.
+        self._reprise_tenue = False
+        return True
 
     # --- Commandes offertes à l'interface ---
 
@@ -683,6 +696,7 @@ class LecteurMpv(QQuickFramebufferObject):
     def ouvrir(self, chemin: str, reprise_s: float) -> None:
         """Lit un fichier, à partir de reprise_s secondes."""
         self._enregistrer_position()
+        self._reprise_tenue = False
         self._oublier_le_titre()
         self._chemin, self._reprise_s = chemin, reprise_s
         self._position = reprise_s
@@ -752,6 +766,14 @@ class LecteurMpv(QQuickFramebufferObject):
         """Dit si la position du titre en cours doit être notée pour la reprise."""
         self._garde_trace = oui
 
+    @Slot(bool)
+    def tenirReprise(self, oui: bool) -> None:
+        """Dit si le titre qu'on vient d'ouvrir du début a déjà un point de reprise, à garder pendant TENUE_REPRISE_S.
+
+        Sans cela, « Depuis le début » choisi par erreur puis refermé aussitôt faisait perdre l'endroit où l'on en était.
+        """
+        self._reprise_tenue = oui
+
     @Slot(float)
     def sauter(self, secondes: float) -> None:
         self.allerA(self._position + secondes)
@@ -761,7 +783,7 @@ class LecteurMpv(QQuickFramebufferObject):
         """Arrête la lecture en notant la position de reprise."""
         if not self._chemin:
             return
-        if self._charge and self._duree > 0 and self._garde_trace and not self._saute_au_bout:
+        if self._position_a_noter():
             self.a_enregistrer.emit(self._chemin, self._position, self._duree)
         self._minuterie_verification.stop()
         self._oublier_le_titre()

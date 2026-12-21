@@ -266,6 +266,8 @@ ApplicationWindow {
         // note d'abord la position du titre précédent, selon la règle qui valait pour lui.
         // Un extrait non plus : revoir une scène ne doit pas déplacer le point de reprise du film.
         lecteur.garderTrace(chaineSuivie.enDirect !== true && !extrait)
+        // « Depuis le début », ou le réglage « Repart du début » : l'ancienne reprise tient tant que le film n'a pas vraiment recommencé.
+        lecteur.tenirReprise(enCours.reprise > 0 && (position === 0 || (position === undefined && reglages.valeur("reprise") === "debut")))
         habillage.montrer()
     }
 
