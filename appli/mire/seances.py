@@ -16,7 +16,7 @@ from PySide6.QtCore import QObject, QTimer, Slot
 
 from mire import profils
 
-# Titre, rayon et genre sont recopiés : la ligne doit rester lisible quand le fichier a quitté la bibliothèque.
+# Titre, rayon, genre et série sont recopiés : la ligne doit rester lisible quand le fichier a quitté la bibliothèque.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS seances (
     id INTEGER PRIMARY KEY, chemin TEXT NOT NULL, titre TEXT NOT NULL DEFAULT '', rayon TEXT NOT NULL DEFAULT '',
@@ -24,6 +24,9 @@ CREATE TABLE IF NOT EXISTS seances (
     termine INTEGER NOT NULL DEFAULT 0, profil TEXT NOT NULL DEFAULT '', origine TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS seances_debut ON seances (debut);
 """
+# Colonnes arrivées après la table, posées par schema.ajouter_colonnes_manquantes. « serie » : le nom de la série d'un
+# épisode, sans lequel « Saison 1 · Épisode 2 » ne dit plus rien une fois le fichier parti ; vide pour tout autre titre.
+COLONNES_AJOUTEES = {"serie": "TEXT NOT NULL DEFAULT ''"}
 
 # En dessous, c'est du zapping ou une erreur de clic : la séance n'est pas notée.
 SEUIL_SEANCE_S = 30
@@ -36,15 +39,21 @@ def creer_table(base: sqlite3.Connection) -> None:
     base.executescript(SCHEMA)
 
 
+def completer_series(base: sqlite3.Connection) -> None:
+    """Donne leur série aux séances notées avant la colonne, quand l'épisode est encore dans la bibliothèque. Ne valide pas."""
+    base.execute("UPDATE seances SET serie = (SELECT serie FROM medias WHERE medias.chemin = seances.chemin) "
+                 "WHERE serie = '' AND chemin IN (SELECT chemin FROM medias WHERE serie != '')")
+
+
 def ouvrir(base: sqlite3.Connection, chemin: str, debut: float, origine: str) -> int:
     """Inscrit une séance qui vient de passer le seuil et renvoie son identifiant."""
     # « lisibles » et non « medias » : le titre que l'utilisateur voit (celui de la fiche), pas celui du nom de fichier.
-    titre = base.execute("SELECT titre, rayon, genre FROM lisibles WHERE chemin = ?", (chemin,)).fetchone()
+    titre = base.execute("SELECT titre, rayon, genre, serie FROM lisibles WHERE chemin = ?", (chemin,)).fetchone()
     profil = profils.actif(base)
     curseur = base.execute(
-        "INSERT INTO seances (chemin, titre, rayon, genre, debut, profil, origine) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO seances (chemin, titre, rayon, genre, serie, debut, profil, origine) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (chemin, titre["titre"] if titre else "", titre["rayon"] if titre else "", titre["genre"] if titre else "",
-         debut, profil["nom"] if profil else "", origine))
+         titre["serie"] if titre else "", debut, profil["nom"] if profil else "", origine))
     return curseur.lastrowid
 
 

@@ -6,6 +6,7 @@ Lancement : python test_seances.py   (code de sortie 1 si un contrôle échoue)
 """
 import os
 import shutil
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -15,14 +16,16 @@ ICI = Path(__file__).parent
 sys.path.insert(0, str(ICI.parent / "appli"))
 os.environ["PATH"] = str(ICI.parent / "banc_qml" / "libmpv") + os.pathsep + os.environ["PATH"]
 
-from PySide6.QtCore import QCoreApplication, QObject, Signal  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QObject, QUrl, Signal  # noqa: E402
 
 from mire.bibliotheque import GENRE_RADIO, RAYON_FILMS, RAYON_SERIES, Bibliotheque  # noqa: E402
+from mire.schema import REVISION_COURANTE, REVISION_VERSIONS_A_PART  # noqa: E402
 from mire.seances import SEUIL_SEANCE_S, Seances  # noqa: E402
 
 FILM = "D:\\Films\\Alien (1979).mkv"
 AUTRE = "D:\\Films\\Brazil (1985).mkv"
 EPISODE = "D:\\Séries\\Le Prisonnier\\S01E02.mkv"
+EPISODE_PARTI = "D:\\Séries\\Le Prisonnier\\S01E09.mkv"
 RADIO = "https://exemple.invalid/flux"
 DUREE_FILM_S = 7000.0
 echecs: list[str] = []
@@ -47,6 +50,54 @@ def controler(nom: str, vrai: bool) -> None:
     print(("  ok   " if vrai else "  ÉCHEC ") + nom)
     if not vrai:
         echecs.append(nom)
+
+
+def base_d_avant_la_serie(dossier: Path) -> None:
+    """Une bibliothèque à la révision 4, sans la colonne « serie » : un épisode et un film présents, un épisode parti."""
+    Bibliotheque(dossier).fermer()
+    base = sqlite3.connect(dossier / "mire.sqlite")
+    base.execute("ALTER TABLE seances DROP COLUMN serie")
+    base.execute(f"PRAGMA user_version = {REVISION_VERSIONS_A_PART}")
+    for chemin, titre, rayon, serie in ((EPISODE, "S01E02", RAYON_SERIES, "Le Prisonnier"), (FILM, "Alien", RAYON_FILMS, "")):
+        base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, sonde, constat, serie, saison, episode) "
+                     "VALUES (?, ?, '', ?, 'video', 0, 1, '', ?, 1, 2)", (chemin, titre, rayon, serie))
+    for chemin, titre in ((EPISODE, "Titre noté ce jour-là"), (EPISODE_PARTI, "S01E09"), (FILM, "Alien")):
+        base.execute("INSERT INTO seances (chemin, titre, rayon, genre, debut, secondes, termine, profil, origine) "
+                     "VALUES (?, ?, 'Rayon', 'video', 12.5, 600, 1, 'Papi', 'Chaîne 2')", (chemin, titre))
+    base.commit()
+    base.close()
+
+
+def essais_de_la_serie(dossier: Path) -> None:
+    """Une base d'avant la colonne « serie » s'ouvre et se restaure : séries complétées une fois, reste de la ligne intact."""
+    dossier.mkdir()
+    base_d_avant_la_serie(dossier)
+    avant = sqlite3.connect(dossier / "mire.sqlite")
+    lignes_avant = avant.execute("SELECT * FROM seances ORDER BY id").fetchall()
+    # La même base servira de sauvegarde d'une ancienne version.
+    sauvegarde = dossier / "ancienne"
+    sauvegarde.mkdir()
+    copie = sqlite3.connect(sauvegarde / "mire.sqlite")
+    avant.backup(copie)
+    copie.close()
+    avant.close()
+
+    def series(biblio: Bibliotheque) -> list[str]:
+        return [ligne["serie"] for ligne in biblio.base.execute("SELECT serie FROM seances ORDER BY id")]
+
+    attendues = ["Le Prisonnier", "", ""]
+    biblio = Bibliotheque(dossier)
+    controler("ancienne base : l'épisode encore là reçoit sa série, l'épisode parti et le film restent vides", series(biblio) == attendues)
+    controler("... le reste de chaque ligne n'a pas bougé",
+              [tuple(ligne)[:-1] for ligne in biblio.base.execute("SELECT * FROM seances ORDER BY id")] == lignes_avant)
+    controler("... la base prend la révision du jour", biblio.base.execute("PRAGMA user_version").fetchone()[0] == REVISION_COURANTE)
+    biblio.base.execute("UPDATE seances SET serie = '' WHERE chemin = ?", (EPISODE,))
+    biblio.fermer()
+    biblio = Bibliotheque(dossier)
+    controler("la reprise ne se fait qu'une fois", series(biblio) == ["", "", ""])
+    message = biblio.restaurer(QUrl.fromLocalFile(str(sauvegarde)))
+    controler("ancienne sauvegarde restaurée : mêmes séries, aucune séance perdue", (message, series(biblio)) == ("Sauvegarde restaurée.", attendues))
+    biblio.fermer()
 
 
 def main() -> int:
@@ -119,6 +170,7 @@ def main() -> int:
         journal.clore()
         controler("un film garde le titre de sa fiche", lignes()[3]["titre"] == "Alien, le huitième passager")
         controler("un épisode sans titre garde « Saison 1 · Épisode 2 »", lignes()[4]["titre"] == "Saison 1 · Épisode 2")
+        controler("l'épisode garde le nom de sa série, le film n'en a pas", [ligne["serie"] for ligne in lignes()[3:5]] == ["", "Le Prisonnier"])
         controler("les séances déjà notées ne sont pas réécrites", lignes()[0]["titre"] == "Brazil" and lignes()[1]["titre"] == "Alien")
 
         # Le minuteur ne réveille l'appli que pendant une lecture.
@@ -147,6 +199,7 @@ def main() -> int:
         neuf.suivre(lecteur)
         controler("au lancement de Mire, rien ne joue : le minuteur dort", not neuf._compte.isActive())
         del application
+        essais_de_la_serie(dossier / "ancienne_base")
     finally:
         shutil.rmtree(dossier, ignore_errors=True)
     print("Tout passe." if not echecs else f"{len(echecs)} contrôle(s) en échec.")

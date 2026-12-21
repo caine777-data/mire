@@ -26,13 +26,15 @@ if TYPE_CHECKING:
 #     la 0.61 (bonus, sagas, versions, constats, journal des lectures) : une Mire d'avant la 0.61.3 la refuse,
 #     au lieu de l'ouvrir sans les comprendre.
 # 4 : colonne « version_a_part » (0.61.6), aucune reprise de données.
+# 5 : colonne « serie » du journal des lectures ; les séances déjà notées reçoivent la série de leur épisode.
 # Tout changement à venir du schéma ou des données doit prendre le numéro suivant : c'est aussi ce numéro qui
 # empêche une Mire plus ancienne d'ouvrir une base qu'elle ne comprend pas.
 REVISION_ANNEE_DES_SERIES = 1
 REVISION_DATES_DES_VIDEOS_PERSO = 2
 REVISION_SCHEMA_0_61 = 3
 REVISION_VERSIONS_A_PART = 4
-REVISION_COURANTE = REVISION_VERSIONS_A_PART
+REVISION_SERIE_DES_SEANCES = 5
+REVISION_COURANTE = REVISION_SERIE_DES_SEANCES
 # Index posés au lancement, sur les bases existantes aussi. Les séries se comparent sans la casse : l'index aussi,
 # sinon SQLite ne s'en sert pas. Les étiquettes n'en ont pas besoin : leur clé (chemin, nom) commence par le chemin.
 INDEX = (
@@ -181,7 +183,7 @@ def preparer_schema(biblio: "Bibliotheque") -> None:
 
 def ajouter_colonnes_manquantes(biblio: "Bibliotheque") -> None:
     """Une base créée par une version précédente garde ses données : on lui ajoute les colonnes arrivées depuis."""
-    for table, colonnes in (("medias", COLONNES_AJOUTEES), ("playlists", COLONNES_PLAYLISTS)):
+    for table, colonnes in (("medias", COLONNES_AJOUTEES), ("playlists", COLONNES_PLAYLISTS), ("seances", seances.COLONNES_AJOUTEES)):
         presentes = {c["name"] for c in biblio._base.execute(f"PRAGMA table_info({table})")}
         for nom, definition in colonnes.items():
             if nom not in presentes:
@@ -212,7 +214,8 @@ def reprendre_donnees(biblio: "Bibliotheque") -> None:
     reprises = ((REVISION_ANNEE_DES_SERIES, lambda: redemander_annee_des_series(biblio)),
                 (REVISION_DATES_DES_VIDEOS_PERSO, lambda: dater_videos_perso(biblio)),
                 (REVISION_SCHEMA_0_61, lambda: None),
-                (REVISION_VERSIONS_A_PART, lambda: None))
+                (REVISION_VERSIONS_A_PART, lambda: None),
+                (REVISION_SERIE_DES_SEANCES, lambda: seances.completer_series(biblio._base)))
     revision = biblio._base.execute("PRAGMA user_version").fetchone()[0]
     for numero, reprise in reprises:
         if revision >= numero:
