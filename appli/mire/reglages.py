@@ -290,10 +290,11 @@ class Reglages(QObject):
         regles = [ancien for ancien in deplaces if ancien in titres]
         if not regles and not any(chemin in deplaces for chemin in file):
             return
-        for ancien in regles:
-            nouveau = deplaces[ancien]
+        # Tous retirés avant d'être reposés : deux fichiers peuvent avoir échangé leurs noms.
+        retires = {deplaces[ancien]: titres.pop(ancien) for ancien in regles}
+        for nouveau, reglages in retires.items():
             # Le nouveau chemin n'a encore jamais été lu : ce qui a été réglé en regardant l'ancien l'emporte.
-            titres[nouveau] = {**titres.get(nouveau, {}), **titres.pop(ancien)}
+            titres[nouveau] = {**titres.get(nouveau, {}), **reglages}
         if file:
             self._donnees["seance"]["a_suivre"] = [deplaces.get(chemin, chemin) for chemin in file]
         # Annoncé comme la file, non comme les réglages d'image ou de son : ceux du titre en cours de lecture n'ont pas

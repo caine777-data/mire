@@ -2510,7 +2510,7 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 ## Reprise au 2026-12-21 (0.82.0 commitée, rien de poussé depuis la 0.78.6)
 
 - **Page Chaînes** : commitée depuis, voir la 0.83.0 ci-dessous.
-- **À corriger avant de pousser** (relecture indépendante, tout reproduit, scripts dans `etudes/relecture_080/`) :
+- **CORRIGÉ en 0.83.1 et 0.83.2, voir plus bas** (relecture indépendante, tout reproduit, scripts dans `etudes/relecture_080/`) :
   1. morceau renommé : titre, artiste et année lus dans le fichier perdus (`faire_suivre` ne remet pas `sonde` à 0) ; année d'une série perdue de même ;
   2. gros dossier renommé : gel jusqu'à 5 s avec de longues files (régression 0.78.8 : files des profils relues à chaque fichier ; pas d'index sur `seances.chemin`) ;
   3. 1 000 fichiers effacés : 13 s de gel sur 90 000 titres (pas d'index sur `medias.taille`) ;
@@ -2528,3 +2528,10 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Attente du film du soir** : « Depuis le début » masqué, le focus passe au bouton qui reste.
 - **Écart avec la maquette** : un bloc coupé par le bord de la fenêtre ne compte que sa partie visible, les regroupements diffèrent donc un peu ; un bloc en cours peut contenir des vidéos déjà passées.
 - **Vérifié** : `test_chaines_regroupees.py`, vraie lecture de sept vidéos enchaînées. **NON vérifié** : vraie bibliothèque, télécommande, Mac. **Limites** : titres trop nombreux coupés dans le panneau ; le bandeau dit « 7 vidéos » pendant la lecture, comme pour une séance.
+
+## Renommage et effacement de fichiers, sept défauts (0.83.1 et 0.83.2, scripts `etudes/relecture_080/`)
+
+- **0.83.1** : un morceau renommé garde titre, artiste et année, puis repasse à la sonde (sans étiquettes, le nouveau nom gagne) ; l'année de fiche d'une série reste ; `profils.suivre_files` traduit les files UNE fois par parcours ; index `seances_par_chemin` et `medias_par_empreinte` (partiel : écrire « taille > 0 » en clair dans la requête) ; un film vu, copié puis effacé, garde étiquettes et playlists ; un disparu n'est plus pris pour jumeau ; `Seances._repartir` après une restauration.
+- **Mesuré sur 90 000 titres** : 3 000 renommés avec longues files et gros journal, 5,7 s devenues 1,2 à 1,6 s ; 1 000 effacés, 10,8 s devenues 0,3 s.
+- **0.83.2** : noms échangés ou décalés d'un numéro (`renommages_en_chaine`, `deplacer_en_chaine`). Au moindre doute, rien ne bouge ; une meilleure version sous le même nom garde son historique. **Désactivé sur un poste synchronisé** : la synchro désigne un titre par son nom, un autre poste remettrait les états sur le mauvais film ; l'activer demanderait de changer le format d'échange.
+- **Vérifié** : `test_noms_echanges.py` (70), `test_deplacement*.py`, `test_seances.py`, EXPLAIN sur 343 requêtes. **NON vérifié** : NAS, Mac. **Connu** : quitter pendant une analyse laisse parfois une trace « Exception in thread _sonder_en_fond », sans effet (antérieur).

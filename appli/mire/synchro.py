@@ -338,6 +338,7 @@ class Synchro(QObject):
         self._poste = identifiant_du_poste(dossier_donnees)
         self._etats: list[dict] = []     # gardés pour être relus quand un parcours ajoute des titres
         self._message = ""
+        bibliotheque.est_synchronisee = lambda: self._dossier() is not None
         self._lus.connect(self._retenir)
         self._echec.connect(self._dire)
         # Un parcours qui se termine a pu ajouter des titres dont un autre poste connaît déjà la position.

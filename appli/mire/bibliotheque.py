@@ -222,6 +222,8 @@ class Bibliotheque(QObject):
         # Ordre de la grille d'un rayon (voir tri.py). Branché par lancer.py sur les réglages « tri@<rayon> » :
         # la bibliothèque ne lit pas les réglages elle-même, les essais la font tourner sans eux.
         self.tri_de: Callable[[str], str] = lambda rayon: tri.ORDRE_PAR_DEFAUT
+        # Ce poste échange-t-il son état avec d'autres ? Branché par synchro.Synchro, lu par suivi_fichiers.
+        self.est_synchronisee: Callable[[], bool] = lambda: False
         self._lettres: list[dict] = []
         self._rangees: list[dict] = []     # rangées de la recherche en cours (voir recherche.py)
         self._avant_marquage: list[tuple] = []      # de quoi annuler le dernier marquage à la main (voir vus.marquer)

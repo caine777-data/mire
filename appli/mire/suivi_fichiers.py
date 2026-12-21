@@ -27,6 +27,7 @@ EXTENSIONS_VIDEO = {
 OUBLI_APRES_S = 30 * 24 * 3600   # un titre dont le fichier a disparu reste masqué 30 jours, puis il est oublié
 PART_RETRAIT_MASSIF = 0.5        # au-delà de la moitié d'une source disparue d'un coup, on demande confirmation
 RETRAIT_MASSIF_MIN = 10          # ... sauf pour une poignée de titres : vider un petit dossier est un geste ordinaire
+MIS_DE_COTE = "mire:mis-de-cote:"   # début du chemin provisoire d'un titre pendant un échange de noms ; aucun fichier ne commence ainsi
 
 
 def relever(dossier: str) -> tuple[dict[str, tuple[int, float]], bool]:
@@ -69,17 +70,29 @@ def empreinte(taille: int, date_fichier: float) -> tuple[int, int]:
 def suivre_fichiers(biblio: "Bibliotheque", dossier: str, fiches: list[dict], vus: dict[str, tuple[int, float]], complet: bool) -> tuple[bool, list[dict]]:
     """Met la base d'accord avec ce que le parcours d'une source vient de voir.
 
-    Dans l'ordre : les titres revenus reparaissent ; un nouveau fichier qui a la taille et la date d'un
+    D'abord les noms échangés ou décalés entre fichiers connus (voir renommages_en_chaine), si le relevé est complet et le poste non synchronisé.
+    Puis, dans l'ordre : les titres revenus reparaissent ; un nouveau fichier qui a la taille et la date d'un
     titre sans fichier en reprend la ligne (déplacé ou renommé : l'historique suit) ; les autres titres
     sans fichier sont masqués, puis oubliés après OUBLI_APRES_S. Rien n'est masqué ni oublié si le relevé
     est incomplet (NAS éteint), ni, sans confirmation, si plus de la moitié de la source manque d'un coup.
     Rend (quelque chose a changé à l'écran, fiches qui restent à ranger comme nouveaux titres).
     """
     maintenant = time.time()
-    lignes = {ligne["chemin"]: ligne for ligne in biblio._base.execute(
-        f"SELECT chemin, taille, date_fichier, absent_depuis, position, vu, lu_le, ajoute FROM medias WHERE {SOUS_DOSSIER}",
-        biblio._bornes_sous(dossier))}
+
+    def titres_de_la_source() -> dict[str, sqlite3.Row]:
+        return {ligne["chemin"]: ligne for ligne in biblio._base.execute(
+            f"SELECT chemin, taille, date_fichier, absent_depuis, position, vu, lu_le, ajoute FROM medias WHERE {SOUS_DOSSIER}",
+            biblio._bornes_sous(dossier))}
+    lignes = titres_de_la_source()
     change = False
+
+    # 0. Noms échangés ou décalés. Avant tout le reste : l'étape 1 effacerait les empreintes qui permettent de les voir.
+    # Pas sur un poste synchronisé : les états échangés désignent un titre par son nom. Un poste qui n'a pas encore vu
+    # l'échange remettrait sur chaque film les étiquettes et les « vus » de l'autre (essayé : une position s'y perdait).
+    if complet and not biblio.est_synchronisee() and (croises := renommages_en_chaine(biblio._base, lignes, vus, fiches)):
+        deplacer_en_chaine(biblio, croises, vus, fiches)
+        lignes = titres_de_la_source()
+        change = True
 
     # 1. Fichiers vus : taille et date tenues à jour, et retour des titres masqués.
     for chemin, ligne in lignes.items():
@@ -153,6 +166,89 @@ def suivre_fichiers(biblio: "Bibliotheque", dossier: str, fiches: list[dict], vu
     for ancienne, nouveau in reports:
         reporter_fiche_manuelle(biblio, ancienne, nouveau)
     return change, restantes
+
+
+def renommages_en_chaine(base: sqlite3.Connection, lignes: dict[str, sqlite3.Row], vus: dict[str, tuple[int, float]], fiches: list[dict]) -> dict[str, str]:
+    """Les fichiers qui ont pris le nom d'un autre titre connu : { ancien chemin: nouveau }.
+
+    Deux cas : un décalage (« E01 » devient « E02 », qui devient « E03 ») et un échange de noms. Sans cela, chaque titre
+    garderait l'historique de son nom, donc celui du film d'un autre.
+    Au moindre doute, rien. Un titre ne bouge que si son empreinte ne se retrouve qu'une fois, sur le disque comme en base,
+    et si toute la suite s'explique : chaque nom repris a perdu son fichier, retrouvé ailleurs, et chaque nom quitté mais
+    encore là en a reçu un autre qu'on connaît. Un film remplacé par une meilleure version garde ainsi son historique.
+    """
+    suivis = {chemin: ligne for chemin, ligne in lignes.items() if ligne["taille"] > 0 and not ligne["absent_depuis"]}
+    changes = {chemin for chemin, ligne in suivis.items()
+               if chemin in vus and (ligne["taille"], ligne["date_fichier"]) != vus[chemin]
+               and empreinte(ligne["taille"], ligne["date_fichier"]) != empreinte(*vus[chemin])}
+    if not changes:
+        return {}
+    quittes = changes | {chemin for chemin in suivis if chemin not in vus}
+    marques = {chemin: empreinte(suivis[chemin]["taille"], suivis[chemin]["date_fichier"]) for chemin in quittes}
+    cherchees = set(marques.values())
+    porteurs: dict[tuple[int, int], list[str]] = {}
+    for chemin, etat in vus.items():
+        if empreinte(*etat) in cherchees:
+            porteurs.setdefault(empreinte(*etat), []).append(chemin)
+    en_base: dict[tuple[int, int], int] = {}
+    for ligne in base.execute("SELECT taille, date_fichier FROM medias"):
+        marque = empreinte(ligne["taille"], ligne["date_fichier"])
+        en_base[marque] = en_base.get(marque, 0) + 1
+    connus = {ligne["chemin"] for ligne in base.execute("SELECT chemin FROM medias")}
+    libres = {fiche["chemin"] for fiche in fiches} - connus
+    trouves = {}
+    for chemin, marque in marques.items():
+        ou = porteurs.get(marque, [])
+        if len(ou) == 1 and en_base[marque] == 1 and (ou[0] in changes or ou[0] in libres):
+            trouves[chemin] = ou[0]
+    # Un maillon qui manque fait tomber ses voisins, de proche en proche : on recommence jusqu'à ce que tout se tienne.
+    while True:
+        repris = set(trouves.values())
+        surs = {ancien: nouveau for ancien, nouveau in trouves.items()
+                if (nouveau not in changes or nouveau in trouves) and (ancien not in changes or ancien in repris)}
+        if len(surs) == len(trouves):
+            break
+        trouves = surs
+    # Les renommages simples, d'un nom disparu vers un nom neuf, restent à l'étape 2.
+    return {ancien: nouveau for ancien, nouveau in trouves.items() if ancien in changes or nouveau in changes}
+
+
+def deplacer_en_chaine(biblio: "Bibliotheque", croises: dict[str, str], vus: dict[str, tuple[int, float]], fiches: list[dict]) -> None:
+    """Applique les renommages de renommages_en_chaine, chaque titre n'arrivant que sur un nom déjà libéré. Ne valide pas."""
+    decrites = {fiche["chemin"]: fiche for fiche in fiches}
+    # Lues avant le premier déplacement : après, le nom porterait déjà un autre titre.
+    arrivees = {nouveau: decrites.get(nouveau) or _fiche_du_nom(biblio._base, nouveau, *vus[nouveau]) for nouveau in croises.values()}
+    vient_de = {nouveau: ancien for ancien, nouveau in croises.items()}
+    restants = dict(croises)
+
+    def remonter(ancien: str | None) -> None:
+        """Déplace ce titre, puis celui qui prend le nom qu'il laisse, et ainsi de suite."""
+        while ancien in restants:
+            faire_suivre(biblio, ancien, arrivees[restants.pop(ancien)])
+            ancien = vient_de.get(ancien)
+
+    for ancien, nouveau in croises.items():
+        if nouveau not in croises:          # le bout d'un décalage : ce nom-là est libre
+            remonter(ancien)
+    while restants:                         # restent les boucles, où aucun nom n'est libre : un titre se met de côté
+        ancien, nouveau = restants.popitem()
+        a_cote = MIS_DE_COTE + ancien
+        biblio._base.execute("UPDATE medias SET chemin = ? WHERE chemin = ?", (a_cote, ancien))
+        deplacer_references(biblio._base, ancien, a_cote)
+        remonter(vient_de[ancien])
+        faire_suivre(biblio, a_cote, arrivees[nouveau])
+        biblio._deplaces[ancien] = biblio._deplaces.pop(a_cote)     # annoncé sous son vrai nom d'avant
+
+
+def _fiche_du_nom(base: sqlite3.Connection, chemin: str, taille: int, date_fichier: float) -> dict:
+    """Ce que dit le nom d'un titre déjà connu, comme bibliotheque.decrire, mais sans toucher au disque (fil d'interface)."""
+    fiche = dict(base.execute("SELECT chemin, titre, sous_titre, rayon, genre, annee, serie, saison, episode, affiche, vignette "
+                              "FROM medias WHERE chemin = ?", (chemin,)).fetchone())
+    if fiche["genre"] == "audio":
+        # Sa ligne porte peut-être le titre lu dans les étiquettes du fichier qui avait ce nom.
+        fiche |= {"titre": titre_depuis_fichier(Path(chemin)), "sous_titre": Path(chemin).parent.name, "annee": 0}
+    # Seule l'image posée près du fichier va avec le nom ; une image tirée de la vidéo suit la vidéo.
+    return fiche | {"vignette": fiche["vignette"] if fiche["affiche"] else "", "taille": taille, "date_fichier": date_fichier}
 
 
 def oublier_titre(base: sqlite3.Connection, chemin: str) -> None:
