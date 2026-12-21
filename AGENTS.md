@@ -2506,3 +2506,17 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **0.82.0, choisi par Cédric (« Garder l'ancienne »)** : un film commencé relancé du début garde son ancienne reprise jusqu'à la 30e seconde (`lecteur.tenirReprise`, `TENUE_REPRISE_S` ; un titre de moins d'une minute : jusqu'à sa moitié). Vaut aussi pour le réglage « Repart du début ». Essais : `test_reprise_gardee.py`, `test_depuis_le_debut.py`.
 - **0.81.1** : depuis le rail, Droite ramène dans la page du film (`entrerContenu`) ; défaut ancien, prouvé avant/après par `test_depuis_le_debut.py`.
 - Essai de lecture réelle (0.80.0, épisode muet de 80 s) : le journal note titre, rayon, série et secondes. `MIRE_LIRE=1` ne lit plus ni les séries ni les albums (`cheminsRayon` écarte leurs cartes) : levier d'essai seulement.
+
+## Reprise au 2026-12-21 (0.82.0 commitée, rien de poussé depuis la 0.78.6)
+
+- **En cours, NON commité** : page Chaînes, blocs « 6 vidéos » (`chaines.py`, `guide.py`, `constantes.py`, `PageChaines.qml`, lignes `ouvrirChaine` de `Principal.qml`, `essais/test_chaines_regroupees.py`). Code écrit et captures faites par un agent ; reste : relire, suite entière, version 0.83.0.
+- **À corriger avant de pousser** (relecture indépendante, tout reproduit, scripts dans `etudes/relecture_080/`) :
+  1. morceau renommé : titre, artiste et année lus dans le fichier perdus (`faire_suivre` ne remet pas `sonde` à 0) ; année d'une série perdue de même ;
+  2. gros dossier renommé : gel jusqu'à 5 s avec de longues files (régression 0.78.8 : files des profils relues à chaque fichier ; pas d'index sur `seances.chemin`) ;
+  3. 1 000 fichiers effacés : 13 s de gel sur 90 000 titres (pas d'index sur `medias.taille`) ;
+  4. film vu, copié ailleurs puis effacé : étiquettes et playlists ne suivent pas ;
+  5. noms échangés ou décalés d'un numéro : historiques mélangés ;
+  6. deux copies identiques effacées ensemble : l'historique passe à l'autre absent ;
+  7. sauvegarde restaurée pendant une lecture : une ligne du journal écrasée.
+- **Pas fini** : relecture indépendante des écrans (0.78.7 à 0.80.0) ; suite entière sur copie propre de la version finale ; puis demander l'accord pour pousser.
+- **Vérifié le 2026-12-21** : vraie base sur copie (révision 5, 15 847 titres intacts), vraie recherche réseau (3,6 s), vraie lecture notée au journal, reprise gardée en vraie lecture.
