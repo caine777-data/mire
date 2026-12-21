@@ -80,6 +80,7 @@ def main() -> int:
     locale.setlocale(locale.LC_NUMERIC, "C")
     bibliotheque = Bibliotheque(arguments.donnees)
     reglages = Reglages(arguments.donnees / "reglages.json", lambda chemin: bibliotheque.infos(chemin).get("rayon", ""))
+    bibliotheque.fichiersDeplaces.connect(reglages.suivre_deplacements)
     # Un serveur n'a pas de page Réglages : ce qui fait sa raison d'être est allumé d'office.
     for cle, valeur in (("telecommande", "oui"), ("partage", "oui"), ("synchro_dossier", arguments.synchro)):
         if reglages.valeur(cle) != valeur:

@@ -160,6 +160,7 @@ class Bibliotheque(QObject):
 
     parcoursFini = Signal(str, int)                 # dernier dossier conclu, nombre de titres nouveaux (voir _conclure_parcours)
     dossiersChanged = Signal()
+    fichiersDeplaces = Signal("QVariantMap")        # { ancien chemin: nouveau } d'un parcours, une fois la base validée
     restauree = Signal()                            # une sauvegarde vient d'être relue : les réglages sont à relire
     _fichiers_trouves = Signal(str, str, list, bool, object)    # dossier, rayon, fichiers décrits, parcours léger (nouveautés seules), relevé (vus, complet)
     _sonde_finie = Signal(str, str, float, str)     # chemin, vignette, durée, constat (voir constats.py)
@@ -235,6 +236,7 @@ class Bibliotheque(QObject):
         self._parcours_en_cours: set[str] = set()   # dossiers dont le parcours n'est pas fini (un NAS éteint répond très tard)
         self._dernier_parcours = time.time()
         self._introuvables: dict[str, int] = {}     # source -> titres disparus en masse, en attente d'une confirmation
+        self._deplaces: dict[str, str] = {}         # ancien chemin -> nouveau, noté par suivi_fichiers, annoncé par fichiersDeplaces
         self._retraits_confirmes: set[str] = set()  # sources dont l'utilisateur a confirmé la disparition massive
         self._parcours_a_conclure: dict[str, int] = {}  # source -> titres nouveaux, en attente de la fin des autres parcours
         self._minuterie_conclusion = QTimer(self, singleShot=True, interval=ATTENTE_MAX_REGROUPEMENT_MS)
@@ -423,6 +425,10 @@ class Bibliotheque(QObject):
             self._file_sondes.put(fiche["chemin"])
             nouveaux += 1
         self._base.commit()
+        if self._deplaces:
+            # Après la validation : reglages.json ne doit pas suivre un déplacement que la base n'aurait pas gardé.
+            deplaces, self._deplaces = self._deplaces, {}
+            self.fichiersDeplaces.emit(deplaces)
         # Rien de neuf (le cas de presque chaque lancement) : on ne dérange ni l'affichage, ni les chaînes, ni la
         # recherche des fiches. Avant, chaque source relisait tout et faisait recomposer les chaînes (audit de rapidité 0.65, B3).
         if nouveaux or change:
@@ -510,6 +516,7 @@ class Bibliotheque(QObject):
     @Slot(str)
     def retirerDossier(self, dossier: str) -> None:
         """Oublie une source et ses titres. Les fichiers eux-mêmes ne sont pas touchés."""
+        vus.oublier_les_vus(self._base, SOUS_DOSSIER, self._bornes_sous(dossier))
         self._base.execute(f"DELETE FROM medias WHERE {SOUS_DOSSIER}", self._bornes_sous(dossier))
         self._base.execute("DELETE FROM elements WHERE chemin NOT IN (SELECT chemin FROM medias)")
         self._base.execute("DELETE FROM ecoutes WHERE chemin NOT IN (SELECT chemin FROM medias)")

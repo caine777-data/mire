@@ -2442,3 +2442,11 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Vérifié** : `test_deplacement.py` (39 contrôles, 23 en échec sans la correction), bases fabriquées, synchro à deux postes comprise.
 - **NON vérifié** : vraie base, vrai NAS, Mac.
 - **Limite** : les étiquettes perdues par un renommage d'avant cette version ne se retrouvent pas.
+
+## Renommage, suite : réglages par titre et fiche choisie à la main (0.78.8)
+
+- **Réglages** : `reglages.json` suit les fichiers déplacés (`Reglages.suivre_deplacements`), par le signal `bibliotheque.fichiersDeplaces`, émis après la validation en base, une fois par source. Branché dans `lancer.py` ET `serveur.py`.
+- **Changement de source** (`reporter_historique`) : lectures, choix de version, constats ignorés et fiche choisie ou refusée à la main sont reportés ; une fiche trouvée seule ne l'est pas.
+- **Source retirée** : les dates des titres vus du profil actif partent avec elle, sinon la source remise ne reprenait plus ses « vu » d'un autre poste.
+- **Vérifié** : `test_deplacement.py` (61 contrôles), `test_deplacement_appli.py` (vrais `lancer.py` et `serveur.py`). **NON vérifié** : vraie base, NAS, Mac.
+- **Limites** : les réglages étendus à un dossier ne suivent pas un dossier renommé ; `coupe_a` n'est pas reporté.

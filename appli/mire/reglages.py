@@ -278,6 +278,28 @@ class Reglages(QObject):
             self._donnees["seance"] = {}
             self._enregistrer(CLE_SEANCE)
 
+    # --- Fichiers renommés ou déplacés (voir suivi_fichiers.py) ---
+
+    @Slot("QVariantMap")
+    def suivre_deplacements(self, deplaces: dict) -> None:
+        """Les réglages des titres et la file de la dernière séance suivent les fichiers : { ancien chemin: nouveau }.
+
+        Tous les fichiers d'un parcours en un appel, donc une seule écriture ; aucune s'il n'y avait rien à suivre.
+        """
+        titres, file = self._donnees["titres"], self._donnees["seance"].get("a_suivre", [])
+        regles = [ancien for ancien in deplaces if ancien in titres]
+        if not regles and not any(chemin in deplaces for chemin in file):
+            return
+        for ancien in regles:
+            nouveau = deplaces[ancien]
+            # Le nouveau chemin n'a encore jamais été lu : ce qui a été réglé en regardant l'ancien l'emporte.
+            titres[nouveau] = {**titres.get(nouveau, {}), **titres.pop(ancien)}
+        if file:
+            self._donnees["seance"]["a_suivre"] = [deplaces.get(chemin, chemin) for chemin in file]
+        # Annoncé comme la file, non comme les réglages d'image ou de son : ceux du titre en cours de lecture n'ont pas
+        # changé, et les reposer sur le lecteur se verrait.
+        self._enregistrer(CLE_SEANCE)
+
     @Slot(str, result=int)
     def decalageSousTitres(self, chemin: str) -> int:
         return int(self._donnees["titres"].get(chemin, {}).get("decalage_st", 0))

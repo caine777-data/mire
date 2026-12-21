@@ -116,6 +116,17 @@ def oublier_titre(base: sqlite3.Connection, chemin: str) -> None:
     base.execute(f"DELETE FROM dates_vu WHERE profil IN ({TOUS_LES_PROFILS}) AND chemin = ?", (chemin,))
 
 
+def oublier_les_vus(base: sqlite3.Connection, condition: str, valeurs: tuple) -> None:
+    """Avant de retirer une source : les dates de ses titres vus par le profil actif s'effacent. Ne valide pas.
+
+    Le « vu » part avec le titre. Sa date seule, au retour de la source, ferait passer le titre pour remis à voir ce
+    jour-là, et le « vu » d'un autre poste ne reviendrait pas. Restent les dates des titres remis à voir, toujours
+    justes, et celles des profils au repos, dont l'état attend dans « suivis ».
+    """
+    base.execute(f"DELETE FROM dates_vu WHERE profil = ? AND chemin IN (SELECT chemin FROM medias WHERE vu = 1 AND {condition})",
+                 (_profil(base), *valeurs))
+
+
 # --- Synchronisation (voir synchro.py) ---
 
 def dates(base: sqlite3.Connection) -> dict[str, float]:

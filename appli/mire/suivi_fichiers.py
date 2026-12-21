@@ -11,8 +11,10 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from mire import etiquettes, profils
-from mire.constantes import EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_INTROUVABLE, FICHE_TROUVEE, SOUS_DOSSIER
+from mire import etiquettes, fiches_base, profils
+from mire.constantes import (
+    A_FICHES_DE_FILM, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE, PREFIXE_SERIE,
+    RAYON_SERIES, SOUS_DOSSIER)
 
 if TYPE_CHECKING:
     from mire.bibliotheque import Bibliotheque
@@ -189,6 +191,7 @@ def faire_suivre(biblio: "Bibliotheque", ancien: str, fiche: dict) -> None:
         "vignette = CASE WHEN :vignette != '' THEN :vignette WHEN affiche = 1 THEN '' ELSE vignette END, "
         "affiche = :affiche WHERE chemin = :ancien", valeurs)
     deplacer_references(biblio._base, ancien, fiche["chemin"])
+    biblio._deplaces[ancien] = fiche["chemin"]
     if biblio._base.execute("SELECT sonde FROM medias WHERE chemin = ?", (fiche["chemin"],)).fetchone()["sonde"] == 0:
         biblio._file_sondes.put(fiche["chemin"])
 
@@ -208,8 +211,45 @@ def reporter_historique(biblio: "Bibliotheque", ligne: sqlite3.Row) -> bool:
     if len(jumeaux) != 1:
         return False
     nouveau = jumeaux[0]["chemin"]
-    biblio._base.execute("UPDATE medias SET position = ?, vu = ?, lu_le = ?, ajoute = ? WHERE chemin = ?",
-                         (ligne["position"], ligne["vu"], ligne["lu_le"], ligne["ajoute"], nouveau))
+    ancienne, neuve = (_ligne_entiere(biblio._base, chemin) for chemin in (ligne["chemin"], nouveau))
+    biblio._base.execute(
+        "UPDATE medias SET position = :position, vu = :vu, lu_le = :lu_le, ajoute = :ajoute, lectures = lectures + :lectures, "
+        "version_choisie = MAX(version_choisie, :version_choisie), version_a_part = MAX(version_a_part, :version_a_part), "
+        # Valables tels quels : ils sont notés avec la taille du fichier, la même des deux côtés.
+        "constats_ignores = CASE WHEN constats_ignores = '' THEN :constats_ignores ELSE constats_ignores END WHERE chemin = :nouveau",
+        {**ancienne, "nouveau": nouveau})
     deplacer_references(biblio._base, ligne["chemin"], nouveau)
     biblio._base.execute("DELETE FROM medias WHERE chemin = ?", (ligne["chemin"],))
+    biblio._deplaces[ligne["chemin"]] = nouveau
+    # Une fois l'ancienne ligne effacée : ranger une fiche réunit les versions du film, et elle en ferait une de trop.
+    reporter_fiche_manuelle(biblio, ancienne, neuve)
     return True
+
+
+def _ligne_entiere(base: sqlite3.Connection, chemin: str) -> dict:
+    return dict(base.execute(f"SELECT *, {A_FICHES_DE_FILM} AS recoit_fiche_de_film FROM medias WHERE chemin = ?", (chemin,)).fetchone())
+
+
+def reporter_fiche_manuelle(biblio: "Bibliotheque", ancienne: dict, neuve: dict) -> None:
+    """La fiche choisie ou refusée à la main passe de l'ancienne ligne à la neuve, sauf si celle-ci porte déjà un tel choix.
+
+    Une fiche que Mire a trouvée seule ne se reporte pas : la recherche refaite sur le nouveau nom vaut mieux.
+    """
+    a_la_main = (FICHE_CHOISIE, FICHE_REFUSEE)
+    if ancienne["fiche_etat"] not in a_la_main or neuve["fiche_etat"] in a_la_main:
+        return
+    fiche = {"etat": ancienne["fiche_etat"]}
+    if ancienne["fiche_etat"] == FICHE_CHOISIE:
+        fiche |= {"identifiant": ancienne["fiche_id"], "resume": ancienne["resume"], "genres": ancienne["genres"]}
+    if ancienne["recoit_fiche_de_film"] and neuve["recoit_fiche_de_film"]:
+        if ancienne["fiche_etat"] == FICHE_CHOISIE:
+            fiche |= {"titre": ancienne["titre_fiche"], "realisateur": ancienne["realisateur"], "saga_id": ancienne["saga_id"], "saga": ancienne["saga"],
+                      # Une image posée près de l'ancien fichier (« affiche ») n'est pas la jaquette de la fiche.
+                      "sortie": ancienne["sortie"], "affiche": "" if ancienne["affiche"] else ancienne["vignette"]}
+        fiches_base.noter_fiche(biblio, neuve["chemin"], fiche)
+    # La fiche d'une série vaut pour tous ses épisodes : sous un autre nom, un seul épisode déplacé imposerait
+    # la sienne à une série qui n'a rien demandé.
+    elif ancienne["rayon"] == neuve["rayon"] == RAYON_SERIES and ancienne["serie"] and ancienne["serie"] == neuve["serie"]:
+        if ancienne["fiche_etat"] == FICHE_CHOISIE:
+            fiche |= {"affiche": ancienne["affiche_serie"], "annee": ancienne["annee"]}
+        fiches_base.noter_fiche(biblio, PREFIXE_SERIE + neuve["serie"], fiche)

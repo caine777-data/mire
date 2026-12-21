@@ -301,6 +301,7 @@ def main() -> int:
 
     reglages.regle.connect(suivre_seuil_vu)
     bibliotheque.restauree.connect(reglages.relire)
+    bibliotheque.fichiersDeplaces.connect(reglages.suivre_deplacements)
     suivre_seuil_vu()
 
     moteur = QQmlApplicationEngine()
