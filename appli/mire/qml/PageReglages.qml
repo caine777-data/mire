@@ -177,7 +177,8 @@ Item {
                     Accessible.role: Accessible.PageTab
                     Accessible.name: modelData.nom
                     Accessible.selected: actif
-                    width: sommaire.width; height: 2.9 * Jetons.u
+                    // Un peu plus basse en Canapé : à 2,9 u, les onze entrées dépassaient du bas de l'écran.
+                    width: sommaire.width; height: (Jetons.canape ? 2.8 : 2.9) * Jetons.u
                     activeFocusOnTab: true
                     color: actif || survolEntree.hovered ? Jetons.surface2 : "transparent"
                     border.width: activeFocus ? 0.2 * Jetons.u : 0

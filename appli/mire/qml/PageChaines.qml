@@ -79,7 +79,8 @@ Item {
     // la recherche en ligne) : sans précaution la liste remonterait en haut et le bloc tenu par la télécommande
     // disparaîtrait avec son focus, au milieu d'une lecture de la grille.
     function relire() {
-        const defilement = liste.contentY, tenaitFocus = grilleALeFocus()
+        // Compté depuis le haut de la liste, qui n'est pas zéro : la rangée du Guide, son en-tête, est posée au-dessus.
+        const defilement = liste.contentY - liste.originY, tenaitFocus = grilleALeFocus()
         maintenant = chaines.minute()
         lignes = chaines.antenne(debut, fenetreMin)
         // Un choix dont le programme est sorti de la fenêtre revient à ce qui passe sur la première chaîne à l'antenne.
@@ -89,7 +90,7 @@ Item {
             choix = enCours ? { numero: premiere.numero, debut: enCours.debut } : null
         }
         liste.forceLayout()
-        liste.contentY = Math.max(0, Math.min(defilement, liste.contentHeight - liste.height))
+        liste.contentY = liste.originY + Math.max(0, Math.min(defilement, liste.contentHeight - liste.height))
         if (tenaitFocus) entrerGrille()
     }
     // Les radios se relisent aussi à l'ouverture : le profil a pu changer, ou une sauvegarde être relue.
@@ -374,6 +375,9 @@ Item {
             clip: true
             model: page.lignes
             boundsBehavior: Flickable.StopAtBounds
+            // L'en-tête grandit quand on passe en Canapé, même grille affichée : une liste qui montrait son haut le montre encore.
+            property real hautConnu: 0
+            onOriginYChanged: { if (Math.abs(contentY - hautConnu) < 1) contentY = originY; hautConnu = originY }
 
             // Chaîne 0, le Guide : toute la soirée, chaîne par chaîne. Elle n'a pas de programme, seulement un accès.
             header: Rectangle {

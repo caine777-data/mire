@@ -2460,3 +2460,11 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Radios (0.78.11)** : réponse de l'annuaire bornée à 1 Mo ; une adresse collée sur deux lignes est refusée.
 - **Vérifié** : essais en échec sur l'ancien code, conformes sur le nouveau. **NON vérifié** : NAS, vraie discothèque, libmpv de l'appli compilée, Mac.
 - **Attend Cédric** : une séance d'épisode ne garde pas le nom de la série ; « Saison 1 · Épisode 2 » sera ambigu dans un bilan de l'année (il faudrait une colonne de plus).
+
+## Page d'un film et trois débordements (0.78.12 et 0.78.13)
+
+- **0.78.12, présent dans la 0.78.6 publiée** : `titresLies` levait une exception quand `realisateur` vaut NULL (fiche jamais demandée : recherche sur « Non », hors ligne, premier jour) ; la page du film s'arrêtait avant « Marquer comme vu », bonus et versions. Les colonnes de fiche peuvent être NULL : écrire `(x or "")`.
+- **0.78.13, page Chaînes** : la rangée « 0 · Le Guide » était cachée à l'ouverture. Une `ListView` avec en-tête commence à `originY`, qui est négatif : compter le défilement depuis `originY`, jamais depuis zéro.
+- **0.78.13, « En écoute »** : les commandes passent à la ligne au lieu d'entrer sous « À suivre ». Gauche et Droite suivent l'ordre des boutons, Haut et Bas les lignes.
+- **0.78.13, sommaire des Réglages en Canapé** : « À propos » visible en entier (entrées de 2,8 u au lieu de 2,9 u ; Bureau inchangé). Une douzième entrée le ferait défiler.
+- **Vérifié** : `test_titres_lies.py`, `test_places_ecran.py`, en échec avant ; captures avant et après. **NON vérifié** : vraie télécommande, vrai téléviseur, Mac.

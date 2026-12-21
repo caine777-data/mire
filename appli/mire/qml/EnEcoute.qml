@@ -2,7 +2,8 @@
 // pour la télévision. Pochette (sinon la mini-mire), les sept barres qui battent au son, titre, artiste, album, fil,
 // heure de fin ; cinq commandes en pictogrammes ; la file « À suivre » à droite, avec la raison de la lignée.
 // On y entre par Bas depuis le contenu quand un morceau joue (voir ouvrirEnEcoute) ; Retour revient à la page.
-// Les flèches gauche et droite parcourent les commandes, haut entre dans la file, OK lit le titre choisi.
+// Les flèches gauche et droite parcourent les commandes, haut entre dans la file, OK lit le titre choisi. Quand les
+// commandes prennent deux lignes, haut et bas passent d'abord de l'une à l'autre.
 import QtQuick
 
 FocusScope {
@@ -19,9 +20,18 @@ FocusScope {
 
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back || event.key === Qt.Key_Backspace) { event.accepted = true; ecoute.fermer() }
-        else if (event.key === Qt.Key_Up && !file.activeFocus && file.count > 0) { event.accepted = true; file.currentIndex = 0; file.forceActiveFocus() }
-        else if (!file.activeFocus) hote.toucheSpatiale(event, commandes, null)
+        else if (file.activeFocus) return
+        else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) { event.accepted = true; ecoute.versCommande(event.key === Qt.Key_Right ? 1 : -1) }
+        else if (event.key === Qt.Key_Up && file.count > 0 && ecoute.surPremiereLigne()) { event.accepted = true; file.currentIndex = 0; file.forceActiveFocus() }
+        else hote.toucheSpatiale(event, commandes, null)
     }
+    // Gauche et Droite suivent l'ordre des commandes et non leur place : en bout de ligne, on passe à la ligne voisine.
+    function versCommande(pas) {
+        const boutons = hote.atteignables(commandes, [])
+        const cible = boutons[boutons.indexOf(hote.activeFocusItem) + pas]
+        if (cible) hote.prendreFocus(cible)
+    }
+    function surPremiereLigne() { return hote.activeFocusItem.mapToItem(commandes, 0, 0).y < 1 }
 
     Texte {
         x: hote.marge; y: hote.margeV
@@ -92,15 +102,18 @@ FocusScope {
             Texte { anchors.right: parent.right; color: Jetons.texte2; text: "fin à " + ecoute.hote.heureDeFin() }
         }
         Item { width: 1; height: 3.4 * Jetons.u }      // la place de la bulle du bouton qui a le focus
-        Row {
+        // Flow : au-delà de la colonne, un bouton passait sous la file « À suivre » (le refus de la lignée, plus long
+        // que son libellé, ou une fenêtre étroite). Une bulle du second rang s'ouvre dessous, sinon elle couvre le premier.
+        Flow {
             id: commandes
+            width: parent.width
             spacing: 0.7 * Jetons.u
             BoutonPicto { picto: "precedent"; texte: "Précédent"; cote: 3.2 * Jetons.u; visible: !ecoute.radio && ecoute.hote.file.length > 1; onClique: ecoute.hote.precedent() }
             BoutonPicto { id: boutonLecture; picto: lecteur.enPause ? "lecture" : "pause"; texte: lecteur.enPause ? "Lecture" : "Pause"; principal: true
                 cote: 3.2 * Jetons.u; onClique: lecteur.basculerPause() }
             ReglageVolume { cote: 3.2 * Jetons.u }
-            BoutonPicto { picto: "suivant"; texte: "Suivant"; cote: 3.2 * Jetons.u; visible: !ecoute.radio && ecoute.hote.file.length > 1; onClique: ecoute.hote.suivant() }
-            BoutonPicto { picto: "arret"; texte: "Arrêter"; cote: 3.2 * Jetons.u; onClique: ecoute.hote.arreterLecture() }
+            BoutonPicto { picto: "suivant"; bulleDessous: y > 0; texte: "Suivant"; cote: 3.2 * Jetons.u; visible: !ecoute.radio && ecoute.hote.file.length > 1; onClique: ecoute.hote.suivant() }
+            BoutonPicto { picto: "arret"; bulleDessous: y > 0; texte: "Arrêter"; cote: 3.2 * Jetons.u; onClique: ecoute.hote.arreterLecture() }
             // En toutes lettres : le pictogramme de la lignée ne se comprenait que par sa bulle (audit designer 0.65, C13).
             Bouton {
                 texte: ecoute.hote.refusMontre ? ecoute.hote.refusDeLignee : "Dans la lignée"; implicitHeight: 3.2 * Jetons.u
@@ -109,7 +122,7 @@ FocusScope {
                 opacity: ecoute.hote.refusDeLignee !== "" ? 0.45 : 1
                 onClique: ecoute.hote.lancerLignee()
             }
-            BoutonPicto { picto: "fin_programmes"; texte: ecoute.hote.finDesProgrammes ? "Fin des programmes : après ce titre" : "Fin des programmes"
+            BoutonPicto { picto: "fin_programmes"; bulleDessous: y > 0; texte: ecoute.hote.finDesProgrammes ? "Fin des programmes : après ce titre" : "Fin des programmes"
                 cote: 3.2 * Jetons.u; actif: ecoute.hote.finDesProgrammes; visible: !ecoute.radio; onClique: ecoute.hote.demanderFin() }
         }
     }
