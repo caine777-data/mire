@@ -8,6 +8,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 ICI = Path(__file__).parent
@@ -16,11 +17,12 @@ os.environ["PATH"] = str(ICI.parent / "banc_qml" / "libmpv") + os.pathsep + os.e
 
 from PySide6.QtCore import QCoreApplication, QObject, Signal  # noqa: E402
 
-from mire.bibliotheque import GENRE_RADIO, RAYON_FILMS, Bibliotheque  # noqa: E402
+from mire.bibliotheque import GENRE_RADIO, RAYON_FILMS, RAYON_SERIES, Bibliotheque  # noqa: E402
 from mire.seances import SEUIL_SEANCE_S, Seances  # noqa: E402
 
 FILM = "D:\\Films\\Alien (1979).mkv"
 AUTRE = "D:\\Films\\Brazil (1985).mkv"
+EPISODE = "D:\\Séries\\Le Prisonnier\\S01E02.mkv"
 RADIO = "https://exemple.invalid/flux"
 DUREE_FILM_S = 7000.0
 echecs: list[str] = []
@@ -30,6 +32,7 @@ class FauxLecteur(QObject):
     """Ce que le journal lit du lecteur : le titre ouvert, la pause, la position et la durée."""
 
     cheminChanged = Signal()
+    enPauseChanged = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -58,7 +61,6 @@ def main() -> int:
         lecteur = FauxLecteur()
         journal = Seances(biblio)
         journal.suivre(lecteur)
-        journal._compte.stop()      # l'essai compte lui-même les secondes
 
         def lignes() -> list:
             return base.execute("SELECT * FROM seances ORDER BY id").fetchall()
@@ -106,6 +108,44 @@ def main() -> int:
         controler("hors chaîne, pas d'origine", seance["origine"] == "")
         controler("sans profil, le profil reste vide", seance["profil"] == "")
         controler("trois séances au total", len(lignes()) == 3)
+
+        # Le titre gardé est celui que l'utilisateur voit, pas celui du nom de fichier.
+        base.execute("UPDATE medias SET titre = 'Alien 1979 VF', titre_fiche = 'Alien, le huitième passager' WHERE chemin = ?", (FILM,))
+        base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, sonde, serie, saison, episode) "
+                     "VALUES (?, 'S01E02', '', ?, 'video', 0, 1, 'Le Prisonnier', 1, 2)", (EPISODE, RAYON_SERIES))
+        for chemin in (FILM, EPISODE):
+            lecteur.ouvrir(chemin, DUREE_FILM_S)
+            laisser_passer(SEUIL_SEANCE_S)
+        journal.clore()
+        controler("un film garde le titre de sa fiche", lignes()[3]["titre"] == "Alien, le huitième passager")
+        controler("un épisode sans titre garde « Saison 1 · Épisode 2 »", lignes()[4]["titre"] == "Saison 1 · Épisode 2")
+        controler("les séances déjà notées ne sont pas réécrites", lignes()[0]["titre"] == "Brazil" and lignes()[1]["titre"] == "Alien")
+
+        # Le minuteur ne réveille l'appli que pendant une lecture.
+        lecteur.ouvrir("")
+        controler("lecteur vide : le minuteur dort", not journal._compte.isActive())
+        lecteur.ouvrir(FILM, DUREE_FILM_S)
+        controler("lecture : le minuteur tourne", journal._compte.isActive())
+
+        def poser_pause(en_pause: bool) -> None:
+            """Comme le vrai lecteur, qui annonce la pause depuis le fil de mpv."""
+            def annoncer() -> None:
+                lecteur.enPause = en_pause
+                lecteur.enPauseChanged.emit()
+            fil = threading.Thread(target=annoncer)
+            fil.start()
+            fil.join()
+            QCoreApplication.processEvents()
+
+        poser_pause(True)
+        controler("pause : le minuteur dort", not journal._compte.isActive())
+        poser_pause(False)
+        controler("reprise : le minuteur repart", journal._compte.isActive())
+        lecteur.ouvrir("")
+        controler("fin de lecture : le minuteur se rendort", not journal._compte.isActive())
+        neuf = Seances(biblio)
+        neuf.suivre(lecteur)
+        controler("au lancement de Mire, rien ne joue : le minuteur dort", not neuf._compte.isActive())
         del application
     finally:
         shutil.rmtree(dossier, ignore_errors=True)

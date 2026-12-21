@@ -38,7 +38,8 @@ def creer_table(base: sqlite3.Connection) -> None:
 
 def ouvrir(base: sqlite3.Connection, chemin: str, debut: float, origine: str) -> int:
     """Inscrit une séance qui vient de passer le seuil et renvoie son identifiant."""
-    titre = base.execute("SELECT titre, rayon, genre FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+    # « lisibles » et non « medias » : le titre que l'utilisateur voit (celui de la fiche), pas celui du nom de fichier.
+    titre = base.execute("SELECT titre, rayon, genre FROM lisibles WHERE chemin = ?", (chemin,)).fetchone()
     profil = profils.actif(base)
     curseur = base.execute(
         "INSERT INTO seances (chemin, titre, rayon, genre, debut, profil, origine) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -78,7 +79,20 @@ class Seances(QObject):
         """Branche le journal sur le lecteur (créé par l'interface, donc après le journal)."""
         self._lecteur = lecteur
         lecteur.cheminChanged.connect(self._changer_de_titre)
-        self._compte.start()
+        lecteur.enPauseChanged.connect(self._accorder_le_compte)
+        self._accorder_le_compte()
+
+    @Slot()
+    def _accorder_le_compte(self) -> None:
+        """Ne réveille l'appli chaque seconde que pendant une lecture : ni lecteur vide, ni pause.
+
+        Reste un Slot : le lecteur annonce la pause depuis le fil de mpv, et un QTimer ne se commande que du sien.
+        """
+        joue = self._chemin != "" and not self._lecteur.enPause
+        if joue and not self._compte.isActive():
+            self._compte.start()
+        elif not joue:
+            self._compte.stop()
 
     @Slot(str)
     def situer(self, origine: str) -> None:
@@ -98,6 +112,7 @@ class Seances(QObject):
         self._chemin = self._lecteur.chemin
         self._debut = time.time()
         self._origine_seance = self._origine
+        self._accorder_le_compte()
 
     def _compter(self) -> None:
         """Une seconde de plus si un titre joue vraiment : ni pause, ni lecteur vide."""
@@ -120,4 +135,5 @@ class Seances(QObject):
         """Fin du titre ou fermeture de Mire : dernière écriture de la séance, si elle a passé le seuil."""
         if self._chemin and self._secondes >= SEUIL_SEANCE_S:
             self._ecrire()
+        self._compte.stop()
         self._raz()
