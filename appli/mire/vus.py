@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS dates_vu (
     profil INTEGER NOT NULL, chemin TEXT NOT NULL, date REAL NOT NULL, PRIMARY KEY (profil, chemin));
 """
 SANS_PROFIL = 0         # « profil » des dates d'un poste où personne n'a créé de profil
+# Tous les « profils » qui peuvent avoir une date. Les nommer fait prendre la clé (profil, chemin) : chercher par le seul
+# chemin relirait toute la table à chaque fichier déplacé, et un dossier renommé en déplace des milliers d'un coup.
+TOUS_LES_PROFILS = f"SELECT id FROM profils UNION SELECT {SANS_PROFIL}"
 LOT = 500               # SQLite limite le nombre de paramètres d'une requête
 
 
@@ -100,7 +103,17 @@ def changer_de_profil(base: sqlite3.Connection, ancien: int, nouveau: int) -> No
 
 
 def suivre_deplacement(base: sqlite3.Connection, ancien_chemin: str, nouveau_chemin: str) -> None:
-    base.execute("UPDATE OR REPLACE dates_vu SET chemin = ? WHERE chemin = ?", (nouveau_chemin, ancien_chemin))
+    """Les dates des « vu » suivent le fichier déplacé, pour tous les profils. Ne valide pas."""
+    base.execute(f"UPDATE OR REPLACE dates_vu SET chemin = ? WHERE profil IN ({TOUS_LES_PROFILS}) AND chemin = ?", (nouveau_chemin, ancien_chemin))
+
+
+def oublier_titre(base: sqlite3.Connection, chemin: str) -> None:
+    """Efface les dates d'un titre oublié, pour tous les profils. Ne valide pas.
+
+    Une date gardée seule serait nuisible : si le fichier revenait, le titre, rangé comme neuf, s'annoncerait aux autres
+    postes « à voir » à cette ancienne date. Elle ne manque pas à la synchronisation, qui n'envoie que les titres présents en base.
+    """
+    base.execute(f"DELETE FROM dates_vu WHERE profil IN ({TOUS_LES_PROFILS}) AND chemin = ?", (chemin,))
 
 
 # --- Synchronisation (voir synchro.py) ---

@@ -2433,3 +2433,12 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - Piste 2 : note personnelle par profil, gardée sur le poste.
 - Piste 3 : les deux, la 1 d'abord (conseillée).
 - État du code : Mire n'enregistre aujourd'hui aucune note. Maquette à valider avant tout code.
+
+## Renommer un fichier ne perd plus rien en base (0.78.7, audit postures D1)
+
+- **Défaut** (dans la 0.78.6 publiée) : un fichier renommé ou déplacé laissait sur l'ancien chemin ses étiquettes, les reprises et dates de « vu » des autres profils, ses liens de bonus et de versions.
+- **Correction** : `suivi_fichiers.deplacer_references`, seule liste des tables et colonnes qui portent un chemin de titre. **Toute nouvelle table de ce genre s'y ajoute.**
+- **Oubli à 30 jours** : `suivis` et `dates_vu` sont purgés ; les étiquettes sont gardées exprès (sans elles, une étiquette retirée reviendrait d'un poste longtemps éteint), les séances aussi.
+- **Vérifié** : `test_deplacement.py` (39 contrôles, 23 en échec sans la correction), bases fabriquées, synchro à deux postes comprise.
+- **NON vérifié** : vraie base, vrai NAS, Mac.
+- **Limite** : les étiquettes perdues par un renommage d'avant cette version ne se retrouvent pas.

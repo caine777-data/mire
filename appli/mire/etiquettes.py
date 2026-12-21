@@ -107,6 +107,19 @@ def garder(videos: list[dict], etiquettes: dict[str, list[str]], filtre: str) ->
     return [v for v in videos if any(nom.casefold() == cherche for nom in etiquettes.get(v["chemin"], []))]
 
 
+def suivre_deplacement(base: sqlite3.Connection, ancien_chemin: str, nouveau_chemin: str) -> None:
+    """Un fichier a changé de place : ses étiquettes le suivent, retirées comprises et dates gardées. Ne valide pas.
+
+    Sans les retirées ou sans leur date, un poste qui porte encore l'étiquette la ferait revenir. Si le nouveau
+    chemin a déjà la même étiquette, le geste le plus récent l'emporte, comme entre deux postes (voir integrer).
+    """
+    base.execute(
+        "INSERT INTO etiquettes (chemin, nom, modifie, retiree) SELECT ?, nom, modifie, retiree FROM etiquettes WHERE chemin = ? "
+        "ON CONFLICT (chemin, nom) DO UPDATE SET modifie = excluded.modifie, retiree = excluded.retiree WHERE excluded.modifie > modifie",
+        (nouveau_chemin, ancien_chemin))
+    base.execute("DELETE FROM etiquettes WHERE chemin = ?", (ancien_chemin,))
+
+
 # --- Synchronisation entre postes (appelée par synchro.py, qui fournit les clés portables) ---
 
 def exporter(base: sqlite3.Connection, cle_de) -> list[list]:

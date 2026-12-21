@@ -155,9 +155,22 @@ def basculer(base: sqlite3.Connection, identifiant: int, seance_en_cours: dict) 
 
 
 def suivre_deplacement(base: sqlite3.Connection, ancien_chemin: str, nouveau_chemin: str) -> None:
-    """Un fichier a changé de place : les reprises des profils au repos le suivent. Ne valide pas : l'appelant le fait."""
-    base.execute("UPDATE OR REPLACE suivis SET chemin = ? WHERE chemin = ?", (nouveau_chemin, ancien_chemin))
+    """Un fichier a changé de place : les reprises et la file des profils au repos le suivent. Ne valide pas : l'appelant le fait."""
+    # Le profil est nommé pour que la clé (profil, chemin) serve (voir vus.TOUS_LES_PROFILS).
+    base.execute("UPDATE OR REPLACE suivis SET chemin = ? WHERE profil IN (SELECT id FROM profils) AND chemin = ?", (nouveau_chemin, ancien_chemin))
     vus.suivre_deplacement(base, ancien_chemin, nouveau_chemin)
+    for profil in base.execute("SELECT id, seance FROM profils WHERE seance != '{}'").fetchall():
+        seance = json.loads(profil["seance"])
+        file = seance.get("a_suivre", [])
+        if ancien_chemin in file:
+            seance["a_suivre"] = [nouveau_chemin if chemin == ancien_chemin else chemin for chemin in file]
+            base.execute("UPDATE profils SET seance = ? WHERE id = ?", (json.dumps(seance, ensure_ascii=False), profil["id"]))
+
+
+def oublier_titre(base: sqlite3.Connection, chemin: str) -> None:
+    """Le titre sort de la bibliothèque : sa reprise et sa date de « vu » s'effacent pour chaque profil. Ne valide pas."""
+    base.execute("DELETE FROM suivis WHERE profil IN (SELECT id FROM profils) AND chemin = ?", (chemin,))
+    vus.oublier_titre(base, chemin)
 
 
 # --- Code parental : il garde la sortie d'un profil enfant et la page des profils ---

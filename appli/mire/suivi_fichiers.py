@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from mire import profils
+from mire import etiquettes, profils
 from mire.constantes import EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_INTROUVABLE, FICHE_TROUVEE, SOUS_DOSSIER
 
 if TYPE_CHECKING:
@@ -136,11 +136,39 @@ def suivre_fichiers(biblio: "Bibliotheque", dossier: str, fiches: list[dict], vu
     perimes = [chemin for chemin, ligne in lignes.items()
                if ligne["absent_depuis"] and chemin not in vus and chemin not in suivis and ligne["absent_depuis"] < maintenant - OUBLI_APRES_S]
     for chemin in perimes:
-        biblio._base.execute("DELETE FROM medias WHERE chemin = ?", (chemin,))
-        biblio._base.execute("DELETE FROM elements WHERE chemin = ?", (chemin,))
-        biblio._base.execute("DELETE FROM ecoutes WHERE chemin = ?", (chemin,))
-        biblio._base.execute("DELETE FROM extraits WHERE chemin = ?", (chemin,))
+        oublier_titre(biblio._base, chemin)
     return change, restantes
+
+
+def oublier_titre(base: sqlite3.Connection, chemin: str) -> None:
+    """Efface un titre et ce qui le désigne, sauf ses étiquettes et ses séances. Ne valide pas.
+
+    Les étiquettes restent : la synchronisation les envoie même sans titre, et un poste éteint depuis un mois n'a
+    pas encore appris les dernières posées ou retirées. Sans elles, une étiquette retirée ici reviendrait de ce
+    poste avec le fichier. Elles ne se voient nulle part tant que le titre n'est pas là.
+    Les séances aussi : le journal des lectures raconte ce qui a été vu, fichier présent ou non.
+    """
+    for table in ("medias", "elements", "ecoutes", "extraits"):
+        base.execute(f"DELETE FROM {table} WHERE chemin = ?", (chemin,))
+    profils.oublier_titre(base, chemin)
+
+
+def deplacer_references(base: sqlite3.Connection, ancien: str, nouveau: str) -> None:
+    """Tout ce qui désigne un titre par son chemin passe de l'ancien au nouveau. Ne valide pas.
+
+    Seul endroit où cette liste est tenue : une table ou une colonne qui porte un chemin de titre s'ajoute ici.
+    La ligne du titre dans medias reste à l'appelant, qui la déplace ou la fusionne.
+    """
+    base.execute("UPDATE elements SET chemin = ? WHERE chemin = ?", (nouveau, ancien))
+    base.execute("UPDATE OR REPLACE ecoutes SET chemin = ? WHERE chemin = ?", (nouveau, ancien))
+    base.execute("UPDATE extraits SET chemin = ? WHERE chemin = ?", (nouveau, ancien))
+    base.execute("UPDATE seances SET chemin = ? WHERE chemin = ?", (nouveau, ancien))
+    # Recalculés à la fin du parcours (Bibliotheque._conclure_parcours), mais elle attend les autres sources : d'ici là,
+    # bonus et versions pointeraient sur un film qui n'existe plus. La première condition fait prendre l'index partiel.
+    base.execute("UPDATE medias SET bonus_de = ? WHERE bonus_de != '' AND bonus_de = ?", (nouveau, ancien))
+    base.execute("UPDATE medias SET version_de = ? WHERE (version_de != '' OR versions > 0) AND version_de = ?", (nouveau, ancien))
+    etiquettes.suivre_deplacement(base, ancien, nouveau)
+    profils.suivre_deplacement(base, ancien, nouveau)
 
 
 def faire_suivre(biblio: "Bibliotheque", ancien: str, fiche: dict) -> None:
@@ -160,9 +188,7 @@ def faire_suivre(biblio: "Bibliotheque", ancien: str, fiche: dict) -> None:
         "sonde = CASE WHEN :vignette = '' AND affiche = 1 THEN 0 ELSE sonde END, "
         "vignette = CASE WHEN :vignette != '' THEN :vignette WHEN affiche = 1 THEN '' ELSE vignette END, "
         "affiche = :affiche WHERE chemin = :ancien", valeurs)
-    biblio._base.execute("UPDATE elements SET chemin = ? WHERE chemin = ?", (fiche["chemin"], ancien))
-    biblio._base.execute("UPDATE OR REPLACE ecoutes SET chemin = ? WHERE chemin = ?", (fiche["chemin"], ancien))
-    biblio._base.execute("UPDATE extraits SET chemin = ? WHERE chemin = ?", (fiche["chemin"], ancien))
+    deplacer_references(biblio._base, ancien, fiche["chemin"])
     if biblio._base.execute("SELECT sonde FROM medias WHERE chemin = ?", (fiche["chemin"],)).fetchone()["sonde"] == 0:
         biblio._file_sondes.put(fiche["chemin"])
 
@@ -171,8 +197,8 @@ def reporter_historique(biblio: "Bibliotheque", ligne: sqlite3.Row) -> bool:
     """Cas où le fichier déplacé a été rangé comme nouveau titre avant que l'ancien soit constaté manquant.
 
     Arrive quand il change de source : la source d'arrivée est parcourue la première. Si un seul titre
-    présent, jamais lu, porte la même empreinte, il reçoit l'historique et les playlists de l'ancien,
-    qui est effacé. Rend True si le report a eu lieu.
+    présent, jamais lu, porte la même empreinte, il reçoit l'historique de l'ancien et tout ce qui le
+    désignait (voir deplacer_references) ; l'ancien est effacé. Rend True si le report a eu lieu.
     """
     if ligne["taille"] <= 0:
         return False
@@ -184,7 +210,6 @@ def reporter_historique(biblio: "Bibliotheque", ligne: sqlite3.Row) -> bool:
     nouveau = jumeaux[0]["chemin"]
     biblio._base.execute("UPDATE medias SET position = ?, vu = ?, lu_le = ?, ajoute = ? WHERE chemin = ?",
                          (ligne["position"], ligne["vu"], ligne["lu_le"], ligne["ajoute"], nouveau))
-    biblio._base.execute("UPDATE elements SET chemin = ? WHERE chemin = ?", (nouveau, ligne["chemin"]))
-    profils.suivre_deplacement(biblio._base, ligne["chemin"], nouveau)
+    deplacer_references(biblio._base, ligne["chemin"], nouveau)
     biblio._base.execute("DELETE FROM medias WHERE chemin = ?", (ligne["chemin"],))
     return True
