@@ -605,6 +605,7 @@ class LecteurMpv(QQuickFramebufferObject):
             return
         if self._mpv_fond is None:
             self._mpv_fond = mpv.MPV(vid="no", loop_playlist="inf")
+            couper_ytdl(self._mpv_fond)
             # Rappel dans le fil de mpv : il ne fait que transmettre le rang au fil d'interface.
             self._mpv_fond.observe_property("playlist-pos", lambda _nom, rang: self._fond_rang_recu.emit(-1 if rang is None else int(rang)))
         self._commander("set", "audio-device", self._get_sortie_son(), lecteur=self._mpv_fond)

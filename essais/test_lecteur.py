@@ -98,6 +98,14 @@ def main() -> int:
         lecteur.arreter()
         if lecteur.chemin != "" or lecteur.duree != 0:
             echecs.append("Après « arreter », il reste un titre ou une durée")
+        # Le fond sonore du Guide est un autre mpv : lui non plus ne passe rien à youtube-dl. Fichier absent, donc aucun son.
+        lecteur.jouerFond([str(ECHANTILLONS / "absent.mp3")])
+        try:
+            ytdl_actif = bool(lecteur._mpv_fond["ytdl"])
+        except AttributeError:
+            ytdl_actif = False      # libmpv compilée sans Lua : l'option n'existe pas
+        if ytdl_actif:
+            echecs.append("Le fond sonore du Guide peut encore appeler youtube-dl")
         appli.quit()
 
     minuterie = QTimer()

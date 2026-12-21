@@ -10,7 +10,6 @@ Elle dit aussi ce qui cloche dans le fichier (rien de lisible, pas de son, pas d
 import hashlib
 import queue
 import shutil
-import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -18,12 +17,39 @@ import mpv
 
 from mire import constats, morceaux
 from mire.dates import date_dans_metadonnees
+from mire.reglages_mpv import couper_ytdl
 
 LARGEUR_VIGNETTE = 480
-PAS_ATTENTE_DUREE_S = 0.02    # attente entre deux regards sur la durée d'un morceau
 DELAI_MAX_VIGNETTE_S = 20     # un NAS endormi ou un fichier abîmé ne doit pas bloquer la file
-PISTE_POCHETTE = "1"          # mpv présente l'image rangée dans un morceau comme sa première piste vidéo
 DOSSIER_EN_COURS = "_en_cours"   # sous le dossier des vignettes : là où mpv écrit avant qu'on range l'image
+# Un morceau s'ouvre en pause : tout se lit à l'arrêt (pochette, durée, étiquettes, pistes), en une seule ouverture.
+# « frames » reprend sa valeur ordinaire, sinon la limite d'une image des vidéos fermerait le morceau aussitôt ;
+# « keep-open » retient de même un son de quelques centièmes de seconde. Une libmpv n'affiche pas les pochettes
+# d'elle-même (« audio-display ») ; désigner leur piste par son numéro ne suffit pas, mpv oublie ce numéro dès que
+# le fichier d'avant avait d'autres pistes (constaté le 2026-12-21).
+OPTIONS_MORCEAU = {
+    "aid": "auto", "audio-display": "embedded-first", "start": "0", "frames": "all", "pause": "yes", "keep-open": "yes",
+}
+
+
+def ouvrir_et_attendre(sonde: mpv.MPV, chemin: str, *evenements: str, options: dict[str, str] | None = None) -> None:
+    """Ouvre le fichier et attend l'un de ces événements de mpv, ou la fin du fichier, échec compris.
+
+    Les options ne valent que pour ce fichier. Lève TimeoutError si rien n'est venu en DELAI_MAX_VIGNETTE_S.
+    """
+    commence = False
+
+    def concerne_ce_fichier(evenement) -> bool:
+        # La fin du fichier précédent peut n'arriver que maintenant : tout ce qui précède notre début n'est pas à nous.
+        nonlocal commence
+        if evenement.event_id.value == mpv.MpvEventID.START_FILE:
+            commence = True
+            return False
+        return commence
+
+    # L'écoute commence avant l'ouverture : sur un fichier vide ou absent, mpv a fini avant qu'on ait le temps d'attendre.
+    with sonde.prepare_and_wait_for_event("start_file", "end_file", *evenements, cond=concerne_ce_fichier, timeout=DELAI_MAX_VIGNETTE_S):
+        sonde.loadfile(chemin, **(options or {}))
 
 
 def sonder(
@@ -45,6 +71,22 @@ def sonder(
         ao="null", aid="no", sid="no", frames=1, start="10%", hwdec="no",
         vf=f"scale={LARGEUR_VIGNETTE}:-2", network_timeout=10,
     )
+    couper_ytdl(sonde)
+    try:
+        _sonder_la_file(sonde, file, dossier_vignettes, extensions_audio, au_debut=au_debut, sur_morceau=sur_morceau,
+                        sur_tournage=sur_tournage, sur_fin=sur_fin)
+    finally:
+        # Dans le fil de fond, jamais dans celui de l'interface : si mpv attend encore un disque, l'appli n'attend pas.
+        sonde.terminate()
+
+
+def _sonder_la_file(
+    sonde: mpv.MPV, file: queue.Queue, dossier_vignettes: Path, extensions_audio: set[str], *,
+    au_debut: Callable[[], None], sur_morceau: Callable[[str, dict], None],
+    sur_tournage: Callable[[str, float], None], sur_fin: Callable[[str, str, float, str], None],
+) -> None:
+    """La boucle de sonder(), une fois mpv ouvert ; sonder() le referme quoi qu'il arrive."""
+    dossier_sortie = dossier_vignettes / DOSSIER_EN_COURS
     durees: dict[str, float] = {}
     sonde.observe_property("duration", lambda _nom, valeur: valeur and durees.__setitem__("valeur", valeur))
     # Les métadonnées du conteneur portent la date de tournage des caméras et des téléphones (voir dates.py).
@@ -82,27 +124,18 @@ def sonder(
         pistes["valeur"] = []
         vignette = ""
         if Path(chemin).suffix.lower() in extensions_audio:
-            # Pochette rangée dans le morceau : sans piste son, mpv ne la choisit pas de lui-même, on la désigne.
-            # Un morceau sans pochette n'a pas cette piste : mpv refuse aussitôt, et l'on passe à la suite.
-            sonde["vid"] = PISTE_POCHETTE
-            sonde["start"] = "0"
             try:
-                sonde.play(chemin)
-                sonde.wait_for_playback(timeout=DELAI_MAX_VIGNETTE_S)
-            except Exception:  # noqa: BLE001  (pas de pochette, fichier abîmé, disque absent : le morceau reste sans image)
+                ouvrir_et_attendre(sonde, chemin, "playback_restart", options=OPTIONS_MORCEAU)
+                # Lues directement : mpv n'annonce pas toujours une valeur égale à celle du morceau d'avant.
+                durees["valeur"] = sonde.duration or durees["valeur"]
+                metadonnees["valeur"] = sonde.metadata or metadonnees["valeur"]
+                pistes["valeur"] = sonde.track_list or pistes["valeur"]
+                # La pochette n'est écrite en entier, et l'annonce du morceau finie, qu'une fois mpv revenu au repos.
                 sonde.command("stop")
-            sonde["vid"] = "auto"
+                sonde.wait_for_property("idle_active", timeout=DELAI_MAX_VIGNETTE_S)
+            except Exception:  # noqa: BLE001  (disque absent, délai dépassé : le morceau garde ce qui a pu être lu)
+                sonde.command("stop")
             vignette = garder_image(chemin)
-            if not durees["valeur"]:
-                # Sans image ni piste son choisie mpv n'ouvre rien : on lui rend le son (muet, sortie « null »),
-                # le temps de lire la durée, puis on arrête.
-                sonde["aid"] = "auto"
-                sonde.play(chemin)
-                limite = time.monotonic() + DELAI_MAX_VIGNETTE_S
-                while not durees["valeur"] and time.monotonic() < limite:
-                    time.sleep(PAS_ATTENTE_DUREE_S)
-                sonde.command("stop")
-                sonde["aid"] = "no"
             sur_morceau(chemin, morceaux.lire_etiquettes(metadonnees["valeur"]))
             sur_fin(chemin, vignette, durees["valeur"], constater(chemin, True, vignette))
             continue
@@ -111,8 +144,7 @@ def sonder(
         for depart in ("10%", "0"):
             sonde["start"] = depart
             try:
-                sonde.play(chemin)
-                sonde.wait_for_playback(timeout=DELAI_MAX_VIGNETTE_S)
+                ouvrir_et_attendre(sonde, chemin)
             except Exception:  # noqa: BLE001  (fichier abîmé, disque absent, délai dépassé : le média reste sans vignette)
                 sonde.command("stop")
             vignette = garder_image(chemin)
