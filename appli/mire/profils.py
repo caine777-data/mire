@@ -155,15 +155,36 @@ def basculer(base: sqlite3.Connection, identifiant: int, seance_en_cours: dict) 
 
 
 def suivre_deplacement(base: sqlite3.Connection, ancien_chemin: str, nouveau_chemin: str) -> None:
-    """Un fichier a changé de place : les reprises et la file des profils au repos le suivent. Ne valide pas : l'appelant le fait."""
+    """Un fichier a changé de place : les reprises des profils au repos le suivent. Ne valide pas : l'appelant le fait.
+
+    Leurs files se traduisent à part, une fois pour tous les fichiers du parcours (voir suivre_files).
+    """
+    # Un fichier copié ailleurs avant d'être effacé a pu être lu là-bas par un profil au repos : pour ce profil, la lecture
+    # la plus récente l'emporte, et ce qui venait de l'ancien fichier s'efface.
+    for ligne in base.execute(
+            "SELECT copie.profil FROM suivis AS copie LEFT JOIN suivis AS avant ON avant.profil = copie.profil AND avant.chemin = ? "
+            "WHERE copie.profil IN (SELECT id FROM profils WHERE actif = 0) AND copie.chemin = ? AND copie.lu_le > COALESCE(avant.lu_le, 0)",
+            (ancien_chemin, nouveau_chemin)).fetchall():
+        for table in ("suivis", "dates_vu"):
+            base.execute(f"DELETE FROM {table} WHERE profil = ? AND chemin = ?", (ligne["profil"], ancien_chemin))
     # Le profil est nommé pour que la clé (profil, chemin) serve (voir vus.TOUS_LES_PROFILS).
     base.execute("UPDATE OR REPLACE suivis SET chemin = ? WHERE profil IN (SELECT id FROM profils) AND chemin = ?", (nouveau_chemin, ancien_chemin))
     vus.suivre_deplacement(base, ancien_chemin, nouveau_chemin)
+
+
+def suivre_files(base: sqlite3.Connection, deplaces: dict[str, str]) -> None:
+    """Les files des profils au repos suivent les fichiers déplacés : { ancien chemin: nouveau }. Ne valide pas.
+
+    Tous les fichiers d'un parcours en un appel : la file est un texte JSON, la relire et la réécrire pour chacun figeait
+    l'interface 5 s à 3 000 fichiers.
+    """
+    if not deplaces:
+        return
     for profil in base.execute("SELECT id, seance FROM profils WHERE seance != '{}'").fetchall():
         seance = json.loads(profil["seance"])
         file = seance.get("a_suivre", [])
-        if ancien_chemin in file:
-            seance["a_suivre"] = [nouveau_chemin if chemin == ancien_chemin else chemin for chemin in file]
+        if any(chemin in deplaces for chemin in file):
+            seance["a_suivre"] = [deplaces.get(chemin, chemin) for chemin in file]
             base.execute("UPDATE profils SET seance = ? WHERE id = ?", (json.dumps(seance, ensure_ascii=False), profil["id"]))
 
 

@@ -23,7 +23,9 @@ CREATE TABLE IF NOT EXISTS seances (
     genre TEXT NOT NULL DEFAULT '', debut REAL NOT NULL, secondes INTEGER NOT NULL DEFAULT 0,
     termine INTEGER NOT NULL DEFAULT 0, profil TEXT NOT NULL DEFAULT '', origine TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS seances_debut ON seances (debut);
+CREATE INDEX IF NOT EXISTS seances_par_chemin ON seances (chemin);
 """
+# « seances_par_chemin » : un dossier renommé fait suivre ses séances fichier par fichier (suivi_fichiers.deplacer_references).
 # Colonnes arrivées après la table, posées par schema.ajouter_colonnes_manquantes. « serie » : le nom de la série d'un
 # épisode, sans lequel « Saison 1 · Épisode 2 » ne dit plus rien une fois le fichier parti ; vide pour tout autre titre.
 COLONNES_AJOUTEES = {"serie": "TEXT NOT NULL DEFAULT ''"}
@@ -75,6 +77,7 @@ class Seances(QObject):
         self._raz()
         self._compte = QTimer(self, interval=PERIODE_COMPTE_MS)
         self._compte.timeout.connect(self._compter)
+        bibliotheque.restauree.connect(self._repartir)
 
     def _raz(self) -> None:
         self._chemin = ""
@@ -122,6 +125,17 @@ class Seances(QObject):
         self._debut = time.time()
         self._origine_seance = self._origine
         self._accorder_le_compte()
+
+    @Slot()
+    def _repartir(self) -> None:
+        """Une sauvegarde vient de remplacer la base : la lecture qui continue s'y notera sur une nouvelle ligne.
+
+        Le numéro de la séance en cours valait dans l'ancienne base. Dans celle-ci il désigne une autre séance, que la
+        prochaine écriture aurait effacée. Rien n'est écrit ici : le temps d'avant est resté dans l'ancienne base.
+        """
+        chemin, origine = self._chemin, self._origine_seance
+        self._raz()
+        self._chemin, self._origine_seance, self._debut = chemin, origine, time.time()
 
     def _compter(self) -> None:
         """Une seconde de plus si un titre joue vraiment : ni pause, ni lecteur vide."""

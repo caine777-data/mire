@@ -6,11 +6,13 @@ rangé comme nouveau), l'oubli après trente jours, et ce que la synchronisation
 puis les réglages par titre et la file de la dernière séance, qui sont dans reglages.json et non dans la base.
 Les relevés de dossier sont fabriqués : aucun fichier n'est ouvert, et l'on voit la base telle que suivre_fichiers
 la laisse, avant que la fin du parcours ne recalcule bonus et versions.
+Les étiquettes lues dans un vrai morceau renommé sont essayées dans test_deplacement_appli.py.
 Lancement : python test_deplacement.py   (code de sortie 1 si un contrôle échoue)
 """
 
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import time
@@ -22,7 +24,7 @@ os.environ["PATH"] = str(ICI.parent / "banc_qml" / "libmpv") + os.pathsep + os.e
 
 from PySide6.QtCore import QCoreApplication  # noqa: E402
 
-from mire import etiquettes, profils, seances, synchro  # noqa: E402
+from mire import etiquettes, fiches_base, morceaux, profils, seances, synchro  # noqa: E402
 from mire.bibliotheque import OUBLI_APRES_S, Bibliotheque  # noqa: E402
 from mire.constantes import FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
@@ -320,10 +322,199 @@ def essai_source_remise() -> None:
     autre.fermer()
 
 
+MUSIQUE = "M:\\Musique"
+
+
+def ranger_morceau(base, chemin: str, taille: int, titre: str, sous_titre: str, artiste: str = "", album: str = "", annee: int = 0) -> None:
+    ranger(base, chemin, taille)
+    base.execute("UPDATE medias SET rayon = 'Musique', genre = 'audio', titre = ?, sous_titre = ?, artiste = ?, album = ?, annee = ? WHERE chemin = ?",
+                 (titre, sous_titre, artiste, album, annee, chemin))
+
+
+def fiche_de_morceau(chemin: str, taille: int) -> dict:
+    """Ce que le parcours tire du seul nom d'un morceau (voir bibliotheque.decrire)."""
+    return fiche(chemin, taille) | {"rayon": "Musique", "genre": "audio", "annee": 0, "sous_titre": Path(chemin).parent.name}
+
+
+def essai_morceaux() -> None:
+    """Un dossier de musique renommé : ce qui vient des étiquettes reste, ce qui venait du nom suit le nouveau nom."""
+    biblio = poste("morceaux")
+    base = biblio.base
+    vieux, neuf = MUSIQUE + "\\Vieux", MUSIQUE + "\\Neuf"
+    ranger_morceau(base, vieux + "\\piste 04.mp3", 2004, "Golden Years", "Bowie · Station to Station", "Bowie", "Station to Station", 1976)
+    ranger_morceau(base, vieux + "\\maquette.mp3", 2005, "maquette", "Vieux")
+    ranger_morceau(base, vieux + "\\concert.mp3", 2006, "concert", "Bowie", "Bowie", "", 1978)      # un artiste, pas de titre
+    base.commit()
+    nouveaux = {neuf + "\\piste 04.mp3": 2004, neuf + "\\maquette finale.mp3": 2005, neuf + "\\concert de Berlin.mp3": 2006}
+    suivre_fichiers(biblio, MUSIQUE, [fiche_de_morceau(c, t) for c, t in nouveaux.items()], {c: (t, DATE_FICHIER) for c, t in nouveaux.items()}, True)
+
+    def montre(nom: str) -> tuple:
+        ligne = ligne_de(base, f"{neuf}\\{nom}")
+        return ligne["titre"], ligne["sous_titre"], ligne["annee"]
+    controler("morceau étiqueté : titre, artiste, album et année restent", montre("piste 04.mp3") == ("Golden Years", "Bowie · Station to Station", 1976))
+    controler("morceau sans étiquettes : le nouveau nom gagne", montre("maquette finale.mp3") == ("maquette finale", "Neuf", 0))
+    controler("morceau sans titre étiqueté : titre du nouveau nom, artiste et année gardés", montre("concert de Berlin.mp3") == ("concert de Berlin", "Bowie", 1978))
+    attendus = {biblio._file_sondes.get_nowait() for _ in range(biblio._file_sondes.qsize())} | {
+        ligne["chemin"] for ligne in base.execute("SELECT chemin FROM medias WHERE genre = 'audio' AND sonde = 0")}
+    controler("les trois repassent à la sonde", attendus >= set(nouveaux))
+    # Le NAS s'endort avant que la sonde ne les relise : elle ne rapporte rien.
+    biblio._noter_morceau(neuf + "\\piste 04.mp3", morceaux.lire_etiquettes({}))
+    ligne = ligne_de(base, neuf + "\\piste 04.mp3")
+    controler("fichier hors d'atteinte : artiste, album et année ne s'effacent pas",
+              (ligne["artiste"], ligne["album"], ligne["annee"], ligne["sous_titre"]) == ("Bowie", "Station to Station", 1976, "Bowie · Station to Station"))
+    biblio.fermer()
+
+
+def essai_annee_de_serie() -> None:
+    """L'année d'une série vient de sa fiche : elle reste si l'épisode reste dans la série, sinon elle part."""
+    ancien, serie = FILMS + "\\Dallas\\Saison 1\\Dallas S01E01.mkv", {"rayon": "Séries", "titre": "S01E01", "annee": 0, "saison": 1, "episode": 1}
+    for nom, etat, attendue in (("Dallas", FICHE_TROUVEE, 1978), ("Dallas", FICHE_INTROUVABLE, 0), ("Dynastie", FICHE_TROUVEE, 0)):
+        biblio = poste("annee")
+        ranger(biblio.base, ancien, 3001)
+        biblio.base.execute("UPDATE medias SET rayon = 'Séries', serie = 'Dallas', titre = 'S01E01', annee = 1978, fiche_etat = ? WHERE chemin = ?", (etat, ancien))
+        nouveau = f"{FILMS}\\{nom}\\S1\\{nom} S01E01.mkv"
+        suivre_fichiers(biblio, FILMS, [fiche(nouveau, 3001) | serie | {"serie": nom}], releve() | {nouveau: (3001, DATE_FICHIER)}, True)
+        controler(f"épisode renommé vers « {nom} », fiche à l'état {etat} : année {attendue}", ligne_de(biblio.base, nouveau)["annee"] == attendue)
+        biblio.fermer()
+
+
+def essai_files_des_profils() -> None:
+    """Mille fichiers renommés : la file d'un profil au repos est réécrite une fois, et validée avec les lignes déplacées."""
+    biblio = poste("files")
+    base = biblio.base
+    lots = [f"{FILMS}\\Lot {n}.mkv" for n in range(1000)]
+    for rang, chemin in enumerate(lots):
+        ranger(base, chemin, 5000 + rang)
+    base.execute("UPDATE profils SET seance = ? WHERE nom = 'Léa'", (json.dumps({"a_suivre": [TEMOIN, *lots], "soiree": True}),))
+    base.commit()
+    nouveaux = [chemin.replace("Lot", "Serie") for chemin in lots]
+    ecritures: list[str] = []
+    base.set_trace_callback(lambda ordre: ecritures.append(ordre) if ordre.startswith("UPDATE profils SET seance") else None)
+    fiches = [fiche(chemin, 5000 + rang) for rang, chemin in enumerate(nouveaux)]
+    suivre_fichiers(biblio, FILMS, fiches, releve() | {f["chemin"]: (f["taille"], DATE_FICHIER) for f in fiches}, True)
+    base.set_trace_callback(None)
+    controler("profil au repos : sa file suit mille fichiers, dans l'ordre",
+              json.loads(base.execute("SELECT seance FROM profils WHERE nom = 'Léa'").fetchone()[0]) == {"a_suivre": [TEMOIN, *nouveaux], "soiree": True})
+    controler(f"... en une seule écriture ({len(ecritures)})", len(ecritures) == 1)
+    biblio.fermer()
+
+    # Ranger une fiche choisie à la main peut valider la base en plein parcours : la file doit y être déjà.
+    biblio = poste("coupure")
+    base = biblio.base
+    lots = [f"{FILMS}\\Lot {n}.mkv" for n in range(60)]
+    for rang, chemin in enumerate(lots):
+        ranger(base, chemin, 5000 + rang)
+        ranger(base, chemin.replace(FILMS, AILLEURS), 5000 + rang)
+        base.execute("UPDATE medias SET fiche_etat = ? WHERE chemin = ?", (FICHE_REFUSEE, chemin))
+    ranger(base, FILMS + "\\Reste.mkv", 1)
+    base.executemany("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, sonde) VALUES (?, 'x', '', 'Films', 'video', 1, 3)",
+                     [(f"{FILMS}\\Autre {n}.mkv",) for n in range(200)])        # sous la moitié de la source : pas de retrait massif
+    base.execute("UPDATE profils SET seance = ? WHERE nom = 'Léa'", (json.dumps({"a_suivre": lots}),))
+    base.commit()
+    vus_en_place = releve() | {f"{FILMS}\\Autre {n}.mkv": (0, 0.0) for n in range(200)}
+    fichier = biblio._dossier_donnees / "mire.sqlite"
+    melanges: list[bool] = []
+
+    def valider_et_regarder() -> None:
+        valider()
+        autre = sqlite3.connect(fichier)        # ne voit que ce qui est validé, comme Mire après une coupure
+        en_base = {ligne[0] for ligne in autre.execute("SELECT chemin FROM medias")}
+        file = json.loads(autre.execute("SELECT seance FROM profils WHERE nom = 'Léa'").fetchone()[0])["a_suivre"]
+        melanges.append(not set(file) <= en_base)
+        autre.close()
+    valider, biblio._valider = biblio._valider, valider_et_regarder
+    suivre_fichiers(biblio, FILMS, [], vus_en_place, True)
+    controler("validation en plein parcours : lignes et files ensemble, jamais l'une sans l'autre", melanges != [] and not any(melanges))
+    biblio._valider = valider
+    biblio.fermer()
+
+
+def essai_copie_puis_effacement() -> None:
+    """Un film copié ailleurs, réuni à l'original comme version, puis l'original effacé : l'historique suit la copie."""
+    def copier(vu: int, *, reunir: bool = True) -> Bibliotheque:
+        biblio = poste("copie")
+        biblio.base.execute("DELETE FROM medias WHERE chemin IN (?, ?)", (BONUS, VERSION))
+        poser_fiche(biblio.base, ANCIEN, FICHE_TROUVEE, 348, "Alien")
+        biblio.base.execute("UPDATE medias SET vu = ? WHERE chemin = ?", (vu, ANCIEN))
+        ranger(biblio.base, DEPLACE, TAILLES[ANCIEN])
+        if reunir:
+            fiches_base.noter_fiche(biblio, DEPLACE, {"etat": FICHE_TROUVEE, "identifiant": 348, "titre": "Alien"})
+        biblio.base.commit()
+        return biblio
+
+    def effacer(biblio: Bibliotheque) -> bool:
+        """Efface l'original ; vrai si l'historique a suivi."""
+        suivre_fichiers(biblio, FILMS, [], {TEMOIN: (TAILLES[TEMOIN], DATE_FICHIER)}, True)
+        return biblio.base.execute("SELECT 1 FROM medias WHERE chemin = ?", (ANCIEN,)).fetchone() is None
+    biblio = copier(1)
+    controler("copie : réunie à un film vu, elle est vue sans avoir été lue", (ligne_de(biblio.base, DEPLACE)["vu"], ligne_de(biblio.base, DEPLACE)["lu_le"]) == (1, 0))
+    controler("copie vue par son original seulement : l'historique suit", effacer(biblio) and ligne_de(biblio.base, DEPLACE)["lu_le"] == LU_LE)
+    controler("... étiquettes et playlist aussi", len(etiquettes_de(biblio.base, DEPLACE)) == 2
+              and biblio.base.execute("SELECT chemin FROM elements").fetchone()[0] == DEPLACE)
+    biblio.fermer()
+
+    biblio = copier(1)
+    biblio.base.execute("UPDATE medias SET position = 900, lu_le = ? WHERE chemin = ?", (MAINTENANT, DEPLACE))
+    controler("copie vraiment lue : sa lecture reste", not effacer(biblio) and ligne_de(biblio.base, DEPLACE)["position"] == 900)
+    biblio.fermer()
+
+    biblio = copier(0, reunir=False)
+    biblio.base.execute("UPDATE medias SET vu = 1 WHERE chemin = ?", (DEPLACE,))
+    controler("titre marqué vu à la main, sans lien avec l'ancien : rien n'y est reporté", not effacer(biblio))
+    biblio.fermer()
+
+    # Léa, au repos, a lu la copie depuis : sa reprise y est plus récente que celle de l'original.
+    biblio = copier(0)
+    lea = biblio.base.execute("SELECT id FROM profils WHERE nom = 'Léa'").fetchone()[0]
+    biblio.base.execute("INSERT INTO suivis VALUES (?, ?, 1200, 0, ?)", (lea, DEPLACE, MAINTENANT))
+    biblio.base.execute("INSERT INTO dates_vu VALUES (?, ?, ?)", (lea, DEPLACE, MAINTENANT))
+    effacer(biblio)
+    controler("profil au repos qui a lu la copie : sa reprise reste, une seule ligne",
+              [tuple(s) for s in biblio.base.execute("SELECT chemin, position FROM suivis WHERE profil = ?", (lea,))] == [(DEPLACE, 1200)])
+    controler("... avec sa date de « vu »", [tuple(d) for d in biblio.base.execute("SELECT chemin, date FROM dates_vu WHERE profil = ?", (lea,))] == [(DEPLACE, MAINTENANT)])
+    biblio.fermer()
+
+
+def essai_copies_disparues() -> None:
+    """Deux copies identiques partent ensemble : l'historique ne va pas de l'une à l'autre, il attend leur retour."""
+    biblio = poste("copies")
+    copie = FILMS + "\\Double\\Alien (1979).mkv"
+    ranger(biblio.base, copie, TAILLES[ANCIEN])
+    biblio.base.commit()
+    annonces: list[dict] = []
+    biblio.fichiersDeplaces.connect(annonces.append)
+    biblio._ranger_fichiers(FILMS, "Films", [], True, {"vus": releve(ANCIEN), "complet": True})
+    controler("copies disparues : rien n'est annoncé comme déplacé", annonces == [])
+    biblio._ranger_fichiers(FILMS, "Films", [], True, {"vus": releve() | {copie: (TAILLES[ANCIEN], DATE_FICHIER)}, "complet": True})
+    lectures = {ligne["chemin"]: ligne["lu_le"] for ligne in biblio.base.execute("SELECT chemin, lu_le FROM medias")}
+    controler("copies revenues : chacune a gardé son état",
+              (lectures.get(ANCIEN), lectures.get(copie)) == (LU_LE, 0) and len(etiquettes_de(biblio.base, ANCIEN)) == 2)
+    # L'une des deux seulement est effacée : l'autre reçoit l'historique, comme avant.
+    biblio._ranger_fichiers(FILMS, "Films", [], True, {"vus": releve(ANCIEN) | {copie: (TAILLES[ANCIEN], DATE_FICHIER)}, "complet": True})
+    controler("une seule copie effacée : l'historique passe à celle qui reste", annonces == [{ANCIEN: copie}] and ligne_de(biblio.base, copie)["lu_le"] == LU_LE)
+    biblio.fermer()
+
+
+def essai_index() -> None:
+    """Les deux recherches faites pour chaque fichier déplacé ou disparu ne relisent pas toute une table."""
+    biblio = poste("index")
+    ordres: list[str] = []
+    biblio.base.set_trace_callback(ordres.append)
+    ranger(biblio.base, DEPLACE, TAILLES[ANCIEN])
+    suivre_fichiers(biblio, FILMS, [], releve(ANCIEN), True)
+    biblio.base.set_trace_callback(None)
+    for nom, debut in (("fichier de même empreinte", ("SELECT chemin", "CAST(date_fichier")), ("séances d'un fichier", ("UPDATE seances", "SET chemin"))):
+        ordre = next(o for o in ordres if all(morceau in o for morceau in debut))
+        plan = " ; ".join(ligne["detail"] for ligne in biblio.base.execute("EXPLAIN QUERY PLAN " + ordre))
+        controler(f"index pris : {nom} ({plan})", "SEARCH" in plan and "SCAN" not in plan)
+    biblio.fermer()
+
+
 def main() -> int:
     appli = QCoreApplication(sys.argv)  # noqa: F841  (la bibliothèque a des minuteries)
     for essai in (essai_renomme, essai_reporte, essai_etiquettes_en_conflit, essai_synchro, essai_oubli,
-                  essai_choix_reportes, essai_reglages, essai_source_remise):
+                  essai_choix_reportes, essai_reglages, essai_source_remise, essai_morceaux, essai_annee_de_serie,
+                  essai_files_des_profils, essai_copie_puis_effacement, essai_copies_disparues, essai_index):
         try:
             essai()
         except AttributeError as manque:        # une fonction pas encore écrite est un échec, pas un arrêt des essais suivants

@@ -100,6 +100,43 @@ def essais_de_la_serie(dossier: Path) -> None:
     biblio.fermer()
 
 
+def essai_restauration(dossier: Path) -> None:
+    """Une sauvegarde restaurée pendant une lecture : ses séances restent intactes, la suite de la lecture a sa ligne."""
+    ailleurs = Bibliotheque(dossier / "sauvegardee")
+    for numero in range(5):
+        ailleurs.base.execute("INSERT INTO seances (chemin, titre, debut, secondes, termine) VALUES (?, 'Ancienne', 1, 5000, 1)", (f"D:\\{numero}.mkv",))
+    ailleurs.base.commit()
+    copie = dossier / "copie"
+    copie.mkdir()
+    cible = sqlite3.connect(copie / "mire.sqlite")
+    ailleurs.base.backup(cible)
+    cible.close()
+    ailleurs.fermer()
+
+    biblio, lecteur = Bibliotheque(dossier / "en_cours"), FauxLecteur()
+    journal = Seances(biblio)
+    journal.suivre(lecteur)
+    journal.situer("Chaîne 2")
+    lecteur.ouvrir(FILM, DUREE_FILM_S)
+    for _ in range(60):
+        journal._compter()
+    message = biblio.restaurer(QUrl.fromLocalFile(str(copie)))
+
+    def anciennes() -> list:
+        return [tuple(ligne) for ligne in biblio.base.execute("SELECT id, secondes FROM seances WHERE titre = 'Ancienne' ORDER BY id")]
+    intactes = [(numero, 5000) for numero in range(1, 6)]
+    controler("restauration pendant une lecture : rien n'est écrit sur le moment",
+              message == "Sauvegarde restaurée." and biblio.base.execute("SELECT COUNT(*) FROM seances").fetchone()[0] == 5)
+    for _ in range(SEUIL_SEANCE_S):
+        journal._compter()
+    journal.clore()
+    controler("... les séances restaurées restent intactes", anciennes() == intactes)
+    controler("... la lecture qui continue ouvre sa ligne, avec sa chaîne et son temps d'après la restauration",
+              [tuple(ligne) for ligne in biblio.base.execute("SELECT chemin, secondes, origine FROM seances WHERE titre != 'Ancienne'")]
+              == [(FILM, SEUIL_SEANCE_S, "Chaîne 2")])
+    biblio.fermer()
+
+
 def main() -> int:
     application = QCoreApplication.instance() or QCoreApplication(sys.argv)
     dossier = Path(tempfile.mkdtemp(prefix="mire_seances_"))
@@ -200,6 +237,7 @@ def main() -> int:
         controler("au lancement de Mire, rien ne joue : le minuteur dort", not neuf._compte.isActive())
         del application
         essais_de_la_serie(dossier / "ancienne_base")
+        essai_restauration(dossier)
     finally:
         shutil.rmtree(dossier, ignore_errors=True)
     print("Tout passe." if not echecs else f"{len(echecs)} contrôle(s) en échec.")

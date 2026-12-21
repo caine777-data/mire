@@ -57,6 +57,10 @@ INDEX = (
     # Tailles partagées, pour repérer les fichiers en double (Bibliotheque.fichiersAVerifier) sans relire la table.
     # Partiel : SQLite ne le prend que pour cette condition, il ne détourne aucune autre requête.
     "CREATE INDEX IF NOT EXISTS medias_par_taille ON medias (taille, duree) WHERE taille > 0 AND duree > 0",
+    # Le même fichier sous un autre chemin (suivi_fichiers.reporter_historique), cherché pour chaque fichier disparu : sans
+    # lui, chaque recherche relisait la table (12 ms à 90 000 titres, 12 s pour mille fichiers effacés). Le précédent ne
+    # sert pas ici, il demande une durée connue. Partiel : la requête doit porter « taille > 0 » écrit en clair.
+    "CREATE INDEX IF NOT EXISTS medias_par_empreinte ON medias (taille) WHERE taille > 0",
     # Titres sans fiche (Bibliotheque.titresSansFiche, relu à chaque rafale de fiches) : peu nombreux, lus sans relire
     # la table. SQLite le prend même quand l'état arrive en paramètre (valeur liée lue à la préparation, vu avec SQLite 3.50).
     f"CREATE INDEX IF NOT EXISTS medias_sans_fiche ON medias (rayon) WHERE fiche_etat = {FICHE_INTROUVABLE}",

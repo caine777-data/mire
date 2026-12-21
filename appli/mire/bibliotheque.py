@@ -28,7 +28,7 @@ from mire import albums, bonus, categories, constats, ecoute_fond, etiquettes, g
 from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
-from mire.noms import analyser, series_a_reunir
+from mire.noms import analyser, series_a_reunir, titre_depuis_fichier
 from mire import accueil, famille, fiches_base, musique, playlists, recherche, sauvegarde_base, schema, suivi_fichiers, tri, versions
 from mire.cadence import Cadence
 from mire.constantes import (
@@ -92,11 +92,6 @@ EXTRAIT_MIN_S = 1             # en dessous, c'est un double appui sur le bouton,
 # Les titres dont le fichier est là : c'est ce que montrent les rayons, la recherche, les chaînes et les playlists.
 # La recherche trouve aussi par étiquette : « mamie » ramène les vidéos qui portent ce mot.
 PAR_ETIQUETTE = " OR chemin IN (SELECT chemin FROM etiquettes WHERE retiree = 0 AND nom LIKE ?)"
-
-
-def titre_depuis_fichier(chemin: Path) -> str:
-    """Nom lisible pour une vidéo personnelle ou un morceau : le nom du fichier, sans y chercher un film."""
-    return " ".join(chemin.stem.replace(".", " ").replace("_", " ").split())
 
 
 def affiche_locale(fichier: Path, est_un_episode: bool) -> str:
@@ -670,6 +665,10 @@ class Bibliotheque(QObject):
     @Slot(str, dict)
     def _noter_morceau(self, chemin: str, lues: dict) -> None:
         """Range ce que le morceau dit de lui-même. Un champ absent du fichier ne remplace rien : le nom du fichier reste."""
+        if not any(lues.values()):
+            # Morceau sans étiquettes, ou fichier hors d'atteinte à cet instant. Un morceau renommé repasse à la sonde alors
+            # que Mire connaît déjà son artiste et son album : un NAS endormi ne doit pas les effacer.
+            return
         # L'écriture est validée avec celle de la sonde, qui suit aussitôt.
         self._base.execute(
             "UPDATE medias SET titre = CASE WHEN :titre != '' THEN :titre ELSE titre END, sous_titre = :sous_titre, artiste = :artiste, "

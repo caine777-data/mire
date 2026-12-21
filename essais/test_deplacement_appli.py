@@ -5,6 +5,7 @@ test_deplacement.py contrôle le mécanisme ; celui-ci prouve que les deux progr
 son processus, sur une bibliothèque fabriquée dont un fichier vient d'être renommé, et l'on attend que reglages.json
 suive. Contrôle d'abord, dans ce processus et avec un vrai parcours en tâche de fond, que l'annonce part une fois la
 base validée et que les réglages l'écoutent dans leur propre fil.
+Un vrai morceau étiqueté enfin, dans un dossier renommé : son titre reste affiché pendant que la sonde le relit.
 Des vidéos perso : elles n'ont pas de fiche en ligne, aucun titre ne part sur le réseau.
 Lancement : python test_deplacement_appli.py   (code de sortie 1 si un contrôle échoue)
 """
@@ -12,6 +13,7 @@ Lancement : python test_deplacement_appli.py   (code de sortie 1 si un contrôle
 import json
 import os
 import sqlite3
+import struct
 import subprocess
 import sys
 import tempfile
@@ -26,7 +28,7 @@ os.environ["PATH"] = str(ICI.parent / "banc_qml" / "libmpv") + os.pathsep + os.e
 from PySide6.QtCore import QCoreApplication, QThread, QUrl, Slot  # noqa: E402
 
 from mire.bibliotheque import REPOS_FICHIER_S, Bibliotheque  # noqa: E402
-from mire.constantes import RAYON_PERSO  # noqa: E402
+from mire.constantes import RAYON_MUSIQUE, RAYON_PERSO  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
 
 ATTENTE_MAX_S = 60
@@ -147,11 +149,54 @@ def essai_programme(appli: QCoreApplication, racine: Path, programme: str, *argu
               sortie.read_text(encoding="utf-8", errors="replace")[-DERNIERES_LIGNES:])
 
 
+def morceau_etiquete(**champs: str) -> bytes:
+    """Un court mp3 muet précédé de ses étiquettes (ID3v2.3) ; sans champ, un mp3 sans étiquettes."""
+    cadres = b""
+    for nom, texte in champs.items():
+        contenu = b"\x03" + texte.encode()             # 3 : texte en UTF-8
+        cadres += nom.encode() + struct.pack(">I", len(contenu)) + b"\0\0" + contenu
+    # La taille de l'en-tête s'écrit sur quatre fois sept bits.
+    entete = b"ID3\x03\0\0" + bytes((len(cadres) >> decalage) & 127 for decalage in (21, 14, 7, 0)) + cadres if champs else b""
+    trame_muette = bytes([0xFF, 0xFB, 0x90, 0xC0]) + b"\0" * 413
+    return entete + trame_muette * 200
+
+
+def essai_vrai_morceau(appli: QCoreApplication, racine: Path) -> None:
+    dossier = racine / "Musique" / "Vieux"
+    dossier.mkdir(parents=True)
+    # Le titre de « Heroes » est aussi son nom de fichier : seule la relecture sait qu'il vient des étiquettes.
+    (dossier / "piste04.mp3").write_bytes(morceau_etiquete(TIT2="Golden Years", TPE1="Bowie", TALB="Station to Station", TYER="1976"))
+    (dossier / "Heroes.mp3").write_bytes(morceau_etiquete(TIT2="Heroes", TPE1="Bowie") + b"\0")
+    (dossier / "maquette.mp3").write_bytes(morceau_etiquete() + b"\0\0")
+    biblio = Bibliotheque(racine / "donnees")
+    ouvertes.append(biblio)
+    biblio.ajouterDossier(QUrl.fromLocalFile(str(racine / "Musique")), RAYON_MUSIQUE)
+    attendre(appli, lambda: au_repos(biblio))
+
+    def montres() -> dict[str, tuple]:
+        return {Path(m["chemin"]).name: (m["titre"], m["sous_titre"], m["annee"]) for m in biblio.base.execute("SELECT * FROM presents")}
+    controler("morceaux : étiquettes lues à l'arrivée", montres().get("piste04.mp3") == ("Golden Years", "Bowie · Station to Station", 1976), str(montres()))
+    neuf = dossier.with_name("Neuf")
+    dossier.rename(neuf)
+    (neuf / "maquette.mp3").rename(neuf / "maquette finale.mp3")
+    (neuf / "Heroes.mp3").rename(neuf / "09.mp3")
+    sur_le_moment: list[dict] = []
+    biblio.fichiersDeplaces.connect(lambda _: sur_le_moment.append(montres()))      # avant tout résultat de la sonde
+    biblio.relireDossiers()
+    attendre(appli, lambda: sur_le_moment and au_repos(biblio))
+    controler("dossier renommé : le titre étiqueté ne disparaît pas un instant",
+              bool(sur_le_moment) and sur_le_moment[0].get("piste04.mp3") == ("Golden Years", "Bowie · Station to Station", 1976), str(sur_le_moment))
+    attendus = {"piste04.mp3": ("Golden Years", "Bowie · Station to Station", 1976), "09.mp3": ("Heroes", "Bowie", 0), "maquette finale.mp3": ("maquette finale", "Neuf", 0)}
+    controler("... une fois relus : chacun ses étiquettes, sinon son nouveau nom", montres() == attendus, str(montres()))
+    biblio.fermer()
+
+
 def main() -> int:
     appli = QCoreApplication(sys.argv)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as dossier:
         racine = Path(dossier)
         essai_ordre_et_fil(appli, racine / "ordre")
+        essai_vrai_morceau(appli, racine / "morceau")
         essai_programme(appli, racine / "lancer", "lancer.py")
         essai_programme(appli, racine / "serveur", "serveur.py", "--donnees", str(racine / "serveur" / "donnees"),
                         "--dossier", f"{RAYON_PERSO}={racine / 'serveur' / 'Films'}", "--hote", "127.0.0.1")

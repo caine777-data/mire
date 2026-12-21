@@ -14,6 +14,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
+from pathlib import Path
 
 from mire.albums import dossier_de
 
@@ -65,6 +66,11 @@ _DOSSIER_SAISON = re.compile(r"^(?:saison|season|s)[ ._-]*(\d{1,2})$", re.I)
 # « Code Quantum Saison 02 » : un dossier de saison qui répète le nom de la série. Le « s » seul n'est pas
 # accepté ici : derrière un nom, il finirait de vrais titres (« Apollo S13 »).
 _SAISON_EN_FIN = re.compile(r"[ ._-]+(?:saison|season)[ ._-]*(\d{1,2})$", re.I)
+
+
+def titre_depuis_fichier(chemin: Path) -> str:
+    """Nom lisible pour une vidéo personnelle ou un morceau : le nom du fichier, sans y chercher un film."""
+    return " ".join(chemin.stem.replace(".", " ").replace("_", " ").split())
 
 
 def sans_saison(nom: str) -> str:

@@ -15,6 +15,7 @@ from mire import etiquettes, fiches_base, profils
 from mire.constantes import (
     A_FICHES_DE_FILM, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE, PREFIXE_SERIE,
     RAYON_SERIES, SOUS_DOSSIER)
+from mire.noms import titre_depuis_fichier
 
 if TYPE_CHECKING:
     from mire.bibliotheque import Bibliotheque
@@ -92,7 +93,8 @@ def suivre_fichiers(biblio: "Bibliotheque", dossier: str, fiches: list[dict], vu
     # 2. Déplacés et renommés. « Sans fichier » : les titres déjà masqués, de toute source (un fichier peut
     # changer de dossier), et ceux que ce relevé, s'il est complet, n'a pas revus.
     sans_fichier = [(ligne["chemin"], empreinte(ligne["taille"], ligne["date_fichier"])) for ligne in biblio._base.execute(
-        "SELECT chemin, taille, date_fichier FROM medias WHERE absent_depuis > 0 AND taille > 0")]
+        # La taille se trie ici : « taille > 0 » dans la requête ferait prendre medias_par_empreinte, donc lire toute la table par lui.
+        "SELECT chemin, taille, date_fichier FROM medias WHERE absent_depuis > 0") if ligne["taille"] > 0]
     if complet:
         sans_fichier += [(chemin, empreinte(ligne["taille"], ligne["date_fichier"])) for chemin, ligne in lignes.items()
                          if chemin not in vus and not ligne["absent_depuis"] and ligne["taille"] > 0]
@@ -118,19 +120,24 @@ def suivre_fichiers(biblio: "Bibliotheque", dossier: str, fiches: list[dict], vu
             restantes.append(fiche)
 
     if not complet:
+        profils.suivre_files(biblio._base, biblio._deplaces)
         return change, restantes
 
     # 3. Disparus : masqués, sauf disparition massive non confirmée.
     disparus = [chemin for chemin, ligne in lignes.items() if chemin not in vus and not ligne["absent_depuis"] and chemin not in suivis]
     presents = sum(1 for ligne in lignes.values() if not ligne["absent_depuis"])
+    reports: list[tuple[dict, str]] = []     # ancienne ligne et nouveau chemin de chaque historique reporté
     massif = len(disparus) >= RETRAIT_MASSIF_MIN and len(disparus) > PART_RETRAIT_MASSIF * presents
     if massif and dossier not in biblio._retraits_confirmes:
         biblio._introuvables[dossier] = len(disparus)
     else:
         biblio._introuvables.pop(dossier, None)
         biblio._retraits_confirmes.discard(dossier)
+        sans_leur_fichier = frozenset(disparus)
         for chemin in disparus:
-            if not reporter_historique(biblio, lignes[chemin]):
+            if report := reporter_historique(biblio, lignes[chemin], sans_leur_fichier):
+                reports.append(report)
+            else:
                 biblio._base.execute("UPDATE medias SET absent_depuis = ? WHERE chemin = ?", (maintenant, chemin))
         change = change or bool(disparus)
 
@@ -139,6 +146,12 @@ def suivre_fichiers(biblio: "Bibliotheque", dossier: str, fiches: list[dict], vu
                if ligne["absent_depuis"] and chemin not in vus and chemin not in suivis and ligne["absent_depuis"] < maintenant - OUBLI_APRES_S]
     for chemin in perimes:
         oublier_titre(biblio._base, chemin)
+
+    profils.suivre_files(biblio._base, biblio._deplaces)
+    # En dernier : ranger une fiche peut valider la base (Bibliotheque._valider_bientot). Une coupure juste après laisserait
+    # sinon des lignes déplacées et des files de profils encore à l'ancien chemin.
+    for ancienne, nouveau in reports:
+        reporter_fiche_manuelle(biblio, ancienne, nouveau)
     return change, restantes
 
 
@@ -178,16 +191,17 @@ def faire_suivre(biblio: "Bibliotheque", ancien: str, fiche: dict) -> None:
 
     Titre, série et saison sont relus sur le nouveau nom. Une fiche en ligne trouvée toute seule est
     redemandée si le nom a changé (un renommage corrige souvent un nom mal reconnu) ; une fiche choisie
-    ou refusée à la main reste.
+    ou refusée à la main reste. Ce que Mire tient d'ailleurs que du nom reste aussi (voir connu_sans_le_nom).
     """
-    valeurs = {"date_fichier": 0.0, "taille": 0, **fiche, "ancien": ancien, "affiche": int(bool(fiche["vignette"]))}
+    valeurs = {"date_fichier": 0.0, "taille": 0, **fiche, **connu_sans_le_nom(biblio._base, ancien, fiche), "ancien": ancien, "affiche": int(bool(fiche["vignette"]))}
     biblio._base.execute(
         "UPDATE medias SET chemin = :chemin, titre = :titre, sous_titre = :sous_titre, rayon = :rayon, genre = :genre, annee = :annee, "
         "serie = :serie, saison = :saison, episode = :episode, taille = :taille, date_fichier = :date_fichier, absent_depuis = 0, "
         f"fiche_etat = CASE WHEN fiche_etat IN ({FICHE_TROUVEE}, {FICHE_INTROUVABLE}) AND (titre != :titre OR serie != :serie) "
         f"THEN {FICHE_A_CHERCHER} ELSE fiche_etat END, "
         # L'image posée près de l'ancien fichier n'a pas forcément suivi : sans image près du nouveau, on en retire une de la vidéo.
-        "sonde = CASE WHEN :vignette = '' AND affiche = 1 THEN 0 ELSE sonde END, "
+        # Un morceau repasse à la sonde : elle seule sait si son titre venait de ses étiquettes ou de l'ancien nom.
+        "sonde = CASE WHEN genre = 'audio' OR (:vignette = '' AND affiche = 1) THEN 0 ELSE sonde END, "
         "vignette = CASE WHEN :vignette != '' THEN :vignette WHEN affiche = 1 THEN '' ELSE vignette END, "
         "affiche = :affiche WHERE chemin = :ancien", valeurs)
     deplacer_references(biblio._base, ancien, fiche["chemin"])
@@ -196,24 +210,51 @@ def faire_suivre(biblio: "Bibliotheque", ancien: str, fiche: dict) -> None:
         biblio._file_sondes.put(fiche["chemin"])
 
 
-def reporter_historique(biblio: "Bibliotheque", ligne: sqlite3.Row) -> bool:
+def connu_sans_le_nom(base: sqlite3.Connection, ancien: str, fiche: dict) -> dict:
+    """Ce que Mire a lu dans les étiquettes d'un morceau ou dans la fiche d'une série : un nouveau nom n'y change rien.
+
+    Rend les champs de « fiche » (tirée du nouveau nom) à remplacer par ceux que le titre a déjà.
+    """
+    avant = base.execute("SELECT genre, titre, sous_titre, annee, serie, fiche_etat FROM medias WHERE chemin = ?", (ancien,)).fetchone()
+    if avant["genre"] == fiche["genre"] == "audio":
+        nom = Path(ancien)
+        # Un titre égal au nom du fichier peut venir des deux : le nouveau nom gagne, et la sonde corrige s'il le faut.
+        tires_du_nom = {"titre": titre_depuis_fichier(nom), "sous_titre": nom.parent.name}
+        # L'année d'un morceau n'est jamais tirée de son nom.
+        return {"annee": avant["annee"]} | {champ: avant[champ] for champ, tire in tires_du_nom.items() if avant[champ] != tire}
+    # L'année de la fiche est répétée sur chaque épisode ; elle vaut tant qu'il reste dans la même série.
+    if avant["serie"] and avant["serie"] == fiche["serie"] and avant["annee"] and avant["fiche_etat"] in (FICHE_TROUVEE, FICHE_CHOISIE):
+        return {"annee": avant["annee"]}
+    return {}
+
+
+def reporter_historique(biblio: "Bibliotheque", ligne: sqlite3.Row, disparus: frozenset[str]) -> tuple[dict, str] | None:
     """Cas où le fichier déplacé a été rangé comme nouveau titre avant que l'ancien soit constaté manquant.
 
     Arrive quand il change de source : la source d'arrivée est parcourue la première. Si un seul titre
     présent, jamais lu, porte la même empreinte, il reçoit l'historique de l'ancien et tout ce qui le
-    désignait (voir deplacer_references) ; l'ancien est effacé. Rend True si le report a eu lieu.
+    désignait (voir deplacer_references) ; l'ancien est effacé. « Jamais lu » : un « vu » reçu de l'ancien, dont le
+    jumeau est une version, ne compte pas (voir versions.reunir_versions). « disparus » : les titres que ce parcours vient
+    de constater manquants, l'historique n'irait que d'un absent à l'autre. Rend l'ancienne ligne et le nouveau chemin si
+    le report a eu lieu : sa fiche reste à reporter (reporter_fiche_manuelle).
     """
     if ligne["taille"] <= 0:
-        return False
-    jumeaux = biblio._base.execute(
-        "SELECT chemin FROM medias WHERE taille = ? AND CAST(date_fichier AS INTEGER) = ? AND absent_depuis = 0 AND chemin != ? "
-        "AND lu_le = 0 AND position = 0 AND vu = 0", (ligne["taille"], int(ligne["date_fichier"]), ligne["chemin"])).fetchall()
+        return None
+    candidats = biblio._base.execute(
+        # « taille > 0 » ne filtre rien de plus : il fait prendre l'index partiel medias_par_empreinte.
+        "SELECT chemin, vu, version_de FROM medias WHERE taille > 0 AND taille = ? AND CAST(date_fichier AS INTEGER) = ? AND absent_depuis = 0 "
+        "AND chemin != ? AND lu_le = 0 AND position = 0", (ligne["taille"], int(ligne["date_fichier"]), ligne["chemin"])).fetchall()
+    if not candidats:
+        return None
+    ancienne = _ligne_entiere(biblio._base, ligne["chemin"])
+    film = ancienne["version_de"] or ancienne["chemin"]
+    jumeaux = [c["chemin"] for c in candidats
+               if c["chemin"] not in disparus and (not c["vu"] or (c["version_de"] or c["chemin"]) == film)]
     if len(jumeaux) != 1:
-        return False
-    nouveau = jumeaux[0]["chemin"]
-    ancienne, neuve = (_ligne_entiere(biblio._base, chemin) for chemin in (ligne["chemin"], nouveau))
+        return None
+    nouveau = jumeaux[0]
     biblio._base.execute(
-        "UPDATE medias SET position = :position, vu = :vu, lu_le = :lu_le, ajoute = :ajoute, lectures = lectures + :lectures, "
+        "UPDATE medias SET position = :position, vu = MAX(vu, :vu), lu_le = :lu_le, ajoute = :ajoute, lectures = lectures + :lectures, "
         "version_choisie = MAX(version_choisie, :version_choisie), version_a_part = MAX(version_a_part, :version_a_part), "
         # Valables tels quels : ils sont notés avec la taille du fichier, la même des deux côtés.
         "constats_ignores = CASE WHEN constats_ignores = '' THEN :constats_ignores ELSE constats_ignores END WHERE chemin = :nouveau",
@@ -221,22 +262,24 @@ def reporter_historique(biblio: "Bibliotheque", ligne: sqlite3.Row) -> bool:
     deplacer_references(biblio._base, ligne["chemin"], nouveau)
     biblio._base.execute("DELETE FROM medias WHERE chemin = ?", (ligne["chemin"],))
     biblio._deplaces[ligne["chemin"]] = nouveau
-    # Une fois l'ancienne ligne effacée : ranger une fiche réunit les versions du film, et elle en ferait une de trop.
-    reporter_fiche_manuelle(biblio, ancienne, neuve)
-    return True
+    return ancienne, nouveau
 
 
 def _ligne_entiere(base: sqlite3.Connection, chemin: str) -> dict:
     return dict(base.execute(f"SELECT *, {A_FICHES_DE_FILM} AS recoit_fiche_de_film FROM medias WHERE chemin = ?", (chemin,)).fetchone())
 
 
-def reporter_fiche_manuelle(biblio: "Bibliotheque", ancienne: dict, neuve: dict) -> None:
+def reporter_fiche_manuelle(biblio: "Bibliotheque", ancienne: dict, nouveau: str) -> None:
     """La fiche choisie ou refusée à la main passe de l'ancienne ligne à la neuve, sauf si celle-ci porte déjà un tel choix.
 
     Une fiche que Mire a trouvée seule ne se reporte pas : la recherche refaite sur le nouveau nom vaut mieux.
+    À appeler une fois l'ancienne ligne effacée : ranger une fiche réunit les versions du film, et elle en ferait une de trop.
     """
     a_la_main = (FICHE_CHOISIE, FICHE_REFUSEE)
-    if ancienne["fiche_etat"] not in a_la_main or neuve["fiche_etat"] in a_la_main:
+    if ancienne["fiche_etat"] not in a_la_main:
+        return
+    neuve = _ligne_entiere(biblio._base, nouveau)
+    if neuve["fiche_etat"] in a_la_main:
         return
     fiche = {"etat": ancienne["fiche_etat"]}
     if ancienne["fiche_etat"] == FICHE_CHOISIE:
