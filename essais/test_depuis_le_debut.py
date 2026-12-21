@@ -81,11 +81,14 @@ def main() -> int:
         (donnees / "reglages.json").write_text(json.dumps(reglages), encoding="utf-8")
         reprendre = lancer(donnees, "Return")
         debut = lancer(donnees, "Right,Return")
+        # Aller au rail et en revenir, puis « Depuis le début » : le film ne part que si le focus est bien revenu dans la page.
+        rail = lancer(donnees, "Left,Right,Right,Return")
     film = {"film": "Cendres et Mistral (2018).mkv", "rang": 0}
     controler("« Reprendre » ouvre le film où on l'avait laissé", {c: reprendre.get(c) for c in ("film", "rang", "position")}, film | {"position": round(REPRISE_S)})
     controler("« Depuis le début », une flèche à droite, l'ouvre à zéro", {c: debut.get(c) for c in ("film", "rang", "position")}, film | {"position": 0})
     controler("... et la suite du rayon s'enchaîne de même", debut.get("file"), reprendre.get("file", "rien"))
-    for releve in (reprendre, debut):
+    controler("Du rail, Droite ramène dans la page du film", {c: rail.get(c) for c in ("film", "position")}, {"film": film["film"], "position": 0})
+    for releve in (reprendre, debut, rail):
         if "erreur" in releve:
             print(releve["erreur"])
     print(f"\n{len(echecs)} échec(s)" if echecs else "\nTout passe.")

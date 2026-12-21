@@ -872,6 +872,8 @@ ApplicationWindow {
     }
     function entrerContenu() {
         if (vue === "chaines") { pageChaines.entrerGrille(); return }
+        // La page d'un titre couvre la grille : sans cette ligne, Droite depuis le rail visait la grille cachée et ne faisait rien.
+        if (ficheOuverte !== "") { ficheTitre.reprendreFocus(); return }
         if (enFrise) { pageRayon.frisePerso.entrer(); return }
         if (vue === "reglages") { premierFocus(pageReglages); return }
         if (vue === "playlists") { premierFocus(vuePlaylists); return }

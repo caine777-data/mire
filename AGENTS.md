@@ -2504,3 +2504,5 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Écart avec la maquette** : avec une affiche en Canapé, « Marquer comme vu » passe à la ligne.
 - **Vérifié** : `test_fiche_sans_affiche.py` (31), `test_depuis_le_debut.py` (vraie appli aux flèches), `comparer_parcours.py` (26 parcours identiques sur 28, les 2 autres sont cette page). **NON vérifié** : vraie télécommande, Mac.
 - **À décider par Cédric** : « Depuis le début » puis fermeture aussitôt remplace le point de reprise (0,5 s au lieu de 150 s, mesuré).
+- **0.81.1** : depuis le rail, Droite ramène dans la page du film (`entrerContenu`) ; défaut ancien, prouvé avant/après par `test_depuis_le_debut.py`.
+- Essai de lecture réelle (0.80.0, épisode muet de 80 s) : le journal note titre, rayon, série et secondes. `MIRE_LIRE=1` ne lit plus ni les séries ni les albums (`cheminsRayon` écarte leurs cartes) : levier d'essai seulement.
