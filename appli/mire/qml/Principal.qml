@@ -300,7 +300,8 @@ ApplicationWindow {
         target: lecteur
         function onPositionChanged() {
             const extrait = fenetre.extraitEnCours()
-            if (!extrait || lecteur.chemin !== extrait.chemin) return
+            // « enCours » et non l'extrait : si le fichier est renommé pendant qu'il joue, l'extrait prend le nouveau nom, pas le lecteur.
+            if (!extrait || lecteur.chemin !== fenetre.enCours.chemin) return
             if (!fenetre.extraitArme) fenetre.extraitArme = lecteur.position >= extrait.debut - 1 && lecteur.position < extrait.fin
             else if (lecteur.position >= extrait.fin) fenetre.finDeTitre()
         }
@@ -682,6 +683,20 @@ ApplicationWindow {
         // Un fichier parti depuis n'a plus sa place dans la file.
         fileDHier = (seance.a_suivre || []).filter(chemin => bibliotheque.infos(chemin).chemin !== undefined)
         soireeDHier = seance.soiree === true
+    }
+    // Un fichier renommé ou déplacé pendant que Mire est ouverte : tout ce que la fenêtre lira plus tard prend le nouveau
+    // chemin. Le titre qui joue n'est pas dérangé : le lecteur et « enCours » gardent le nom sous lequel il a été ouvert.
+    Connections { target: bibliotheque; function onFichiersDeplaces(deplaces) { fenetre.suivreDeplacements(deplaces) } }
+    function suivreDeplacements(deplaces) {
+        // La lignée d'abord : elle se compte sur les titres de « À suivre » dont elle connaît la raison.
+        const raisons = Logique.raisonsDeplacees(ligneeRaisons, deplaces)
+        if (raisons) ligneeRaisons = raisons
+        ligneeDe = deplaces[ligneeDe] || ligneeDe
+        // Une liste où rien n'a bougé n'est pas réaffectée : « À suivre » repartirait au téléphone et referait son volet.
+        for (const nom of ["ligneeDeja", "aSuivre", "fileDHier", "file", "extraitsLus"]) {
+            const liste = Logique.listeDeplacee(fenetre[nom], deplaces)
+            if (liste) fenetre[nom] = liste
+        }
     }
     function reprendreFileDHier() {
         const reprise = fileDHier

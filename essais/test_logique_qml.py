@@ -1,5 +1,5 @@
 """
-Essai : les règles de logique.js (fin d'un titre, lignée, neige au zapping), jouées sans fenêtre.
+Essai : les règles de logique.js (fin d'un titre, lignée, fichiers renommés, neige au zapping), jouées sans fenêtre.
 
 Le fichier est chargé dans un QJSEngine, sans QML ni lecteur : chaque cas décrit une situation et vérifie la
 décision rendue. La ligne « .pragma library » est retirée avant l'évaluation (directive propre au QML).
@@ -138,12 +138,25 @@ def essais_neige(m):
     verifier("image pendant la montée", appeler(m, 'neigeAccrocheALArrivee("decroche", false)'), False)
 
 
+def essais_deplacements(m: QJSEngine) -> None:
+    deplaces = '{"a": "A", "s": "S"}'
+    verifier("chemins déplacés, l'ordre et les autres restent", appeler(m, f'listeDeplacee(["x", "a", "y"], {deplaces})'), ["x", "A", "y"])
+    verifier("rien n'a bougé : rien à réaffecter", appeler(m, f'listeDeplacee(["x", "y"], {deplaces})'), None)
+    verifier("liste vide", appeler(m, f'listeDeplacee([], {deplaces})'), None)
+    verifier("un extrait garde ses bornes", appeler(m, f'listeDeplacee([{{"chemin": "a", "debut": 1, "fin": 2}}, {{"chemin": "x"}}], {deplaces})'),
+             [{"chemin": "A", "debut": 1, "fin": 2}, {"chemin": "x"}])
+    verifier("une raison vaut aussi sous le nouveau chemin", appeler(m, f'raisonsDeplacees({{"a": "jazz", "x": "rock"}}, {deplaces})'),
+             {"a": "jazz", "x": "rock", "A": "jazz"})
+    verifier("aucune raison à déplacer", appeler(m, f'raisonsDeplacees({{"x": "rock"}}, {deplaces})'), None)
+
+
 def main():
     # Sans application Qt, le moteur JavaScript fait tomber le processus (code 127, sans message).
     _application = QCoreApplication(sys.argv)
     moteur = charger()
     essais_fin_de_titre(moteur)
     essais_lignee(moteur)
+    essais_deplacements(moteur)
     essais_neige(moteur)
     if echecs:
         print("\n".join(echecs))

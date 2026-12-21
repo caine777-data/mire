@@ -88,6 +88,30 @@ function sansLignee(aSuivre, raisons) {
     return aSuivre.filter(chemin => raisons[chemin] === undefined)
 }
 
+// --- Fichiers renommés ou déplacés pendant que Mire est ouverte ---------------------------------------------------
+
+// Une liste de chemins, ou d'extraits ({ chemin, debut, fin }), aux nouveaux chemins ({ ancien: nouveau }).
+// null si rien n'y a bougé : l'appelant n'a alors rien à réaffecter, et rien n'est annoncé pour rien.
+function listeDeplacee(liste, deplaces) {
+    const cheminDe = element => element.chemin !== undefined ? element.chemin : element
+    if (!liste.some(element => deplaces[cheminDe(element)] !== undefined)) return null
+    return liste.map(element => {
+        const nouveau = deplaces[cheminDe(element)]
+        if (nouveau === undefined) return element
+        return element.chemin !== undefined ? Object.assign({}, element, { chemin: nouveau }) : nouveau
+    })
+}
+
+// Les raisons d'une lignée, aussi sous les nouveaux chemins ; null si rien n'a bougé. Les anciens restent : la file ne
+// suit qu'ensuite, et entre les deux une lignée sans raison pour ses titres serait tenue pour arrêtée.
+function raisonsDeplacees(raisons, deplaces) {
+    const suivies = Object.keys(raisons).filter(chemin => deplaces[chemin] !== undefined)
+    if (suivies.length === 0) return null
+    const nouvelles = Object.assign({}, raisons)
+    for (const chemin of suivies) nouvelles[deplaces[chemin]] = raisons[chemin]
+    return nouvelles
+}
+
 // --- Neige au zapping (trois temps : decroche, pleine, accroche ; voir NeigeZapping.qml) ---------------------------
 
 // Un changement de chaîne arrive pendant la phase « phase ». En zappant vite, la neige déjà pleine le reste
