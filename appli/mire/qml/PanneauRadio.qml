@@ -23,12 +23,20 @@ Rectangle {
     }
     signal ferme()                       // la fenêtre rend le focus à ce qui avait ouvert le panneau
     function fermer() { visible = false; ferme() }
+    // La page est quittée, panneau ouvert : il se ferme sans rappeler la tuile qui l'a ouvert. En Canapé, un élément caché ne
+    // doit pas garder la télécommande ; en différé, car celui qui change de page a pu donner le focus ailleurs.
+    function abandonner() {
+        if (!visible) return
+        visible = false
+        if (Jetons.canape) Qt.callLater(() => { if (!visible && aLeFocus()) hote.rendreFocusALaPage() })
+    }
+    function aLeFocus() {
+        for (let element = hote.activeFocusItem; element; element = element.parent) if (element === panneau) return true
+        return false
+    }
     // Le panneau revient à l'écran (fin d'une vidéo lancée du téléphone) ou passe en Canapé déjà ouvert : sans élément
     // en main, les flèches n'auraient d'effet nulle part. Un élément qui a déjà le focus le garde.
-    function reprendreFocus() {
-        for (let element = hote.activeFocusItem; element; element = element.parent) if (element === panneau) return
-        champ.forceActiveFocus()
-    }
+    function reprendreFocus() { if (!aLeFocus()) champ.forceActiveFocus() }
     onEnMainChanged: if (enMain) Qt.callLater(hote.rendreFocusALaPage)
     // Retour dans un champ efface une lettre. Sur un champ vide, il ferme : c'est là que le focus se pose à l'ouverture,
     // et une télécommande n'a pas de lettres à effacer. La touche tenue pour tout effacer, elle, s'arrête au champ vide.

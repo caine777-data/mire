@@ -3,6 +3,7 @@ Essai : relancé du début, un film commencé garde son ancienne reprise pendant
 
 « Depuis le début » choisi par erreur puis refermé aussitôt faisait perdre l'endroit où l'on en était. Le vrai lecteur est
 employé sans rien lire : la position est posée à la main, et l'on regarde ce qu'il demande à la base de noter.
+« Réessayer », après « Pas de signal », rouvre le titre au bon endroit et sous les mêmes règles.
 Que la fenêtre le demande bien au lecteur se contrôle dans test_depuis_le_debut.py.
 
 Lancement : python test_reprise_gardee.py   (code de sortie 1 si un contrôle échoue)
@@ -57,6 +58,39 @@ def main() -> int:
     lecteur.tenirReprise(True)
     lecteur.ouvrir("deux.mkv", 0.0)
     controler("Le titre suivant n'hérite pas de la tenue", lecteur._reprise_tenue, False)
+
+    def reessayer(demandee: float, tenue: bool, trace: bool, commence: tuple[float, float] | None, duree_perdue: bool = False) -> tuple:
+        """Ouvre un titre, le met en panne, le rouvre. « commence » : (position, durée) au moment de la panne, s'il jouait déjà.
+
+        Rend la position de réouverture, la tenue de l'ancienne reprise et la règle de trace."""
+        lecteur.ouvrir("film.mkv", demandee)
+        lecteur.garderTrace(trace)
+        lecteur.tenirReprise(tenue)
+        lecteur._en_pause = False
+        if commence:
+            lecteur._charge, lecteur._position = True, commence[0]
+            lecteur._sur_duree("duration", commence[1])
+            if duree_perdue:
+                lecteur._sur_duree("duration", None)
+        else:
+            lecteur._position = 512.0       # une dernière position du titre d'avant, arrivée après « ouvrir »
+        notes.clear()
+        lecteur.rouvrir()
+        return lecteur._reprise_s, lecteur._reprise_tenue, lecteur._garde_trace
+
+    controler("Réessayer un film qui ne s'est pas ouvert : à la position demandée", reessayer(3321.0, False, True, None), (3321.0, False, True))
+    controler("... demandé « Depuis le début » : à zéro, l'ancienne reprise toujours tenue", reessayer(0.0, True, True, None), (0.0, True, True))
+    controler("... et rien n'est noté", notes, [])
+    controler("Réessayer un film qui jouait : là où il en était", reessayer(3321.0, False, True, (4000.0, FILM_S)), (4000.0, False, True))
+    controler("... et cette position est notée une fois", notes, [4000.0])
+    controler("... même si mpv en a déjà oublié la durée", reessayer(3321.0, False, True, (4000.0, FILM_S), duree_perdue=True), (4000.0, False, True))
+    controler("Réessayer après dix secondes « Depuis le début » : la reprise reste tenue", reessayer(0.0, True, True, (10.0, FILM_S)), (10.0, True, True))
+    controler("Réessayer passé la tenue : le film est vraiment recommencé", reessayer(0.0, True, True, (900.0, FILM_S)), (900.0, False, True))
+    controler("Réessayer un extrait ou une chaîne en direct : toujours sans trace", reessayer(600.0, False, False, (640.0, FILM_S)), (640.0, False, False))
+    controler("Réessayer une radio, qui n'a pas de durée : du début du flux", reessayer(0.0, False, True, (1800.0, 0.0)), (0.0, False, True))
+    lecteur.arreter()
+    lecteur.rouvrir()
+    controler("Rien en cours : réessayer ne fait rien", lecteur._chemin, "")
     print(f"\n{len(echecs)} échec(s)" if echecs else "\nTout passe.")
     sys.stdout.flush()
     os._exit(1 if echecs else 0)       # défaire mpv et Qt objet par objet n'apporte rien à un essai (voir lancer.py)

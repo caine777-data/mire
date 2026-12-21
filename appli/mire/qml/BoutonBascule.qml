@@ -48,7 +48,7 @@ Rectangle {
         Texte { id: bulle; anchors.centerIn: parent; text: bascule.action; taille: 0.87 * Jetons.u; Accessible.ignored: true }
     }
     HoverHandler { id: survol; cursorShape: Qt.PointingHandCursor }
-    TapHandler { onTapped: bascule.clique() }
+    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: bascule.clique() }      // saisie : voir Bouton.qml
     Keys.onReturnPressed: bascule.clique()
     Keys.onEnterPressed: bascule.clique()
     Keys.onSpacePressed: bascule.clique()

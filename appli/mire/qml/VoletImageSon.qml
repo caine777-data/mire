@@ -45,7 +45,7 @@ Rectangle {
         activeFocusOnTab: true
         color: activeFocus ? Jetons.crete : Jetons.texte
         HoverHandler { cursorShape: Qt.PointingHandCursor }
-        TapHandler { onTapped: lien.clique() }
+        TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: lien.clique() }      // saisie : voir Bouton.qml
         Keys.onReturnPressed: lien.clique()
     }
     // En-tête d'un bloc : son nom, et à droite ce que vaut le choix (pour la série, pour ce titre).

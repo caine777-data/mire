@@ -132,14 +132,19 @@ class Radios(QObject):
 
     @Slot(str, str, str, result=bool)
     def ajouter(self, nom: str, adresse: str, genre: str = "") -> bool:
-        """Range la radio ; faux si l'adresse n'est pas celle d'un flux du web, ou si elle est déjà rangée.
+        """Range la radio ; faux si l'adresse n'est pas celle d'un flux du web, si elle est déjà rangée, ou sous un profil enfant.
 
         `genre` est la ligne montrée sous le nom ; vide pour une adresse collée à la main.
         """
-        if not est_une_adresse(adresse):
+        if self._profil_enfant() or not est_une_adresse(adresse):
             return False
         return self._bibliotheque.ajouter_radio(nom, adresse.strip(), genre)
 
     @Slot(str)
     def retirer(self, adresse: str) -> None:
-        self._bibliotheque.retirer_radio(adresse)
+        if not self._profil_enfant():
+            self._bibliotheque.retirer_radio(adresse)
+
+    def _profil_enfant(self) -> bool:
+        """Un profil enfant n'a pas la page Chaînes : il ne change pas non plus les radios qui s'y rangent."""
+        return bool(self._bibliotheque.profilActif().get("enfant"))

@@ -17,7 +17,7 @@ Texte {
     Accessible.name: dit
     Accessible.onPressAction: clique()
     HoverHandler { id: survol; cursorShape: Qt.PointingHandCursor }
-    TapHandler { onTapped: lien.clique() }
+    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: lien.clique() }      // saisie : voir Bouton.qml
     Keys.onReturnPressed: clique()
     Keys.onEnterPressed: clique()
 }

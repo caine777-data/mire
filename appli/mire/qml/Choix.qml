@@ -42,7 +42,7 @@ Flow {
                 color: option.activeFocus ? Jetons.fond : option.actif ? Jetons.crete : Jetons.texte
             }
             HoverHandler { id: survol; cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: choix.choisi(option.modelData.v) }
+            TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: choix.choisi(option.modelData.v) }      // saisie : voir Bouton.qml
             Keys.onReturnPressed: choix.choisi(modelData.v)
             Keys.onEnterPressed: choix.choisi(modelData.v)
             Keys.onSpacePressed: choix.choisi(modelData.v)

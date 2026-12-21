@@ -92,7 +92,7 @@ Rectangle {
                         Accessible.ignored: true
                     }
                     HoverHandler { id: survol; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: ecran.demander(tuile.modelData) }
+                    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: ecran.demander(tuile.modelData) }      // saisie : voir Bouton.qml
                     Keys.onReturnPressed: ecran.demander(modelData)
                     Keys.onEnterPressed: ecran.demander(modelData)
                     Keys.onLeftPressed: if (index > 0) tuiles.itemAt(index - 1).forceActiveFocus()

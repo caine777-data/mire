@@ -2,7 +2,7 @@
 Essai : « Reprendre » et « Depuis le début » de la page d'un film, dans la vraie appli (lancer.py et Principal.qml).
 
 test_fiche_sans_affiche.py contrôle ce que la page demande ; celui-ci, ce que la fenêtre en fait : à quelle seconde le
-lecteur ouvre le film, et avec quelle file derrière. Mire est lancée sans fenêtre visible sur une base fabriquée, le
+lecteur ouvre le film, et avec quelle file derrière, puis où « Réessayer » le rouvre après « Pas de signal ». Mire est lancée sans fenêtre visible sur une base fabriquée, le
 bouton est atteint aux flèches en Canapé. Sans écran, la vidéo elle-même ne s'ouvre pas : on lit la demande faite au lecteur.
 
 Lancement : python test_depuis_le_debut.py   (code de sortie 1 si un contrôle échoue)
@@ -22,6 +22,7 @@ PAS_MS = 500
 DELAI_MAX_S = 90
 MARQUE = "RELEVE "
 REPRISE_S = 0.45 * 123 * 60     # « Cendres et Mistral » dans la base fabriquée
+PANNE = "panne"             # dans une suite de touches : le lecteur annonce que le titre ne s'ouvre pas
 echecs: list[str] = []
 
 
@@ -48,12 +49,19 @@ def jouer_dans_mire(touches: list[str]) -> None:
                 file = fenetre.property("file")
                 file = file.toVariant() if hasattr(file, "toVariant") else file     # QJSValue tant que rien n'a été lancé
                 print(MARQUE + json.dumps({"film": Path(lecteur.property("chemin")).name, "position": round(lecteur.property("position")),
-                                           "rang": fenetre.property("rangFile"), "file": len(file), "tenue": lecteur._reprise_tenue}), flush=True)
+                                           "rang": fenetre.property("rangFile"), "file": len(file), "tenue": lecteur._reprise_tenue,
+                                           "panne": fenetre.property("panneLecture")}), flush=True)
             finally:
                 fenetre.close()     # quoi qu'il arrive : Mire laissée ouverte retiendrait l'essai jusqu'à son délai
 
+        def jouer(touche: str) -> None:
+            if touche == PANNE:
+                fenetre.findChild(QQuickItem, "lecteur").echec.emit()
+            else:
+                QTest.keyClick(fenetre, *essais_gestes.lire_touche(touche))
+
         for i, touche in enumerate(touches):
-            QTimer.singleShot(DEPART_MS + i * PAS_MS, lambda t=touche: QTest.keyClick(fenetre, *essais_gestes.lire_touche(t)))
+            QTimer.singleShot(DEPART_MS + i * PAS_MS, lambda t=touche: jouer(t))
         QTimer.singleShot(DEPART_MS + len(touches) * PAS_MS, relever)
 
     essais_gestes.programmer_gestes = programmer
@@ -83,13 +91,22 @@ def main() -> int:
         debut = lancer(donnees, "Right,Return")
         # Aller au rail et en revenir, puis « Depuis le début » : le film ne part que si le focus est bien revenu dans la page.
         rail = lancer(donnees, "Left,Right,Right,Return")
+        # « Pas de signal » pose le focus sur « Réessayer » : OK suffit.
+        annoncee = lancer(donnees, f"Return,{PANNE}")
+        reprendre_encore = lancer(donnees, f"Return,{PANNE},Return")
+        debut_encore = lancer(donnees, f"Right,Return,{PANNE},Return")
     film = {"film": "Cendres et Mistral (2018).mkv", "rang": 0}
     controler("« Reprendre » ouvre le film où on l'avait laissé", {c: reprendre.get(c) for c in ("film", "rang", "position")}, film | {"position": round(REPRISE_S)})
     controler("« Depuis le début », une flèche à droite, l'ouvre à zéro", {c: debut.get(c) for c in ("film", "rang", "position")}, film | {"position": 0})
     controler("... et la suite du rayon s'enchaîne de même", debut.get("file"), reprendre.get("file", "rien"))
     controler("L'ancienne reprise n'est tenue que pour « Depuis le début »", [reprendre.get("tenue"), debut.get("tenue")], [False, True])
     controler("Du rail, Droite ramène dans la page du film", {c: rail.get(c) for c in ("film", "position")}, {"film": film["film"], "position": 0})
-    for releve in (reprendre, debut, rail):
+    controler("« Pas de signal » s'affiche", annoncee.get("panne"), True)
+    controler("« Réessayer » rouvre le film à la reprise demandée", {c: reprendre_encore.get(c) for c in ("film", "position", "tenue", "panne")},
+              {"film": film["film"], "position": round(REPRISE_S), "tenue": False, "panne": False})
+    controler("« Réessayer » après « Depuis le début » : à zéro, l'ancienne reprise toujours tenue",
+              {c: debut_encore.get(c) for c in ("film", "position", "tenue", "panne")}, {"film": film["film"], "position": 0, "tenue": True, "panne": False})
+    for releve in (reprendre, debut, rail, annoncee, reprendre_encore, debut_encore):
         if "erreur" in releve:
             print(releve["erreur"])
     print(f"\n{len(echecs)} échec(s)" if echecs else "\nTout passe.")

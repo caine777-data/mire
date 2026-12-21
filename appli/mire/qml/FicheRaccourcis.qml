@@ -39,7 +39,7 @@ Rectangle {
     Accessible.role: Accessible.Dialog
     Accessible.name: "Raccourcis du clavier et de la télécommande"
     // Un clic n'importe où referme : la fiche se consulte, elle ne se manipule pas.
-    TapHandler { onTapped: fiche.fermer() }
+    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: fiche.fermer() }      // saisie : voir Bouton.qml
     // Avale la molette et le survol : ce qui est dessous ne doit pas réagir pendant qu'on lit.
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.NoButton; hoverEnabled: true; onWheel: wheel => wheel.accepted = true }
 

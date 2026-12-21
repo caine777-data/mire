@@ -346,7 +346,7 @@ Item {
             taille: 0.87 * Jetons.u; text: ligne.droite; color: ligne.activeFocus ? Jetons.fond : Jetons.texte2
         }
         HoverHandler { id: survol; cursorShape: Qt.PointingHandCursor }
-        TapHandler { onTapped: ligne.choisie() }
+        TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: ligne.choisie() }      // saisie : voir Bouton.qml
         Keys.onReturnPressed: choisie()
         Keys.onEnterPressed: choisie()
         Keys.onSpacePressed: choisie()

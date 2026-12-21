@@ -76,7 +76,7 @@ Rectangle {
         Texte { id: bulle; anchors.centerIn: parent; Accessible.ignored: true; text: bouton.texte; taille: (Jetons.canape ? 1 : 0.87) * Jetons.u }
     }
     HoverHandler { id: survol; cursorShape: Qt.PointingHandCursor }
-    TapHandler { onTapped: bouton.clique() }
+    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: bouton.clique() }      // saisie : voir Bouton.qml
     Keys.onReturnPressed: bouton.clique()
     Keys.onEnterPressed: bouton.clique()
     Keys.onSpacePressed: bouton.clique()

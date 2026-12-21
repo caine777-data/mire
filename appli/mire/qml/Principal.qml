@@ -741,15 +741,42 @@ ApplicationWindow {
     function rendreFocusALaPage() {
         if (!Jetons.canape || videoOuverte || voileSurTout || panneLecture) return
         if (enEcoute) enEcouteEcran.entrer()
+        else if (rendreChamp()) return
         else if (panneauRadio.enMain) panneauRadio.reprendreFocus()
         else if (ficheOuverte !== "") ficheTitre.reprendreFocus()
         else entrerContenu()
+    }
+    // --- Champ de saisie laissé derrière une vidéo ---
+    // Une vidéo lancée du téléphone cache la page sans lui prendre le focus. Un champ de saisie qui l'avait garderait pour lui
+    // Retour arrière, l'espace et les lettres, avant les raccourcis du lecteur : Retour n'arrêterait plus le film.
+    property Item champLaisse: null
+    function laisserChamp() {
+        const champ = activeFocusItem
+        // Encore visible, il est dans un voile posé sur la vidéo (« Nouvelle playlist ») : c'est lui qu'on regarde.
+        if (!videoOuverte || !(champ instanceof TextInput) || champ.visible) return
+        champLaisse = champ
+        champ.focus = false
+    }
+    // Vrai si le focus est revenu au champ. Il ne sert qu'une fois : la page a pu changer entre-temps.
+    function rendreChamp() {
+        const champ = champLaisse
+        champLaisse = null
+        if (!champ || !champ.visible) return false
+        champ.forceActiveFocus()
+        return true
+    }
+    // En Bureau, un bouton qui a pris le focus à la fermeture du lecteur (mire de fin, « Pas de signal ») le garde.
+    function rendreChampEnBureau() {
+        if (videoOuverte || voileSurTout || panneLecture) champLaisse = null
+        else rendreChamp()
     }
     // Le panneau « Ajouter une radio » fermé, le focus revient sur la tuile du même nom, seule à l'ouvrir.
     function quitterPanneauRadio() {
         if (vue !== "chaines" || videoOuverte || voileOuvert || panneLecture) rendreFocusALaPage()
         else pageChaines.focusRadio(pageChaines.radiosRangees.length)
     }
+    // Le panneau appartient à la page Chaînes : il ne la suit pas ailleurs, ni sous le profil d'un enfant, qui n'y va pas.
+    onVueChanged: panneauRadio.abandonner()
     function relireProfils() {
         profils = bibliotheque.profils()
         profil = bibliotheque.profilActif()
@@ -877,6 +904,7 @@ ApplicationWindow {
         if (vue === "chaines") { pageChaines.entrerGrille(); return }
         // La page d'un titre couvre la grille : sans cette ligne, Droite depuis le rail visait la grille cachée et ne faisait rien.
         if (ficheOuverte !== "") { ficheTitre.reprendreFocus(); return }
+        if (sansFicheOuverte) { premierFocus(pageSansFiche); return }
         if (enFrise) { pageRayon.frisePerso.entrer(); return }
         if (vue === "reglages") { premierFocus(pageReglages); return }
         if (vue === "playlists") { premierFocus(vuePlaylists); return }
@@ -957,7 +985,12 @@ ApplicationWindow {
         enEcoute = false
         rendreFocusAvantPied()
     }
-    onVideoOuverteChanged: if (videoOuverte) enEcoute = false
+    // En différé : ce qui se ferme avec l'arrivée ou le départ de la vidéo doit l'avoir fait. En Canapé, le retour du focus
+    // passe par rendreFocusALaPage, comme pour le reste de la page.
+    onVideoOuverteChanged: {
+        if (videoOuverte) { enEcoute = false; Qt.callLater(laisserChamp) }
+        else if (!Jetons.canape) Qt.callLater(rendreChampEnBureau)
+    }
     function sortirPied() {
         piedEnMain = false
         rendreFocusAvantPied()
@@ -1546,7 +1579,7 @@ ApplicationWindow {
         Bouton {
             id: boutonReessayer
             texte: "Réessayer"; principal: true
-            onClique: { fenetre.panneLecture = false; lecteur.ouvrir(lecteur.chemin, 0) }
+            onClique: { fenetre.panneLecture = false; lecteur.rouvrir() }
             Keys.onPressed: event => { if (panne.toucheRetour(event)) { panne.fermer(); event.accepted = true }
                                        else fenetre.toucheVoisins(event, { droite: boutonFermerPanne }) }
         }

@@ -103,6 +103,26 @@ def essais_de_la_recherche() -> None:
         serveur.server_close()
 
 
+def essais_du_profil_enfant(biblio: Bibliotheque, service: radios.Radios) -> None:
+    """Un profil enfant n'a pas la page Chaînes : un panneau resté ouvert, ou tout autre chemin, ne lui donne pas les radios."""
+    for nom in ("Adulte", "Enfant"):
+        biblio.creerProfil(nom)
+    adulte, enfant = (p["id"] for p in biblio.profils())
+    biblio.reglerProfil(enfant, "Enfant", True, ["Films"])
+
+    def rangees() -> set[str]:
+        return {ligne["chemin"] for ligne in biblio.base.execute("SELECT chemin FROM medias WHERE genre = ?", (GENRE_RADIO,))}
+
+    biblio.choisirProfil(enfant, {})
+    controler("profil enfant : une radio n'est pas ajoutée", not service.ajouter("Radio Trois", FLUX + "3") and rangees() == {FLUX})
+    service.retirer(FLUX)
+    controler("profil enfant : une radio n'est pas retirée", rangees() == {FLUX})
+    controler("profil enfant : créer une playlist reste permis", biblio.creerPlaylist("Du soir") > 0)
+    biblio.choisirProfil(adulte, {})
+    controler("de retour chez l'adulte, l'ajout marche", service.ajouter("Radio Trois", FLUX + "3") and rangees() == {FLUX, FLUX + "3"})
+    service.retirer(FLUX + "3")
+
+
 def essais_de_la_bibliotheque(biblio: Bibliotheque) -> None:
     service = radios.Radios(biblio)
     controler("une adresse qui n'est pas du web est refusée", not service.ajouter("Piège", "file:///C:/a.mp3"))
@@ -125,6 +145,7 @@ def essais_de_la_bibliotheque(biblio: Bibliotheque) -> None:
     controler("la grille du rayon Musique ne montre pas les radios", biblio.cheminsRayon() == [])
     service.retirer(FLUX + "2")
     controler("une radio retirée quitte la rangée", [r["chemin"] for r in biblio.radiosRangees()] == [FLUX])
+    essais_du_profil_enfant(biblio, service)
 
     controler("un extrait à l'envers est refusé", not biblio.noterExtrait(FLUX, 30.0, 10.0))
     controler("un extrait trop court est refusé", not biblio.noterExtrait(FLUX, 30.0, 30.4))

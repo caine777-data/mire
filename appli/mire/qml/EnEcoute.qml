@@ -177,7 +177,7 @@ FocusScope {
                         color: ligne.ListView.isCurrentItem && file.activeFocus ? Jetons.fond : Jetons.texte2
                         text: [ligne.infos.artiste || ligne.infos.sousTitre || "", ligne.raison].filter(t => t !== "").join(" · ") }
                 }
-                TapHandler { onTapped: ecoute.hote.lireDeLaSuite(ligne.index) }
+                TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: ecoute.hote.lireDeLaSuite(ligne.index) }      // saisie : voir Bouton.qml
             }
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Down) { event.accepted = true; if (currentIndex < count - 1) currentIndex++ }

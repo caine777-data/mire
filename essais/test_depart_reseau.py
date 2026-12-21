@@ -5,7 +5,8 @@ Mire est lancée sans fenêtre visible par lancer_reseau_factice.py : les appare
 dossier temporaire. La télécommande mène aux boutons ; on lit après chaque geste l'étape, la liste et le focus.
 On contrôle : rien n'est cherché avant le clic, la liste prend le focus, un dossier ajouté rejoint son rayon, une
 réponse tardive ne dérange pas l'étape suivante, Retour ferme la liste avant le tour, un seul sélecteur s'ouvre
-pour le bon rayon, et Linux n'a pas de bouton sans effet.
+pour le bon rayon, et Linux n'a pas de bouton sans effet. Sur Mac un partage est long à monter : la réponse d'un
+partage abandonné n'est jamais prise pour celle du suivant.
 
 Lancement : python test_depart_reseau.py   (code de sortie 1 si un contrôle échoue)
 """
@@ -141,13 +142,37 @@ def selecteur_des_reglages(dossier: Path) -> list[tuple]:
     return [("page Réglages : son propre sélecteur s'ouvre toujours", (p.fin["ouverte"], [s for (s,) in p.suite_de("selecteur") if s]), (False, ["Films"]))]
 
 
+def partage_abandonne(dossier: Path) -> list[tuple]:
+    # « Films » est demandé pour les séries, puis la liste refermée et rouverte ; « Séries » est demandé avant qu'il réponde.
+    p = Partie(dossier, 3, VERS_CHERCHER + (f"attendre:{ATTENTE_REPONSE_PAS}", "touche:Return", "telecommande:retour", "touche:Return", f"attendre:{ATTENTE_REPONSE_PAS}",
+               "touche:Down", "touche:Return", "attendre:12"), FAUX_RESEAU="trouve", FAUX_SYSTEME="osx", FAUX_LENTS=json.dumps({"Films": 5, "Séries": 5}))
+    return [("un partage abandonné ne répond pas à la place du suivant", p.dossiers, [("Séries", "Séries")]),
+            ("partage abandonné : aucune erreur QML", p.sans_erreur_qml(), True)]
+
+
+def reglages_deux_partages(dossier: Path) -> list[tuple]:
+    # Deux « Y choisir un dossier » de suite : le premier répond d'abord, mais le sélecteur est celui du dernier demandé.
+    p = Partie(dossier, 0, ("bouton:Chercher sur le réseau", f"attendre:{ATTENTE_REPONSE_PAS}", "bouton:NAS-SALON", "attendre:2",
+               "bouton:Y choisir un dossier", "bouton:Y choisir un dossier#1", "attendre:8"),
+               FAUX_RESEAU="trouve", MIRE_VUE="reglages", FAUX_LENTS=json.dumps({"Films": 1.5, "Séries": 3}))
+    return [("page Réglages : le dernier partage demandé ouvre le sélecteur, une seule fois",
+             [s for s in p.suite_de("selecteur", "selecteur_dans") if s[0]], [("Films", "Séries")])]
+
+
+def reglages_quittes(dossier: Path) -> list[tuple]:
+    p = Partie(dossier, 0, ("bouton:Chercher sur le réseau", f"attendre:{ATTENTE_REPONSE_PAS}", "bouton:NAS-SALON", "attendre:2",
+               "bouton:Y choisir un dossier", "telecommande:accueil", "attendre:6"), FAUX_RESEAU="trouve", MIRE_VUE="reglages", FAUX_LENTS=json.dumps({"Films": 2}))
+    return [("page Réglages quittée : aucun sélecteur ne s'ouvre ailleurs", (p.fin["vue"], p.suite_de("selecteur")), ("accueil", [("",)]))]
+
+
 def linux(dossier: Path) -> list[tuple]:
     p = Partie(dossier, 2, ("touche:Left", "touche:Left", "bouton:Chercher sur le réseau"), FAUX_RESEAU="trouve", FAUX_SYSTEME="linux")
     return [("Linux : pas de bouton sans effet", (p.fin["focus"], "Chercher sur le réseau : ABSENT" in p.sortie), ("Choisir le dossier des films", True))]
 
 
 def main() -> int:
-    parties = [films, le_reste, reponse_tardive, rien_sans_clic, mot_de_passe, retour_apres_etape, un_seul_selecteur, selecteur_des_reglages, linux]
+    parties = [films, le_reste, reponse_tardive, rien_sans_clic, mot_de_passe, retour_apres_etape, un_seul_selecteur, selecteur_des_reglages, linux,
+               partage_abandonne, reglages_deux_partages, reglages_quittes]
     parties += [lambda d, g=geste: retour(d, g) for geste in ("clavier:Escape", "clavier:Backspace", "telecommande:retour")]
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as racine, ThreadPoolExecutor(EN_MEME_TEMPS) as groupe:
         taches = [groupe.submit(partie, Path(racine) / str(rang)) for rang, partie in enumerate(parties)]

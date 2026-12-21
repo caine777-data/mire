@@ -15,7 +15,13 @@ Item {
     property string posteVu: ""
     property var partages: []
     property string etatReseau: ""
-    property bool partageDemande: false     // un partage a été demandé d'ici : la réponse « partagePret » est pour cette page
+    property var partageDemande: null       // le dernier partage demandé d'ici ({ poste, partage }), tant qu'il n'a pas répondu
+    // Appelée quand on quitte la page : le sélecteur ne doit pas s'ouvrir sur celle où l'on est allé entre-temps.
+    function oublierPartage() {
+        if (partageDemande === null) return
+        partageDemande = null
+        etatReseau = ""
+    }
     property real marge: 0            // zone sûre à droite (affichage canapé)
     signal demanderDossier(string rayon, string depart)
     signal demanderDepart()           // rejouer la mire de réglage du premier lancement
@@ -82,7 +88,7 @@ Item {
     // millisecondes sur une grande bibliothèque) et interroger chaque source attend que celle-ci s'ouvre vraiment.
     function relireTout() { sauvegardesAuto = bibliotheque.sauvegardesAuto(); relireSources() }
     Component.onCompleted: if (visible) relireTout()
-    onVisibleChanged: { if (visible) relireTout(); else aVerifierOuvert = false }
+    onVisibleChanged: { if (visible) relireTout(); else { aVerifierOuvert = false; oublierPartage() } }
     // Page fermée, seule une source nouvelle est interrogée : l'adresse qui permettra de réveiller son poste ne se
     // relève que pendant qu'il répond, et le jour où l'on ouvrira les Réglages il sera peut-être éteint.
     function releverLesNouvelles() {
@@ -133,10 +139,11 @@ Item {
                 if (e.partage && page.partageConnu(chemin) !== e.partage) reglages.regler("partage@" + chemin, e.partage)
             }
         }
-        function onPartagePret(depart, message) {
-            // La mire de réglage ouvre aussi des partages : sans ce garde, deux sélecteurs de dossier s'ouvraient.
-            if (!page.partageDemande) return
-            page.partageDemande = false
+        function onPartagePret(poste, partage, depart, message) {
+            // La mire de réglage ouvre aussi des partages, et un partage demandé avant un autre peut répondre après lui.
+            const voulu = page.partageDemande
+            if (voulu === null || voulu.poste !== poste || voulu.partage !== partage) return
+            page.partageDemande = null
             page.etatReseau = message
             if (depart) page.demanderDossier(page.rayonCible, depart)
         }
@@ -360,7 +367,7 @@ Item {
                         Texte { anchors { left: parent.left; right: ouvrir.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
                             text: "\\\\" + page.posteVu + "\\" + partage.modelData }
                         Bouton { id: ouvrir; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            texte: "Y choisir un dossier"; onClique: { page.etatReseau = Qt.platform.os === "osx" ? "Montage du partage…" : ""; page.partageDemande = true; reseau.ouvrirPartage(page.posteVu, partage.modelData) } }
+                            texte: "Y choisir un dossier"; onClique: { page.etatReseau = Qt.platform.os === "osx" ? "Montage du partage…" : ""; page.partageDemande = { poste: page.posteVu, partage: partage.modelData }; reseau.ouvrirPartage(page.posteVu, partage.modelData) } }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                     }
                 }
@@ -969,7 +976,7 @@ Item {
                     }
                 }
                 Item { width: 1; height: 0.8 * Jetons.u }
-                Bouton { texte: "Refaire les réglages de départ"; onClique: page.demanderDepart() }
+                Bouton { texte: "Refaire les réglages de départ"; onClique: { page.oublierPartage(); page.demanderDepart() } }
                 Rubrique { text: "En cas de problème" }
                 Note { width: parent.width; topPadding: 0; text: "Mire note ses erreurs dans un journal, sur ce poste. Il n'est jamais envoyé nulle part. Il peut contenir des noms de vos fichiers : relisez-le avant de le transmettre à quelqu'un." }
                 Item { width: 1; height: 0.8 * Jetons.u }

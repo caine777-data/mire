@@ -196,6 +196,8 @@ class LecteurMpv(QQuickFramebufferObject):
         self._reprise_s = 0.0
         self._position = 0.0
         self._duree = 0.0
+        # mpv oublie la durée d'un titre qui tombe en panne, et n'en donne jamais à un flux en direct : voir « rouvrir ».
+        self._a_eu_une_duree = False
         # Vrai une fois que mpv a chargé le fichier demandé. Entre « ouvrir » et ce moment, position et durée
         # peuvent encore être celles du titre d'avant : rien n'est noté pour la reprise.
         self._charge = False
@@ -334,6 +336,7 @@ class LecteurMpv(QQuickFramebufferObject):
 
     def _sur_duree(self, _nom, valeur) -> None:
         self._duree = valeur or 0.0
+        self._a_eu_une_duree = self._a_eu_une_duree or self._duree > 0
         self.dureeChanged.emit()
         self.chapitresChanged.emit()      # le générique lu dans les chapitres dépend aussi de la durée
 
@@ -706,6 +709,20 @@ class LecteurMpv(QQuickFramebufferObject):
             return
         self._ouvrir_maintenant()
 
+    @Slot()
+    def rouvrir(self) -> None:
+        """Rouvre le titre en panne là où il en était, sous les mêmes règles de reprise (« Réessayer »).
+
+        Il avait commencé : il repart de sa position. Il ne s'est jamais ouvert, ou c'est un flux sans durée : du point
+        demandé au départ. Avant le chargement, la position peut encore être celle du titre d'avant.
+        """
+        if not self._chemin:
+            return
+        depart = self._position if self._charge and self._a_eu_une_duree else self._reprise_s
+        tenue = self._reprise_tenue and not self._position_a_noter()
+        self.ouvrir(self._chemin, depart)
+        self._reprise_tenue = tenue
+
     def _oublier_le_titre(self) -> None:
         """Efface la durée du titre qui s'en va. Sans cela, une note de position tombée avant que mpv donne
         la durée du titre suivant écrirait en base le nouveau chemin avec l'ancienne durée, et le marquerait
@@ -713,6 +730,7 @@ class LecteurMpv(QQuickFramebufferObject):
         self._charge = False
         self._saute_au_bout = False
         self._duree = 0.0
+        self._a_eu_une_duree = False
         self.dureeChanged.emit()
 
     @Slot()

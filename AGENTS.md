@@ -2535,3 +2535,12 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Mesuré sur 90 000 titres** : 3 000 renommés avec longues files et gros journal, 5,7 s devenues 1,2 à 1,6 s ; 1 000 effacés, 10,8 s devenues 0,3 s.
 - **0.83.2** : noms échangés ou décalés d'un numéro (`renommages_en_chaine`, `deplacer_en_chaine`). Au moindre doute, rien ne bouge ; une meilleure version sous le même nom garde son historique. **Désactivé sur un poste synchronisé** : la synchro désigne un titre par son nom, un autre poste remettrait les états sur le mauvais film ; l'activer demanderait de changer le format d'échange.
 - **Vérifié** : `test_noms_echanges.py` (70), `test_deplacement*.py`, `test_seances.py`, EXPLAIN sur 343 requêtes. **NON vérifié** : NAS, Mac. **Connu** : quitter pendant une analyse laisse parfois une trace « Exception in thread _sonder_en_fond », sans effet (antérieur).
+
+## Relecture indépendante des écrans, sept défauts corrigés (0.83.3)
+
+- **Clics qui traversent** : un `TapHandler` sans `gesturePolicy` laisse l'appui aller à ceux de dessous, MÊME à travers une `MouseArea` (« Fermer » du panneau des radios ouvrait le Guide). Règle : `TapHandler.WithinBounds` sur tout ce qui peut se trouver dans un voile, un panneau ou un menu ; contrôlé par `test_clics_traversants.py` (balayage de chaque voile).
+- **Champ caché par une vidéo** lancée du téléphone : il lâche le focus et le retrouve ensuite (`laisserChamp`, `rendreChamp`) ; sinon Retour effaçait des lettres au lieu d'arrêter le film.
+- **« Réessayer »** : `lecteur.rouvrir()`, à la position où l'on en était, même tenue de reprise. Un extrait et une chaîne rouvrent aussi à leur position (avant : 0).
+- **Page « Sans fiche »** : Droite depuis le rail y ramène. **Panneau des radios** : se ferme quand la page change ; `radios.ajouter` et `retirer` refusés à un profil enfant (créer une playlist lui reste permis, choix de Cédric).
+- **Partages** : `partagePret(poste, partage, adresse, message)`, comparé à la demande en cours (réponses dans le désordre sur Mac).
+- **Vérifié** : `test_clics_traversants.py`, `test_page_derriere.py`, essais complétés, chacun en échec avant. **NON vérifié** : vraie souris, écran tactile, Mac, vraie panne en pleine lecture.

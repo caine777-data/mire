@@ -17,7 +17,7 @@ Rectangle {
         Texte { width: parent.width; color: Jetons.texte2; taille: 0.85 * Jetons.u; text: ligne.modelData.resume || "Sans résumé." }
     }
     HoverHandler { id: survol; cursorShape: Qt.PointingHandCursor }
-    TapHandler { onTapped: ligne.choisie() }
+    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: ligne.choisie() }      // saisie : voir Bouton.qml
     Keys.onReturnPressed: ligne.choisie()
     Keys.onEnterPressed: ligne.choisie()
 }

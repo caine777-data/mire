@@ -12,7 +12,8 @@ Variables, en plus de celles de lancer.py :
   FAUX_CLAVIER     « délai_ms:Escape;... » : touches entrées comme celles d'un vrai clavier (les gestes de
                    MIRE_GESTES sont des touches fabriquées, comme celles du téléphone : les raccourcis de la
                    fenêtre ne les traitent pas par le même chemin)
-  FAUX_BOUTONS     « délai_ms:libellé;... » : appuie sur le premier bouton visible qui porte ce libellé
+  FAUX_BOUTONS     « délai_ms:libellé;... » : appuie sur le premier bouton visible qui porte ce libellé (« libellé#1 » : le deuxième)
+  FAUX_LENTS       « {"Films": 5} » : secondes que met chaque partage à s'ouvrir, comme un montage sur Mac
   FAUX_FENETRE     « 1920x1080 » : taille de la fenêtre
   FAUX_SYSTEME     windows | osx | linux : le système que croit voir le tour de départ
 
@@ -62,6 +63,7 @@ def partages_faux(poste: str) -> tuple[list[str], bool]:
 def ouvrir_faux(poste: str, partage: str) -> tuple[str, str]:
     dossier = Path(os.environ["FAUX_PARTAGES"]) / partage
     dossier.mkdir(parents=True, exist_ok=True)
+    time.sleep(json.loads(os.environ.get("FAUX_LENTS", "{}")).get(partage, 0))
     return QUrl.fromLocalFile(str(dossier)).toString(), ""
 
 
@@ -95,8 +97,10 @@ def boutons_visibles(element: QQuickItem):
             yield from boutons_visibles(enfant)
 
 
-def appuyer(libelle: str) -> None:
-    bouton = next((b for b in boutons_visibles(fenetre_de_mire().contentItem()) if b.property("texte") == libelle), None)
+def appuyer(demande: str) -> None:
+    libelle, _, rang = demande.partition("#")
+    trouves = [b for b in boutons_visibles(fenetre_de_mire().contentItem()) if b.property("texte") == libelle]
+    bouton = trouves[int(rang or 0)] if len(trouves) > int(rang or 0) else None
     print(f"BOUTON {libelle} : {'trouvé' if bouton else 'ABSENT'}", flush=True)
     if bouton:
         QMetaObject.invokeMethod(bouton, "clique")
@@ -140,13 +144,16 @@ class Releve(QObject):
             self._trouver(fenetre)
             return
         focus = fenetre.activeFocusItem()
+        selecteur_ouvert = self._dialogue is not None and self._dialogue.property("visible")
         etat = {
             "ouverte": self._tour.property("ouverte"), "etape": self._tour.property("etape") + 1,
             "recherche": self._tour.property("recherche"), "liste": self._tour.property("listeOuverte"),
             # Le nom lu par un lecteur d'écran distingue les boutons « Ajouter » entre eux.
             "focus": (focus.property("texte") or "") if focus else "",
             "ligne": ligne_de(focus),
-            "selecteur": self._dialogue.property("rayon") if self._dialogue is not None and self._dialogue.property("visible") else "",
+            "selecteur": self._dialogue.property("rayon") if selecteur_ouvert else "",
+            "selecteur_dans": self._dialogue.property("currentFolder").fileName() if selecteur_ouvert else "",
+            "vue": fenetre.property("vue"),
         }
         if etat != self._dernier and os.environ.get("FAUX_RELEVE"):
             print("RELEVE " + json.dumps(etat, ensure_ascii=False), flush=True)

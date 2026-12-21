@@ -96,9 +96,10 @@ Rectangle {
                 else if (mire.listeOuverte) listeTrouves.itemAt(0).prendreFocus(false)
             })
         }
-        function onPartagePret(depart, message) {
+        function onPartagePret(poste, partage, depart, message) {
             const voulu = mire.demande
-            if (voulu === null) return        // demandé depuis la page Réglages
+            // Demandé depuis la page Réglages, ou pour un partage abandonné depuis : monter un partage prend parfois longtemps.
+            if (voulu === null || voulu.dossier.poste !== poste || voulu.dossier.partage !== partage) return
             mire.demande = null
             mire.messageReseau = message
             if (!depart) return

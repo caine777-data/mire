@@ -285,7 +285,7 @@ class Reseau(QObject):
     partagesTrouves = Signal(str, list)          # poste, noms de ses partages de fichiers
     dossiersTrouves = Signal(list, list)         # [{poste, partage}], appareils qui demandent un mot de passe
     etatsTrouves = Signal("QVariantMap")         # chemin d'une source -> {joignable, hote, mac, partage}
-    partagePret = Signal(str, str)               # adresse où ouvrir le sélecteur de dossier, ou message d'échec
+    partagePret = Signal(str, str, str, str)     # poste, partage, adresse où ouvrir le sélecteur de dossier, ou message d'échec
     remontageFini = Signal(bool)
 
     def __init__(self, parent=None) -> None:
@@ -352,8 +352,11 @@ class Reseau(QObject):
 
     @Slot(str, str)
     def ouvrirPartage(self, poste: str, partage: str) -> None:
-        """Prépare le choix d'un dossier dans ce partage : sur Mac, le monte d'abord."""
-        self._en_fond(lambda: self.partagePret.emit(*ouvrir_partage(poste, partage)))
+        """Prépare le choix d'un dossier dans ce partage : sur Mac, le monte d'abord.
+
+        Plusieurs montages peuvent courir ensemble et finir dans le désordre : la réponse dit de quel partage elle parle.
+        """
+        self._en_fond(lambda: self.partagePret.emit(poste, partage, *ouvrir_partage(poste, partage)))
 
     @Slot(str)
     def remonter(self, adresse: str) -> None:

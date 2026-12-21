@@ -431,7 +431,7 @@ Item {
                                     color: ligneFin.activeFocus ? Jetons.fond : ligneFin.choisie ? Jetons.crete : Jetons.texte; graisse: ligneFin.choisie ? 700 : 400
                                     text: ligneFin.modelData === 0 ? "Ne pas arrêter" : ligneFin.modelData === 1 ? "Après cet épisode" : "Après " + ligneFin.modelData + " épisodes" }
                                 HoverHandler { id: survolFin; cursorShape: Qt.PointingHandCursor }
-                                TapHandler { onTapped: hote.choisirFin(ligneFin.modelData) }
+                                TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: hote.choisirFin(ligneFin.modelData) }      // saisie : voir Bouton.qml
                                 Keys.onReturnPressed: hote.choisirFin(modelData)
                                 Keys.onEnterPressed: hote.choisirFin(modelData)
                                 Keys.onSpacePressed: hote.choisirFin(modelData)

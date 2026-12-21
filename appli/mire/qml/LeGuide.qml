@@ -179,7 +179,7 @@ Rectangle {
             }
         }
         HoverHandler { cursorShape: guide.presentee ? Qt.PointingHandCursor : Qt.ArrowCursor }
-        TapHandler { onTapped: guide.ouvrirPresentee() }
+        TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: guide.ouvrirPresentee() }      // saisie : voir Bouton.qml
     }
 
     // --- La grille de la soirée ---
@@ -254,7 +254,7 @@ Rectangle {
                         graisse: 600; color: Jetons.crete; text: rangee.modelData.nom
                         wrapMode: Text.Wrap; maximumLineCount: 2; lineHeight: 0.95 }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: guide.regarder(rangee.modelData.numero) }
+                    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: guide.regarder(rangee.modelData.numero) }      // saisie : voir Bouton.qml
                 }
                 Item {
                     x: guide.colonne

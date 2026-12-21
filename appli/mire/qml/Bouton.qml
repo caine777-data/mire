@@ -53,7 +53,10 @@ Rectangle {
         visible: bouton.activeFocus
     }
     HoverHandler { id: survol; cursorShape: Qt.PointingHandCursor }
-    TapHandler { onTapped: bouton.clique() }
+    // WithinBounds : l'appui est pris pour ce bouton seul. Sans cela, un TapHandler posé dessous (une tuile sous un panneau)
+    // le reçoit aussi, même à travers une MouseArea : fermer le panneau des radios ouvrirait le Guide. À poser sur tout ce qui
+    // peut se trouver dans un voile, un panneau ou un menu (contrôlé par essais/test_clics_traversants.py).
+    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: bouton.clique() }
     Keys.onReturnPressed: bouton.clique()
     Keys.onEnterPressed: bouton.clique()
     Keys.onSpacePressed: bouton.clique()
