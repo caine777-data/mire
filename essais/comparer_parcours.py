@@ -102,7 +102,8 @@ def main() -> int:
     echecs = 0
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as nom:
         dossier = Path(nom)
-        subprocess.run([sys.executable, str(ICI / "banc_fabriquer.py"), str(dossier / "base"), "--facteur", FACTEUR_BASE], check=True, capture_output=True)
+        # Par l'ancienne version : elle refuserait une base au format de la nouvelle, qui sait, elle, mettre la sienne à niveau.
+        subprocess.run([sys.executable, str(racines[0] / "essais" / "banc_fabriquer.py"), str(dossier / "base"), "--facteur", FACTEUR_BASE], check=True, capture_output=True)
         modele = dossier / "base" / "donnees"
         reglages = json.loads((modele / "reglages.json").read_text(encoding="utf-8"))
         reglages.setdefault("general", {}).update({"canape": "oui", "depart": "fait"})

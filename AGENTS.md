@@ -2544,3 +2544,8 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Page « Sans fiche »** : Droite depuis le rail y ramène. **Panneau des radios** : se ferme quand la page change ; `radios.ajouter` et `retirer` refusés à un profil enfant (créer une playlist lui reste permis, choix de Cédric).
 - **Partages** : `partagePret(poste, partage, adresse, message)`, comparé à la demande en cours (réponses dans le désordre sur Mac).
 - **Vérifié** : `test_clics_traversants.py`, `test_page_derriere.py`, essais complétés, chacun en échec avant. **NON vérifié** : vraie souris, écran tactile, Mac, vraie panne en pleine lecture.
+
+## Contrôle final avant poussée (0.83.3, 2026-12-21)
+
+- 77 essais sur 77 sur copie propre ; vraie base (copie) ouverte sans perte ; vraie lecture reprise au bon endroit.
+- `comparer_parcours.py` 0.78.6 contre 0.83.3 : 18 identiques sur 28, les 10 écarts sont voulus (page d'un film, « Sans fiche », grille des Chaînes, 1 à 2 px dans les Réglages et le tour de départ). L'outil fabrique sa base avec l'ancienne version, qui refuserait une base plus récente.
