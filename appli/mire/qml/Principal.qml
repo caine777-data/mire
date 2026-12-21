@@ -1061,7 +1061,7 @@ ApplicationWindow {
 
     // Sous l'animation d'ouverture (z 20) : au premier lancement, la mire se découvre quand elle finit.
     MireReglage { id: mireReglage; parent: scene; z: 15; anchors.fill: parent; hote: fenetre; ouverte: fenetre.departOuvert; onFermer: fenetre.fermerDepart() }
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.departOuvert && !fenetre.aideOuverte; onActivated: fenetre.fermerDepart() }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.departOuvert && !mireReglage.listeOuverte && !fenetre.aideOuverte; onActivated: fenetre.fermerDepart() }
     QuiRegarde { id: quiRegarde; parent: scene; z: 16; anchors.fill: parent; hote: fenetre; ouvert: fenetre.quiRegardeOuvert
         onChoisi: identifiant => fenetre.changerProfil(identifiant); onFermer: fenetre.quiRegardeOuvert = false }
     // Retour arrière sert aussi à corriger le code : il ne ferme que tant qu'on choisit encore.

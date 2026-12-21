@@ -19,7 +19,8 @@ import subprocess
 import sys
 import threading
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
+from pathlib import Path
 from urllib.parse import quote, unquote
 
 from PySide6.QtCore import QObject, QUrl, Signal, Slot
@@ -27,11 +28,19 @@ from PySide6.QtCore import QObject, QUrl, Signal, Slot
 PORT_PARTAGE = 445            # SMB, le partage de fichiers de Windows, des NAS et de Samba
 DELAI_PORTE_S = 0.4           # sur un réseau local, une porte ouverte répond en quelques millisecondes
 DELAI_COMMANDE_S = 12
+DELAI_DOSSIERS_S = 20         # pour lire les dossiers de tous les appareils trouvés ; passé ce délai, on montre ce qui a répondu
 DELAI_MONTAGE_S = 120         # le système peut demander un identifiant : on laisse le temps de le saisir
 PORT_REVEIL = 9               # port habituel du « paquet magique » Wake-on-LAN
 EN_PARALLELE = 64
 # Lignes « nom   Disque   remarque » de net view (le mot change avec la langue de Windows), ou de smbutil sur Mac.
 _PARTAGE = re.compile(r"^(.+?)\s{2,}(?:Disque|Disk)\b", re.M)
+# Un nom d'appareil vient du réseau : on ne le passe à une commande que s'il a la forme d'un nom ou d'une adresse.
+_NOM_SUR = re.compile(r"\w[\w.-]*")
+# Réponses de Windows qu'un compte lèverait : accès refusé, mot de passe refusé, invité refusé par le poste,
+# compte inconnu, compte sans droit d'ouvrir la session. Le texte change avec la langue, pas le numéro.
+REFUS_WINDOWS = {5, 86, 1272, 1326, 1327}
+_NUMERO_ERREUR = re.compile(r"\b\d+\b")
+_REFUS_MAC = re.compile(r"authentication error|permission denied", re.I)
 _MAC = re.compile(r"(?:[0-9a-f]{1,2}[:-]){5}[0-9a-f]{1,2}", re.I)
 _CHEMIN_RESEAU = re.compile(r"^(?://|\\\\)([^/\\]+)")
 # Ligne de « mount » sur Mac : « //compte@poste/partage on /Volumes/partage (smbfs, …) ».
@@ -42,19 +51,24 @@ MESSAGE_MONTAGE_A_FAIRE = ("Montez d'abord ce partage dans votre gestionnaire de
                            "puis ajoutez-le avec « Choisir un dossier ».")
 
 
-def _commande(*arguments: str, delai_s: float = DELAI_COMMANDE_S) -> str:
-    """Sortie d'une commande du système, ou chaîne vide si elle échoue ou tarde trop."""
+def _executer(*arguments: str, delai_s: float = DELAI_COMMANDE_S) -> tuple[bool, str, str]:
+    """Lance une commande du système : (réussie, sortie, message d'erreur). Tout est vide si elle manque ou tarde trop."""
     try:
         resultat = subprocess.run(
             arguments, capture_output=True, timeout=delai_s,
             creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
         )
     except (subprocess.TimeoutExpired, OSError):
-        return ""
-    if resultat.returncode != 0:
-        return ""
+        return False, "", ""
     # La console de Windows répond dans sa page de codes historique, pas en UTF-8.
-    return resultat.stdout.decode("oem" if sys.platform == "win32" else "utf-8", errors="replace")
+    codage = "oem" if sys.platform == "win32" else "utf-8"
+    return resultat.returncode == 0, resultat.stdout.decode(codage, errors="replace"), resultat.stderr.decode(codage, errors="replace")
+
+
+def _commande(*arguments: str, delai_s: float = DELAI_COMMANDE_S) -> str:
+    """Sortie d'une commande du système, ou chaîne vide si elle échoue ou tarde trop."""
+    reussie, sortie, _ = _executer(*arguments, delai_s=delai_s)
+    return sortie if reussie else ""
 
 
 def adresse_locale() -> str:
@@ -81,26 +95,86 @@ def _nom_du_poste(adresse: str) -> str:
         return ""
 
 
-def postes_qui_partagent() -> list[dict]:
-    """Postes du réseau local (les 254 adresses voisines) dont le partage de fichiers répond."""
+def adresses_qui_partagent() -> list[str]:
+    """Adresses du réseau local (les 254 voisines) dont le partage de fichiers répond."""
     locale = adresse_locale()
     if not locale or locale.startswith("127."):
         return []
     base = locale.rsplit(".", 1)[0]
     voisines = [f"{base}.{n}" for n in range(1, 255) if f"{base}.{n}" != locale]
     with ThreadPoolExecutor(EN_PARALLELE) as groupe:
-        ouvertes = [a for a, ouverte in zip(voisines, groupe.map(_porte_ouverte, voisines)) if ouverte]
-        noms = list(groupe.map(_nom_du_poste, ouvertes))
-    return [{"adresse": a, "nom": n} for a, n in zip(ouvertes, noms)]
+        return [a for a, ouverte in zip(voisines, groupe.map(_porte_ouverte, voisines)) if ouverte]
+
+
+def postes_qui_partagent() -> list[dict]:
+    """Postes du réseau local dont le partage de fichiers répond : [{adresse, nom}]."""
+    ouvertes = adresses_qui_partagent()
+    with ThreadPoolExecutor(EN_PARALLELE) as groupe:
+        return [{"adresse": a, "nom": n} for a, n in zip(ouvertes, groupe.map(_nom_du_poste, ouvertes))]
+
+
+def lire_partages(poste: str) -> tuple[list[str], bool]:
+    """Dossiers partagés d'un poste, et s'il refuse de les montrer sans compte (à ne pas confondre avec « aucun »)."""
+    if sys.platform == "win32":
+        reussie, sortie, erreur = _executer("net", "view", "\\\\" + poste)
+        numero = _NUMERO_ERREUR.search(erreur)
+        refuse = numero is not None and int(numero.group()) in REFUS_WINDOWS
+    else:
+        # TODO: non essayé sur un vrai Mac, le message de refus non plus. « -g » : en invité ; un NAS qui exige
+        # un compte ne montre pas ses dossiers ici.
+        reussie, sortie, erreur = _executer("smbutil", "view", "-g", "//" + poste)
+        refuse = _REFUS_MAC.search(erreur) is not None
+    if not reussie:
+        return [], refuse
+    return [p.strip() for p in _PARTAGE.findall(sortie)], False
 
 
 def partages_de(poste: str) -> list[str]:
+    return lire_partages(poste)[0]
+
+
+def _dossiers_du_poste(adresse: str) -> tuple[str, list[str], bool]:
+    """Nom qui a servi à joindre l'appareil, ses dossiers partagés, et s'il demande un mot de passe."""
+    # Le nom d'abord : il se lit mieux, et il survit à un changement d'adresse. Mais celui que donne la box n'est
+    # pas toujours connu du partage de fichiers : sans réponse, on essaie l'adresse.
+    cibles = [cible for cible in (_nom_du_poste(adresse), adresse) if _NOM_SUR.fullmatch(cible)]
+    for cible in cibles:
+        noms, refuse = lire_partages(cible)
+        if noms or refuse:
+            return cible, noms, refuse
+    return adresse, [], False
+
+
+def dossiers_partages() -> tuple[list[dict], list[str]]:
+    """Tous les dossiers partagés du réseau local, [{poste, partage}], et les appareils qui demandent un mot de passe."""
+    adresses = adresses_qui_partagent()
+    groupe = ThreadPoolExecutor(EN_PARALLELE)
+    try:
+        lectures = [groupe.submit(_dossiers_du_poste, adresse) for adresse in adresses]
+        finies, _ = wait(lectures, timeout=DELAI_DOSSIERS_S)
+    finally:
+        # Sans attendre : un appareil muet ne retient pas ce que les autres ont répondu.
+        groupe.shutdown(wait=False, cancel_futures=True)
+    reponses = [lecture.result() for lecture in lectures if lecture in finies]
+    dossiers = [{"poste": poste, "partage": nom} for poste, noms, _ in reponses for nom in noms]
+    return dossiers, [poste for poste, _, refuse in reponses if refuse]
+
+
+def ouvrir_poste(poste: str) -> bool:
+    """Ouvre cet appareil dans l'Explorateur ou le Finder : c'est là que le système demande son mot de passe et le garde."""
+    if not _NOM_SUR.fullmatch(poste):
+        return False
     if sys.platform == "win32":
-        sortie = _commande("net", "view", "\\\\" + poste)
+        arguments = [str(Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "explorer.exe"), "\\\\" + poste]
+    elif sys.platform == "darwin":
+        arguments = ["open", "smb://" + poste]       # TODO: non essayé sur un vrai Mac
     else:
-        # TODO: non essayé sur un vrai Mac. « -g » : en invité ; un NAS qui exige un compte ne répondra pas ici.
-        sortie = _commande("smbutil", "view", "-g", "//" + poste)
-    return [p.strip() for p in _PARTAGE.findall(sortie)]
+        return False
+    try:
+        subprocess.Popen(arguments)
+    except OSError:
+        return False
+    return True
 
 
 def montages_smb(sortie_mount: str) -> list[dict]:
@@ -209,6 +283,7 @@ class Reseau(QObject):
 
     postesTrouves = Signal(list)                 # [{adresse, nom}]
     partagesTrouves = Signal(str, list)          # poste, noms de ses partages de fichiers
+    dossiersTrouves = Signal(list, list)         # [{poste, partage}], appareils qui demandent un mot de passe
     etatsTrouves = Signal("QVariantMap")         # chemin d'une source -> {joignable, hote, mac, partage}
     partagePret = Signal(str, str)               # adresse où ouvrir le sélecteur de dossier, ou message d'échec
     remontageFini = Signal(bool)
@@ -221,7 +296,7 @@ class Reseau(QObject):
     def _en_fond(travail) -> None:
         threading.Thread(target=travail, daemon=True).start()
 
-    def _chercher(self, cle: tuple, recherche: Callable[[], list], annoncer: Callable[[list], None]) -> None:
+    def _chercher(self, cle: tuple, recherche: Callable[[], object], annoncer: Callable[[object], None]) -> None:
         """Lance cette recherche en fond, sauf si la même court déjà : son résultat répondra aux deux demandes.
 
         Sans cela, chaque clic impatient ouvrait 64 fils de plus vers les 254 adresses voisines.
@@ -248,6 +323,16 @@ class Reseau(QObject):
         poste = poste.strip().strip("\\/")
         if poste:
             self._chercher(("partages", poste), lambda: partages_de(poste), lambda noms: self.partagesTrouves.emit(poste, noms))
+
+    @Slot()
+    def chercherDossiers(self) -> None:
+        """Appareils puis dossiers, en une seule demande (mire de réglage). Répond par « dossiersTrouves »."""
+        self._chercher(("dossiers",), dossiers_partages, lambda trouves: self.dossiersTrouves.emit(*trouves))
+
+    @Slot(str, result=bool)
+    def demanderMotDePasse(self, poste: str) -> bool:
+        """Fait demander le mot de passe de cet appareil par le système. Mire ne le voit jamais."""
+        return ouvrir_poste(poste)
 
     @Slot(list)
     def verifierSources(self, chemins: list) -> None:

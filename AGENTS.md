@@ -2485,3 +2485,13 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **0.79.0** (demandé par Cédric) : colonne `seances.serie`, **révision 5** de la base ; les séances déjà notées sont complétées une fois si l'épisode est encore là. Le prochain changement de schéma prend le numéro 6.
 - **Conséquence** : une Mire d'avant la 0.79.0 refuse la base passée en révision 5 (rien n'est perdu, la version neuve la rouvre).
 - **Vérifié** : `test_deplacement_en_marche.py` (vrai `lancer.py`, 11 contrôles sur 16 en échec avant), `test_seances.py`, ancienne base et ancienne sauvegarde comprises. **NON vérifié** : vraie base, NAS, Mac, renommage pendant une vraie lecture.
+
+## Premier lancement : chercher les dossiers partagés (0.80.0, audit postures E3, maquette `maquette_079_premier_lancement.png`)
+
+- **Écran** (`MireReglage.qml`, étapes 2 et 3) : « Chercher sur le réseau » liste les dossiers de tous les appareils ; « Ajouter » prend le dossier entier, « Choisir dedans » ouvre le sélecteur. Rien ne part avant le clic.
+- **`reseau.chercherDossiers`** : appareils puis dossiers, en parallèle et en fond, 20 s au plus (`DELAI_DOSSIERS_S`). Un accès refusé se reconnaît au NUMÉRO d'erreur de Windows (le texte change avec la langue).
+- **Mot de passe** : Windows le demande et le garde, Mire ne le voit jamais. Un nom d'appareil n'est passé à une commande que s'il a la forme d'un nom ou d'une adresse.
+- **Retour** ferme la liste, puis le tour : `mireReglage.listeOuverte`, lu par le raccourci de `Principal.qml` (le Retour du téléphone ne passe pas par les `Keys` de l'écran).
+- **Écarts avec la maquette** : « en cochant Mémoriser » dans la phrase du mot de passe ; à l'étape 3, « Ranger dans » et « Revenir aux rayons » ; à l'étape 2, la liste se ferme après « Ajouter » ; un appareil fermé parmi d'autres devient une ligne.
+- **Vérifié** : `test_depart_reseau.py`, `test_reseau.py`, `lancer_reseau_factice.py` (réseau inventé), captures dans les deux modes. **NON vérifié** : vrai NAS, durée réelle, vraie demande de mot de passe, Mac. Linux : recherche masquée.
+- **Clos** : le champ de recherche « plein cadre » en Canapé de l'audit revient à M6, déjà écarté.

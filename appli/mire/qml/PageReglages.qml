@@ -15,6 +15,7 @@ Item {
     property string posteVu: ""
     property var partages: []
     property string etatReseau: ""
+    property bool partageDemande: false     // un partage a été demandé d'ici : la réponse « partagePret » est pour cette page
     property real marge: 0            // zone sûre à droite (affichage canapé)
     signal demanderDossier(string rayon, string depart)
     signal demanderDepart()           // rejouer la mire de réglage du premier lancement
@@ -133,6 +134,9 @@ Item {
             }
         }
         function onPartagePret(depart, message) {
+            // La mire de réglage ouvre aussi des partages : sans ce garde, deux sélecteurs de dossier s'ouvraient.
+            if (!page.partageDemande) return
+            page.partageDemande = false
             page.etatReseau = message
             if (depart) page.demanderDossier(page.rayonCible, depart)
         }
@@ -356,7 +360,7 @@ Item {
                         Texte { anchors { left: parent.left; right: ouvrir.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
                             text: "\\\\" + page.posteVu + "\\" + partage.modelData }
                         Bouton { id: ouvrir; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            texte: "Y choisir un dossier"; onClique: { page.etatReseau = Qt.platform.os === "osx" ? "Montage du partage…" : ""; reseau.ouvrirPartage(page.posteVu, partage.modelData) } }
+                            texte: "Y choisir un dossier"; onClique: { page.etatReseau = Qt.platform.os === "osx" ? "Montage du partage…" : ""; page.partageDemande = true; reseau.ouvrirPartage(page.posteVu, partage.modelData) } }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                     }
                 }
