@@ -27,6 +27,7 @@ ADRESSE_ANNUAIRE = "https://all.api.radio-browser.info/json/stations/search"
 AGENT = "Mire/" + VERSION
 DELAI_S = 10
 RESULTATS_MAX = 20
+REPONSE_MAX_OCTETS = 1024 * 1024     # vingt stations pèsent environ 25 Ko (mesuré le 2026-12-21) : au-delà, ce n'est pas l'annuaire
 # Un flux se lit par le web, et par rien d'autre : mpv ouvrirait aussi un fichier local ou un périphérique.
 DEBUTS_D_ADRESSE = ("http://", "https://")
 CODEC_INCONNU = "UNKNOWN"
@@ -44,7 +45,8 @@ class ErreurAnnuaire(Exception):
 def est_une_adresse(texte: str) -> bool:
     """Vrai si le texte est l'adresse d'un flux (et non un nom de station à chercher)."""
     texte = texte.strip().lower()
-    return texte.startswith(DEBUTS_D_ADRESSE) and len(texte) > len("https://") and " " not in texte
+    # Tout blanc est refusé, pas seulement l'espace : un collage sur deux lignes n'est pas une adresse.
+    return texte.startswith(DEBUTS_D_ADRESSE) and len(texte) > len("https://") and not any(c.isspace() for c in texte)
 
 
 def genre_lu(etiquettes: str, pays: str) -> str:
@@ -92,7 +94,11 @@ def chercher(texte: str) -> list[dict]:
     requete = urllib.request.Request(ADRESSE_ANNUAIRE + "?" + demande, headers={"User-Agent": AGENT})
     try:
         with urllib.request.urlopen(requete, timeout=DELAI_S, context=contexte_tls()) as reponse:
-            return stations_lues(json.loads(reponse.read().decode("utf-8")))
+            # Un octet de plus que la borne suffit à savoir qu'elle est dépassée, sans rien lire au-delà.
+            brut = reponse.read(REPONSE_MAX_OCTETS + 1)
+        if len(brut) > REPONSE_MAX_OCTETS:
+            raise ErreurAnnuaire(f"réponse de plus de {REPONSE_MAX_OCTETS} octets")
+        return stations_lues(json.loads(brut.decode("utf-8")))
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as erreur:
         raise ErreurAnnuaire(str(erreur)) from erreur
 

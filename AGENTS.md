@@ -2450,3 +2450,13 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Source retirée** : les dates des titres vus du profil actif partent avec elle, sinon la source remise ne reprenait plus ses « vu » d'un autre poste.
 - **Vérifié** : `test_deplacement.py` (61 contrôles), `test_deplacement_appli.py` (vrais `lancer.py` et `serveur.py`). **NON vérifié** : vraie base, NAS, Mac.
 - **Limites** : les réglages étendus à un dossier ne suivent pas un dossier renommé ; `coupe_a` n'est pas reporté.
+
+## Sonde, journal des lectures, radios (0.78.9 à 0.78.11, audit postures D2 à D4)
+
+- **Sonde (0.78.9)** : un morceau s'ouvre une seule fois, en pause, avec `audio-display=embedded-first` ; l'attente s'arrête dès que mpv a fini. 300 morceaux : 78,7 s avant, 1,7 s après (disque local). Un fichier audio abîmé coûtait 20 s, il ne coûte plus rien.
+- **Pièges mpv** : `aid=auto` avec `frames=1` ferme le morceau et perd la pochette ; `vid=1` n'est pas fiable, mpv oublie ce numéro après certains fichiers. Ne pas y revenir.
+- **Fermeture** : `terminate` est appelé dans le fil de fond, jamais dans celui de l'interface. `couper_ytdl` est posé sur la sonde et sur `_mpv_fond`.
+- **Journal (0.78.10)** : titre lu dans `lisibles` ; les séances déjà notées ne changent pas. Le minuteur dort en pause et lecteur vide.
+- **Radios (0.78.11)** : réponse de l'annuaire bornée à 1 Mo ; une adresse collée sur deux lignes est refusée.
+- **Vérifié** : essais en échec sur l'ancien code, conformes sur le nouveau. **NON vérifié** : NAS, vraie discothèque, libmpv de l'appli compilée, Mac.
+- **Attend Cédric** : une séance d'épisode ne garde pas le nom de la série ; « Saison 1 · Épisode 2 » sera ambigu dans un bilan de l'année (il faudrait une colonne de plus).

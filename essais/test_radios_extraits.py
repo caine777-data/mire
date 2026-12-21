@@ -1,13 +1,16 @@
 """
-Essais des radios (radios.py, sans réseau) et, sur une bibliothèque vide, des radios rangées et des extraits.
+Essais des radios (radios.py, sans réseau : un petit serveur local tient lieu d'annuaire) et, sur une bibliothèque vide, des radios rangées et des extraits.
 
 Lancement : python test_radios_extraits.py   (code de sortie 1 si un contrôle échoue)
 """
 
+import json
 import os
 import shutil
 import sys
 import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 ICI = Path(__file__).parent
@@ -20,6 +23,7 @@ from mire import radios  # noqa: E402
 from mire.bibliotheque import GENRE_RADIO, RAYON_MUSIQUE, Bibliotheque  # noqa: E402
 
 FLUX = "http://exemple.invalid/flux.aac"
+REPONSE_ESSAI_OCTETS = 3 * 1024 * 1024     # bien au-dessus de la borne de radios.py
 echecs: list[str] = []
 
 
@@ -34,6 +38,9 @@ def essais_de_l_annuaire() -> None:
     controler("un nom de station n'est pas une adresse", not radios.est_une_adresse("fip jazz"))
     controler("un fichier local n'est pas un flux", not radios.est_une_adresse("file:///C:/a.mp3") and not radios.est_une_adresse("C:\\a.mp3"))
     controler("« http:// » seul n'est pas une adresse", not radios.est_une_adresse("https://"))
+    controler("un collage sur deux lignes n'est pas une adresse",
+              not any(radios.est_une_adresse(f"http://exemple.invalid/a{blanc}b") for blanc in ("\n", "\r", "\r\n", "\t")))
+    controler("le retour à la ligne qui suit une adresse copiée ne gêne pas", radios.est_une_adresse(FLUX + "\r\n"))
 
     reponse = [
         {"name": "  Radio   Une ", "url_resolved": FLUX, "country": "France", "codec": "AAC", "bitrate": 192},
@@ -55,6 +62,45 @@ def essais_de_l_annuaire() -> None:
     controler("sans étiquette utile, le pays", radios.genre_lu("aac, 128", "France") == "France" and radios.genre_lu("", "") == "")
     controler("le genre accompagne chaque station", [s["genre"] for s in radios.stations_lues(
         [{"name": "A", "url": "http://exemple.invalid/a", "tags": "aac,jazz", "country": "France"}])] == ["Jazz"])
+
+
+def essais_de_la_recherche() -> None:
+    """La vraie fonction `chercher`, face à un serveur local qui répond comme l'annuaire, puis beaucoup trop."""
+    station = {"name": "Radio Une", "url": FLUX}
+    reponses = {"juste": json.dumps([station]).encode(),
+                # Du JSON valide : seule la taille doit le faire refuser.
+                "enorme": json.dumps([station | {"tags": "x" * (REPONSE_ESSAI_OCTETS)}]).encode()}
+
+    class Annuaire(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            corps = reponses["enorme" if "name=enorme" in self.path else "juste"]
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(corps)))
+            self.end_headers()
+            try:
+                self.wfile.write(corps)
+            except ConnectionError:
+                pass        # attendu : Mire raccroche dès que la borne est dépassée
+
+        def log_message(self, *_args) -> None:
+            pass
+
+    serveur = HTTPServer(("127.0.0.1", 0), Annuaire)
+    threading.Thread(target=serveur.serve_forever, daemon=True).start()
+    adresse_vraie = radios.ADRESSE_ANNUAIRE
+    radios.ADRESSE_ANNUAIRE = f"http://127.0.0.1:{serveur.server_port}/recherche"
+    try:
+        controler("une réponse ordinaire de l'annuaire est lue", [s["nom"] for s in radios.chercher("une")] == ["Radio Une"])
+        try:
+            radios.chercher("enorme")
+            refusee = False
+        except radios.ErreurAnnuaire:
+            refusee = True
+        controler("une réponse démesurée est refusée", refusee)
+    finally:
+        radios.ADRESSE_ANNUAIRE = adresse_vraie
+        serveur.shutdown()
+        serveur.server_close()
 
 
 def essais_de_la_bibliotheque(biblio: Bibliotheque) -> None:
@@ -111,6 +157,7 @@ def main() -> int:
     racine = Path(tempfile.mkdtemp(prefix="mire_radios_"))
     (racine / "donnees").mkdir()
     essais_de_l_annuaire()
+    essais_de_la_recherche()
     biblio = Bibliotheque(racine / "donnees")
     essais_de_la_bibliotheque(biblio)
     biblio.fermer()
