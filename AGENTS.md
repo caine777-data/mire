@@ -2468,3 +2468,12 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **0.78.13, « En écoute »** : les commandes passent à la ligne au lieu d'entrer sous « À suivre ». Gauche et Droite suivent l'ordre des boutons, Haut et Bas les lignes.
 - **0.78.13, sommaire des Réglages en Canapé** : « À propos » visible en entier (entrées de 2,8 u au lieu de 2,9 u ; Bureau inchangé). Une douzième entrée le ferait défiler.
 - **Vérifié** : `test_titres_lies.py`, `test_places_ecran.py`, en échec avant ; captures avant et après. **NON vérifié** : vraie télécommande, vrai téléviseur, Mac.
+
+## « Ajouter une radio » à la télécommande (0.78.14, audit postures E1)
+
+- **Défaut** : en Canapé, aucune flèche ne sortait du champ, et Échap envoyait le focus dans la colonne en laissant le panneau affiché, hors d'atteinte.
+- **Correction** : le panneau suit `hote.toucheSpatiale` et compte dans `voileOuvert`, comme « En écoute » ; à la fermeture, le focus revient à la tuile « Ajouter une radio ».
+- **Choix à confirmer par Cédric** : dans un champ VIDE, Retour ferme le panneau (les autres panneaux à champ l'ignorent). Le focus arrive sur ce champ vide : sans cela, Retour serait sans effet.
+- **Écarté** : un état « Ajoutée » sur le bouton ; la phrase au-dessus de la liste le dit déjà.
+- **Vérifié** : `test_panneau_radio.py` (72 échecs avant, aucun après), 28 parcours identiques sur 28 ailleurs, Bureau inchangé. **NON vérifié** : vraie télécommande, vrai annuaire, Mac.
+- **Limite** : le contour du focus est un peu coupé à droite sur les boutons « Ajouter » de la liste.

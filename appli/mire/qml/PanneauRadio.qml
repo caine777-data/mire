@@ -5,6 +5,9 @@ import QtQuick.Controls
 
 Rectangle {
     id: panneau
+    required property var hote           // la fenêtre principale : elle porte la règle de focus (voir Navigation.qml)
+    // Canapé : le panneau tient la télécommande. Les raccourcis de la page se taisent (voileOuvert, dans Principal.qml).
+    readonly property bool enMain: Jetons.canape && visible
     property bool attente: false
     property var stations: []            // [{ nom, adresse, precision }]
     property string message: ""
@@ -17,6 +20,22 @@ Rectangle {
         stations = []
         message = ""
         champ.forceActiveFocus()
+    }
+    signal ferme()                       // la fenêtre rend le focus à ce qui avait ouvert le panneau
+    function fermer() { visible = false; ferme() }
+    // Le panneau revient à l'écran (fin d'une vidéo lancée du téléphone) ou passe en Canapé déjà ouvert : sans élément
+    // en main, les flèches n'auraient d'effet nulle part. Un élément qui a déjà le focus le garde.
+    function reprendreFocus() {
+        for (let element = hote.activeFocusItem; element; element = element.parent) if (element === panneau) return
+        champ.forceActiveFocus()
+    }
+    onEnMainChanged: if (enMain) Qt.callLater(hote.rendreFocusALaPage)
+    // Retour dans un champ efface une lettre. Sur un champ vide, il ferme : c'est là que le focus se pose à l'ouverture,
+    // et une télécommande n'a pas de lettres à effacer. La touche tenue pour tout effacer, elle, s'arrête au champ vide.
+    function retourDansChamp(event, saisie) {
+        if (!Jetons.canape || event.key !== Qt.Key_Backspace || saisie.text !== "") return
+        event.accepted = true
+        if (!event.isAutoRepeat) fermer()
     }
     function valider() {
         if (adresseSaisie) ajouter(nomSaisi.text.trim() || champ.text.trim(), champ.text.trim(), "")
@@ -34,7 +53,17 @@ Rectangle {
     width: Math.min(44 * Jetons.u, parent.width - 4 * Jetons.u)
     height: Math.min(contenuRadio.implicitHeight + 2.4 * Jetons.u, parent.height - 4 * Jetons.u)
     clip: true
-    Keys.onEscapePressed: visible = false
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Escape || (Jetons.canape && (event.key === Qt.Key_Backspace || event.key === Qt.Key_Back))) {
+            event.accepted = true
+            fermer()
+            return
+        }
+        // Bas depuis le dernier élément ne mène nulle part : sans cette sortie vide, il ouvrirait « En écoute » pendant une radio.
+        hote.toucheSpatiale(event, panneau, null, null, () => {})
+        // La marge gardée sous l'élément qui a le focus ferait dépasser la fin de la liste.
+        if (Jetons.canape) listeStations.returnToBounds()
+    }
     // Le panneau recouvre la grille : un clic dans ses marges ne doit pas ouvrir la carte qui est dessous.
     MouseArea { anchors.fill: parent }
 
@@ -67,9 +96,10 @@ Rectangle {
                 leftPadding: 0.9 * Jetons.u
                 background: Rectangle { color: Jetons.fond; border.width: champ.activeFocus ? 0.2 * Jetons.u : 1; border.color: champ.activeFocus ? Jetons.crete : Jetons.traitChamp }
                 onAccepted: panneau.valider()
+                Keys.onPressed: event => panneau.retourDansChamp(event, champ)
             }
             Bouton { id: boutonValider; principal: true; texte: panneau.adresseSaisie ? "Ajouter" : "Chercher"; onClique: panneau.valider() }
-            Bouton { id: boutonFermer; texte: "Fermer"; onClique: panneau.visible = false }
+            Bouton { id: boutonFermer; texte: "Fermer"; onClique: panneau.fermer() }
         }
         // Une adresse collée ne dit pas le nom de la radio : on le demande, sinon la carte porterait l'adresse.
         TextField {
@@ -84,6 +114,7 @@ Rectangle {
             leftPadding: 0.9 * Jetons.u
             background: Rectangle { color: Jetons.fond; border.width: nomSaisi.activeFocus ? 0.2 * Jetons.u : 1; border.color: nomSaisi.activeFocus ? Jetons.crete : Jetons.traitChamp }
             onAccepted: panneau.valider()
+            Keys.onPressed: event => panneau.retourDansChamp(event, nomSaisi)
         }
         Texte {
             visible: text !== ""
@@ -93,11 +124,14 @@ Rectangle {
             text: panneau.attente ? "Recherche en cours." : panneau.message
         }
         ListView {
+            id: listeStations
             width: parent.width
             // La liste prend ce qui reste du panneau et défile : vingt stations ne tiennent pas sur un petit écran.
             height: Math.min(contentHeight, panneau.parent.height - 16 * Jetons.u)
             visible: count > 0
             clip: true
+            // En Canapé les flèches suivent la règle du panneau : la liste les prendrait pour elle, sans rien montrer.
+            keyNavigationEnabled: !Jetons.canape
             model: panneau.stations
             delegate: Rectangle {
                 id: station

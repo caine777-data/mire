@@ -702,8 +702,8 @@ ApplicationWindow {
     readonly property bool profilEnfant: profil.enfant === true
     property bool quiRegardeOuvert: false
     // Un écran plein cadre est ouvert (tour de départ, choix du profil) : l'interface dessous ne prend ni focus ni Retour.
-    readonly property bool voileOuvert: voileSurTout || enEcoute
-    // Les mêmes sans « En écoute », qui peut rester ouvert sous l'un d'eux.
+    readonly property bool voileOuvert: voileSurTout || enEcoute || panneauRadio.enMain
+    // Les mêmes sans « En écoute » ni « Ajouter une radio », qui peuvent rester ouverts sous l'un d'eux.
     readonly property bool voileSurTout: nomPlaylist.ouverte || cartouche.ouverte || departOuvert || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint
     // --- Cartouche d'un titre (voir Cartouche.qml) ---
     function ouvrirCartouche(chemin, element, volet, ajouts) { cartouche.ouvrir(chemin, element, volet, ajouts) }
@@ -722,8 +722,14 @@ ApplicationWindow {
     function rendreFocusALaPage() {
         if (!Jetons.canape || videoOuverte || voileSurTout || panneLecture) return
         if (enEcoute) enEcouteEcran.entrer()
+        else if (panneauRadio.enMain) panneauRadio.reprendreFocus()
         else if (ficheOuverte !== "") ficheTitre.reprendreFocus()
         else entrerContenu()
+    }
+    // Le panneau « Ajouter une radio » fermé, le focus revient sur la tuile du même nom, seule à l'ouvrir.
+    function quitterPanneauRadio() {
+        if (vue !== "chaines" || videoOuverte || voileOuvert || panneLecture) rendreFocusALaPage()
+        else pageChaines.focusRadio(pageChaines.radiosRangees.length)
     }
     function relireProfils() {
         profils = bibliotheque.profils()
@@ -1262,7 +1268,15 @@ ApplicationWindow {
             // ---------- Playlists ----------
             PagePlaylists { id: vuePlaylists; hote: fenetre; barreOutils: outils }
 
-            PanneauRadio { id: panneauRadio; z: 6; anchors.centerIn: parent }
+            PanneauRadio {
+                id: panneauRadio
+                hote: fenetre
+                z: 6
+                anchors.centerIn: parent
+                // En différé, comme rendreFocusALaPage : la rangée des radios vient peut-être d'en gagner une, et la tuile
+                // « Ajouter une radio », qui a ouvert le panneau, n'est plus à la même place.
+                onFerme: if (Jetons.canape) Qt.callLater(fenetre.quitterPanneauRadio)
+            }
 
             // ---------- Volet de dépôt : apparaît pendant qu'on glisse une carte ----------
             Rectangle {
