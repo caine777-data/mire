@@ -2558,3 +2558,11 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Vérifié** : vraie appli, clic sur Fun Radio et NRJ, premier son en 1,2 s (7,6 s et plus avant) ; `test_radio_sans_attente.py` échoue sans la correction ; `test_episodes.py` ; copie de la vraie base : 137 épisodes rangés, positions et « vu » intacts, ouverture en 0,6 s.
 - **NON vérifié** : les vrais fichiers « Ashes of Love », qui sont sur un autre PC (seules les écritures courantes sont essayées) ; la recherche de la fiche TMDB des séries ainsi réunies.
 - **CI Linux du 2026-12-21** : trois essais en échec, aucun défaut de Mire. Deux écrivaient des chemins Windows (`SEP` maintenant), le troisième attendait la recherche réseau, absente sous Linux (`FAUX_SYSTEME=windows` d'office). Le 22, il restait `test_depart_reseau` : machine trop lente pour des touches espacées de 0,6 s ; ses parties en échec sont maintenant rejouées seules, au ralenti (`RALENTI`). Un échec Linux BLOQUE la publication (la 0.83.3 est restée en brouillon pour cela).
+
+## Un épisode arrivé seul (0.83.6, 2026-12-22)
+
+- **Défaut de la 0.83.5** : `episodes.ranger` ne comparait que les vidéos sans série. Les quatre premiers épisodes rangés, le cinquième arrivé seul restait un film.
+- **Correction** : les épisodes déjà en place comptent comme voisins (`deja_ranges`) ; un seul de même nom et de même dossier suffit, dans les deux rayons.
+- **Au lancement, mise à jour ou non** : `episodes.ranger`, parcours de toutes les sources, puis `Fiches.relancer`. Rien n'est à relancer à la main ; rien ne s'affiche s'il n'y a rien de neuf.
+- **Vérifié** : bibliothèque créée par la 0.78.6 puis rouverte par la 0.83.6 (vrais fichiers, TMDB imité) : 4 épisodes regroupés à l'ouverture, le cinquième ensuite, fiche de série demandée une fois. 79 essais sur 79.
+- **Publication** : la 0.83.5 est restée en brouillon (trois fois sans machine Mac chez GitHub, `macos-15`). Ne pas passer à `macos-26` (minimum système relevé par Homebrew) ni à `macos-15-intel` (autre processeur).

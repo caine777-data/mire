@@ -10,6 +10,7 @@ Contenu : `episodes_reconnus` (que des chemins, ni disque ni base, donc testable
 
 import re
 from collections import defaultdict
+from collections.abc import Iterator
 from pathlib import PureWindowsPath
 from typing import TYPE_CHECKING
 
@@ -64,10 +65,23 @@ def _identite(chemin: str, debut: str, numero: int, suite: str, racines: frozens
     return Identite(titre, annee, SAISON_UNIQUE if saison is None else saison, numero, titre_et_annee(suite)[0]) if titre else None
 
 
-def episodes_reconnus(videos: list[tuple[str, str]], racines: list[str]) -> dict[str, Identite]:
+def _lectures(chemin: str) -> Iterator[tuple[bool, str, str, int, str, str]]:
+    """Chaque numéro d'épisode possible d'un nom : (repère franc ou nombre nu, dossier, début normalisé, numéro, début, suite)."""
+    texte = sans_marques(PureWindowsPath(chemin).stem)
+    dossier = dossier_de(chemin).casefold()
+    for marque, motif in ((True, _MARQUE), (False, _NOMBRE_NU)):
+        for m in motif.finditer(texte):
+            debut = texte[:m.start()]
+            cle = normaliser(debut)
+            # Avec un nom, on compte un dossier plus haut : certains téléchargements ont un dossier par épisode.
+            yield marque, dossier_de(dossier) if cle else dossier, cle, int(m.group(1)), debut, texte[m.end():]
+
+
+def episodes_reconnus(videos: list[tuple[str, str]], racines: list[str], deja_ranges: list[tuple[str, int]] | None = None) -> dict[str, Identite]:
     """Parmi des vidéos (chemin, rayon) prises pour des films, celles qui sont des épisodes, et lesquels.
 
     racines : les dossiers donnés à Mire, dont le nom ne peut pas être celui d'une série.
+    deja_ranges : (chemin, numéro) des épisodes déjà en place. Un seul voisin de même nom suffit alors à reconnaître un nouveau venu.
     """
     sources = frozenset(dossier_de(racine.rstrip("/\\") + "/x").casefold() for racine in racines)
     reconnus: dict[str, Identite] = {}
@@ -83,20 +97,16 @@ def episodes_reconnus(videos: list[tuple[str, str]], racines: list[str]) -> dict
             # Rangé par une version de Mire qui ne lisait pas encore ce nom (« S01E01WEB »).
             reconnus[chemin] = identite
             continue
-        texte = sans_marques(nom)
-        dossier = dossier_de(chemin).casefold()
-        for marque, motif in ((True, _MARQUE), (False, _NOMBRE_NU)):
-            if not marque and rayon != RAYON_SERIES:
-                continue
-            for m in motif.finditer(texte):
-                debut = texte[:m.start()]
-                cle = normaliser(debut)
-                # Avec un nom, on compte un dossier plus haut : certains téléchargements ont un dossier par épisode.
-                groupes[marque, rayon, dossier_de(dossier) if cle else dossier, cle][int(m.group(1))].append((chemin, debut, texte[m.end():]))
+        for marque, lieu, cle, numero, debut, suite in _lectures(chemin):
+            if marque or rayon == RAYON_SERIES:
+                groupes[marque, rayon, lieu, cle][numero].append((chemin, debut, suite))
+    # Le numéro doit être celui retenu : dans « The 100 07 », « The » suivi de 100 n'annonce pas une série « The ».
+    en_place = {(marque, lieu, cle) for chemin, episode in deja_ranges or () for marque, lieu, cle, numero, _debut, _suite in _lectures(chemin)
+                if numero == episode}
     # Les repères francs d'abord, puis le groupe le plus fourni : dans « The 100 07 », c'est « 07 » qui change d'un fichier à l'autre.
-    for (marque, rayon, _dossier, _cle), numeros in sorted(groupes.items(), key=lambda g: (not g[0][0], -len(g[1]))):
+    for (marque, rayon, lieu, cle), numeros in sorted(groupes.items(), key=lambda g: (not g[0][0], -len(g[1]))):
         seuil = NUMEROS_MIN_AU_RAYON_FILMS if rayon == RAYON_FILMS else NUMEROS_MIN_MARQUES if marque else NUMEROS_MIN_NUS
-        if len(numeros) < seuil:
+        if len(numeros) < seuil and (marque, lieu, cle) not in en_place:
             continue
         for numero, fichiers in numeros.items():
             for chemin, debut, suite in fichiers:
@@ -116,7 +126,10 @@ def ranger(biblio: "Bibliotheque") -> int:
         "SELECT chemin, rayon FROM medias WHERE genre = 'video' AND serie = '' AND rayon IN (?, ?) AND bonus_de = '' AND fiche_etat != ?",
         (RAYON_FILMS, RAYON_SERIES, FICHE_CHOISIE)).fetchall()
     racines = [ligne["chemin"] for ligne in biblio._base.execute("SELECT chemin FROM dossiers")]
-    reconnus = episodes_reconnus([(v["chemin"], v["rayon"]) for v in videos], racines)
+    # Les épisodes déjà en place comptent comme voisins : sans eux, celui qui arrive seul chaque semaine resterait un film.
+    deja_ranges = [(ligne["chemin"], ligne["episode"]) for ligne in biblio._base.execute(
+        "SELECT chemin, episode FROM medias WHERE genre = 'video' AND serie != '' AND rayon = ?", (RAYON_SERIES,))] if videos else []
+    reconnus = episodes_reconnus([(v["chemin"], v["rayon"]) for v in videos], racines, deja_ranges)
     for chemin, e in reconnus.items():
         numero = f"S{e.saison:02d}E{e.episode:02d}"
         # Tout ce que la fiche d'un film avait posé s'en va : la fiche de la série est à chercher. L'image de film aussi,

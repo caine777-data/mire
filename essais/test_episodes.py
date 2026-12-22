@@ -56,6 +56,11 @@ def essai_des_noms() -> None:
     controler("rangés à la racine de la source", lus([f"{SERIES}\\Ashes of Love {n:02d}.mkv" for n in (1, 2, 3)]), [("Ashes of Love", 1, n) for n in (1, 2, 3)])
     controler("chaque série garde les siens", lus([f"{SERIES}\\{t} E{n:02d}.mkv" for t in ("Goblin", "Vincenzo") for n in (1, 2)]),
               [(t, 1, n) for t in ("Goblin", "Vincenzo") for n in (1, 2)])
+    for rayon, source in (("Séries", SERIES), ("Films", FILMS)):
+        reconnus = episodes.episodes_reconnus([(f"{source}\\Goblin E03.mkv", rayon)], [SERIES, FILMS], [(f"{source}\\Goblin E{n:02d}.mkv", n) for n in (1, 2)])
+        controler(f"un épisode seul, ses voisins déjà rangés, rayon {rayon}", [(e.titre, e.saison, e.episode) for e in reconnus.values()], [("Goblin", 1, 3)])
+    controler("« The 100 07 » n'annonce pas une série « The »",
+              episodes.episodes_reconnus([(f"{SERIES}\\The 300.mkv", "Séries")], [SERIES], [(f"{SERIES}\\The 100 07.mkv", 7)]), {})
     controler("soixante épisodes au rayon Films", lus([f"{FILMS}\\Ashes of Love E{n:02d}.mkv" for n in range(1, 61)], "Films"),
               [("Ashes of Love", 1, n) for n in range(1, 61)])
 
@@ -97,6 +102,12 @@ def essai_dans_la_base() -> None:
     controler("une fiche choisie à la main est respectée", base.execute("SELECT serie, fiche_id FROM medias WHERE chemin = ?", (choisi,)).fetchone()[:], ("", 12))
     controler("la playlist garde l'épisode", base.execute("SELECT chemin FROM elements").fetchone()[0], chemins[1])
     controler("rien à refaire au passage suivant", episodes.ranger(biblio), 0)
+    # Le cas de chaque semaine : un seul épisode de plus. Un film posé à côté n'est pas emporté avec lui.
+    for nom in ("Ashes of Love E04.mkv", "Le film des Cendres.mkv"):
+        base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, sonde, constat) VALUES (?, 'x', '', 'Séries', 'video', 1, 3, '')",
+                     (f"{SERIES}\\Ashes of Love\\{nom}",))
+    controler("un épisode arrivé seul rejoint sa série", episodes.ranger(biblio), 1)
+    controler("à sa place", [tuple(ligne) for ligne in base.execute("SELECT saison, episode FROM medias WHERE serie = 'Ashes of Love' AND episode = 4")], [(1, 4)])
     base.commit()
 
 
