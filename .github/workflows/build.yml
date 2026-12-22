@@ -240,6 +240,11 @@ jobs:
       - name: Dessiner les visuels de l'installeur
         run: python outils/visuels_installeur.py installeur_visuels
 
+      # Mire se propose pour ouvrir ses formats (« Ouvrir avec », Applications par défaut), sans remplacer aucun choix.
+      # Les extensions sont celles de l'appli : rien à recopier ici.
+      - name: Déclarer les formats de Mire
+        run: python outils/associations.py windows associations.iss
+
       - name: Fabriquer l'installeur (Inno Setup)
         run: |
           $appVersion = (Select-String -Path "appli/mire/version.py" -Pattern 'VERSION\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
@@ -263,6 +268,8 @@ jobs:
           DisableWelcomePage=no
           WizardImageFile=installeur_visuels\assistant.bmp
           WizardSmallImageFile=installeur_visuels\vignette.bmp
+          ; Windows relit les associations à la fin de l'installation, silencieuse ou non.
+          ChangesAssociations=yes
 
           [Languages]
           Name: "french"; MessagesFile: "compiler:Languages\French.isl"
@@ -274,6 +281,8 @@ jobs:
           Name: "{group}\Mire"; Filename: "{app}\Mire.exe"
           Name: "{group}\Désinstaller Mire"; Filename: "{uninstallexe}"
           Name: "{userdesktop}\Mire"; Filename: "{app}\Mire.exe"
+
+          #include "associations.iss"
 
           [Run]
           Filename: "{app}\Mire.exe"; Description: "Lancer Mire"; Flags: nowait postinstall skipifsilent
@@ -532,6 +541,16 @@ jobs:
             --paths appli \
             appli/lancer.py
           test -x dist/Mire.app/Contents/MacOS/Mire
+
+      # Les formats que Mire ouvre, pour le Finder (« Ouvrir avec »). PyInstaller n'a pas d'option pour cela : on complète
+      # l'Info.plist après coup, puis on refait la signature locale qu'il avait posée, car toucher au paquet la casse
+      # et macOS dirait l'appli endommagée.
+      - name: Déclarer les formats de Mire
+        run: |
+          python outils/associations.py mac dist/Mire.app/Contents/Info.plist
+          plutil -lint dist/Mire.app/Contents/Info.plist
+          codesign --sign - --force --all-architectures --deep dist/Mire.app
+          codesign --verify --deep dist/Mire.app
 
       # Ne bloque pas la sortie de l'artefact : un échec ici se lit dans le journal, l'appli reste à essayer sur un Mac.
       - name: Essai de lancement

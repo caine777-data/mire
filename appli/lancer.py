@@ -2,7 +2,7 @@
 Mire, prototype : point d'entrée.
 
 Prépare libmpv et OpenGL, relie le lecteur à la bibliothèque, charge l'interface
-QML et ferme le tout dans l'ordre. Lancement : python lancer.py
+QML et ferme le tout dans l'ordre. Lancement : python lancer.py [fichier ...]   (voir mire/ouvrir_fichier.py)
 
 Variables d'essai (facultatives) :
   MIRE_CAPTURE=chemin.png  enregistre une capture de la fenêtre après quelques secondes
@@ -84,13 +84,12 @@ pilote_graphique.precharger()
 
 from PySide6.QtCore import QCoreApplication, QLockFile, Qt, QTimer, QUrl  # noqa: E402  (après la modification du PATH)
 from PySide6.QtGui import QGuiApplication, QIcon, QSurfaceFormat  # noqa: E402
-from PySide6.QtNetwork import QLocalServer, QLocalSocket  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine, QQmlContext, qmlRegisterType  # noqa: E402
 from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
 
 # Seulement ce qu'il faut pour montrer la fenêtre : les services s'importent dans relier_services, pendant l'ouverture.
 from mire import allumage as mise_en_route  # noqa: E402
-from mire import journal  # noqa: E402
+from mire import journal, ouvrir_fichier  # noqa: E402
 from mire.lecteur import LecteurMpv  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
 from mire.version import VERSION  # noqa: E402
@@ -126,10 +125,9 @@ OPENGL_MAC = (4, 1)
 REGLAGE_ANIMATIONS_WINDOWS = 0x1042
 # Une seule Mire par dossier de données : deux qui écrivent la même base et les mêmes réglages se marchent dessus.
 NOM_VERROU = "mire.verrou"
-# Nom du canal local par lequel une seconde Mire demande à la première de se montrer ; propre au dossier de
+# Nom du canal local par lequel une seconde Mire réveille la première et lui remet ses fichiers ; propre au dossier de
 # données, pour qu'une Mire d'essai sur un autre dossier ne réveille pas celle de l'utilisateur.
 CANAL_REVEIL = "mire-" + hashlib.sha1(str(DOSSIER_DONNEES).encode()).hexdigest()[:12]
-DELAI_REVEIL_MS = 1000
 BOITE_ERREUR = 0x10       # MB_ICONERROR : la boîte de message de Windows, avec l'icône d'erreur
 
 
@@ -186,34 +184,6 @@ def chrono(etape: str) -> None:
         print(f"chrono {etape} : {(time.perf_counter() - DEBUT) * 1000:.0f} ms", file=sys.stderr, flush=True)
 
 
-def reveiller_l_autre_mire() -> None:
-    """Demande à la Mire déjà ouverte de passer au premier plan. Sans réponse, tant pis : on ne double pas l'appli."""
-    canal = QLocalSocket()
-    canal.connectToServer(CANAL_REVEIL)
-    if not canal.waitForConnected(DELAI_REVEIL_MS):
-        logging.getLogger(__name__).warning("Mire est déjà ouverte sur ce dossier, mais ne répond pas.")
-    canal.disconnectFromServer()
-
-
-def ecouter_les_reveils(fenetre) -> QLocalServer:
-    """Ouvre le canal par lequel une seconde Mire nous réveille. Rend le serveur : il doit vivre autant que l'appli."""
-
-    def montrer() -> None:
-        serveur.nextPendingConnection().close()
-        if fenetre.visibility() == fenetre.Visibility.Minimized:
-            fenetre.showNormal()
-        fenetre.raise_()
-        fenetre.requestActivate()
-
-    serveur = QLocalServer()
-    # Sous macOS et Linux, une Mire plantée laisse son canal derrière elle ; le verrou garantit qu'il n'est à personne.
-    QLocalServer.removeServer(CANAL_REVEIL)
-    serveur.newConnection.connect(montrer)
-    if not serveur.listen(CANAL_REVEIL):
-        logging.getLogger(__name__).warning("Canal de réveil indisponible : %s", serveur.errorString())
-    return serveur
-
-
 def prevenir_et_quitter(message: str) -> None:
     """Dit pourquoi Mire ne peut pas s'ouvrir, puis quitte. L'interface n'existe pas encore à ce stade."""
     logging.getLogger(__name__).error(message)
@@ -249,7 +219,7 @@ def main() -> int:
         forme.setVersion(*OPENGL_MAC)
         forme.setProfile(QSurfaceFormat.OpenGLContextProfile.CoreProfile)
         QSurfaceFormat.setDefaultFormat(forme)
-    application = QGuiApplication(sys.argv)
+    application = ouvrir_fichier.creer_application(sys.argv)
     # Sous macOS et Linux, Qt règle le programme sur la langue du système ; mpv refuse alors de démarrer
     # (il lit ses nombres avec un point, pas une virgule). On lui rend l'écriture « C » des nombres.
     locale.setlocale(locale.LC_NUMERIC, "C")
@@ -261,10 +231,15 @@ def main() -> int:
     DOSSIER_DONNEES.mkdir(parents=True, exist_ok=True)
     verrou = QLockFile(str(DOSSIER_DONNEES / NOM_VERROU))
     verrou.setStaleLockTime(0)        # jamais périmé par l'âge : Qt reconnaît seul le verrou d'un programme mort
-    if not verrou.tryLock(0):
-        reveiller_l_autre_mire()
+    demande = ouvrir_fichier.lire_arguments(sys.argv[1:])
+    # Mire est déjà ouverte : elle se montre et lit ces fichiers. Si elle se fermait, celle-ci prend sa place et continue.
+    if not verrou.tryLock(0) and not ouvrir_fichier.remettre_ou_remplacer(CANAL_REVEIL, demande.chemins, lambda: verrou.tryLock(0)):
         journal.fermer()
         sys.exit(0)
+    # Tout de suite, avant la bibliothèque : une seconde Mire peut apporter un fichier pendant que celle-ci se charge.
+    ouvreur = ouvrir_fichier.Ouvreur(demande)
+    ouvreur.ecouter(CANAL_REVEIL)
+    application.ouvreur = ouvreur       # lu sur Mac seulement (ouvrir_fichier.ApplicationMac)
 
     # L'ouverture joue pendant que les services puis l'interface se construisent : c'est l'allumage qui appelle
     # relier_services, une fois la fenêtre à l'écran (voir mire/allumage.py).
@@ -274,7 +249,7 @@ def main() -> int:
     def preparer() -> None:
         # Appelée depuis Qt, qu'une exception ne traverse pas : on quitte d'ici, sans achever une interface sans services.
         try:
-            services.__dict__.update(relier_services(moteur.rootContext(), dossier_journal))
+            services.__dict__.update(relier_services(moteur.rootContext(), dossier_journal, ouvreur))
         except SystemExit as sortie:
             os._exit(sortie.code)
         except Exception:
@@ -283,17 +258,19 @@ def main() -> int:
             os._exit(1)
 
     dossier_qml = DOSSIER / "mire" / "qml"
+    # Venu d'un double-clic sur un fichier, on attend le film, pas l'animation.
+    ouverture = "aucune" if ouvreur.aOuvrir() else mode_ouverture(ouverture_choisie())
     allumage = mise_en_route.Allumage(moteur, QUrl.fromLocalFile(str(dossier_qml / "Ouverture.qml")),
-                                      mode_ouverture(ouverture_choisie()), preparer, chrono)
+                                      ouverture, preparer, chrono)
     allumage.charger(QUrl.fromLocalFile(str(dossier_qml / "Principal.qml")))
     chrono("interface chargée")
     if not moteur.rootObjects():
         print("L'interface (Principal.qml) n'a pas pu être chargée.", file=sys.stderr)
         return 1
-    return animer(application, verrou, allumage, services)
+    return animer(application, verrou, allumage, services, ouvreur)
 
 
-def relier_services(contexte: QQmlContext, dossier_journal: Path) -> dict:
+def relier_services(contexte: QQmlContext, dossier_journal: Path, ouvreur: ouvrir_fichier.Ouvreur) -> dict:
     """Crée la bibliothèque et les services, les relie entre eux et les donne au QML. Les rend par leur nom."""
     # Importés ici et non en tête : 0,2 s de moins avant que l'ouverture ne se montre.
     from mire.bibliotheque import BaseTropRecente, Bibliotheque
@@ -311,6 +288,7 @@ def relier_services(contexte: QQmlContext, dossier_journal: Path) -> dict:
         bibliotheque = Bibliotheque(DOSSIER_DONNEES, sondes_retenues=True)
     except BaseTropRecente as refus:
         prevenir_et_quitter(str(refus))
+    ouvreur.bibliotheque = bibliotheque
     bibliotheque.aujourdhui = lambda: horloge_des_chaines().date()
     reglages = Reglages(DOSSIER_DONNEES / "reglages.json", lambda chemin: bibliotheque.infos(chemin).get("rayon", ""))
     bibliotheque.tri_de = lambda rayon: reglages.valeur(f"tri@{rayon}")
@@ -358,8 +336,10 @@ def relier_services(contexte: QQmlContext, dossier_journal: Path) -> dict:
     contexte.setContextProperty("radios", radios)
     # Journal des lectures (voir seances.py) : invisible, il prépare le bilan de l'année.
     seances = Seances(bibliotheque)
+    seances.hors_bibliotheque = ouvreur.est_hors_bibliotheque
     contexte.setContextProperty("seances", seances)
     contexte.setContextProperty("telecommande", telecommande)
+    contexte.setContextProperty("ouvreur", ouvreur)
     contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES), "dossierJournal": QUrl.fromLocalFile(str(dossier_journal)).toString(), "mouvementReduit": mouvement_reduit()})
     for nom in ("rayon", "reprendre", "recents", "films", "series", "perso", "elements", "playlists"):
         contexte.setContextProperty("modele" + nom.capitalize(), getattr(bibliotheque, "modele_" + nom))
@@ -385,7 +365,8 @@ def relier_services(contexte: QQmlContext, dossier_journal: Path) -> dict:
             "chaines": chaines, "fiches": fiches, "radios": radios, "telecommande": telecommande, "partage": partage, "seances": seances}
 
 
-def animer(application: QGuiApplication, verrou: QLockFile, allumage: mise_en_route.Allumage, services: SimpleNamespace) -> int:
+def animer(application: QGuiApplication, verrou: QLockFile, allumage: mise_en_route.Allumage, services: SimpleNamespace,
+           ouvreur: ouvrir_fichier.Ouvreur) -> int:
     """Branche la fenêtre construite sur les services, fait vivre l'appli, puis ferme le tout dans l'ordre."""
     bibliotheque, reglages, synchro, veille = services.bibliotheque, services.reglages, services.synchro, services.veille
     chaines, telecommande, seances = services.chaines, services.telecommande, services.seances
@@ -403,7 +384,6 @@ def animer(application: QGuiApplication, verrou: QLockFile, allumage: mise_en_ro
     if allumage.ouverture is not None and fenetre.isActive():
         bibliotheque.actualiser()
     telecommande.fenetre = fenetre
-    canal_reveil = ecouter_les_reveils(fenetre)  # noqa: F841  (gardé en vie jusqu'à la fin de main)
     # Diagnostic (MIRE_CHRONO=1) : un battement toutes les 50 ms ; s'il arrive en retard, l'interface était figée.
     if os.environ.get("MIRE_CHRONO") == "1":
         dernier = {"t": time.perf_counter()}
@@ -459,17 +439,20 @@ def animer(application: QGuiApplication, verrou: QLockFile, allumage: mise_en_ro
 
     def surveiller_fermeture() -> None:
         if not fenetre.isVisible():
+            ouvreur.fermer()
             QTimer.singleShot(DELAI_FERMETURE_MS, application.quit)
 
     fenetre.visibleChanged.connect(surveiller_fermeture)
 
+    ouvreur.fenetre_prete(fenetre)
     code = application.exec()
     # La position de reprise a été notée à la fermeture de la fenêtre (onClosing).
-    verrou.unlock()
     reglages.vider()      # le volume s'écrit avec un temps de retard : ne pas perdre le dernier
     telecommande.fermer()
     synchro.fermer()      # dépose l'état final pour les autres postes, avant de fermer la base
     bibliotheque.fermer()
+    # La place n'est rendue qu'ici : une Mire lancée sur un fichier l'attend peut-être, et ouvrirait la même base.
+    verrou.unlock()
     if not lecteur.arrete_proprement:
         print("Fermeture : mpv n'a pas pu être arrêté proprement (délai dépassé).", file=sys.stderr)
     # Sortie immédiate, même après un arrêt propre de mpv : tout est enregistré, et laisser Python défaire
