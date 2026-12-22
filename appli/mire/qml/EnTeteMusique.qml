@@ -13,7 +13,9 @@ Column {
     property alias rangee: rangee                  // atteinte depuis la grille par Haut
     property alias boutonLireAlbum: boutonLireAlbum
     function relire() { stations = enAlbum ? [] : bibliotheque.stationsMusique() }
-    Component.onCompleted: relire()
+    // Au lancement aucun rayon n'est ouvert : composer les stations lirait tous les morceaux pour rien, au moment le
+    // plus chargé. Le premier rayon ouvert change « nombre » et les fait composer.
+    Component.onCompleted: if (modeleRayon.nombre > 0) relire()
     Connections { target: modeleRayon; function onNombreChanged() { enTete.relire() } }
     onEnAlbumChanged: relire()
     readonly property bool utile: enAlbum || stations.length > 0

@@ -177,7 +177,7 @@ class Bibliotheque(QObject):
     _morceaux_lus = Signal(object)                   # (jalon, époque, morceaux), émis par le fil de préchargement
     lettresChanged = Signal()                       # la grille d'un rayon vient d'être relue : la réglette des lettres aussi (voir tri.py)
 
-    def __init__(self, dossier_donnees: Path, parent=None) -> None:
+    def __init__(self, dossier_donnees: Path, parent=None, sondes_retenues: bool = False) -> None:
         super().__init__(parent)
         self._dossier_donnees = dossier_donnees
         self._dossier_vignettes = dossier_donnees / "vignettes"
@@ -269,6 +269,11 @@ class Bibliotheque(QObject):
         self._sonde_occupee = False     # écrit par le fil des sondes, lu par activite()
         self._ecoute_finie.connect(self._apres_ecoute)
         self._file_sondes: queue.Queue[str | None] = queue.Queue()
+        # Au lancement, ouvrir des fichiers en fond dispute le processeur et le verrou de Python à la construction de
+        # l'interface : le lanceur retient les sondes jusqu'à la première image (voir laisser_sonder).
+        self._sondes_permises = threading.Event()
+        if not sondes_retenues:
+            self._sondes_permises.set()
         threading.Thread(target=self._sonder_en_fond, daemon=True).start()
 
         accueil.charger_accueil(self)
@@ -634,8 +639,14 @@ class Bibliotheque(QObject):
             self._lancer_parcours(d["chemin"], d["rayon"])
     # --- Vignettes et durées (fil de fond) ---
 
+    @Slot()
+    def laisser_sonder(self) -> None:
+        """Libère le fil des sondes, retenu au lancement par « sondes_retenues »."""
+        self._sondes_permises.set()
+
     def _sonder_en_fond(self) -> None:
         """Fil de fond : ouvre chaque fichier de la file (voir sonde.py) et rend les résultats par signal."""
+        self._sondes_permises.wait()
         sonde.sonder(
             self._file_sondes, self._dossier_vignettes, EXTENSIONS_AUDIO,
             au_debut=lambda: setattr(self, "_sonde_occupee", True),
@@ -1719,6 +1730,7 @@ class Bibliotheque(QObject):
 
     def fermer(self) -> None:
         self._ferme = True
+        self._sondes_permises.set()
         self._file_sondes.put(None)
         self._base.commit()
         self._base.close()
