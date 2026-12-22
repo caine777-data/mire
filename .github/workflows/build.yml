@@ -173,7 +173,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           $env:PATH = "$PWD\libmpv;$env:PATH"
-          python essais/tout.py
+          python essais/tout.py --de-front 3
 
       # Clé TMDB de l'éditeur (secret TMDB_TOKEN, « API Read Access Token ») : elle n'est jamais dans le dépôt.
       # Sans le secret, le fichier est vide et Mire se passe des fiches en ligne.
@@ -400,7 +400,7 @@ jobs:
       # dans le dépôt). Écran factice : plusieurs essais ouvrent Qt. La publication (job release) ne dépend que du
       # build Windows : un échec ici se voit en rouge sans bloquer une publication.
       - name: Essais
-        run: xvfb-run -a python essais/tout.py
+        run: xvfb-run -a python essais/tout.py --de-front 3
 
       - name: Poser la clé TMDB
         env:
