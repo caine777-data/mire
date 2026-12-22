@@ -111,8 +111,8 @@ def couper_ytdl(lecteur) -> None:
         pass
 
 
-def options_mpv(reglages: dict, ombrage: str = "") -> dict:
-    """Rend les options mpv à poser pour ces réglages. ombrage : chemin du fichier d'ombrage, ou vide."""
+def options_mpv(reglages: dict, ombrage: str = "", en_direct: bool = False) -> dict:
+    """Rend les options mpv à poser pour ces réglages. ombrage : chemin du fichier d'ombrage, ou vide. en_direct : une radio."""
     regard = regard_effectif(reglages)
     options = {
         "glsl-shaders": ombrage,
@@ -134,7 +134,10 @@ def options_mpv(reglages: dict, ombrage: str = "") -> dict:
 
     filtres = FILTRES_DIALOGUES.get(reglages.get("dialogues"), []) + FILTRES_EGALISEUR.get(reglages.get("egaliseur"), [])
     # Le mode nuit égalise déjà le volume : inutile d'empiler deux traitements.
-    if reglages.get("volume_egal") and reglages.get("dialogues") not in MODES_QUI_EGALISENT:
+    # Jamais sur une radio : ce filtre écoute près de huit secondes d'avance avant de rendre le son. Un fichier les donne
+    # aussitôt, un direct les fait attendre : Fun Radio et NRJ restaient muettes 12 s (mesuré le 2026-12-22, 1 s sans lui).
+    # Une station tient déjà son volume égal à l'antenne. Le mode nuit reste : il n'écoute que deux secondes d'avance.
+    if reglages.get("volume_egal") and not en_direct and reglages.get("dialogues") not in MODES_QUI_EGALISENT:
         filtres = filtres + [FILTRE_VOLUME_EGAL]
     options["af"] = "lavfi=[" + ",".join(filtres) + "]" if filtres else ""
     return options

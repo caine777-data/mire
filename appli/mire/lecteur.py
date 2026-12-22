@@ -24,6 +24,7 @@ from PySide6.QtQuick import QQuickFramebufferObject
 
 from mire import constats, generiques, niveaux
 from mire.guide import FOND_MORCEAUX_MAX
+from mire.radios import est_une_adresse
 from mire.reglages_mpv import a_besoin_d_ombrage, couper_ytdl, options_mpv, regard_effectif, texte_ombrage
 
 journal = logging.getLogger(__name__)
@@ -224,6 +225,7 @@ class LecteurMpv(QQuickFramebufferObject):
         self._pistes_voulues: dict = {}     # langues retenues pour la série du titre à ouvrir (voir vouloirPistes)
         self._ouverture_en_attente = False
         self._reglages: dict = {}
+        self._en_direct = False         # une radio : voir reglages_mpv.options_mpv
         self._comparaison = False
         self._image_etroite = False
         self._options_refusees: set[str] = set()
@@ -466,7 +468,7 @@ class LecteurMpv(QQuickFramebufferObject):
                 journal.debug("Ombrage gardé, encore ouvert : %s", ancien.name)
 
     def _poser_options(self) -> None:
-        for nom, valeur in options_mpv(self._reglages, self._ecrire_ombrage()).items():
+        for nom, valeur in options_mpv(self._reglages, self._ecrire_ombrage(), self._en_direct).items():
             # Reposer une option inchangée peut relancer le décodeur ou la chaîne de son : on ne pose que ce qui change.
             if self._options_posees.get(nom) == valeur:
                 continue
@@ -701,6 +703,10 @@ class LecteurMpv(QQuickFramebufferObject):
         self._enregistrer_position()
         self._reprise_tenue = False
         self._oublier_le_titre()
+        if est_une_adresse(chemin) != self._en_direct:
+            # Les réglages arrivent avant l'ouverture, quand on ne sait pas encore ce qui va jouer.
+            self._en_direct = not self._en_direct
+            self._poser_options()
         self._chemin, self._reprise_s = chemin, reprise_s
         self._position = reprise_s
         self.cheminChanged.emit()
