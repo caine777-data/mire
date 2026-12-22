@@ -101,6 +101,7 @@ def essai_dans_la_base() -> None:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8")        # une console Windows ordinaire ne sait pas écrire « 第01集 »
     application = QCoreApplication([])      # gardée : la bibliothèque a des minuteries
     essai_des_noms()
     essai_des_films()
