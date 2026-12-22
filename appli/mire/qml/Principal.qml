@@ -248,7 +248,7 @@ ApplicationWindow {
         // Et rallume l'écran : un titre lancé du téléphone ne doit pas jouer sous la mire de fin ou dans le noir.
         finAffichee = false
         eteint = false
-        enCours = bibliotheque.infos(file[rangFile])
+        enCours = decrireTitre(file[rangFile])
         videoOuverte = enCours.genre === "video"
         propositionTraitee = false
         repereSaison = bibliotheque.generique(enCours.chemin)
@@ -265,11 +265,60 @@ ApplicationWindow {
         // remplir « Reprendre » ni marquer des films comme vus. Posé après l'ouverture, car celle-ci
         // note d'abord la position du titre précédent, selon la règle qui valait pour lui.
         // Un extrait non plus : revoir une scène ne doit pas déplacer le point de reprise du film.
-        lecteur.garderTrace(chaineSuivie.enDirect !== true && !extrait)
+        // Ni un fichier que la bibliothèque ne connaît pas : il n'y a nulle part où noter sa position.
+        lecteur.garderTrace(chaineSuivie.enDirect !== true && !extrait && enCours.horsBibliotheque !== true)
         // « Depuis le début », ou le réglage « Repart du début » : l'ancienne reprise tient tant que le film n'a pas vraiment recommencé.
         lecteur.tenirReprise(enCours.reprise > 0 && (position === 0 || (position === undefined && reglages.valeur("reprise") === "debut")))
         habillage.montrer()
     }
+
+    // --- Fichiers ouverts depuis le système : double-clic, « Ouvrir avec » (voir ouvrir_fichier.py) ---
+    // Ceux qui attendent que Mire puisse les lire : elle est suspendue, ou demande qui regarde.
+    property var fichiersEnAttente: []
+    function decrireTitre(chemin) {
+        const connu = bibliotheque.infos(chemin)
+        return connu.chemin !== undefined ? connu : ouvreur.decrire(chemin)
+    }
+    Connections {
+        target: ouvreur
+        function onOuvrir(chemins) { fenetre.fichiersEnAttente = chemins; fenetre.ouvrirFichiers() }
+        function onAjouter(chemins) {
+            if (fenetre.fichiersEnAttente.length > 0) fenetre.fichiersEnAttente = fenetre.fichiersEnAttente.concat(chemins)
+            else fenetre.ajouterFichiers(chemins)
+        }
+        function onAvertir(message) { fenetre.dire(message) }
+    }
+    function ouvrirFichiers() {
+        if (fichiersEnAttente.length === 0) return
+        ecranOuverture.fermer()
+        // Le tour de départ se referme sans être tenu pour fait : il reviendra au prochain lancement ordinaire.
+        departOuvert = false
+        // Le blocage à distance passe avant tout. Et le titre se note au compte de quelqu'un : on attend de savoir de qui.
+        if (suspendue || quiRegardeOuvert) return
+        const demandes = fichiersEnAttente
+        fichiersEnAttente = []
+        const chemins = fichiersPermis(demandes)
+        if (chemins.length === 0) return
+        aideOuverte = false
+        if (cartouche.ouverte) cartouche.fermer(true)
+        if (nomPlaylist.ouverte) nomPlaylist.fermer()
+        // Plusieurs : ils passent tous, quel que soit le réglage « Enchaîner ». Un seul : comme lancé depuis Mire.
+        lire(chemins, 0, chemins.length > 1)
+    }
+    function ajouterFichiers(chemins) {
+        const nouveaux = fichiersPermis(chemins).filter(chemin => !file.includes(chemin))
+        if (nouveaux.length === 0) return
+        if (lecteur.chemin === "") { lire(nouveaux, 0, nouveaux.length > 1); return }
+        file = file.concat(nouveaux)
+        dUneTraite = true
+    }
+    function fichiersPermis(chemins) {
+        const permis = ouvreur.lisibles(chemins)
+        if (permis.length < chemins.length)
+            dire("Le profil « " + profil.nom + " » ne peut pas lire " + (chemins.length > 1 ? "tous ces fichiers." : "ce fichier."))
+        return permis
+    }
+    onQuiRegardeOuvertChanged: if (!quiRegardeOuvert) Qt.callLater(ouvrirFichiers)
 
     // --- Extraits : un début et une fin marqués dans un titre (voir bibliotheque.py) ; aucun fichier n'est écrit ---
     property real debutExtrait: -1       // début de l'extrait en cours de marquage, en secondes ; négatif hors marquage
@@ -289,6 +338,7 @@ ApplicationWindow {
     }
     // Un seul bouton, deux temps : marquer le début, puis la fin.
     function marquerExtrait() {
+        if (enCours.horsBibliotheque) { dire("Un extrait se note sur un titre de votre bibliothèque. Ce fichier n'en fait pas partie."); return }
         if (debutExtrait < 0) {
             debutExtrait = lecteur.position
             dire("Début de l'extrait noté à " + Jetons.minutage(debutExtrait, lecteur.duree) + ". Avancez jusqu'à sa fin, puis marquez-la.")
@@ -1476,7 +1526,10 @@ ApplicationWindow {
     // Suspendue : blocage décidé par l'éditeur, ou mise à jour déclarée obligatoire. Rien d'autre ne bloque.
     readonly property bool suspendue: veille.bloquee || veille.miseAJour.obligatoire === true
     property bool annonceFermee: false
-    onSuspendueChanged: if (suspendue && videoOuverte) arreterLecture()
+    onSuspendueChanged: {
+        if (!suspendue) Qt.callLater(ouvrirFichiers)
+        else if (videoOuverte) arreterLecture()
+    }
 
     // Annonce discrète d'une nouvelle version : jamais par-dessus un film.
     Rectangle {
@@ -1612,7 +1665,7 @@ ApplicationWindow {
     }
 
     // --- Ouverture : l'allumage du poste, par-dessus tout, une fois au lancement ---
-    Ouverture { parent: scene; z: 20; mode: application.ouverture }
+    Ouverture { id: ecranOuverture; parent: scene; z: 20; mode: application.ouverture }
 
     // --- Essais automatiques (variables MIRE_*, voir lancer.py) ---
     Component.onCompleted: {
@@ -1622,7 +1675,8 @@ ApplicationWindow {
         lecteur.choisirSortieSon(reglages.valeur("sortie_son"))
         lecteur.reglerVolume(reglages.volumeSon(lecteur.sortieSon))
         // Premier lancement : pas encore de dossier, tour jamais fermé. Une bibliothèque déjà garnie ne le voit pas.
-        if (essai.depart > 0 || (reglages.valeur("depart") !== "fait" && bibliotheque.dossiers().length === 0)) departOuvert = true
+        // Ni un lancement par double-clic sur un fichier : on est venu le regarder.
+        if (essai.depart > 0 || (reglages.valeur("depart") !== "fait" && bibliotheque.dossiers().length === 0 && !ouvreur.aOuvrir())) departOuvert = true
         if (essai.depart > 1) mireReglage.aller(essai.depart - 1)
         // À plusieurs, Mire demande qui regarde avant de montrer les reprises de quelqu'un.
         relireProfils()

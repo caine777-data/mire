@@ -73,6 +73,9 @@ class Seances(QObject):
         self._base: sqlite3.Connection = bibliotheque._base
         creer_table(self._base)
         self._lecteur = None
+        # Un fichier ouvert depuis le système sans être de la bibliothèque (branché par lancer.py sur Ouvreur) : sa ligne
+        # n'aurait ni titre ni rayon, elle n'est pas écrite.
+        self.hors_bibliotheque = lambda chemin: False
         self._origine = ""          # la chaîne suivie, pour les séances à venir
         self._raz()
         self._compte = QTimer(self, interval=PERIODE_COMPTE_MS)
@@ -150,6 +153,8 @@ class Seances(QObject):
             self._ecrire()
 
     def _ecrire(self) -> None:
+        if self.hors_bibliotheque(self._chemin):
+            return
         if self._identifiant == 0:
             self._identifiant = ouvrir(self._base, self._chemin, self._debut, self._origine_seance)
         mettre_a_jour(self._base, self._identifiant, self._secondes, self._termine, self._origine_seance)

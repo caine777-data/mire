@@ -9,7 +9,7 @@ import QtQuick
 FocusScope {
     id: ecoute
     required property var hote
-    readonly property var infos: hote.enCours.chemin ? bibliotheque.infos(hote.enCours.chemin) : ({})
+    readonly property var infos: hote.enCours.chemin ? hote.decrireTitre(hote.enCours.chemin) : ({})
     readonly property bool radio: hote.enCours.genre === "radio"
 
     signal fermer()
