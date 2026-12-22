@@ -34,6 +34,7 @@ import time
 DEBUT = time.perf_counter()
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 DOSSIER = Path(__file__).parent
 # Appli compilée (PyInstaller) : la bibliothèque de mpv est rangée avec les autres, dans le dossier de l'appli.
@@ -84,23 +85,14 @@ pilote_graphique.precharger()
 from PySide6.QtCore import QCoreApplication, QLockFile, Qt, QTimer, QUrl  # noqa: E402  (après la modification du PATH)
 from PySide6.QtGui import QGuiApplication, QIcon, QSurfaceFormat  # noqa: E402
 from PySide6.QtNetwork import QLocalServer, QLocalSocket  # noqa: E402
-from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType  # noqa: E402
+from PySide6.QtQml import QQmlApplicationEngine, QQmlContext, qmlRegisterType  # noqa: E402
 from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
 
+# Seulement ce qu'il faut pour montrer la fenêtre : les services s'importent dans relier_services, pendant l'ouverture.
+from mire import allumage as mise_en_route  # noqa: E402
 from mire import journal  # noqa: E402
-from mire.bibliotheque import BaseTropRecente, Bibliotheque  # noqa: E402
-from mire.chaines import Chaines  # noqa: E402
-from mire.essais_gestes import programmer_gestes  # noqa: E402
-from mire.fiches import Fiches  # noqa: E402
 from mire.lecteur import LecteurMpv  # noqa: E402
-from mire.maj import Veille  # noqa: E402
-from mire.partage import Partage  # noqa: E402
-from mire.radios import Radios  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
-from mire.reseau import Reseau  # noqa: E402
-from mire.seances import Seances  # noqa: E402
-from mire.synchro import Synchro  # noqa: E402
-from mire.telecommande import Telecommande, chaines_pour_telephone, resultats_pour_telephone, suite_pour_telephone  # noqa: E402
 from mire.version import VERSION  # noqa: E402
 
 
@@ -177,6 +169,11 @@ def mode_ouverture(choisie: str) -> str:
     if choisie == "complete" and mouvement_reduit():
         return "reduite"
     return choisie
+
+
+def ouverture_choisie() -> str:
+    """Le réglage « Animation d'ouverture », lu avant que les services existent : il décide de ce qui se montre en premier."""
+    return str(Reglages(DOSSIER_DONNEES / "reglages.json", lambda _chemin: "").valeur("ouverture"))
 
 
 PERIODE_BATTEMENT_MS = 50
@@ -259,6 +256,7 @@ def main() -> int:
     application.setApplicationName("Mire")
     application.setWindowIcon(QIcon(str(DOSSIER / "mire" / "icone" / "mire.png")))
     qmlRegisterType(LecteurMpv, "Mire", 1, 0, "LecteurMpv")
+    qmlRegisterType(mise_en_route.Amorce, "Mire", 1, 0, "Amorce")
 
     DOSSIER_DONNEES.mkdir(parents=True, exist_ok=True)
     verrou = QLockFile(str(DOSSIER_DONNEES / NOM_VERROU))
@@ -267,8 +265,50 @@ def main() -> int:
         reveiller_l_autre_mire()
         journal.fermer()
         sys.exit(0)
+
+    # L'ouverture joue pendant que les services puis l'interface se construisent : c'est l'allumage qui appelle
+    # relier_services, une fois la fenêtre à l'écran (voir mire/allumage.py).
+    moteur = QQmlApplicationEngine()
+    services = SimpleNamespace()
+
+    def preparer() -> None:
+        # Appelée depuis Qt, qu'une exception ne traverse pas : on quitte d'ici, sans achever une interface sans services.
+        try:
+            services.__dict__.update(relier_services(moteur.rootContext(), dossier_journal))
+        except SystemExit as sortie:
+            os._exit(sortie.code)
+        except Exception:
+            sys.excepthook(*sys.exc_info())
+            journal.fermer()
+            os._exit(1)
+
+    dossier_qml = DOSSIER / "mire" / "qml"
+    allumage = mise_en_route.Allumage(moteur, QUrl.fromLocalFile(str(dossier_qml / "Ouverture.qml")),
+                                      mode_ouverture(ouverture_choisie()), preparer, chrono)
+    allumage.charger(QUrl.fromLocalFile(str(dossier_qml / "Principal.qml")))
+    chrono("interface chargée")
+    if not moteur.rootObjects():
+        print("L'interface (Principal.qml) n'a pas pu être chargée.", file=sys.stderr)
+        return 1
+    return animer(application, verrou, allumage, services)
+
+
+def relier_services(contexte: QQmlContext, dossier_journal: Path) -> dict:
+    """Crée la bibliothèque et les services, les relie entre eux et les donne au QML. Les rend par leur nom."""
+    # Importés ici et non en tête : 0,2 s de moins avant que l'ouverture ne se montre.
+    from mire.bibliotheque import BaseTropRecente, Bibliotheque
+    from mire.chaines import Chaines
+    from mire.fiches import Fiches
+    from mire.maj import Veille
+    from mire.partage import Partage
+    from mire.radios import Radios
+    from mire.reseau import Reseau
+    from mire.seances import Seances
+    from mire.synchro import Synchro
+    from mire.telecommande import Telecommande, chaines_pour_telephone, resultats_pour_telephone, suite_pour_telephone
+
     try:
-        bibliotheque = Bibliotheque(DOSSIER_DONNEES)
+        bibliotheque = Bibliotheque(DOSSIER_DONNEES, sondes_retenues=True)
     except BaseTropRecente as refus:
         prevenir_et_quitter(str(refus))
     bibliotheque.aujourdhui = lambda: horloge_des_chaines().date()
@@ -308,8 +348,6 @@ def main() -> int:
     bibliotheque.fichiersDeplaces.connect(reglages.suivre_deplacements)
     suivre_seuil_vu()
 
-    moteur = QQmlApplicationEngine()
-    contexte = moteur.rootContext()
     contexte.setContextProperty("bibliotheque", bibliotheque)
     contexte.setContextProperty("reglages", reglages)
     contexte.setContextProperty("reseau", reseau)
@@ -322,7 +360,7 @@ def main() -> int:
     seances = Seances(bibliotheque)
     contexte.setContextProperty("seances", seances)
     contexte.setContextProperty("telecommande", telecommande)
-    contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES), "dossierJournal": QUrl.fromLocalFile(str(dossier_journal)).toString(), "mouvementReduit": mouvement_reduit(), "ouverture": mode_ouverture(str(reglages.valeur("ouverture")))})
+    contexte.setContextProperty("application", {"version": VERSION, "dossierDonnees": str(DOSSIER_DONNEES), "dossierJournal": QUrl.fromLocalFile(str(dossier_journal)).toString(), "mouvementReduit": mouvement_reduit()})
     for nom in ("rayon", "reprendre", "recents", "films", "series", "perso", "elements", "playlists"):
         contexte.setContextProperty("modele" + nom.capitalize(), getattr(bibliotheque, "modele_" + nom))
     contexte.setContextProperty("essai", {
@@ -342,25 +380,28 @@ def main() -> int:
         "delaiCapture": entier_d_environnement("MIRE_DELAI_CAPTURE"),
     })
     chrono("bibliothèque et services prêts")
-    moteur.load(QUrl.fromLocalFile(str(DOSSIER / "mire" / "qml" / "Principal.qml")))
-    chrono("interface chargée")
-    if not moteur.rootObjects():
-        print("L'interface (Principal.qml) n'a pas pu être chargée.", file=sys.stderr)
-        return 1
+    # Tous, même ceux qu'« animer » n'emploie pas : le QML ne les garde pas en vie.
+    return {"bibliotheque": bibliotheque, "reglages": reglages, "reseau": reseau, "synchro": synchro, "veille": veille,
+            "chaines": chaines, "fiches": fiches, "radios": radios, "telecommande": telecommande, "partage": partage, "seances": seances}
 
-    fenetre = moteur.rootObjects()[0]
-    chaines.attendre_premiere_image(fenetre)
-    bibliotheque.precharger_morceaux_apres(fenetre)
-    # Une seule fois, depuis le fil de rendu : la première image vraiment montrée à l'écran.
-    premiere_image = {"vue": False}
 
-    def noter_premiere_image() -> None:
-        if not premiere_image["vue"]:
-            premiere_image["vue"] = True
-            chrono("première image")
-
-    if os.environ.get("MIRE_CHRONO") == "1":
-        fenetre.frameSwapped.connect(noter_premiere_image, Qt.ConnectionType.DirectConnection)
+def animer(application: QGuiApplication, verrou: QLockFile, allumage: mise_en_route.Allumage, services: SimpleNamespace) -> int:
+    """Branche la fenêtre construite sur les services, fait vivre l'appli, puis ferme le tout dans l'ordre."""
+    bibliotheque, reglages, synchro, veille = services.bibliotheque, services.reglages, services.synchro, services.veille
+    chaines, telecommande, seances = services.chaines, services.telecommande, services.seances
+    fenetre = allumage.fenetre
+    # La première image de l'interface, et non de la fenêtre : celle-ci est déjà à l'écran pour l'ouverture.
+    premiere_image = allumage.interface_construite()
+    if not allumage.retenue_longue:      # sinon les chaînes se composent tout de suite : l'accueil se découvre garni
+        chaines.attendre_premiere_image(premiere_image)
+    bibliotheque.precharger_morceaux_apres(premiere_image)
+    premiere_image.frameSwapped.connect(bibliotheque.laisser_sonder)
+    premiere_image.frameSwapped.connect(lambda: chrono("première image de l'interface"))
+    if allumage.ouverture is not None:
+        allumage.ouverture.terminee.connect(lambda: chrono("ouverture terminée"))
+    # La fenêtre est devenue active avant que le QML l'écoute (onActiveChanged de Principal.qml) : on rattrape ce passage.
+    if allumage.ouverture is not None and fenetre.isActive():
+        bibliotheque.actualiser()
     telecommande.fenetre = fenetre
     canal_reveil = ecouter_les_reveils(fenetre)  # noqa: F841  (gardé en vie jusqu'à la fin de main)
     # Diagnostic (MIRE_CHRONO=1) : un battement toutes les 50 ms ; s'il arrive en retard, l'interface était figée.
@@ -383,6 +424,7 @@ def main() -> int:
     lecteur.coupe.connect(bibliotheque.noterCoupure)
     seances.suivre(lecteur)
     application.aboutToQuit.connect(seances.clore)
+    from mire.essais_gestes import programmer_gestes
     programmer_gestes(fenetre, os.environ.get("MIRE_GESTES", ""), telecommande)
     if os.environ.get("MIRE_DOSSIER"):
         bibliotheque.ajouterDossier(QUrl.fromLocalFile(os.environ["MIRE_DOSSIER"]), os.environ.get("MIRE_VUE", "Films"))

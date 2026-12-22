@@ -8,6 +8,9 @@ import "logique.js" as Logique
 
 ApplicationWindow {
     id: fenetre
+    // En premier : dès que cet enfant existe, l'ouverture se montre et joue pendant que le reste se construit
+    // (voir allumage.py). Rien ne doit être déclaré avant lui.
+    Amorce { id: amorce }
     width: 1440
     height: 900
     Binding { target: Jetons; property: "hauteurFenetre"; value: fenetre.height }
@@ -1611,11 +1614,10 @@ ApplicationWindow {
             wrapMode: Text.WordWrap; elide: Text.ElideNone; text: fenetre.messageAlerte }
     }
 
-    // --- Ouverture : l'allumage du poste, par-dessus tout, une fois au lancement ---
-    Ouverture { parent: scene; z: 20; mode: application.ouverture }
-
     // --- Essais automatiques (variables MIRE_*, voir lancer.py) ---
     Component.onCompleted: {
+        // L'ouverture, déjà à l'écran : par-dessus tout, avec le clavier. Avant les voiles ouverts plus bas, qui le prennent.
+        if (amorce.ouverture) amorce.ouverture.couvrir(scene)
         relireRail()
         relireSeance()
         // La sortie du son d'abord : le volume gardé est celui de cette sortie.
