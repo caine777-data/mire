@@ -77,6 +77,10 @@ os.environ["PATH"] = str(DOSSIER_LIBMPV) + os.pathsep + os.environ["PATH"]
 if EST_COMPILEE and sys.platform == "darwin":
     os.environ["DYLD_FALLBACK_LIBRARY_PATH"] = str(DOSSIER_LIBMPV) + os.pathsep + os.environ.get("DYLD_FALLBACK_LIBRARY_PATH", "")
 
+from mire import pilote_graphique  # noqa: E402  (avant Qt : le pilote se charge pendant son import)
+
+pilote_graphique.precharger()
+
 from PySide6.QtCore import QCoreApplication, QLockFile, Qt, QTimer, QUrl  # noqa: E402  (après la modification du PATH)
 from PySide6.QtGui import QGuiApplication, QIcon, QSurfaceFormat  # noqa: E402
 from PySide6.QtNetwork import QLocalServer, QLocalSocket  # noqa: E402
