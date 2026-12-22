@@ -24,6 +24,8 @@ ECHANTILLONS = ICI / "echantillons"
 LIBMPV = ICI.parent / "banc_qml" / "libmpv"     # sous Windows, la bibliothèque de mpv du poste de développement
 MOT_ECHANTILLONS = "echantillons"     # un essai qui écrit ce mot lit un fichier du dossier
 DELAI_MAX_S = 180                     # le plus long (synchro) tient en moins d'une minute sur un poste ordinaire
+# Ce que Qt répète à la fermeture d'un essai : vingt-cinq de ces lignes cachaient l'assertion en échec (CI du 2026-12-21).
+BRUIT_DE_QT = ("QObject::~QObject: Timers", "QObject::killTimer: Timers")
 LIGNES_MONTREES = 25                  # fin de la sortie d'un essai en échec : assez pour voir l'assertion
 
 
@@ -64,7 +66,8 @@ def main() -> int:
         print(f"  {verdict:<10} {essai.stem} ({duree:.1f} s)", flush=True)
         if verdict != "conforme":
             echecs.append(essai.stem)
-            print("\n".join("      " + ligne for ligne in sortie.splitlines()[-LIGNES_MONTREES:]))
+            utiles = [ligne for ligne in sortie.splitlines() if not ligne.startswith(BRUIT_DE_QT)]
+            print("\n".join("      " + ligne for ligne in utiles[-LIGNES_MONTREES:]))
     joues = len(essais) - len(passes)
     print(f"\n{joues - len(echecs)} conforme(s) sur {joues} joué(s), {len(passes)} passé(s).")
     if echecs:

@@ -49,7 +49,9 @@ class Partie:
         env = dict(os.environ, MIRE_DONNEES=str(donnees), MIRE_OUVERTURE="aucune", MIRE_DEPART=str(etape) if etape else "", MIRE_ESSAI_ETAT="aucun",
                    MIRE_GESTES=";".join(gestes), MIRE_CAPTURE=str(dossier / "capture.png"), MIRE_DELAI_CAPTURE=str(instant + 2 * PAS_MS),
                    MIRE_QUITTER="1", FAUX_RELEVE="1", FAUX_PARTAGES=str(dossier / "partages"), QT_QPA_PLATFORM="offscreen",
-                   QT_FORCE_STDERR_LOGGING="1", PYTHONIOENCODING="utf-8", **{nom: ";".join(g) for nom, g in autres.items()}, **variables)
+                   QT_FORCE_STDERR_LOGGING="1", PYTHONIOENCODING="utf-8", **{nom: ";".join(g) for nom, g in autres.items()},
+                   # Windows sauf mention : sous Linux, où ces essais sont aussi joués, Mire n'offre pas la recherche des partages.
+                   **({"FAUX_SYSTEME": "windows"} | variables))
         env["PATH"] = str(RACINE / "banc_qml" / "libmpv") + os.pathsep + env.get("PATH", "")
         resultat = subprocess.run([sys.executable, str(LANCEUR)], env=env, capture_output=True, text=True, encoding="utf-8",
                                   errors="replace", timeout=DELAI_MAX_S)

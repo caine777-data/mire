@@ -25,9 +25,10 @@ from mire.bibliotheque import Bibliotheque  # noqa: E402
 from mire.constantes import FICHE_CHOISIE, FICHE_TROUVEE  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
 
-FILMS, AILLEURS = "F:\\Films", "G:\\Ailleurs"
-A, B, C, D = (f"{FILMS}\\{nom}.mkv" for nom in ("Alien", "Brazil", "Casablanca", "Diva"))
-TEMOIN = FILMS + "\\Temoin.mkv"
+SEP = os.sep        # « F:\\Films\\Alien » n'est qu'un seul nom de fichier sous Linux, où ces essais sont aussi joués
+FILMS, AILLEURS = f"F:{SEP}Films", f"G:{SEP}Ailleurs"
+A, B, C, D = (f"{FILMS}{SEP}{nom}.mkv" for nom in ("Alien", "Brazil", "Casablanca", "Diva"))
+TEMOIN = FILMS + f"{SEP}Temoin.mkv"
 TAILLES = {A: 1001, B: 1002, C: 1003, D: 1004, TEMOIN: 9}
 DATE = 1_600_000_000.0
 SONDE_FAITE = 3
@@ -148,14 +149,14 @@ def essai_rien_ne_bouge(nom: str, disque: dict[str, int], gardent: tuple[str, ..
 
 
 def essai_cas_douteux() -> None:
-    autre = FILMS + "\\Alien (ancien).mkv"
+    autre = FILMS + f"{SEP}Alien (ancien).mkv"
     essai_rien_ne_bouge("remplacé par une meilleure version, même nom", {A: 7777, B: TAILLES[B]}, (A, B))
     essai_rien_ne_bouge("... l'ancienne gardée à côté sous un autre nom", {A: 7777, autre: TAILLES[A], B: TAILLES[B]}, (A, B))
     essai_rien_ne_bouge("... la meilleure version, déjà connue, a pris son nom", {B: TAILLES[A]}, (B,))
     essai_rien_ne_bouge("décalage dont le bout n'est pas retrouvé", {B: TAILLES[A], C: TAILLES[B]}, (C,), connus=(A, B, C))
     essai_rien_ne_bouge("échange, mais l'un des deux fichiers existe en double", {A: TAILLES[B], B: TAILLES[A], D: TAILLES[A]}, (A, B))
     essai_rien_ne_bouge("échange, mais une autre source connaît le même fichier", {A: TAILLES[B], B: TAILLES[A]}, (A, B),
-                        preparer=lambda biblio: ranger(biblio, AILLEURS + "\\copie.mkv", TAILLES[A]))
+                        preparer=lambda biblio: ranger(biblio, AILLEURS + f"{SEP}copie.mkv", TAILLES[A]))
     essai_rien_ne_bouge("échange vu par un relevé incomplet", {A: TAILLES[B], B: TAILLES[A]}, (A, B), complet=False)
     essai_rien_ne_bouge("dates de tous les fichiers changées (disque recopié)", {A: TAILLES[A], B: TAILLES[B]}, (A, B), date=DATE + 7200)
     essai_rien_ne_bouge("tailles jamais relevées (ancienne base)", {A: TAILLES[B], B: TAILLES[A]}, (A, B),
@@ -178,7 +179,7 @@ def essai_reglages() -> None:
 def essai_saison_decalee() -> None:
     """Le cas ordinaire : il manquait un épisode, toute la saison est renumérotée. La fiche de la série reste, et son année."""
     def episode(numero: int) -> str:
-        return f"{FILMS}\\Dallas\\Dallas S01E{numero:02d}.mkv"
+        return f"{FILMS}{SEP}Dallas{SEP}Dallas S01E{numero:02d}.mkv"
     biblio = nouvelle_bibliotheque()
     for numero in range(1, 21):
         ranger(biblio, episode(numero), 100 + numero, rayon="Séries", serie="Dallas", saison=1, episode=numero, titre=f"S01E{numero:02d}", annee=1978,
@@ -194,7 +195,7 @@ def essai_saison_decalee() -> None:
 def essai_ce_qui_suit_le_contenu() -> None:
     """Étiquettes d'un morceau et fiche choisie vont avec le fichier ; l'image posée à côté va avec le nom."""
     biblio = nouvelle_bibliotheque()
-    un, deux = FILMS + "\\M\\01.mp3", FILMS + "\\M\\02.mp3"
+    un, deux = FILMS + f"{SEP}M{SEP}01.mp3", FILMS + f"{SEP}M{SEP}02.mp3"
     ranger(biblio, un, 11, rayon="Musique", genre="audio", titre="Heroes", sous_titre="Bowie", artiste="Bowie", annee=1977)
     ranger(biblio, deux, 12, rayon="Musique", genre="audio", titre="02", sous_titre="M")
     ranger(biblio, A, TAILLES[A], fiche_etat=FICHE_CHOISIE, fiche_id=348, titre_fiche="Alien, le 8e passager", vignette="F:/a.jpg", affiche=1)
@@ -266,7 +267,7 @@ def main() -> int:
     essai_noms_pris("long décalage", {B: A, C: B, D: C})
     essai_noms_pris("échange", {A: B, B: A})
     essai_noms_pris("ronde à trois", {A: C, B: A, C: B})
-    essai_noms_pris("échange et décalage ensemble", {A: B, B: A, D: C} | {FILMS + "\\Eva.mkv": D})
+    essai_noms_pris("échange et décalage ensemble", {A: B, B: A, D: C} | {FILMS + f"{SEP}Eva.mkv": D})
     essai_cas_douteux()
     essai_reglages()
     essai_saison_decalee()

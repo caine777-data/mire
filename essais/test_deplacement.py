@@ -30,13 +30,14 @@ from mire.constantes import FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FIC
 from mire.reglages import Reglages  # noqa: E402
 from mire.suivi_fichiers import suivre_fichiers  # noqa: E402
 
-FILMS, AILLEURS = "F:\\Films", "G:\\Ailleurs"
-ANCIEN = FILMS + "\\Alien (1979).mkv"
-RENOMME = FILMS + "\\Alien, le huitieme passager (1979).mkv"
-DEPLACE = AILLEURS + "\\Alien (1979).mkv"
-BONUS = FILMS + "\\Alien (1979)-trailer.mkv"
-VERSION = FILMS + "\\Alien (1979) 4K.mkv"
-TEMOIN = FILMS + "\\Brazil (1985).mkv"
+SEP = os.sep        # « F:\\Films\\Alien » n'est qu'un seul nom de fichier sous Linux, où ces essais sont aussi joués
+FILMS, AILLEURS = f"F:{SEP}Films", f"G:{SEP}Ailleurs"
+ANCIEN = FILMS + f"{SEP}Alien (1979).mkv"
+RENOMME = FILMS + f"{SEP}Alien, le huitieme passager (1979).mkv"
+DEPLACE = AILLEURS + f"{SEP}Alien (1979).mkv"
+BONUS = FILMS + f"{SEP}Alien (1979)-trailer.mkv"
+VERSION = FILMS + f"{SEP}Alien (1979) 4K.mkv"
+TEMOIN = FILMS + f"{SEP}Brazil (1985).mkv"
 TAILLES = {ANCIEN: 1001, BONUS: 1002, VERSION: 1003, TEMOIN: 1004}
 DATE_FICHIER = 1_600_000_000.0
 SONDE_FAITE = 3             # un titre déjà sondé : rien ne part dans la file des sondes
@@ -270,7 +271,7 @@ def essai_reglages() -> None:
     reglages.reglerTitre(ANCIEN, "image", "vif")
     reglages.reglerDecalageSonTitre(TEMOIN, 80)
     reglages.noterSeance([TEMOIN, ANCIEN], True)
-    anciens = [f"{FILMS}\\Lot {n}.mkv" for n in range(nombre)]
+    anciens = [f"{FILMS}{SEP}Lot {n}.mkv" for n in range(nombre)]
     for rang, chemin in enumerate(anciens):
         ranger(biblio.base, chemin, 5000 + rang)
     biblio.base.commit()
@@ -289,7 +290,7 @@ def essai_reglages() -> None:
     controler("réglages : la file de la dernière séance suit", relus.seance() == {"a_suivre": [TEMOIN, RENOMME], "soiree": True})
     ecritures.clear()
     biblio._ranger_fichiers(FILMS, "Films", [], True, {"vus": vus, "complet": True})
-    reglages.suivre_deplacements({"X:\\inconnu.mkv": "X:\\autre.mkv"})
+    reglages.suivre_deplacements({f"X:{SEP}inconnu.mkv": f"X:{SEP}autre.mkv"})
     controler("réglages : rien à changer, rien n'est écrit", ecritures == [])
     reglages.reglerDecalageSousTitres(DEPLACE, 100)
     reglages.reglerTitre(DEPLACE, "format", "16:9")
@@ -322,7 +323,7 @@ def essai_source_remise() -> None:
     autre.fermer()
 
 
-MUSIQUE = "M:\\Musique"
+MUSIQUE = f"M:{SEP}Musique"
 
 
 def ranger_morceau(base, chemin: str, taille: int, titre: str, sous_titre: str, artiste: str = "", album: str = "", annee: int = 0) -> None:
@@ -340,16 +341,16 @@ def essai_morceaux() -> None:
     """Un dossier de musique renommé : ce qui vient des étiquettes reste, ce qui venait du nom suit le nouveau nom."""
     biblio = poste("morceaux")
     base = biblio.base
-    vieux, neuf = MUSIQUE + "\\Vieux", MUSIQUE + "\\Neuf"
-    ranger_morceau(base, vieux + "\\piste 04.mp3", 2004, "Golden Years", "Bowie · Station to Station", "Bowie", "Station to Station", 1976)
-    ranger_morceau(base, vieux + "\\maquette.mp3", 2005, "maquette", "Vieux")
-    ranger_morceau(base, vieux + "\\concert.mp3", 2006, "concert", "Bowie", "Bowie", "", 1978)      # un artiste, pas de titre
+    vieux, neuf = MUSIQUE + f"{SEP}Vieux", MUSIQUE + f"{SEP}Neuf"
+    ranger_morceau(base, vieux + f"{SEP}piste 04.mp3", 2004, "Golden Years", "Bowie · Station to Station", "Bowie", "Station to Station", 1976)
+    ranger_morceau(base, vieux + f"{SEP}maquette.mp3", 2005, "maquette", "Vieux")
+    ranger_morceau(base, vieux + f"{SEP}concert.mp3", 2006, "concert", "Bowie", "Bowie", "", 1978)      # un artiste, pas de titre
     base.commit()
-    nouveaux = {neuf + "\\piste 04.mp3": 2004, neuf + "\\maquette finale.mp3": 2005, neuf + "\\concert de Berlin.mp3": 2006}
+    nouveaux = {neuf + f"{SEP}piste 04.mp3": 2004, neuf + f"{SEP}maquette finale.mp3": 2005, neuf + f"{SEP}concert de Berlin.mp3": 2006}
     suivre_fichiers(biblio, MUSIQUE, [fiche_de_morceau(c, t) for c, t in nouveaux.items()], {c: (t, DATE_FICHIER) for c, t in nouveaux.items()}, True)
 
     def montre(nom: str) -> tuple:
-        ligne = ligne_de(base, f"{neuf}\\{nom}")
+        ligne = ligne_de(base, f"{neuf}{SEP}{nom}")
         return ligne["titre"], ligne["sous_titre"], ligne["annee"]
     controler("morceau étiqueté : titre, artiste, album et année restent", montre("piste 04.mp3") == ("Golden Years", "Bowie · Station to Station", 1976))
     controler("morceau sans étiquettes : le nouveau nom gagne", montre("maquette finale.mp3") == ("maquette finale", "Neuf", 0))
@@ -358,8 +359,8 @@ def essai_morceaux() -> None:
         ligne["chemin"] for ligne in base.execute("SELECT chemin FROM medias WHERE genre = 'audio' AND sonde = 0")}
     controler("les trois repassent à la sonde", attendus >= set(nouveaux))
     # Le NAS s'endort avant que la sonde ne les relise : elle ne rapporte rien.
-    biblio._noter_morceau(neuf + "\\piste 04.mp3", morceaux.lire_etiquettes({}))
-    ligne = ligne_de(base, neuf + "\\piste 04.mp3")
+    biblio._noter_morceau(neuf + f"{SEP}piste 04.mp3", morceaux.lire_etiquettes({}))
+    ligne = ligne_de(base, neuf + f"{SEP}piste 04.mp3")
     controler("fichier hors d'atteinte : artiste, album et année ne s'effacent pas",
               (ligne["artiste"], ligne["album"], ligne["annee"], ligne["sous_titre"]) == ("Bowie", "Station to Station", 1976, "Bowie · Station to Station"))
     biblio.fermer()
@@ -367,12 +368,12 @@ def essai_morceaux() -> None:
 
 def essai_annee_de_serie() -> None:
     """L'année d'une série vient de sa fiche : elle reste si l'épisode reste dans la série, sinon elle part."""
-    ancien, serie = FILMS + "\\Dallas\\Saison 1\\Dallas S01E01.mkv", {"rayon": "Séries", "titre": "S01E01", "annee": 0, "saison": 1, "episode": 1}
+    ancien, serie = FILMS + f"{SEP}Dallas{SEP}Saison 1{SEP}Dallas S01E01.mkv", {"rayon": "Séries", "titre": "S01E01", "annee": 0, "saison": 1, "episode": 1}
     for nom, etat, attendue in (("Dallas", FICHE_TROUVEE, 1978), ("Dallas", FICHE_INTROUVABLE, 0), ("Dynastie", FICHE_TROUVEE, 0)):
         biblio = poste("annee")
         ranger(biblio.base, ancien, 3001)
         biblio.base.execute("UPDATE medias SET rayon = 'Séries', serie = 'Dallas', titre = 'S01E01', annee = 1978, fiche_etat = ? WHERE chemin = ?", (etat, ancien))
-        nouveau = f"{FILMS}\\{nom}\\S1\\{nom} S01E01.mkv"
+        nouveau = f"{FILMS}{SEP}{nom}{SEP}S1{SEP}{nom} S01E01.mkv"
         suivre_fichiers(biblio, FILMS, [fiche(nouveau, 3001) | serie | {"serie": nom}], releve() | {nouveau: (3001, DATE_FICHIER)}, True)
         controler(f"épisode renommé vers « {nom} », fiche à l'état {etat} : année {attendue}", ligne_de(biblio.base, nouveau)["annee"] == attendue)
         biblio.fermer()
@@ -382,7 +383,7 @@ def essai_files_des_profils() -> None:
     """Mille fichiers renommés : la file d'un profil au repos est réécrite une fois, et validée avec les lignes déplacées."""
     biblio = poste("files")
     base = biblio.base
-    lots = [f"{FILMS}\\Lot {n}.mkv" for n in range(1000)]
+    lots = [f"{FILMS}{SEP}Lot {n}.mkv" for n in range(1000)]
     for rang, chemin in enumerate(lots):
         ranger(base, chemin, 5000 + rang)
     base.execute("UPDATE profils SET seance = ? WHERE nom = 'Léa'", (json.dumps({"a_suivre": [TEMOIN, *lots], "soiree": True}),))
@@ -401,17 +402,17 @@ def essai_files_des_profils() -> None:
     # Ranger une fiche choisie à la main peut valider la base en plein parcours : la file doit y être déjà.
     biblio = poste("coupure")
     base = biblio.base
-    lots = [f"{FILMS}\\Lot {n}.mkv" for n in range(60)]
+    lots = [f"{FILMS}{SEP}Lot {n}.mkv" for n in range(60)]
     for rang, chemin in enumerate(lots):
         ranger(base, chemin, 5000 + rang)
         ranger(base, chemin.replace(FILMS, AILLEURS), 5000 + rang)
         base.execute("UPDATE medias SET fiche_etat = ? WHERE chemin = ?", (FICHE_REFUSEE, chemin))
-    ranger(base, FILMS + "\\Reste.mkv", 1)
+    ranger(base, FILMS + f"{SEP}Reste.mkv", 1)
     base.executemany("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, sonde) VALUES (?, 'x', '', 'Films', 'video', 1, 3)",
-                     [(f"{FILMS}\\Autre {n}.mkv",) for n in range(200)])        # sous la moitié de la source : pas de retrait massif
+                     [(f"{FILMS}{SEP}Autre {n}.mkv",) for n in range(200)])        # sous la moitié de la source : pas de retrait massif
     base.execute("UPDATE profils SET seance = ? WHERE nom = 'Léa'", (json.dumps({"a_suivre": lots}),))
     base.commit()
-    vus_en_place = releve() | {f"{FILMS}\\Autre {n}.mkv": (0, 0.0) for n in range(200)}
+    vus_en_place = releve() | {f"{FILMS}{SEP}Autre {n}.mkv": (0, 0.0) for n in range(200)}
     fichier = biblio._dossier_donnees / "mire.sqlite"
     melanges: list[bool] = []
 
@@ -478,7 +479,7 @@ def essai_copie_puis_effacement() -> None:
 def essai_copies_disparues() -> None:
     """Deux copies identiques partent ensemble : l'historique ne va pas de l'une à l'autre, il attend leur retour."""
     biblio = poste("copies")
-    copie = FILMS + "\\Double\\Alien (1979).mkv"
+    copie = FILMS + f"{SEP}Double{SEP}Alien (1979).mkv"
     ranger(biblio.base, copie, TAILLES[ANCIEN])
     biblio.base.commit()
     annonces: list[dict] = []
