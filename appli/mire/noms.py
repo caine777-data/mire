@@ -56,11 +56,14 @@ _PARTIE = re.compile(r"[ ._](?:partie|part)[ ._]+\d(?![A-Za-z\d])", re.I)       
 # « TheExorcistMULTi », « WarrenLight » : étiquette collée à la fin d'un mot du titre.
 _ETIQUETTE_COLLEE = re.compile(r"(?<=[a-z])(?:MULTi|MULTI|Light|LiGHT|TRUEFRENCH|FRENCH|VOSTFR)\b")
 _SERIE = [
-    re.compile(r"\bs(\d{1,2})[ .x_-]*e(\d{1,3})\b", re.I),                 # S01E02, s1 e2
-    re.compile(r"\b(\d{1,2})x(\d{2,3})\b"),                                 # 1x02
+    # S01E02, s1 e2 ; collé à la suite aussi (« S01E01WEB », « S06E01Episode 01 », « S09E19E20 », relevés sur de vrais fichiers).
+    re.compile(r"\bs(\d{1,2})[ .x_-]*e(\d{1,3})(?!\d)", re.I),
+    re.compile(r"\b(\d{1,2})x(\d{2,3})\b", re.I),                           # 1x02, 8X03
     re.compile(r"\bsaison[ ._-]*(\d{1,2})[ ._-]*[ée]pisode[ ._-]*(\d{1,3})\b", re.I),
     re.compile(r"\bseason[ ._-]*(\d{1,2})[ ._-]*episode[ ._-]*(\d{1,3})\b", re.I),
 ]
+_EPISODE_REPETE = re.compile(r"^[ ._-]*(?:[ée]pisode|ep|e)[ ._-]*\d{1,3}(?!\d)[ ._-]*", re.I)     # « S06E01Episode 01 - Le Cercle Arctique », « S09E19E20 »
+_SAISON_ABREGEE_EN_FIN = re.compile(r"[ ._-]+s(\d{1,2})$", re.I)                        # dossier « Man.Vs.Wild.S06 »
 _EPISODE_SEUL = re.compile(r"\b(?:[ée]pisode|episode|ep|e)[ ._-]*(\d{1,3})\b", re.I)
 _DOSSIER_SAISON = re.compile(r"^(?:saison|season|s)[ ._-]*(\d{1,2})$", re.I)
 # « Code Quantum Saison 02 » : un dossier de saison qui répète le nom de la série. Le « s » seul n'est pas
@@ -225,6 +228,27 @@ def _nettoyer(nom: str) -> str:
     return _PARENTHESE.sub(" ", texte)
 
 
+# --- Briques offertes à episodes.py, qui lit les épisodes numérotés sans saison ---
+
+def sans_marques(nom: str) -> str:
+    """Le nom sans ses crochets (« [EngSub] ») ni ses « _ » ; les numéros en tête restent, au contraire de _nettoyer."""
+    return _SIGNES_PERDUS.sub(" ", _ENTRE_CROCHETS.sub(" ", nom)).replace("_", " ")
+
+
+def titre_et_annee(texte: str) -> tuple[str, int | None]:
+    return _titre_et_annee(_nettoyer(texte))[:2]
+
+
+def est_un_dossier_de_saison(nom: str) -> int | None:
+    """Le numéro d'un dossier « Saison 2 » ou « S02 », None pour tout autre dossier."""
+    return int(m.group(1)) if (m := _DOSSIER_SAISON.match(nom.strip())) else None
+
+
+def saison_en_fin(nom: str) -> int | None:
+    """La saison qui finit un nom (« Code Quantum Saison 02 »), ou None."""
+    return int(m.group(1)) if (m := _SAISON_EN_FIN.search(nom.strip())) else None
+
+
 def _mots_communs(titre: str, autre: str) -> bool:
     def mots(texte: str) -> set[str]:
         return {mot for mot in re.findall(r"\w+", texte.lower()) if len(mot) >= MOT_COMMUN_MIN}
@@ -276,7 +300,10 @@ def analyser(nom_fichier: str, dossiers: tuple[str, ...] = ()) -> Identite:
     if not titre:
         # Le fichier ne porte que « S01E02 » : la série est nommée par son dossier.
         titre, annee = titre_dossier, annee or annee_dossier
-    titre_episode = _titre_et_annee(apres)[0]
+        # « Man.Vs.Wild.S06.FRENCH » : ce « S06 » est la saison du fichier. Laissé dans le nom, chaque saison ferait une série à part.
+        if (m := _SAISON_ABREGEE_EN_FIN.search(titre)) and int(m.group(1)) == saison:
+            titre = titre[:m.start()]
+    titre_episode = _titre_et_annee(_EPISODE_REPETE.sub("", apres))[0]
     return Identite(titre or nom_fichier, annee, saison, episode, titre_episode)
 
 

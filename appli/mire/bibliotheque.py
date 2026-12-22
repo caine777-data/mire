@@ -24,7 +24,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
-from mire import albums, bonus, categories, constats, ecoute_fond, etiquettes, generiques, morceaux, profils, sagas, sauvegarde, series, sonde, stations, vus
+from mire import albums, bonus, categories, constats, ecoute_fond, episodes, etiquettes, generiques, morceaux, profils, sagas, sauvegarde, series, sonde, stations, vus
 from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
@@ -447,6 +447,8 @@ class Bibliotheque(QObject):
             dernier = next(reversed(self._parcours_a_conclure))
             nouveaux = sum(self._parcours_a_conclure.values())
             self._parcours_a_conclure.clear()
+            # Avant tout le reste : un épisode pris pour un film fausserait les bonus, les versions et la recherche des fiches.
+            episodes.ranger(self)
             self._rattacher_bonus()
             self._reunir_series()
             # Après le suivi des fichiers : une version disparue rend sa place à celle qui reste.

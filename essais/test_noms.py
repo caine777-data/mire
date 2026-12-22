@@ -100,6 +100,11 @@ CAS = [
     # Le dossier de saison répète le nom de la série : il ne fait pas une série par saison.
     ("S02E03 Retour vers le Futur", ("Code Quantum Saison 02", "Quantum Leap (1989) {tmdb-4018}"), "Code Quantum", None, 2, 3, "Retour vers le Futur"),
     ("Episode 4", ("Dallas - Season 3", "Series"), "Dallas", None, 3, 4, ""),
+    # Repère collé à la suite, relevé sur une vraie bibliothèque (2026-12-22).
+    ("Doom.Patrol.S02E01WEB.", ("Saison 2", "Doom Patrol (2019)"), "Doom Patrol", None, 2, 1, ""),
+    ("X-Files.1993.S09E19E20.", (), "X-Files", 1993, 9, 19, ""),
+    ("S06E01Episode 01 - Le Cercle Arctique", ("Man.Vs.Wild.S06.FRENCH.DVDRiP.XViD-HTO", "Man vs. Wild (2006)"), "Man Vs Wild", None, 6, 1, "Le Cercle Arctique"),
+    ("8X03 - Le feu et la glace", ("Man.Vs.Wild.S08.FRENCH.DVDRiP.XViD-HTO", "Man vs. Wild (2006)"), "Man Vs Wild", None, 8, 3, "Le feu et la glace"),
     ("The.Mandalorian.S02E08.MULTi.2160p.WEB.DV.HDR.DDP5.1.Atmos.H265", (), "The Mandalorian", None, 2, 8, ""),
     ("s03e01 - Le retour", ("S03", "Mafiosa"), "Mafiosa", None, 3, 1, "Le retour"),
 ]

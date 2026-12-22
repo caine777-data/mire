@@ -11,7 +11,7 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from mire import categories, etiquettes, profils, seances, versions, vus
+from mire import categories, episodes, etiquettes, profils, seances, versions, vus
 from mire.constantes import FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_TROUVEE, RAYON_PERSO, RAYON_SERIES
 from mire.dates import date_de_tournage
 
@@ -194,6 +194,8 @@ def ajouter_colonnes_manquantes(biblio: "Bibliotheque") -> None:
                 biblio._base.execute(f"ALTER TABLE {table} ADD COLUMN {nom} {definition}")
     # Avant les titres datés des vidéos perso, qui ont besoin des dates de tournage.
     reprendre_donnees(biblio)
+    # Les épisodes numérotés sans saison (« Ashes of Love E01 »), pris pour des films par les versions d'avant.
+    episodes.ranger(biblio)
     # Une bibliothèque rangée avant la colonne « bonus_de » y reçoit ses bonus dès ce lancement.
     biblio._rattacher_bonus()
     # Deux fichiers du même film, rangés avant que Mire ne les réunisse, ne font plus qu'une carte dès ce lancement.

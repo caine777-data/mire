@@ -2549,3 +2549,12 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 
 - 77 essais sur 77 sur copie propre ; vraie base (copie) ouverte sans perte ; vraie lecture reprise au bon endroit.
 - `comparer_parcours.py` 0.78.6 contre 0.83.3 : 18 identiques sur 28, les 10 écarts sont voulus (page d'un film, « Sans fiche », grille des Chaînes, 1 à 2 px dans les Réglages et le tour de départ). L'outil fabrique sa base avec l'ancienne version, qui refuserait une base plus récente.
+
+## Radios muettes et séries éparpillées (0.83.4 et 0.83.5, signalés par Cédric le 2026-12-22)
+
+- **Radios muettes** : « Même volume d'un fichier à l'autre » (`dynaudnorm=f=500:g=31`, allumé d'origine) écoute près de huit secondes d'avance. Un fichier les donne aussitôt, un direct au rythme du son : Fun Radio et NRJ restaient muettes 12 s, tuile « À l'écoute » pourtant affichée. FIP (HLS, livré par gros morceaux) n'était pas touchée.
+- **Correction** : `options_mpv(..., en_direct)` écarte ce filtre pour une radio ; `LecteurMpv.ouvrir` le décide à l'adresse (`_en_direct`), car les réglages arrivent avant l'ouverture. Règle : aucun filtre à longue avance (`dynaudnorm`, `loudnorm`) sur un direct.
+- **Séries éparpillées** : `noms.analyser` ne lisait ni « Ashes of Love E01 » (pas de saison) ni « S01E01WEB » (repère collé). Le collé est lu dans `noms.py`. Le numéro sans saison demande de regarder les voisins : `episodes.py` (même nom, numéros différents ; 2 repères « E01 » ou 3 nombres nus au rayon Séries, 10 repères au rayon Films, jamais de nombre nu au rayon Films). `episodes.ranger` passe à l'ouverture (il répare les bases existantes) et après chaque arrivée de fichiers ; il garde position, « vu », durée et playlists, efface la fiche de film, respecte une fiche choisie à la main. Pas de nouvelle révision de base.
+- **Vérifié** : vraie appli, clic sur Fun Radio et NRJ, premier son en 1,2 s (7,6 s et plus avant) ; `test_radio_sans_attente.py` échoue sans la correction ; `test_episodes.py` ; copie de la vraie base : 137 épisodes rangés, positions et « vu » intacts, ouverture en 0,6 s.
+- **NON vérifié** : les vrais fichiers « Ashes of Love », qui sont sur un autre PC (seules les écritures courantes sont essayées) ; la recherche de la fiche TMDB des séries ainsi réunies.
+- **CI Linux du 2026-12-21** : trois essais en échec, aucun défaut de Mire. Deux écrivaient des chemins Windows (`SEP` maintenant), le troisième attendait la recherche réseau, absente sous Linux (`FAUX_SYSTEME=windows` d'office). À confirmer à la prochaine compilation.
