@@ -397,6 +397,24 @@ Item {
                 LigneReglage { titre: "Langue du son"; aide: "Quand le fichier a plusieurs pistes."; cle: "langue_son"; options: [{ v: "fr", t: "Français d'abord" }, { v: "fichier", t: "Celle du fichier" }] }
                 LigneReglage { titre: "Décodage"; aide: "La carte graphique soulage le processeur. Si une image s'affiche mal, passez au processeur."; cle: "decodage"
                     options: [{ v: "auto", t: "Automatique" }, { v: "processeur", t: "Processeur" }] }
+                // Windows ne laisse pas une appli se choisir elle-même : Mire ouvre la page où l'utilisateur le fait.
+                // Elle s'y trouve parce que l'installeur l'a déclarée (voir outils/associations.py).
+                Item {
+                    visible: Qt.platform.os === "windows"
+                    width: parent.width
+                    height: Math.max(texteParDefaut.height, choisirParDefaut.height) + 1.4 * Jetons.u
+                    Column {
+                        id: texteParDefaut
+                        anchors { left: parent.left; right: choisirParDefaut.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
+                        spacing: 0.15 * Jetons.u
+                        Texte { width: parent.width; text: "Ouvrir vos fichiers avec Mire"; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                        Texte { width: parent.width; color: Jetons.texte2; taille: 0.87 * Jetons.u; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                            text: "D'un double-clic, sans passer par la bibliothèque. Les formats se choisissent dans une page de Windows, que ce bouton ouvre." }
+                    }
+                    Bouton { id: choisirParDefaut; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        texte: "Choisir dans Windows"; onClique: Qt.openUrlExternally("ms-settings:defaultapps?registeredAppUser=Mire") }
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
+                }
             }
 
             // ---------- Antenne ----------
