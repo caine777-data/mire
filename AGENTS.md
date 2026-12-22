@@ -2566,3 +2566,18 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Au lancement, mise à jour ou non** : `episodes.ranger`, parcours de toutes les sources, puis `Fiches.relancer`. Rien n'est à relancer à la main ; rien ne s'affiche s'il n'y a rien de neuf.
 - **Vérifié** : bibliothèque créée par la 0.78.6 puis rouverte par la 0.83.6 (vrais fichiers, TMDB imité) : 4 épisodes regroupés à l'ouverture, le cinquième ensuite, fiche de série demandée une fois. 79 essais sur 79.
 - **Publication** : la 0.83.5 est restée en brouillon (trois fois sans machine Mac chez GitHub, `macos-15`). Ne pas passer à `macos-26` (minimum système relevé par Homebrew) ni à `macos-15-intel` (autre processeur).
+
+## 0.84.0 (2026-12-22) : ouvrir un fichier d'un double-clic, lancement plus court (demandes de Cédric)
+
+- **Ouvrir un fichier** (`ouvrir_fichier.py`) : `Mire.exe "film.mkv"` lit tout de suite, sans animation ni tour de départ. Mire déjà ouverte : le fichier lui est remis par le canal local (une ligne de JSON, chemins seulement, 256 Ko au plus, session de l'utilisateur) et remplace le titre en cours. Plusieurs fichiers en moins de 2 s forment une suite (l'Explorateur lance un Mire.exe par fichier).
+- Fichier de la bibliothèque : reprise comme d'habitude (casse, barres et lecteur réseau compris). Autre fichier : lu sans être ajouté, sans reprise, sans extrait, absent du journal des lectures. Même NAS par son nom et par son adresse IP : non reconnu comme le même.
+- Blocage à distance d'abord, puis « Qui regarde ? », puis la lecture. Profil enfant : seulement ce que sa bibliothèque lui montre.
+- **Association** (`outils/associations.py`, appelé par `build.yml`) : Mire se propose (HKCU, OpenWithProgids, Capabilities, RegisteredApplications ; CFBundleDocumentTypes sur Mac, signature locale refaite). Aucun choix remplacé : Windows interdit à une appli de se choisir. Réglages > Lecture > « Ouvrir vos fichiers avec Mire » ouvre la page de Windows.
+- **Lancement** (`allumage.py`) : l'ouverture joue PENDANT la construction au lieu de s'y ajouter. `Amorce` reste le premier enfant de `Principal.qml`. `Ouverture.qml` n'emploie que des Animator (fil de rendu) : une NumberAnimation s'y figerait. Sans fil de rendu à part, elle joue après, comme avant. Pages à la demande : toujours écarté.
+- `QSG_USE_SIMPLE_ANIMATION_DRIVER=1` : toutes les animations suivent l'horloge. À surveiller à l'œil (défilements, transitions).
+- Services importés dans `relier_services`, sondes retenues jusqu'à la première image, stations composées à l'ouverture du rayon Musique, pilote graphique préchargé.
+- Mesuré depuis les sources, vraie bibliothèque, à chaud : premier signe à l'écran 2,6 s puis 1,2 s ; accueil libre 5,5 s puis 4,3 s. L'animation (2,95 s) fixe le plancher. Double-clic : environ 2,4 s jusqu'à la lecture.
+- `essais/tout.py --de-front N` : plusieurs essais à la fois, un échec est rejoué seul. La CI en joue trois.
+- **Vérifié** : 81 essais sur 81 ; vraie fenêtre (fichier, second fichier, fenêtre réduite qui revient devant).
+- **NON vérifié** : appli compilée, vrai double-clic, icône et page « Applications par défaut », désinstallation, Mac, Linux, démarrage à froid.
+- **En attente de Cédric** : garder « Qui regarde ? » avant la lecture d'un fichier (état actuel) ou lire avec le dernier profil ; texte de la ligne des Réglages.
