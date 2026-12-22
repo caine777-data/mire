@@ -25,6 +25,9 @@ LANCEUR = Path(__file__).resolve().parent / "lancer_reseau_factice.py"
 DELAI_MAX_S = 120
 EN_MEME_TEMPS = 4
 DEPART_MS, PAS_MS = 5000, 600
+# Sur une machine chargée (CI Linux du 2026-12-22), deux touches se suivent avant que l'écran soit redessiné et une étape
+# manque au relevé. Une partie en échec est donc rejouée seule, tout ralenti d'autant : les mêmes attentes, plus de temps.
+RALENTI = 2
 ATTENTE_REPONSE_PAS = 3         # la réponse du faux réseau (0,3 s) et sa mise en page
 VERS_CHERCHER = ("touche:Left", "touche:Left", "touche:Return")     # depuis « Plus tard », focus d'arrivée
 
@@ -32,22 +35,30 @@ VERS_CHERCHER = ("touche:Left", "touche:Left", "touche:Return")     # depuis « 
 class Partie:
     """Un lancement de Mire (etape 0 : sans le tour de départ) : ce qu'elle a écrit, et l'état final de sa base."""
 
+    ralenti = 1         # vaut pour toutes les parties : changé une seule fois, quand plus rien ne joue en parallèle
+
     def __init__(self, dossier: Path, etape: int, suite: tuple[str, ...], **variables: str) -> None:
+        pas_ms = PAS_MS * self.ralenti
+        # Le faux réseau ralentit avec les touches : « la réponse arrive après l'étape suivante » doit rester vrai.
+        if "FAUX_DELAI_S" in variables:
+            variables["FAUX_DELAI_S"] = str(float(variables["FAUX_DELAI_S"]) * self.ralenti)
+        if "FAUX_LENTS" in variables:
+            variables["FAUX_LENTS"] = json.dumps({nom: s * self.ralenti for nom, s in json.loads(variables["FAUX_LENTS"]).items()})
         donnees = dossier / "donnees"
         donnees.mkdir(parents=True)
         general = {"canape": variables.pop("canape", "oui"), "fiches_en_ligne": False} | ({} if etape else {"depart": "fait"})
         (donnees / "reglages.json").write_text(json.dumps({"general": general}), encoding="utf-8")
-        gestes, instant, autres = [], DEPART_MS, {"FAUX_CLAVIER": [], "FAUX_BOUTONS": []}
+        gestes, instant, autres = [], DEPART_MS * self.ralenti, {"FAUX_CLAVIER": [], "FAUX_BOUTONS": []}
         for geste in suite:
             nature, _, valeur = geste.partition(":")
             if nature == "attendre":
-                instant += int(valeur) * PAS_MS
+                instant += int(valeur) * pas_ms
                 continue
             autres.get({"clavier": "FAUX_CLAVIER", "bouton": "FAUX_BOUTONS"}.get(nature, ""), gestes).append(
                 f"{instant}:{valeur if nature in ('clavier', 'bouton') else geste}")
-            instant += PAS_MS
+            instant += pas_ms
         env = dict(os.environ, MIRE_DONNEES=str(donnees), MIRE_OUVERTURE="aucune", MIRE_DEPART=str(etape) if etape else "", MIRE_ESSAI_ETAT="aucun",
-                   MIRE_GESTES=";".join(gestes), MIRE_CAPTURE=str(dossier / "capture.png"), MIRE_DELAI_CAPTURE=str(instant + 2 * PAS_MS),
+                   MIRE_GESTES=";".join(gestes), MIRE_CAPTURE=str(dossier / "capture.png"), MIRE_DELAI_CAPTURE=str(instant + 2 * pas_ms),
                    MIRE_QUITTER="1", FAUX_RELEVE="1", FAUX_PARTAGES=str(dossier / "partages"), QT_QPA_PLATFORM="offscreen",
                    QT_FORCE_STDERR_LOGGING="1", PYTHONIOENCODING="utf-8", **{nom: ";".join(g) for nom, g in autres.items()},
                    # Windows sauf mention : sous Linux, où ces essais sont aussi joués, Mire n'offre pas la recherche des partages.
@@ -178,7 +189,13 @@ def main() -> int:
     parties += [lambda d, g=geste: retour(d, g) for geste in ("clavier:Escape", "clavier:Backspace", "telecommande:retour")]
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as racine, ThreadPoolExecutor(EN_MEME_TEMPS) as groupe:
         taches = [groupe.submit(partie, Path(racine) / str(rang)) for rang, partie in enumerate(parties)]
-        cas = [c for tache in taches for c in tache.result()]
+        resultats = [tache.result() for tache in taches]
+        Partie.ralenti = RALENTI
+        for rang, partie in enumerate(parties):
+            if any(obtenu != attendu for _nom, obtenu, attendu in resultats[rang]):
+                print("Rejouée seule, au ralenti : " + resultats[rang][0][0])
+                resultats[rang] = partie(Path(racine) / f"{rang}_bis")
+        cas = [c for resultat in resultats for c in resultat]
     echecs = 0
     for nom, obtenu, attendu in cas:
         if obtenu != attendu:
