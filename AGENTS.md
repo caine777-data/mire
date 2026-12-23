@@ -2692,3 +2692,4 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Vérifié** : ces essais, la suite entière sur copie propre (88 sur 88 ; une retouche du filtre de la page est venue après, essais du téléphone rejoués), les captures du téléphone debout et couché, le panneau filmé dans l'appli. **NON vérifié** : un vrai téléphone, l'appli compilée, Mac, Linux.
 - L'étude 0.86.0 est épuisée : lots 1 à 6 faits.
 - **CI** : première publication arrêtée par l'essai du partage sous Linux (un chemin « Z: » n'y est pas un chemin). Corrigé dans l'essai seul. Tout essai qui fabrique des chemins Windows doit prévoir le cas Linux.
+- **Publiée le 2026-12-23** (Windows et Mac, annonce non obligatoire), depuis `a4c33a6`. GitHub a manqué de machines Mac trois fois : `gh run rerun <id> --failed` ne refait que le Mac, puis la publication suit.
