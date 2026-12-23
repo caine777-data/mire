@@ -2693,3 +2693,9 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - L'étude 0.86.0 est épuisée : lots 1 à 6 faits.
 - **CI** : première publication arrêtée par l'essai du partage sous Linux (un chemin « Z: » n'y est pas un chemin). Corrigé dans l'essai seul. Tout essai qui fabrique des chemins Windows doit prévoir le cas Linux.
 - **Publiée le 2026-12-23** (Windows et Mac, annonce non obligatoire), depuis `a4c33a6`. GitHub a manqué de machines Mac trois fois : `gh run rerun <id> --failed` ne refait que le Mac, puis la publication suit.
+
+## En attente de Cédric (2026-12-23, après la 0.89.0)
+
+- **Message « Découvrir Mire »** : la visite ne se propose qu'à une première installation, Cédric ne l'a pas trouvée après la mise à jour. Maquette `etudes/maquette_089_1_decouvrir_bureau.png` et `_2_decouvrir_canape.png` : même encart et même place que « Mire X est disponible », une seule fois par poste, jamais sur un profil enfant ni par-dessus un film.
+- **Ouvrir un fichier de l'Explorateur est lent** (vu par Cédric sur la 0.89.0 installée). Son journal : 3 à 5 s entre le démarrage et la fin du chargement. Depuis les sources, copie de sa base (15 859 titres), écran factice : 1,75 s, dont 0,9 s de services. Rien n'est à l'écran pendant ce temps (mode « aucune » d'`allumage.py`). Travaux qui peuvent attendre le film : `episodes.ranger` (0,4 s, au profileur) et la sauvegarde du jour (0,25 s, une fois par jour).
+- **Petit défaut à corriger au passage** : `Principal.qml:970`, « forceActiveFocus of undefined » à l'ouverture d'un fichier (journal de l'appli installée).
