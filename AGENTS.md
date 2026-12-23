@@ -2673,3 +2673,11 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - Essai : `test_rangement_partage.py` (deux postes, un sous Windows et un en chemins Unix ; vrai dossier de synchronisation à la fin).
 - **Vérifié** : cet essai, la suite entière (voir 0.88.1), et le passage de la révision 5 à la 7 sur une copie de la vraie base (15 859 titres, export en 0,02 s). **NON vérifié** : deux vrais postes reliés par le NAS.
 - **Limites** : les positions et les corrections s'échangent à l'ouverture, à la fermeture et sur « Synchroniser maintenant », pas en direct. Les deux postes doivent être en 0.88 ou plus.
+
+## 0.88.1 (2026-12-23) : `Principal.qml` allégé, écrans contrôlés par qmllint (lot 6)
+
+- **`ControleurVisite.qml`** : la conduite de la visite guidée (page de chaque étape, place de ce qu'on encadre, menu de l'étape « Corriger »). La fenêtre garde `visiteOuverte`, `menuDeVisite` et `visiter()`, que les essais et les voiles lisent. Ajouter une étape : `etapes` dans `Visite.qml`, son `lieu` dans `placeDe`.
+- **`BarreOutils.qml`** : la recherche et la bascule Bureau / Canapé ; ailleurs, `outils.champ` et `outils.boutonCanape`. `Principal.qml` passe de 1 830 à 1 726 lignes.
+- **`essais/test_qmllint.py`** : tous les écrans, aucun signalement permis. Il tourne avec la suite, donc dans la CI des trois systèmes. Corrigés pour cela : deux zones de dépôt nommées `depot` dans `Principal.qml`, un identifiant qui masquait une propriété dans `PageChaines.qml` (sans effet visible).
+- **Vérifié** : suite entière sur copie propre identique au code commité (au numéro de version près), 88 essais sur 88. **NON vérifié** : `test_qmllint.py` sur les machines de la CI ; appli compilée, Mac, Linux.
+- **Restent de l'étude, à valider par Cédric** : lot 4 (onglets sur le téléphone, `etudes/maquette_088_telephone.html`), lot 5 (contour `Jetons.traitChamp` et panneau de visite qui glisse, `etudes/maquette_088_2_contour.png` et `maquette_088_3_glissement.gif`). Rien n'est codé.

@@ -8,6 +8,7 @@ import QtQuick
 Item {
     id: visite
     required property var hote
+    required property var conduite      // ControleurVisite.qml : la page de chaque étape, et la place de ce qu'on encadre
     property bool ouverte: false
     property int etape: 0
     signal fermer()
@@ -54,7 +55,7 @@ Item {
     readonly property bool encadre: cadre.width > 0
     readonly property real zone: height - cases.height        // ce que les cases du bas laissent libre
     function relire() {
-        const lieu = hote.lieuDeVisite(courante.lieu)
+        const lieu = conduite.placeDe(courante.lieu)
         const marge = 0.4 * Jetons.u
         const x = lieu ? Math.max(0, lieu.x - marge) : 0, y = lieu ? Math.max(0, lieu.y - marge) : 0
         const bas = lieu ? Math.min(zone, lieu.y + lieu.height + marge) : 0
@@ -65,7 +66,7 @@ Item {
 
     function aller(rang) {
         etape = Math.max(0, Math.min(etapes.length - 1, rang))
-        hote.preparerVisite(courante.lieu)
+        conduite.preparer(courante.lieu)
         relire()
         Qt.callLater(prendreFocus)
     }

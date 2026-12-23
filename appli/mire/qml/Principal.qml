@@ -225,7 +225,7 @@ ApplicationWindow {
         ficheOuverte = ""
         sansFicheOuverte = false
         if (vueRayon) bibliotheque.montrerRayon(cle)
-        else if (cle === "recherche") bibliotheque.chercher(saisie.text)
+        else if (cle === "recherche") bibliotheque.chercher(outils.champ.text)
     }
 
     // --- Lecture : une file de chemins, lue dans l'ordre ---
@@ -302,7 +302,7 @@ ApplicationWindow {
         if (amorce.ouverture) amorce.ouverture.fermer()
         // Le tour de départ se referme sans être tenu pour fait : il reviendra au prochain lancement ordinaire.
         departOuvert = false
-        if (visiteOuverte) quitterVisite()
+        if (visiteOuverte) conduiteVisite.quitter()
         // Le blocage à distance passe avant tout. Et le titre se note au compte de quelqu'un : on attend de savoir de qui.
         if (suspendue || quiRegardeOuvert) return
         const demandes = fichiersEnAttente
@@ -880,85 +880,16 @@ ApplicationWindow {
         aller("accueil")
         if (Jetons.canape) focusRail()
     }
-    // --- Visite guidée (voir Visite.qml) : elle montre la vraie appli, page après page, puis ramène d'où l'on vient. ---
-    property bool visiteOuverte: false
-    property string vueAvantVisite: "accueil"
-    property bool menuDeVisite: false       // le menu de carte ouvert l'a été pour la visite
-    property Item carteDeVisite: null       // et cette carte
-    function visiter(retour) {
-        vueAvantVisite = retour
-        visiteOuverte = true
+    // --- Visite guidée (voir ControleurVisite.qml et Visite.qml) ---
+    ControleurVisite {
+        id: conduiteVisite
+        hote: fenetre; racine: scene; panneau: visite; colonne: rail; rayonPage: pageRayon; chainesPage: pageChaines; menu: cartouche
+        boutonCanape: outils.boutonCanape
     }
-    function quitterVisite() {
-        fermerMenuDeVisite()
-        visiteOuverte = false
-        aller(vueAvantVisite)
-        if (Jetons.canape && !videoOuverte) focusRail()
-    }
-    function fermerMenuDeVisite() {
-        const bouton = activeFocusItem
-        if (menuDeVisite) cartouche.fermer(true)
-        if (bouton && bouton.visible) bouton.forceActiveFocus()
-        menuDeVisite = false
-        carteDeVisite = null
-    }
-    // La page où se trouve un endroit de la visite. Les onglets et les affiches se montrent dans Séries si Films est vide.
-    function preparerVisite(lieu) {
-        fermerMenuDeVisite()
-        aller(lieu === "chaines" ? "chaines" : "Films")
-        if (["onglets", "carte"].includes(lieu) && pageRayon.grille.count === 0) {
-            aller("Séries")
-            if (pageRayon.grille.count === 0) aller("Films")
-        }
-        if (vueRayon && pageRayon.enRangement) pageRayon.choisirOnglet(pageRayon.onglets.liste[0].cle)
-        pageRayon.grille.positionViewAtBeginning()
-    }
-    // Où il est à l'écran ; null tant qu'il n'y est pas. Relu plusieurs fois par seconde par la visite.
-    function lieuDeVisite(lieu) {
-        const place = (e, hauteurMax) => {
-            if (!e || !e.visible || e.width <= 0) return null
-            const coin = e.mapToItem(scene, 0, 0)
-            return Qt.rect(coin.x, coin.y, e.width, hauteurMax ? Math.min(hauteurMax, e.height) : e.height)
-        }
-        if (lieu === "rayons") {
-            const haut = place(rail.rayonsRail.itemAt(0)), bas = place(rail.entreeCategorie.visible ? rail.entreeCategorie : rail.entreeChaines)
-            return haut && bas ? Qt.rect(haut.x, haut.y, haut.width, bas.y + bas.height - haut.y) : null
-        }
-        if (lieu === "dossier") return place(pageRayon.boutonDossier)
-        if (lieu === "onglets") return place(pageRayon.onglets)
-        if (lieu === "chaines") return place(pageChaines.antenne, pageChaines.hauteurJusqua(Jetons.canape ? 0 : 1))      // les heures, le Guide, une ou deux chaînes : le reste se ressemble
-        if (lieu === "distance") return place(modeCanape)
-        if (lieu === "carte") {
-            // Des titres arrivent, la grille se décale ou se refait : le menu suit sa carte.
-            const ici = carteDeVisite ? cartouche.cadrer(carteDeVisite) : null
-            if (menuDeVisite && (!ici || Math.abs(ici.x - cartouche.cadre.x) + Math.abs(ici.y - cartouche.cadre.y) > 1)) fermerMenuDeVisite()
-            ouvrirMenuDeVisite()
-            if (!menuDeVisite || !cartouche.ouverte) return null
-            const menu = place(cartouche.pave), carte = cartouche.cadre
-            // En Bureau, l'affiche touche son menu : on montre les deux. En Canapé il est au bord de l'écran, et la carte reste cernée.
-            if (Jetons.canape) return menu
-            const x = Math.min(menu.x, carte.x), y = Math.min(menu.y, carte.y)
-            return Qt.rect(x, y, Math.max(menu.x + menu.width, carte.x + carte.width) - x, Math.max(menu.y + menu.height, carte.y + carte.height) - y)
-        }
-        return null
-    }
-    // Le vrai menu d'une vraie carte, en sommeil. Une saga ou un album n'ont pas « Corriger » : on cherche la première carte qui l'a.
-    function ouvrirMenuDeVisite() {
-        if (cartouche.ouverte) return
-        const grille = pageRayon.grille, milieu = Math.floor(grille.width / grille.cellWidth / 2)
-        for (let pas = 0; pas < 2 * milieu; pas++) {
-            const carte = grille.itemAtIndex((milieu + pas) % (2 * milieu))
-            const decrit = carte ? cartouche.decrire(carte.model.chemin) : null
-            if (!decrit || !decrit.actions.some(a => a.mots === "Corriger")) continue
-            menuDeVisite = true
-            carteDeVisite = carte
-            // Le menu prend le focus en s'ouvrant, tout de suite puis en différé : on le rend au bouton de la visite après lui.
-            const bouton = activeFocusItem
-            cartouche.ouvrir(carte.model.chemin, carte)
-            Qt.callLater(() => { if (visiteOuverte && bouton && bouton.visible) bouton.forceActiveFocus(); else visite.prendreFocus() })
-            return
-        }
-    }
+    // La fenêtre les redit : ses autres voiles et les essais les lisent sur elle.
+    property alias visiteOuverte: conduiteVisite.ouverte
+    property alias menuDeVisite: conduiteVisite.menuOuvert
+    function visiter(retour) { conduiteVisite.ouvrir(retour) }
     // --- Fiche des raccourcis (F1 ou « ? ») : voir FicheRaccourcis.qml. ---
     property bool aideOuverte: false
     function focusSousBandeau() {
@@ -1138,7 +1069,7 @@ ApplicationWindow {
     // En différé : ce qui se ferme avec l'arrivée ou le départ de la vidéo doit l'avoir fait. En Canapé, le retour du focus
     // passe par rendreFocusALaPage, comme pour le reste de la page.
     onVideoOuverteChanged: {
-        if (videoOuverte && visiteOuverte) quitterVisite()        // lancée du téléphone : c'est elle qu'on veut voir
+        if (videoOuverte && visiteOuverte) conduiteVisite.quitter()        // lancée du téléphone : c'est elle qu'on veut voir
         if (videoOuverte) { enEcoute = false; Qt.callLater(laisserChamp) }
         else if (!Jetons.canape) Qt.callLater(rendreChampEnBureau)
     }
@@ -1252,8 +1183,8 @@ ApplicationWindow {
     // Sous l'animation d'ouverture (z 20) : au premier lancement, la mire se découvre quand elle finit.
     MireReglage { id: mireReglage; enabled: !depot.ouverte; parent: scene; z: 15; anchors.fill: parent; hote: fenetre; ouverte: fenetre.departOuvert; onFermer: fenetre.fermerDepart()
         onVisiter: { fenetre.fermerDepart(); fenetre.visiter("accueil") } }
-    Visite { id: visite; parent: scene; z: 15; anchors.fill: parent; hote: fenetre; ouverte: fenetre.visiteOuverte; onFermer: fenetre.quitterVisite() }
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.visiteOuverte && !fenetre.aideOuverte; onActivated: fenetre.quitterVisite() }
+    Visite { id: visite; parent: scene; z: 15; anchors.fill: parent; hote: fenetre; conduite: conduiteVisite; ouverte: fenetre.visiteOuverte; onFermer: conduiteVisite.quitter() }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.visiteOuverte && !fenetre.aideOuverte; onActivated: conduiteVisite.quitter() }
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.departOuvert && !mireReglage.listeOuverte && !depot.ouverte && !fenetre.aideOuverte; onActivated: fenetre.fermerDepart() }
     QuiRegarde { id: quiRegarde; parent: scene; z: 16; anchors.fill: parent; hote: fenetre; ouvert: fenetre.quiRegardeOuvert
         onChoisi: identifiant => fenetre.changerProfil(identifiant); onFermer: fenetre.quiRegardeOuvert = false }
@@ -1297,7 +1228,7 @@ ApplicationWindow {
     Timer { id: effacerAlerte; interval: 9000; onTriggered: fenetre.messageAlerte = "" }
 
     // --- Raccourcis : voir Raccourcis.qml (toute touche ajoutée là s'ajoute aussi à la liste de FicheRaccourcis.qml) ---
-    Raccourcis { hote: fenetre; lecteurHabille: habillage; voletImage: voletReglages; champRecherche: saisie; reglagesPage: pageReglages
+    Raccourcis { hote: fenetre; lecteurHabille: habillage; voletImage: voletReglages; champRecherche: outils.champ; reglagesPage: pageReglages
                  rayonPage: pageRayon; etiquettesVolet: voletEtiquettes; playlistsPage: vuePlaylists }
     // Carton de fin d'épisode en Canapé : les quatre flèches passent d'un bouton à l'autre (ils tiennent sur une ou deux
     // lignes selon la largeur, d'où un simple parcours dans l'ordre). Les sauts et la barre se taisent pendant ce temps.
@@ -1380,45 +1311,14 @@ ApplicationWindow {
             Barres { id: bandeau; width: parent.width; height: 0.55 * Jetons.u; actif: fenetre.rangRayon; z: 1
                 niveaux: fenetre.niveauxRadio; elan: fenetre.radioEnCours ? 0.8 * fenetre.margeV : 0 }
 
-            // Barre d'outils : recherche, mode d'affichage.
-            Row {
+            BarreOutils {
                 id: outils
+                hote: fenetre; rayonPage: pageRayon
                 anchors { left: parent.left; right: parent.right; top: bandeau.bottom; leftMargin: 2.2 * Jetons.u; rightMargin: fenetre.marge; topMargin: fenetre.margeV }
-                spacing: 0.6 * Jetons.u
-                TextField {
-                    id: saisie
-                    width: Math.min(32 * Jetons.u, parent.width - 22 * Jetons.u)
-                    height: 2.9 * Jetons.u
-                    placeholderText: "Un titre ou un dossier"
-                    Accessible.name: "Rechercher un titre ou un dossier"
-                    font.family: Jetons.policeTexte
-                    font.pixelSize: Jetons.u
-                    color: Jetons.texte
-                    leftPadding: 0.9 * Jetons.u
-                    rightPadding: croixRecherche.visible ? croixRecherche.width : leftPadding
-                    background: Rectangle { color: Jetons.surface; border.width: saisie.activeFocus ? 0.2 * Jetons.u : 1; border.color: saisie.activeFocus ? Jetons.crete : Jetons.traitChamp }
-                    // La recherche part 250 ms après la dernière lettre, pas à chaque lettre : à 90 000 titres, chacune
-                    // coûtait jusqu'à 0,4 s et figeait la frappe (audit de rapidité 0.65, I2). Entrée la lance tout de suite.
-                    onTextEdited: rechercheDifferee.restart()
-                    onAccepted: if (rechercheDifferee.running) { rechercheDifferee.stop(); fenetre.aller("recherche") }
-                    // Télécommande : Bas descend dans les résultats (le champ n'avait aucune sortie vers le bas).
-                    Keys.onDownPressed: event => { if (Jetons.canape && fenetre.vue === "recherche") fenetre.entrerContenu(); else event.accepted = false }
-                    CroixEffacer {
-                        id: croixRecherche
-                        champ: saisie; nomAccessible: "Effacer la recherche"
-                        // Ailleurs que dans les résultats, vider le champ ne change pas de page.
-                        onEfface: { rechercheDifferee.stop(); if (fenetre.vue === "recherche") fenetre.aller("recherche") }
-                    }
-                    Timer { id: rechercheDifferee; interval: 250; onTriggered: fenetre.aller("recherche") }
-                }
-                Item { width: parent.width - saisie.width - modeCanape.width - 2 * parent.spacing; height: 1 }
-                // Un seul bouton pour les deux modes (voir BoutonBascule.qml). Il garde le nom « modeCanape » : les pages y renvoient le focus.
-                BoutonBascule { id: modeCanape; onClique: Jetons.canape = !Jetons.canape
-                    Keys.onPressed: event => fenetre.toucheVoisins(event, { gauche: fenetre.focusRail, bas: [pageRayon.hautDePage, pageRayon.boutonSansFiche, pageRayon.descendreAuContenu] }) }
             }
 
             // ---------- Accueil ----------
-            PageAccueil { id: pageAccueil; hote: fenetre; barreOutils: outils; zoneContenu: contenu; boutonCanape: modeCanape }
+            PageAccueil { id: pageAccueil; hote: fenetre; barreOutils: outils; zoneContenu: contenu; boutonCanape: outils.boutonCanape }
 
             // ---------- Réglages ----------
             FicheTitre {
@@ -1478,7 +1378,7 @@ ApplicationWindow {
             }
 
             // ---------- Rayon et recherche ----------
-            PageRayon { id: pageRayon; hote: fenetre; barreOutils: outils; champRecherche: saisie; boutonCanape: modeCanape; voletDesEtiquettes: voletEtiquettes }
+            PageRayon { id: pageRayon; hote: fenetre; barreOutils: outils; champRecherche: outils.champ; boutonCanape: outils.boutonCanape; voletDesEtiquettes: voletEtiquettes }
 
             // ---------- Playlists ----------
             PagePlaylists { id: vuePlaylists; hote: fenetre; barreOutils: outils }
@@ -1516,11 +1416,11 @@ ApplicationWindow {
                             required property string nom
                             width: parent.width
                             height: 3.4 * Jetons.u
-                            color: depot.containsDrag ? Jetons.rayon("playlists").encre : Jetons.surface2
+                            color: depotListe.containsDrag ? Jetons.rayon("playlists").encre : Jetons.surface2
                             Texte { anchors { verticalCenter: parent.verticalCenter; left: parent.left; right: parent.right; margins: 0.9 * Jetons.u }
-                text: cible.nom; graisse: 600; color: depot.containsDrag ? Jetons.fond : Jetons.texte }
+                text: cible.nom; graisse: 600; color: depotListe.containsDrag ? Jetons.fond : Jetons.texte }
                             DropArea {
-                                id: depot
+                                id: depotListe
                                 anchors.fill: parent
                                 onDropped: drop => { bibliotheque.ajouterAPlaylist(cible.identifiant, drop.text); drop.accept(); Jetons.glisse = false }
                             }

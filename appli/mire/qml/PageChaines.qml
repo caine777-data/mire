@@ -334,15 +334,15 @@ Item {
         }
     }
 
-    property alias antenne: antenne      // encadrée par la visite guidée
+    property alias antenne: zoneAntenne      // encadrée par la visite guidée
     // Hauteur de la grille jusqu'au bas de cette chaîne : la visite n'en coupe aucune en deux.
     function hauteurJusqua(rang) {
         const chaine = liste.itemAtIndex(Math.min(rang, liste.count - 1))
-        return chaine ? liste.y + chaine.y + chaine.height - liste.contentY : antenne.height
+        return chaine ? liste.y + chaine.y + chaine.height - liste.contentY : zoneAntenne.height
     }
     // --- Grille ---
     Rectangle {
-        id: antenne
+        id: zoneAntenne
         visible: page.lignes.length > 0
         anchors { left: parent.left; right: parent.right; top: tete.bottom; bottom: parent.bottom; rightMargin: page.marge; topMargin: 1.1 * Jetons.u; bottomMargin: 1.2 * Jetons.u }
         color: "transparent"
