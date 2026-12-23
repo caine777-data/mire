@@ -2598,3 +2598,9 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Réessayer** : une série introuvable se redemande au bout de 7 jours, pas 150 (elle peut arriver chez TMDB, ou la règle s'améliorer).
 - **Vérifié** : 81 essais sur 81 ; 68 titres publics ambigus sur le vrai TMDB, 12 trouvés en plus, tous justes ; copie de la vraie base : X-Files 217 épisodes, Ninjago 30, Man vs. Wild réunie. Hercule (1995) portait l'affiche du dessin animé de 1998 : rétablie par l'identifiant du dossier.
 - **NON vérifié** : appli compilée. **Limite** : Cobra Time Drive (un épisode spécial, titre TMDB trop différent) se choisit à la main, page « Sans fiche ».
+
+## Maquette en attente de Cédric (2026-12-23) : onglets de famille et bouton « Corriger »
+
+- Demande : « la dissociation drama, série, dessin animé, film est trop confuse ». Piste retenue pour la maquette : onglets dans Films et Séries (Tout, Fiction, Dessins animés, Dramas, Documentaires, À ranger), pas de nouvelles entrées dans la colonne.
+- `etudes/maquette_084_onglets.html` (cliquable, non suivie par git). Rien n'est codé. À coder après son accord : famille d'après le genre et le pays d'origine de TMDB (le pays n'est pas encore gardé en base), choix de l'utilisateur gardé, page « À ranger » par dossier.
+- Constat : aucune action ne permet aujourd'hui de dire qu'un titre est un film, un épisode ou un bonus ; une catégorie personnelle ne garde pas les épisodes (ils partent dans Séries).
