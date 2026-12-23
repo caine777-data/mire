@@ -15,10 +15,13 @@ Rectangle {
     id: ouverture
 
     // "complete" : l'animation entière. "reduite" : logo fixe puis fondu (mouvement réduit demandé au système).
+    // "fichier" : Mire est lancée pour lire un fichier, dont le nom s'affiche seul jusqu'à ce que le film prenne la place.
     // Toute autre valeur : pas d'ouverture (essais automatiques).
     property string mode: "complete"
     readonly property bool animee: mode === "complete"
-    property bool finie: mode !== "complete" && mode !== "reduite"
+    readonly property bool pourUnFichier: mode === "fichier"
+    property string fichier: ""         // le nom à afficher dans ce cas
+    property bool finie: !["complete", "reduite", "fichier"].includes(mode)
     readonly property bool enCours: !finie
 
     // Posés par allumage.py. « lancee » : la fenêtre est à l'écran, l'animation peut partir. « dessinFini » : elle a
@@ -53,7 +56,7 @@ Rectangle {
     readonly property int dureeEclaircie: 410
     readonly property int debutNom: 2000
     readonly property int dureeNom: 400
-    readonly property int debutFondu: animee ? 2550 : 1200      // mouvement réduit : le logo reste fixe ce temps-là
+    readonly property int debutFondu: animee ? 2550 : pourUnFichier ? 0 : 1200      // mouvement réduit : le logo reste fixe ce temps-là
     // Plus rien ne bouge jusqu'au fondu : une image longue à dessiner ne se verra pas (voir allumage.Retenue).
     readonly property int debutImmobile: animee ? debutNom + dureeNom : 0
     readonly property int dureeFondu: 400
@@ -147,8 +150,9 @@ Rectangle {
         }
     }
 
-    EnDeuxMoities { contenu: Rectangle { color: Jetons.surface } }
+    EnDeuxMoities { visible: !ouverture.pourUnFichier; contenu: Rectangle { color: Jetons.surface } }
     EnDeuxMoities {
+        visible: !ouverture.pourUnFichier
         readonly property real sommet: colonne.y + logo.y
         haut: ouverture.milieu - sommet
         bas: sommet + logo.height - ouverture.milieu
@@ -167,8 +171,19 @@ Rectangle {
         }
     }
 
+    // Deux lignes fixes : le fil d'interface est occupé, rien ne bougerait. Le film arrive dès qu'il se libère.
+    Column {
+        visible: ouverture.pourUnFichier
+        anchors.centerIn: parent
+        width: 0.7 * ouverture.width
+        spacing: 0.6 * Jetons.u
+        Texte { width: parent.width; horizontalAlignment: Text.AlignHCenter; color: Jetons.texte2; text: "Mire ouvre" }
+        Texte { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideMiddle; taille: 1.4 * Jetons.u; graisse: 600; text: ouverture.fichier }
+    }
+
     Column {
         id: colonne
+        visible: !ouverture.pourUnFichier
         anchors.centerIn: parent
         spacing: 0.05 * ouverture.petitCote
 

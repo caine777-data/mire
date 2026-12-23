@@ -34,6 +34,7 @@ DEFAUTS = {
     "accueil_sans_vus": "non",    # oui | non : « Ajoutés récemment » et « Vidéos perso », à l'accueil, sans les titres déjà vus
     "canape": "non",              # oui | non : l'interface de salon, gardée d'un lancement à l'autre
     "depart": "a_faire",          # a_faire | fait : la mire de réglage du premier lancement (qml/MireReglage.qml)
+    "decouvrir": "a_faire",       # a_faire | fait : la visite guidée a été proposée sur ce poste (qml/Decouverte.qml)
     "sortie_son": "auto",         # nom mpv de la sortie audio choisie ; « auto » : celle du système
     "rendez_vous": "20:50",       # "" (aucun) ou « 20:50 » : heure du film du soir sur la chaîne Ciné du soir
     "neige_zapping": "oui",       # oui | non : neige et souffle d'un poste à tube en changeant de chaîne (qml/NeigeZapping.qml)

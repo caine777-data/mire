@@ -14,6 +14,8 @@ s'y ajoutait ; elle les couvre maintenant. L'ordre, dans un seul chargement de P
 
 C'est la même fenêtre du début à la fin : ni échange, ni saut de place, ni clignotement.
 Sans ouverture (réglage ou essais), la fenêtre n'apparaît qu'une fois l'interface construite.
+Lancée pour lire un fichier (mode « fichier »), la fenêtre se montre aussi tout de suite, avec le seul nom de ce fichier :
+un double-clic qui ne montre rien pendant plusieurs secondes passe pour un double-clic manqué.
 """
 
 import logging
@@ -134,8 +136,8 @@ class Allumage:
     """Mène le lancement dans l'ordre décrit en tête de module."""
 
     def __init__(self, moteur: QQmlEngine, fichier_ouverture: QUrl, mode: str, preparer: Callable[[], None],
-                 chrono: Callable[[str], None] = lambda _etape: None) -> None:
-        """mode : voir Ouverture.qml. preparer : crée les services et les donne au QML ; appelée une fois, pendant l'animation."""
+                 chrono: Callable[[str], None] = lambda _etape: None, fichier: str = "") -> None:
+        """mode : voir Ouverture.qml. fichier : le nom à montrer en mode « fichier ». preparer : crée les services et les donne au QML ; appelée une fois, pendant l'animation."""
         # Les animations avancent à l'horloge et non image par image. Par défaut, le fil de rendu laissé seul compte
         # 1/60 s (ou 1/120) par image dessinée ; quand l'écran ne le cadence plus (synchronisation verticale coupée
         # dans le pilote, fenêtre recouverte, écran éteint), l'ouverture passait en un éclair. À poser avant la
@@ -144,6 +146,7 @@ class Allumage:
         self._moteur = moteur
         self._fichier_ouverture = fichier_ouverture
         self._mode = mode
+        self._fichier = fichier
         self._preparer = preparer
         self._chrono = chrono
         self.fenetre: QQuickWindow | None = None
@@ -162,14 +165,14 @@ class Allumage:
 
     def _fenetre_nee(self, amorce: Amorce) -> None:
         self.fenetre = amorce.parent()
-        if self._mode in ("complete", "reduite"):
+        if self._mode in ("complete", "reduite", "fichier"):
             self._montrer_ouverture(self.fenetre)
             amorce.poser_ouverture(self.ouverture)
         self._preparer()
 
     def _montrer_ouverture(self, fenetre: QQuickWindow) -> None:
         composant = QQmlComponent(self._moteur, self._fichier_ouverture)
-        ouverture = composant.createWithInitialProperties({"parent": fenetre.contentItem(), "mode": self._mode})
+        ouverture = composant.createWithInitialProperties({"parent": fenetre.contentItem(), "mode": self._mode, "fichier": self._fichier})
         if ouverture is None:
             journal.error("Ouverture impossible : %s", composant.errorString())
             return
@@ -180,6 +183,9 @@ class Allumage:
         fenetre.setColor(Qt.GlobalColor.black)
         fenetre.show()
         fil_du_dessin = self._attendre_images(fenetre, 1)
+        if self._mode == "fichier":
+            self._chrono("nom du fichier à l'écran")
+            return      # rien à animer, et chaque image attendue retarderait le film
         # Certaines machines dessinent sur le fil d'interface (pilote ancien, écran factice) : l'animation s'y
         # figerait pendant la construction. Elle attend alors la fin, comme avant (voir interface_construite).
         if fil_du_dessin is None or fil_du_dessin is QThread.currentThread():

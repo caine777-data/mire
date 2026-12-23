@@ -186,17 +186,36 @@ CREATE TABLE IF NOT EXISTS extraits (
 """
 
 
-def preparer_schema(biblio: "Bibliotheque") -> None:
+def preparer_schema(biblio: "Bibliotheque", ranger: bool = True) -> None:
     """Met la base ouverte au schéma de cette version : tables, colonnes, reprises de données, vues, index.
 
     Appelée à l'ouverture ET après une restauration : une sauvegarde faite par une version plus ancienne
     n'a pas toutes les tables (journal des lectures, étiquettes, profils), et ce qui suit en a besoin.
     Chaque ordre est sans effet sur une base déjà à jour.
+    « ranger » à faux : le contenu sera rangé plus tard (voir ranger_le_contenu et Bibliotheque.finir_le_lancement).
     """
     for schema in (SCHEMA, etiquettes.SCHEMA, categories.SCHEMA, profils.SCHEMA, vus.SCHEMA, rangement.SCHEMA):
         biblio._base.executescript(schema)
     seances.creer_table(biblio._base)
     ajouter_colonnes_manquantes(biblio)
+    if ranger:
+        ranger_le_contenu(biblio)
+    biblio._base.commit()
+
+
+def ranger_le_contenu(biblio: "Bibliotheque") -> None:
+    """Repasse les règles de cette version sur les titres déjà connus : ils ont pu être rangés par une version plus ancienne.
+
+    Sans effet sur une bibliothèque déjà rangée, mais il faut tout relire pour le savoir (0,3 s à 16 000 titres).
+    """
+    # Les épisodes numérotés sans saison (« Ashes of Love E01 »), pris pour des films par les versions d'avant.
+    episodes.ranger(biblio)
+    # Une bibliothèque rangée avant la colonne « bonus_de » y reçoit ses bonus dès ce lancement.
+    biblio._rattacher_bonus()
+    # Deux fichiers du même film, rangés avant que Mire ne les réunisse, ne font plus qu'une carte dès ce lancement.
+    versions.reunir_versions(biblio)
+    biblio._titrer_videos_perso()
+    biblio._reunir_series()
 
 
 def ajouter_colonnes_manquantes(biblio: "Bibliotheque") -> None:
@@ -209,21 +228,12 @@ def ajouter_colonnes_manquantes(biblio: "Bibliotheque") -> None:
                 biblio._base.execute(f"ALTER TABLE {table} ADD COLUMN {nom} {definition}")
     # Avant les titres datés des vidéos perso, qui ont besoin des dates de tournage.
     reprendre_donnees(biblio)
-    # Les épisodes numérotés sans saison (« Ashes of Love E01 »), pris pour des films par les versions d'avant.
-    episodes.ranger(biblio)
-    # Une bibliothèque rangée avant la colonne « bonus_de » y reçoit ses bonus dès ce lancement.
-    biblio._rattacher_bonus()
-    # Deux fichiers du même film, rangés avant que Mire ne les réunisse, ne font plus qu'une carte dès ce lancement.
-    versions.reunir_versions(biblio)
     # Une playlist née avant la synchronisation reçoit son nom universel et une date.
     for ligne in biblio._base.execute("SELECT id FROM playlists WHERE cle = ''").fetchall():
         biblio._base.execute("UPDATE playlists SET cle = ?, modifie = ? WHERE id = ?", (uuid.uuid4().hex, time.time(), ligne["id"]))
     refaire_vues(biblio)
-    biblio._titrer_videos_perso()
-    biblio._reunir_series()
     for ordre in INDEX:
         biblio._base.execute(ordre)
-    biblio._base.commit()
 
 
 def reprendre_donnees(biblio: "Bibliotheque") -> None:

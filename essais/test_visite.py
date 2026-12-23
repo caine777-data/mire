@@ -25,6 +25,7 @@ DELAI_MAX_S = 150
 DEPART_MS = 5000
 PAS_MS = 700                # la visite relit la place des endroits toutes les 300 ms
 CONTINUER, PRECEDENT, QUITTER, TERMINER = ('Bouton "Continuer"', 'Bouton "Précédent"', 'Bouton "Quitter la visite"', 'Bouton "Terminer"')
+VOIR, PLUS_TARD = 'Bouton "Voir la visite"', 'Bouton "Plus tard"'
 OUVERTE, MENU = "visiteOuverte", "menuDeVisite"
 
 # Pour chaque parcours : la base, les variables, puis chaque touche avec le focus attendu et les états qui doivent être vrais.
@@ -51,6 +52,17 @@ PARCOURS = {
         ("Return", CONTINUER, (OUVERTE,)), *[("Return", CONTINUER, (OUVERTE,))] * 5, ("Return", TERMINER, (OUVERTE,)),
         ("Return", "Rail", ()),
     ]),
+    # Le message « Découvrir Mire », pour qui avait déjà Mire : il tient la télécommande, et mène à la visite.
+    "message à l'accueil, accepté": ("garnie", {"MIRE_DECOUVRIR": "1"}, [
+        ("Up", VOIR, ()), ("Right", PLUS_TARD, ()), ("Down", PLUS_TARD, ()), ("Left", VOIR, ()), ("Return", CONTINUER, (OUVERTE,)),
+        ("Backspace", "Rail", ()),
+    ]),
+    "message à l'accueil, refusé par Retour": ("garnie", {"MIRE_DECOUVRIR": "1"}, [("Backspace", "PageAccueil", ()), ("Left", "Rail", ())]),
+    "message déjà proposé sur ce poste": ("proposee", {"MIRE_DECOUVRIR": "1"}, [("Up", "Rail", ())]),
+    "pas de message sous le profil d'un enfant": ("enfant", {"MIRE_DECOUVRIR": "1"}, [("Up", "Rail", ())]),
+    "message après les réglages de départ": ("vide", {"MIRE_DEPART": "5", "MIRE_DECOUVRIR": "1"}, [
+        ("Right", 'Bouton "Ouvrir Mire"', ()), ("Return", "Rail", ()), ("F13", "Rail", ()), ("F13", "Rail", ()),
+    ]),
     "ouvrir Mire sans la visite": ("vide", {"MIRE_DEPART": "5"}, [
         ("Right", 'Bouton "Ouvrir Mire"', ()), ("Return", "Rail", ()),
     ]),
@@ -71,11 +83,23 @@ def titres(donnees: Path) -> list[tuple]:
     return lignes
 
 
-def preparer(donnees: Path) -> None:
+def preparer(donnees: Path, **autres: str) -> None:
     fichier = donnees / "reglages.json"
     reglages = json.loads(fichier.read_text(encoding="utf-8")) if fichier.exists() else {}
-    reglages.setdefault("general", {}).update({"canape": "oui", "depart": "fait"})
+    reglages.setdefault("general", {}).update({"canape": "oui", "depart": "fait", **autres})
     fichier.write_text(json.dumps(reglages), encoding="utf-8")
+
+
+def donner_un_profil_enfant(donnees: Path) -> None:
+    sys.path.insert(0, str(ICI.parent / "appli"))
+    from PySide6.QtCore import QCoreApplication
+
+    from mire.bibliotheque import Bibliotheque
+
+    appli = QCoreApplication.instance() or QCoreApplication(sys.argv)  # noqa: F841  (la bibliothèque en demande une)
+    biblio = Bibliotheque(donnees)
+    assert biblio.creerProfil("Lou") == "" and biblio.reglerProfil(1, "Lou", True, ["Films"]) == ""
+    biblio.fermer()
 
 
 def jouer(nom: str, dossier: Path) -> list[str]:
@@ -99,6 +123,10 @@ def jouer(nom: str, dossier: Path) -> list[str]:
             echecs.append(f"{nom}, touche {i + 1} ({touche}) : états attendus {vrais}, vus {ici}")
     if re.search(r"ReferenceError|TypeError|Binding loop|is not a function|Unable to assign", fini.stderr):
         echecs.append(f"{nom} : erreur QML\n{fini.stderr[-800:]}")
+    # Noté dès qu'il s'est montré. Pas sous un profil d'enfant : l'adulte doit encore le voir.
+    propose = json.loads((donnees / "reglages.json").read_text(encoding="utf-8"))["general"].get("decouvrir") == "fait"
+    if "MIRE_DECOUVRIR" in variables and propose != (modele != "enfant"):
+        echecs.append(f"{nom} : message noté comme proposé : {propose}")
     if modele == "garnie" and titres(donnees) != titres(dossier / "temoin"):
         echecs.append(f"{nom} : la visite a changé des titres de la base")
     return echecs
@@ -113,6 +141,10 @@ def main() -> int:
         (dossier / "vide").mkdir()
         for modele in ("garnie", "vide"):
             preparer(dossier / modele)
+        shutil.copytree(dossier / "garnie", dossier / "proposee")
+        preparer(dossier / "proposee", decouvrir="fait")
+        shutil.copytree(dossier / "garnie", dossier / "enfant")
+        donner_un_profil_enfant(dossier / "enfant")
         # Le témoin est la même base après un lancement sans visite : Mire y ajoute ses colonnes et ses propres relevés.
         shutil.copytree(dossier / "garnie", dossier / "temoin")
         subprocess.run([sys.executable, str(ICI / "rejouer_touches.py")], check=True, capture_output=True, timeout=DELAI_MAX_S,

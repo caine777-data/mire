@@ -405,6 +405,10 @@ class Ouvreur(QObject):
         """Vrai si Mire a été lancée pour lire un fichier : ni animation d'ouverture ni tour de départ."""
         return bool(self._en_attente)
 
+    def premier_nom(self) -> str:
+        """Le nom du premier fichier à lire, pour le montrer pendant que Mire se charge."""
+        return os.path.basename(self._en_attente[0]) if self._en_attente else ""
+
     # --- Lâchés dans la fenêtre ---
 
     @Slot("QVariantList", result=bool)

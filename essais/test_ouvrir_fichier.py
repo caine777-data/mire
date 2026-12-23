@@ -14,6 +14,7 @@ import os
 import plistlib
 import queue
 import runpy
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -239,6 +240,73 @@ def essai_arguments(dossier: Path) -> None:
         controler(f"{nom} : écarté, et dit", (demande.chemins, mot in demande.message, argument.name in demande.message), ([], True, True))
     melange = lire_arguments([str(texte), str(film), str(dossier / "parti.mkv")])
     controler("un bon parmi deux mauvais", (melange.chemins, melange.message), ([str(film)], "2 fichiers n'ont pas pu être ouverts."))
+
+
+def essai_travaux_remis(dossier: Path) -> None:
+    """Lancée pour un fichier, Mire laisse à plus tard la sauvegarde du jour et le rangement, sans jamais les perdre."""
+    from mire.bibliotheque import Bibliotheque
+    from mire.schema import REVISION_COURANTE
+
+    print("Travaux de lancement remis après le film")
+
+    def sauvegardes(donnees: Path) -> int:
+        return len(list((donnees / "sauvegardes").glob("mire-*.sqlite")))
+
+    def rayon(biblio) -> str:
+        return biblio.base.execute("SELECT rayon FROM medias WHERE chemin LIKE '%E01.mkv'").fetchone()[0]
+
+    def base_a_ranger(nom: str) -> Path:
+        donnees, _fichiers = fabriquer(dossier / nom)
+        base = sqlite3.connect(donnees / "mire.sqlite")
+        # Des épisodes rangés en films, comme les laissait une version d'avant.
+        for numero in range(1, 13):
+            base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute) VALUES (?, ?, '', 'Films', 'video', 1)",
+                         (f"{(dossier / nom).as_posix()}/Films/Ma serie/Ma serie E{numero:02d}.mkv", f"Ma serie E{numero:02d}"))
+        base.commit()
+        base.close()
+        for ancienne in (donnees / "sauvegardes").glob("*"):
+            ancienne.unlink()
+        return donnees
+
+    donnees = base_a_ranger("remis")
+    biblio = Bibliotheque(donnees, fichier_d_abord=True)
+    controler("rien n'est fait avant le film", (sauvegardes(donnees), rayon(biblio)), (0, "Films"))
+    biblio.finir_le_lancement()
+    controler("... tout l'est après", (sauvegardes(donnees), rayon(biblio)), (1, "Séries"))
+    biblio.fermer()
+    donnees = base_a_ranger("ferme_avant")
+    Bibliotheque(donnees, fichier_d_abord=True).fermer()
+    controler("Mire fermée sur le film : la sauvegarde du jour existe quand même", sauvegardes(donnees), 1)
+    biblio = Bibliotheque(donnees)
+    controler("... et le rangement se fait au lancement suivant", rayon(biblio), "Séries")
+    biblio.fermer()
+    donnees = base_a_ranger("ancienne")
+    base = sqlite3.connect(donnees / "mire.sqlite")
+    base.execute(f"PRAGMA user_version = {REVISION_COURANTE - 1}")
+    base.commit()
+    base.close()
+    biblio = Bibliotheque(donnees, fichier_d_abord=True)
+    controler("base d'une version d'avant : sauvegardée tout de suite, avant d'être retouchée", (sauvegardes(donnees), rayon(biblio)), (1, "Séries"))
+    biblio.fermer()
+
+
+def essai_remise_apres_le_film(dossier: Path) -> None:
+    """Le même report, dans l'appli : rien pendant le film, tout une fois qu'il est quitté."""
+    donnees, f = fabriquer(dossier)
+    gardees = donnees / "sauvegardes"
+    mire = Mire(donnees, f["alien"])
+    try:
+        mire.jusqu_a(lit(f["alien"]))
+        time.sleep(3)
+        controler("pas de sauvegarde pendant le film", list(gardees.glob("mire-*.sqlite")), [])
+        mire.ordonner("arreter")
+        fin = time.monotonic() + DELAI_S
+        while not list(gardees.glob("mire-*.sqlite")) and time.monotonic() < fin:
+            time.sleep(0.1)
+        controler("... elle se fait une fois le film quitté", len(list(gardees.glob("mire-*.sqlite"))), 1)
+        controler("aucune erreur QML au lancement", [ligne for ligne in mire.sortie if "TypeError" in ligne or "ReferenceError" in ligne], [])
+    finally:
+        mire.fermer()
 
 
 def essai_message(dossier: Path) -> None:
@@ -556,13 +624,13 @@ def main() -> int:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as brut:
         # Résolu : sous macOS et Windows, le dossier temporaire a deux écritures.
         racine = Path(brut).resolve()
-        for essai in (essai_arguments, essai_message, essai_associations, essai_journal):
+        for essai in (essai_arguments, essai_travaux_remis, essai_message, essai_associations, essai_journal):
             (racine / essai.__name__).mkdir()
             essai(racine / essai.__name__)
         essai_chemins()
         fini = subprocess.run([sys.executable, __file__, "--evenement-mac"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=DELAI_S, check=False)
         controler("Mac : le fichier du Finder est retenu, pas les autres", MARQUE + "[true]" in fini.stdout.splitlines())
-        for essai in (essai_lancement_et_remise, essai_plusieurs_au_lancement, essai_courses, essai_enfant, essai_qui_regarde, essai_blocage):
+        for essai in (essai_lancement_et_remise, essai_remise_apres_le_film, essai_plusieurs_au_lancement, essai_courses, essai_enfant, essai_qui_regarde, essai_blocage):
             print(essai.__name__)
             essai(racine / essai.__name__)
     print(f"\n{len(echecs)} échec(s)" if echecs else "\nTout passe.")

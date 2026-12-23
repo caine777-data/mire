@@ -25,11 +25,13 @@ from pathlib import Path
 
 APPLI = Path(__file__).resolve().parent.parent / "appli"
 QML = APPLI / "mire" / "qml"
-SCENARIOS = {"complete": "threaded", "reduite": "threaded", "touche": "threaded", "sans_fil": "basic", "aucune": "threaded"}
+SCENARIOS = {"complete": "threaded", "reduite": "threaded", "touche": "threaded", "sans_fil": "basic", "aucune": "threaded",
+             "fichier": "threaded"}
 DELAI_MAX_S = 60
 FIN_MAX_S = 20
 BLOCAGE_S = 3.2         # plus long que l'animation entière : elle se joue pendant que le fil d'interface ne répond pas
 TOUCHE_MS = 100
+NOM_DE_FICHIER = "Un film.mkv"
 
 FENETRE = """
 import QtQuick
@@ -82,13 +84,15 @@ def jouer(scenario: str, dossier: Path) -> None:
     temoin = Temoin()
 
     def preparer() -> None:
+        if scenario == "fichier":
+            noter("à l'écran " + repr(textes_visibles(allumage.ouverture)))
         noter("services, fenêtre " + ("visible" if allumage.fenetre.isVisible() else "cachée"))
         moteur.rootContext().setContextProperty("temoin", temoin)
         if scenario == "complete":
             time.sleep(BLOCAGE_S)
 
-    mode = {"reduite": "reduite", "aucune": "aucune"}.get(scenario, "complete")
-    allumage = Allumage(moteur, QUrl.fromLocalFile(str(QML / "Ouverture.qml")), mode, preparer, noter)
+    mode = {"reduite": "reduite", "aucune": "aucune", "fichier": "fichier"}.get(scenario, "complete")
+    allumage = Allumage(moteur, QUrl.fromLocalFile(str(QML / "Ouverture.qml")), mode, preparer, noter, NOM_DE_FICHIER)
     fichier = dossier / "Fenetre.qml"
     fichier.write_text(FENETRE, encoding="utf-8")
     allumage.charger(QUrl.fromLocalFile(str(fichier)))
@@ -139,6 +143,11 @@ def animations(ouverture) -> set[str]:
     return {nom for nom in noms if nom.endswith(("Animation", "Animator", "Action"))}
 
 
+def textes_visibles(ouverture) -> list[str]:
+    """Ce que l'ouverture donne à lire."""
+    return [o.property("text") for o in elements(ouverture) if o.metaObject().className().startswith(("Texte", "QQuickText")) and o.isVisible()]
+
+
 def nom_affiche(ouverture) -> bool:
     """Vrai si « Mire », le seul texte de l'ouverture, est entièrement apparu."""
     textes = [o for o in elements(ouverture) if o.metaObject().className().startswith("QQuickText")]
@@ -177,6 +186,10 @@ def controler_l_ordre() -> None:
     verifier("l'animation attend l'interface", lancer("sans_fil"),
              ["services, fenêtre visible", "interface", "même fenêtre True", "retenue longue False", "première image",
               "fondu achevé", "terminée", "clavier rendu True"])
+    print("Lancée pour un fichier")
+    verifier("son nom est à l'écran avant que les services se chargent", lancer("fichier"),
+             ["nom du fichier à l'écran", f"à l'écran {['Mire ouvre', NOM_DE_FICHIER]!r}", "services, fenêtre visible", "interface", "même fenêtre True",
+              "retenue longue False", "première image", "fondu achevé", "terminée", "clavier rendu True"])
     print("Sans ouverture")
     verifier("la fenêtre attend l'interface", lancer("aucune"),
              ["services, fenêtre cachée", "interface", "même fenêtre True", "retenue longue False", "première image"])

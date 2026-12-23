@@ -177,7 +177,10 @@ class Bibliotheque(QObject):
     _morceaux_lus = Signal(object)                   # (jalon, époque, morceaux), émis par le fil de préchargement
     lettresChanged = Signal()                       # la grille d'un rayon vient d'être relue : la réglette des lettres aussi (voir tri.py)
 
-    def __init__(self, dossier_donnees: Path, parent=None, sondes_retenues: bool = False) -> None:
+    def __init__(self, dossier_donnees: Path, parent=None, sondes_retenues: bool = False,
+                 fichier_d_abord: bool = False) -> None:
+        """fichier_d_abord : Mire est lancée pour lire un fichier. Ce que la lecture n'attend pas (sauvegarde du jour, contenu
+        rangé de nouveau) est laissé à finir_le_lancement."""
         super().__init__(parent)
         self._dossier_donnees = dossier_donnees
         self._dossier_vignettes = dossier_donnees / "vignettes"
@@ -185,17 +188,20 @@ class Bibliotheque(QObject):
         deja_la = (dossier_donnees / "mire.sqlite").is_file()
         self._base = sqlite3.connect(dossier_donnees / "mire.sqlite")
         # Avant toute écriture : une version plus ancienne ne sait pas ce que la plus récente a rangé.
-        if self._base.execute("PRAGMA user_version").fetchone()[0] > REVISION_COURANTE:
+        revision = self._base.execute("PRAGMA user_version").fetchone()[0]
+        if revision > REVISION_COURANTE:
             self._base.close()
             raise BaseTropRecente("Cette bibliothèque a été ouverte par une version plus récente de Mire. "
                                   "Installez la dernière version pour la retrouver : rien n'a été modifié.")
         self._garde_code = profils.GardeDuCode()
         self._hasard = random.Random()      # l'ordre des lignées ; les essais lui donnent une graine
         self._base.row_factory = sqlite3.Row
-        if deja_la:
+        # Jamais quand le schéma va changer : la copie doit alors exister avant, et le contenu suivre aussitôt.
+        self._lancement_a_finir = fichier_d_abord and deja_la and revision == REVISION_COURANTE
+        if deja_la and not self._lancement_a_finir:
             # Avant toute retouche du schéma : si une mise à jour abîme la base, la copie d'avant existe.
             self._sauvegarder_du_jour()
-        schema.preparer_schema(self)
+        schema.preparer_schema(self, ranger=not self._lancement_a_finir)
         self._version_audio = 0         # avance à chaque écriture sur un morceau (voir musique.suivre_les_ecritures)
         musique.suivre_les_ecritures(self)
 
@@ -312,6 +318,18 @@ class Bibliotheque(QObject):
         self._ecritures_en_attente = 0
         if not self._ferme:
             self._base.commit()
+
+    def finir_le_lancement(self) -> None:
+        """Fait ce que « fichier_d_abord » a remis à plus tard. Appelée une fois le film quitté ; sans effet ensuite."""
+        if not self._lancement_a_finir:
+            return
+        self._lancement_a_finir = False
+        self._sauvegarder_du_jour()
+        avant = self._base.total_changes
+        schema.ranger_le_contenu(self)
+        self._base.commit()
+        if self._base.total_changes != avant:       # presque jamais : relire l'accueil coûte plus que de ranger
+            self._recharger()
 
     def _sauvegarder_du_jour(self) -> None:
         """Une copie de la base par jour de lancement (voir sauvegarde.py). Un échec n'empêche pas d'ouvrir Mire."""
@@ -1838,4 +1856,8 @@ class Bibliotheque(QObject):
         self._sondes_permises.set()
         self._file_sondes.put(None)
         self._base.commit()
+        if self._lancement_a_finir:
+            # Mire fermée pendant le film : sans cela, qui n'ouvre que des fichiers n'aurait jamais de sauvegarde. Le contenu,
+            # lui, sera rangé au prochain lancement ordinaire.
+            self._sauvegarder_du_jour()
         self._base.close()

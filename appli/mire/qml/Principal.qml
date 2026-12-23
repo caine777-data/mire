@@ -781,7 +781,7 @@ ApplicationWindow {
     readonly property bool profilEnfant: profil.enfant === true
     property bool quiRegardeOuvert: false
     // Un écran plein cadre est ouvert (tour de départ, choix du profil) : l'interface dessous ne prend ni focus ni Retour.
-    readonly property bool voileOuvert: voileSurTout || enEcoute || panneauRadio.enMain
+    readonly property bool voileOuvert: voileSurTout || enEcoute || panneauRadio.enMain || decouverte.enMain
     // Les mêmes sans « En écoute » ni « Ajouter une radio », qui peuvent rester ouverts sous l'un d'eux.
     readonly property bool voileSurTout: nomPlaylist.ouverte || cartouche.ouverte || panneauCorriger.ouverte || depot.ouverte || departOuvert || visiteOuverte || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint
     // --- Cartouche d'un titre (voir Cartouche.qml) ---
@@ -812,6 +812,7 @@ ApplicationWindow {
         if (!Jetons.canape || videoOuverte || voileSurTout || panneLecture) return
         if (enEcoute) enEcouteEcran.entrer()
         else if (rendreChamp()) return
+        else if (decouverte.enMain) decouverte.reprendreFocus()
         else if (panneauRadio.enMain) panneauRadio.reprendreFocus()
         else if (ficheOuverte !== "") ficheTitre.reprendreFocus()
         else entrerContenu()
@@ -876,6 +877,7 @@ ApplicationWindow {
     function fermerDepart() {
         // Fermé, le tour ne revient plus seul : on le rejoue depuis Réglages, ou depuis l'accueil vide.
         reglages.regler("depart", "fait")
+        reglages.regler("decouvrir", "fait")       // le tour vient de proposer la visite
         departOuvert = false
         aller("accueil")
         if (Jetons.canape) focusRail()
@@ -889,7 +891,7 @@ ApplicationWindow {
     // La fenêtre les redit : ses autres voiles et les essais les lisent sur elle.
     property alias visiteOuverte: conduiteVisite.ouverte
     property alias menuDeVisite: conduiteVisite.menuOuvert
-    function visiter(retour) { conduiteVisite.ouvrir(retour) }
+    function visiter(retour) { reglages.regler("decouvrir", "fait"); decouverte.ouvert = false; conduiteVisite.ouvrir(retour) }
     // --- Fiche des raccourcis (F1 ou « ? ») : voir FicheRaccourcis.qml. ---
     property bool aideOuverte: false
     function focusSousBandeau() {
@@ -967,7 +969,8 @@ ApplicationWindow {
         // Le focus revient sur l'entrée de la vue affichée : on retrouve la colonne là où on l'a quittée.
         const entrees = entreesRail()
         const courante = entrees.find(entree => entree.actif) || entrees[0]
-        courante.forceActiveFocus()
+        // Mire ouverte sur un film : la colonne est cachée, elle n'a pas d'entrée à qui donner le focus.
+        if (courante) courante.forceActiveFocus()
     }
     function toucheRail(event, entree) {
         if (!Jetons.canape) return
@@ -1545,6 +1548,7 @@ ApplicationWindow {
 
     // Annonce discrète d'une nouvelle version : jamais par-dessus un film.
     Rectangle {
+        id: annonceVersion
         parent: scene
         z: 3
         // Un téléchargement en cours garde l'annonce à l'écran, même par-dessus un film : Mire va se fermer.
@@ -1562,6 +1566,25 @@ ApplicationWindow {
             Texte { graisse: 600; text: "Mire " + (veille.miseAJour.version || "") + " est disponible" }
             Texte { visible: text !== ""; width: Math.min(implicitWidth, 28 * Jetons.u); color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: veille.miseAJour.notes || "" }
             ActionsMiseAJour { libelleRefus: "Plus tard"; onRefuse: fenetre.annonceFermee = true }
+        }
+    }
+
+    Decouverte {
+        id: decouverte
+        parent: scene
+        z: 3
+        hote: fenetre
+        anchors { right: parent.right; bottom: parent.bottom; rightMargin: Jetons.canape ? fenetre.marge : 1.5 * Jetons.u; bottomMargin: Jetons.canape ? fenetre.margeV : 1.5 * Jetons.u }
+        // L'annonce d'une version tient la même place, et passe avant.
+        permis: fenetre.vue === "accueil" && !fenetre.videoOuverte && !fenetre.voileSurTout && !fenetre.enEcoute && !fenetre.panneLecture
+                && !fenetre.suspendue && !fenetre.profilEnfant && !annonceVersion.visible && !(amorce.ouverture && amorce.ouverture.enCours)
+        onVisiter: fenetre.visiter("accueil")
+        onRefuser: { ouvert = false; Qt.callLater(fenetre.rendreFocusALaPage) }
+        // Noté dès qu'il se montre, et non à la réponse : une seule fois, même si on ferme Mire sans y répondre.
+        Timer {
+            interval: 600
+            running: essai.decouvrir === true && decouverte.permis && !decouverte.ouvert
+            onTriggered: if (reglages.valeur("decouvrir") !== "fait") { reglages.regler("decouvrir", "fait"); decouverte.ouvert = true }
         }
     }
 

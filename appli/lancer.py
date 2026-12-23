@@ -20,6 +20,7 @@ Variables d'essai (facultatives) :
   MIRE_LIGNEE=1            avec MIRE_LIRE=1 (et MIRE_RANG=n, le titre à lire dans le rayon) : lance la lignée du morceau
   MIRE_FICHE=1             ouvre la page d'un film du rayon affiché (2 : avec le panneau « Corriger » et sa recherche de fiche) ; MIRE_RANG=3 choisit lequel
   MIRE_OUVERTURE=aucune    saute l'animation d'ouverture (ou « reduite » : logo fixe, « complete »)
+  MIRE_DECOUVRIR=1         montre le message « Découvrir Mire » (tu sur des données d'essai, sinon)
   MIRE_PLANTER=1           fait tomber Mire dès l'ouverture du journal, pour constater plantage.log
   MIRE_ESSAI=1             appli compilée seulement : sans elle, les variables d'essai y sont ignorées
 """
@@ -175,6 +176,8 @@ def ouverture_choisie() -> str:
     return str(Reglages(DOSSIER_DONNEES / "reglages.json", lambda _chemin: "").valeur("ouverture"))
 
 
+# Le temps que l'accueil réapparaisse après le film, avant ce qui a été remis à plus tard (voir Bibliotheque.finir_le_lancement).
+DELAI_FIN_DE_LANCEMENT_MS = 1500
 PERIODE_BATTEMENT_MS = 50
 SEUIL_FIGE_MS = 250       # au-delà, un geste de l'utilisateur reste sans réponse visible
 
@@ -259,10 +262,10 @@ def main() -> int:
             os._exit(1)
 
     dossier_qml = DOSSIER / "mire" / "qml"
-    # Venu d'un double-clic sur un fichier, on attend le film, pas l'animation.
-    ouverture = "aucune" if ouvreur.aOuvrir() else mode_ouverture(ouverture_choisie())
+    # Venu d'un double-clic sur un fichier, on attend le film, pas l'animation : son nom se montre en attendant.
+    ouverture = mode_ouverture("fichier" if ouvreur.aOuvrir() else ouverture_choisie())
     allumage = mise_en_route.Allumage(moteur, QUrl.fromLocalFile(str(dossier_qml / "Ouverture.qml")),
-                                      ouverture, preparer, chrono)
+                                      ouverture, preparer, chrono, ouvreur.premier_nom())
     allumage.charger(QUrl.fromLocalFile(str(dossier_qml / "Principal.qml")))
     chrono("interface chargée")
     if not moteur.rootObjects():
@@ -286,7 +289,7 @@ def relier_services(contexte: QQmlContext, dossier_journal: Path, ouvreur: ouvri
     from mire.telecommande import Telecommande, chaines_pour_telephone, resultats_pour_telephone, suite_pour_telephone
 
     try:
-        bibliotheque = Bibliotheque(DOSSIER_DONNEES, sondes_retenues=True)
+        bibliotheque = Bibliotheque(DOSSIER_DONNEES, sondes_retenues=True, fichier_d_abord=ouvreur.aOuvrir())
     except BaseTropRecente as refus:
         prevenir_et_quitter(str(refus))
     ouvreur.bibliotheque = bibliotheque
@@ -359,6 +362,8 @@ def relier_services(contexte: QQmlContext, dossier_journal: Path, ouvreur: ouvri
         "saga": entier_d_environnement("MIRE_SAGA"),
         "aVerifier": os.environ.get("MIRE_A_VERIFIER") == "1",
         "lignee": os.environ.get("MIRE_LIGNEE") == "1",
+        # Sur des données d'essai, le message « Découvrir Mire » prendrait le focus au milieu d'un autre essai : sur demande.
+        "decouvrir": "MIRE_DONNEES" not in os.environ or os.environ.get("MIRE_DECOUVRIR") == "1",
         "delaiCapture": entier_d_environnement("MIRE_DELAI_CAPTURE"),
     })
     chrono("bibliothèque et services prêts")
@@ -445,6 +450,17 @@ def animer(application: QGuiApplication, verrou: QLockFile, allumage: mise_en_ro
             QTimer.singleShot(DELAI_FERMETURE_MS, application.quit)
 
     fenetre.visibleChanged.connect(surveiller_fermeture)
+
+    if ouvreur.aOuvrir():
+        def finir_le_lancement() -> None:
+            # Un demi-instant de calcul : jamais pendant un film, dont il ferait sauter des images.
+            if not fenetre.property("videoOuverte"):
+                bibliotheque.finir_le_lancement()
+
+        attente = QTimer(fenetre, singleShot=True, interval=DELAI_FIN_DE_LANCEMENT_MS)
+        attente.timeout.connect(finir_le_lancement)
+        fenetre.videoOuverteChanged.connect(attente.start)
+        attente.start()     # un morceau de musique ou un fichier refusé n'ouvre pas la vidéo
 
     ouvreur.fenetre_prete(fenetre)
     code = application.exec()
