@@ -8,11 +8,14 @@ Item {
     id: page
     property string chemin: ""
     property real marge: 0
+    property string retour: rayon.nom    // où ramène « ‹ » ; la fenêtre y ajoute l'onglet ouvert
     signal lire(var position)     // où prendre le film, en secondes ; undefined : la fenêtre décide (reprise ou réglage)
     signal fermer()
     signal menu(var bouton)       // « Ajouter à une playlist »
     signal ouvrir(string chemin)         // un titre lié a été choisi : la fenêtre ouvre sa page
     signal lireBonus(string chemin)      // un bonus du film a été choisi : la fenêtre le lit seul
+    signal menuBonus(string chemin, var element)
+    signal corriger()                    // « Corriger » : la fenêtre ouvre le panneau (Corriger.qml)
     signal versionChoisie(string chemin) // une autre version du film a été retenue : la fenêtre la range et rouvre la page
     property var versions: []            // ce que rend bibliotheque.versionsDe ; vide pour un film qui n'en a qu'une
     signal marquer(bool vu)              // « Marquer comme vu » ou « Remettre à voir »
@@ -32,7 +35,6 @@ Item {
     // Ne pas lire image.visible : il est faux dès que la case est cachée, et l'affiche ne reviendrait jamais.
     readonly property bool sansAffiche: !f.vignette || image.status === Image.Error
     property bool enLigne: false         // la fiche de ce titre peut venir de TMDB
-    property bool choix: false           // panneau « Ce n'est pas le bon film » ouvert
     property bool separation: false      // « Ce n'est pas le même film » : on désigne la version qui n'est pas ce film
     readonly property var rayon: Jetons.rayon(f.rayon || "Films")
     readonly property bool aUneFiche: f.ficheEtat === etatTrouvee || f.ficheEtat === etatChoisie
@@ -48,12 +50,7 @@ Item {
         versions = chemin ? bibliotheque.versionsDe(chemin) : []
         enLigne = Jetons.aFiches(f.rayon) && fiches.actives()
     }
-    function ouvrirChoix() {
-        choix = true
-        choixFilm.ouvrir(f.titre)
-    }
     onCheminChanged: {
-        choix = false
         separation = false
         relire()
         if (chemin) boutonLire.forceActiveFocus()
@@ -88,7 +85,7 @@ Item {
 
             // Retour au rayon : un lien discret, pas un bouton. Échap et Retour arrière restent les vrais chemins,
             // et le haut de la page revient au titre.
-            LienRetour { id: lienRetour; vers: page.rayon.nom; dit: "Retour au rayon " + page.rayon.nom; onClique: page.fermer() }
+            LienRetour { id: lienRetour; vers: page.retour; dit: "Retour au rayon " + page.rayon.nom; onClique: page.fermer() }
 
             Row {
                 width: parent.width
@@ -151,6 +148,7 @@ Item {
                             texte: page.etatVu.vus > 0 ? "Remettre à voir" : "Marquer comme vu"
                             onClique: page.marquer(page.etatVu.vus === 0)
                         }
+                        Bouton { visible: !Jetons.lectureSeule; texte: "Corriger"; onClique: page.corriger() }
                     }
 
                     Grid {
@@ -261,75 +259,19 @@ Item {
                             ToolTip.delay: 400
                             ToolTip.text: Jetons.cheminNatif(page.f.dossier)
                         }
-                        // Même hauteur que le bouton voisin, pour que le libellé reste sur sa ligne.
-                        Texte { visible: page.enLigne; color: Jetons.texte2; text: "Fiche en ligne"; height: 2.9 * Jetons.u; verticalAlignment: Text.AlignVCenter }
-                        // Flow : en canapé, le bouton passe sous la phrase au lieu de sortir de l'écran.
-                        Flow {
+                        Texte { visible: page.enLigne; color: Jetons.texte2; text: "Fiche en ligne" }
+                        Texte {
                             visible: page.enLigne
-                            width: parent.width - 11 * Jetons.u
-                            spacing: 0.9 * Jetons.u
-                            Texte {
-                                height: 2.9 * Jetons.u      // celle du bouton, qu'il soit montré ou non : la ligne ne saute pas
-                                verticalAlignment: Text.AlignVCenter
-                                width: Math.min(implicitWidth, parent.width)
-                                text: page.aUneFiche ? "Fournie par TMDB."
-                                    : page.f.ficheEtat === page.etatACherche ? "Recherche en cours." : "Aucune fiche pour ce film."
-                            }
-                            Bouton {
-                                visible: !page.choix && page.f.ficheEtat !== page.etatACherche
-                                texte: page.aUneFiche ? "Ce n'est pas le bon film" : "Chercher une fiche"
-                                onClique: page.ouvrirChoix()
-                            }
-                        }
-                    }
-
-                    // --- Choisir une autre fiche : le même panneau que pour une série (ChoixFiche.qml) ---
-                    ChoixFiche {
-                        id: choixFilm
-                        visible: page.choix
-                        width: Math.min(parent.width, 44 * Jetons.u)
-                        cible: page.chemin
-                        estSerie: false
-                        aUneFiche: page.aUneFiche
-                        onFerme: { page.choix = false; boutonLire.forceActiveFocus() }
-                    }
-                }
-            }
-
-            // --- Bonus du film : coulisses, scènes coupées, bande-annonce (voir bonus.py) ---
-            Column {
-                visible: page.bonus.length > 0
-                width: parent.width
-                spacing: 0.8 * Jetons.u
-                Titre { text: "Bonus"; taille: 1.1 * Jetons.u }
-                Flow {
-                    width: parent.width
-                    spacing: 0.9 * Jetons.u
-                    Repeater {
-                        model: page.bonus
-                        Rectangle {
-                            id: unBonus
-                            required property var modelData
-                            width: (Jetons.canape ? 13 : 14.5) * Jetons.u
-                            height: 3.4 * Jetons.u
-                            activeFocusOnTab: true
-                            color: survolBonus.hovered ? Jetons.surface2 : Jetons.surface
-                            border.width: activeFocus ? 0.2 * Jetons.u : 1
-                            border.color: activeFocus ? Jetons.crete : Jetons.trait
-                            Accessible.role: Accessible.Button
-                            Accessible.name: "Bonus : " + modelData.titre + (modelData.duree > 0 ? ", " + Jetons.dureeDite(modelData.duree) : "")
-                            Accessible.onPressAction: page.lireBonus(modelData.chemin)
-                            Keys.onReturnPressed: page.lireBonus(modelData.chemin)
-                            Keys.onEnterPressed: page.lireBonus(modelData.chemin)
-                            Texte { Accessible.ignored: true; x: 0.9 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.8 * Jetons.u; graisse: 600; text: unBonus.modelData.titre }
-                            Texte { Accessible.ignored: true; x: 0.9 * Jetons.u; y: 1.8 * Jetons.u; width: parent.width - 1.8 * Jetons.u; visible: unBonus.modelData.duree > 0
-                                color: Jetons.texte2; taille: 0.87 * Jetons.u; text: Jetons.dureeDite(unBonus.modelData.duree) }
-                            HoverHandler { id: survolBonus; cursorShape: Qt.PointingHandCursor }
-                            TapHandler { onTapped: page.lireBonus(unBonus.modelData.chemin) }
+                            width: Math.min(implicitWidth, parent.width - 11 * Jetons.u)
+                            text: page.aUneFiche ? "Fournie par TMDB."
+                                : page.f.ficheEtat === page.etatACherche ? "Recherche en cours." : "Aucune fiche pour ce film."
                         }
                     }
                 }
             }
+
+            // --- Bonus du film (voir bonus.py) ---
+            ListeBonus { width: parent.width; bonus: page.bonus; onLire: chemin => page.lireBonus(chemin); onMenu: (chemin, element) => page.menuBonus(chemin, element) }
 
             // --- Titres liés : du même réalisateur, ou du même dossier ---
             Column {

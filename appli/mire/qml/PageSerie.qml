@@ -27,11 +27,14 @@ FocusScope {
     // États de la fiche en ligne : les mêmes valeurs que FICHE_* dans constantes.py.
     readonly property int etatACherche: 0
     readonly property bool aUneFiche: fiche.ficheEtat === 1 || fiche.ficheEtat === 3
+    property var bonus: []                    // voir Bibliotheque.bonusDe
     readonly property bool enLigne: { fiche; return fiches.actives() }
 
-    function relire() { donnees = serie !== "" ? bibliotheque.pageSerie(serie) : ({}) }
+    function relire() {
+        donnees = serie !== "" ? bibliotheque.pageSerie(serie) : ({})
+        bonus = serie !== "" ? bibliotheque.bonusDe("serie:" + serie) : []
+    }
     function ouvrirSurLaSuite() {
-        choixSerie.visible = false
         relire()
         saison = suivant.saison !== undefined ? suivant.saison : 0
         defile.contentY = 0
@@ -158,6 +161,7 @@ FocusScope {
                             texte: toutVu ? "Tout remettre à voir" : "Tout marquer comme vu"
                             onClique: page.hote.basculerVu("serie:" + page.serie, !toutVu)
                         }
+                        Bouton { visible: !page.hote.profilEnfant; texte: "Corriger"; onClique: page.hote.corrigerTitre("serie:" + page.serie) }
                     }
                 }
             }
@@ -241,34 +245,23 @@ FocusScope {
                 }
             }
 
+            ListeBonus {
+                width: parent.width
+                bonus: page.bonus
+                onLire: chemin => page.hote.lire([chemin], 0)
+                onMenu: (chemin, element) => page.hote.ouvrirCartouche(chemin, element)
+            }
+
             // --- Sous la liste : ce qui sert rarement ---
             Compte { visible: Jetons.canape; width: parent.width }
             Resume { visible: Jetons.canape && text !== ""; width: parent.width; maximumLineCount: 8 }
             Item { id: placeMarquer; visible: Jetons.canape; width: marquerSaison.width; height: Jetons.canape ? marquerSaison.height : 0 }
-            Flow {
+            Bouton { visible: Jetons.canape && !page.hote.profilEnfant; texte: "Corriger"; onClique: page.hote.corrigerTitre("serie:" + page.serie) }
+            Texte {
                 visible: page.enLigne
-                width: parent.width
-                spacing: 0.9 * Jetons.u
-                Texte {
-                    height: 2.9 * Jetons.u      // celle du bouton, qu'il soit montré ou non : la ligne ne saute pas
-                    verticalAlignment: Text.AlignVCenter
-                    width: Math.min(implicitWidth, parent.width)
-                    color: Jetons.texte2
-                    text: page.aUneFiche ? "Fiche fournie par TMDB." : page.fiche.ficheEtat === page.etatACherche ? "Recherche de la fiche en cours." : "Aucune fiche pour cette série."
-                }
-                Bouton {
-                    visible: !choixSerie.visible && page.fiche.ficheEtat !== page.etatACherche && !page.hote.profilEnfant
-                    texte: page.aUneFiche ? "Ce n'est pas la bonne série" : "Chercher une fiche"
-                    onClique: { choixSerie.visible = true; choixSerie.ouvrir(page.serie); Qt.callLater(() => page.hote.montrerEntier(choixSerie)) }
-                }
-            }
-            ChoixFiche {
-                id: choixSerie
-                visible: false
-                width: Math.min(44 * Jetons.u, parent.width)
-                cible: "serie:" + page.serie
-                aUneFiche: page.aUneFiche
-                onFerme: visible = false
+                width: Math.min(implicitWidth, parent.width)
+                color: Jetons.texte2
+                text: page.aUneFiche ? "Fiche fournie par TMDB." : page.fiche.ficheEtat === page.etatACherche ? "Recherche de la fiche en cours." : "Aucune fiche pour cette série."
             }
         }
     }

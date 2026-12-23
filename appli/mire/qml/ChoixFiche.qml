@@ -1,19 +1,17 @@
-// Panneau « Ce n'est pas la bonne série » : corriger le titre, choisir parmi les propositions de TMDB, ou renoncer.
-// Il ne fait que demander à « fiches » (proposer, retenir, refuser) ; la cible est « serie:Nom » ou le chemin d'un film.
-// Sert à l'en-tête d'une série et à la page d'un film (FicheTitre).
+// Chercher la fiche en ligne d'un film ou d'une série : corriger le titre, choisir parmi les propositions de TMDB, ou renoncer.
+// Il cherche (fiches.proposer) et dit ce qui a été choisi ; c'est le panneau « Corriger » qui l'applique, à « Valider ».
 import QtQuick
 import QtQuick.Controls
 
 Column {
     id: panneau
     property string cible: ""            // ce que « fiches » attend : « serie:Nom », ou le chemin d'un film
-    property bool estSerie: true
-    property bool aUneFiche: false       // sans fiche, il n'y a rien à retirer : la sortie « Aucune fiche » se tait
+    readonly property bool estSerie: cible.startsWith("serie:")
     property bool attente: false
     property var propositions: []
     property string message: ""
-    readonly property string nom: estSerie ? "cette série" : "ce film"
-    signal ferme()
+    signal retenue(var proposition)      // { identifiant, titre, annee, resume }
+    signal aucune()
 
     function ouvrir(titre) {
         champ.text = titre
@@ -28,12 +26,11 @@ Column {
     }
 
     spacing: 0.6 * Jetons.u
-    topPadding: 0.6 * Jetons.u
 
     Connections {
         target: fiches
         function onPropositions(chemin, liste, message) {
-            // La réponse d'une autre page (film, « Sans fiche ») passe par le même signal : on ne garde que la nôtre.
+            // La réponse d'une autre page (« Sans fiche ») passe par le même signal : on ne garde que la nôtre.
             if (chemin !== panneau.cible || !panneau.visible) return
             panneau.attente = false
             panneau.propositions = liste
@@ -41,41 +38,27 @@ Column {
         }
     }
 
-    Titre { text: panneau.estSerie ? "Quelle série est-ce ?" : "Quel film est-ce ?" }
-    Row {
+    Flow {
+        width: parent.width
         spacing: 0.6 * Jetons.u
         TextField {
             id: champ
-            width: Math.min(24 * Jetons.u, panneau.width - boutonChercher.width - parent.spacing)
+            width: Math.min(20 * Jetons.u, panneau.width)
             height: 2.9 * Jetons.u
             placeholderText: panneau.estSerie ? "Le titre de la série" : "Le titre du film"
             font.family: Jetons.policeTexte
             font.pixelSize: Jetons.u
             color: Jetons.texte
             leftPadding: 0.9 * Jetons.u
-            background: Rectangle { color: Jetons.surface; border.width: champ.activeFocus ? 0.2 * Jetons.u : 1; border.color: champ.activeFocus ? Jetons.crete : Jetons.traitChamp }
+            background: Rectangle { color: Jetons.fond; border.width: champ.activeFocus ? 0.2 * Jetons.u : 1; border.color: champ.activeFocus ? Jetons.crete : Jetons.traitChamp }
             onAccepted: panneau.demander()
         }
-        Bouton { id: boutonChercher; texte: "Chercher"; onClique: panneau.demander() }
-    }
-    // Au-dessus de la liste : sous huit résultats, ces deux sorties seraient hors de l'écran.
-    Row {
-        spacing: 0.6 * Jetons.u
-        Bouton {
-            visible: panneau.aUneFiche
-            texte: "Aucune fiche pour " + panneau.nom
-            onClique: { panneau.ferme(); fiches.refuser(panneau.cible) }
-        }
-        Bouton { texte: "Annuler"; onClique: panneau.ferme() }
+        Bouton { texte: "Chercher"; onClique: panneau.demander() }
+        Bouton { texte: "Aucune fiche"; onClique: panneau.aucune() }
     }
     Texte { visible: text !== ""; width: parent.width; color: Jetons.texte2; text: panneau.attente ? "Recherche en cours." : panneau.message }
     Repeater {
         model: panneau.propositions
-        delegate: Proposition {
-            onChoisie: {
-                panneau.ferme()
-                fiches.retenir(panneau.cible, modelData.identifiant)
-            }
-        }
+        delegate: Proposition { onChoisie: panneau.retenue(modelData) }
     }
 }

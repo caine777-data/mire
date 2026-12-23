@@ -105,6 +105,7 @@ Item {
         const marques = quoi => [
             etatVu.vus < etatVu.nombre ? { mots: quoi ? "Marquer la " + quoi + " comme vue" : "Marquer comme vu", faire: () => hote.basculerVu(c, true) } : null,
             etatVu.vus > 0 ? { mots: quoi ? "Remettre la " + quoi + " à voir" : "Remettre à voir", faire: () => hote.basculerVu(c, false) } : null]
+        const corriger = possible => possible && !hote.profilEnfant ? { mots: "Corriger", quitte: true, faire: () => hote.corrigerTitre(c) } : null
         const vus = etatVu.vus > 1 ? etatVu.vus + " vus" : etatVu.vus === 1 ? "1 vu" : ""
         const propre = lignes => lignes.filter(Boolean)
         if (c.startsWith("serie:")) {
@@ -114,7 +115,7 @@ Item {
                 etat: [fiche.saisons > 1 ? fiche.saisons + " saisons" : "1 saison", fiche.episodes > 1 ? fiche.episodes + " épisodes" : "1 épisode", vus].filter(Boolean).join(" · "),
                 actions: propre([
                     { mots: suivant.geste, droite: suivant.repere, quitte: true, faire: () => hote.lire([suivant.chemin], 0) },
-                    { mots: "Page de la série", quitte: true, faire: () => ouvrirPage(c, "Séries") }, ...marques("série")]) }
+                    { mots: "Page de la série", quitte: true, faire: () => ouvrirPage(c, "Séries") }, ...marques("série"), corriger(true)]) }
         }
         if (c.startsWith("saga:")) {
             const saga = bibliotheque.ficheSaga(parseInt(c.slice(5)))
@@ -130,7 +131,8 @@ Item {
         const duree = infos.duree > 0 ? Jetons.dureeDite(infos.duree) : ""
         const avancement = !video ? "" : infos.reprise > 0 && !infos.vu ? "reste " + Jetons.dureeDite(infos.duree - infos.reprise) : infos.vu ? "vu" : "jamais vu"
         const origine = infos.repere ? infos.serie + " · " + infos.repere : video ? (infos.annee > 0 ? String(infos.annee) : "") : infos.sousTitre
-        const avecPage = Jetons.aFiches(infos.rayon) && video && hote.ficheOuverte !== c
+        const rangement = video ? bibliotheque.rangementDe(c) : ({})       // vide pour une vidéo perso
+        const avecPage = Jetons.aFiches(infos.rayon) && video && hote.ficheOuverte !== c && rangement.forme !== "bonus"     // un bonus n'a pas de page
         const dansSaPage = infos.repere !== "" && hote.serieOuverte.toLowerCase() === infos.serie.toLowerCase()
         const playlists = radio ? [] : bibliotheque.playlistsDe(c).filter(p => p.dedans), poses = etiquettesPosees(c)
         return { titre: infos.titre, encre: Jetons.rayon(infos.rayon).encre, etat: [origine, infos.repere ? "" : duree, avancement].filter(Boolean).join(" · "),
@@ -146,6 +148,7 @@ Item {
                 ...marques(""),
                 hote.profilEnfant || radio ? null : { mots: "Playlists", droite: playlists.length > 0 ? String(playlists.length) : "aucune", volet: "playlists" },
                 hote.profilEnfant ? null : { mots: "Étiquettes", droite: poses.length > 0 ? String(poses.length) : "aucune", volet: "etiquettes" },
+                corriger(rangement.cible !== undefined),
                 radio && !hote.profilEnfant ? { mots: "Retirer cette radio", faire: () => radios.retirer(c) } : null]) }
     }
     // Depuis le rayon lui-même, Retour doit retrouver la carte ; d'ailleurs, il revient à l'accueil (voir ouvrirRecent).

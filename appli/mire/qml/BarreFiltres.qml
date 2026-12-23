@@ -40,7 +40,8 @@ Column {
     }
     function annulerRenommage() { renommage = false; refus = ""; boutonRenommer.forceActiveFocus() }
     // La bibliothèque oublie les filtres en changeant de rayon : la barre fait de même, sans la rappeler.
-    onRayonChanged: { genre = ""; decennie = 0; nonVus = false; ouvert = false; renommage = false; refus = ""; relire()
+    function oublier() { genre = ""; decennie = 0; nonVus = false; relire() }
+    onRayonChanged: { oublier(); ouvert = false; renommage = false; refus = ""
                       ordre = rayon !== "" ? reglages.valeur("tri@" + rayon) : "titre" }
     function trier(v) { ordre = v; reglages.regler("tri@" + rayon, v); bibliotheque.retrier() }
 

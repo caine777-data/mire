@@ -1,7 +1,7 @@
 """
 Essai : la page d'un film (FicheTitre.qml), prise seule, avec une bibliothèque factice, sans ouvrir Mire.
 
-Sans affiche, pas de case : le titre prend toute la largeur et les quatre boutons tiennent sur une ligne en Canapé. Avec
+Sans affiche, pas de case : le titre prend toute la largeur et les cinq boutons tiennent sur une ligne en Canapé. Avec
 une affiche, même encore en chargement, la case reste. « Depuis le début » n'existe que pour un film commencé et demande
 la lecture à zéro. Les films liés sans affiche portent leur titre dans leur case. Un fondu dit que la page continue, et
 le contour de focus n'est plus coupé au bord gauche.
@@ -142,8 +142,8 @@ def essayer_la_forme(e: Essai, affiche: Path) -> None:
         controler(f"{mode}, sans affiche : pas de case", e.vu("jaquette"), False)
         controler(f"{mode}, sans affiche : le titre part du bord et prend la largeur", (titre and gauche(titre), titre and round(titre.width())),
                   (gauche(e.page), round(e.page.width() - e.page.property("marge"))))
-        controler(f"{mode} : quatre boutons, sur une ligne", ([b.property("texte") for b in e.boutons()], len({b.y() for b in e.boutons()})),
-                  (["Reprendre à 0:55:21", "Depuis le début", "Ajouter à une playlist", "Marquer comme vu"], 1))
+        controler(f"{mode} : cinq boutons, sur une ligne", ([b.property("texte") for b in e.boutons()], len({b.y() for b in e.boutons()})),
+                  (["Reprendre à 0:55:21", "Depuis le début", "Ajouter à une playlist", "Marquer comme vu", "Corriger"], 1))
         e.montrer(CHARGEMENT_MS, vignette=affiche.as_uri(), reprise=55 * MIN, avance=0.45)
         controler(f"{mode}, avec affiche : la case demeure, « Depuis le début » aussi", (e.vu("jaquette"), e.vu("depuisLeDebut")), (True, True))
         controler(f"{mode}, avec affiche : le titre à côté", e.vu("titreFilm") and gauche(e.trouver("titreFilm")) > gauche(e.trouver("jaquette")) + e.trouver("jaquette").width())
@@ -162,9 +162,9 @@ def essayer_la_forme(e: Essai, affiche: Path) -> None:
 
 def essayer_la_lecture(e: Essai) -> None:
     e.montrer()
-    controler("film pas commencé : pas de « Depuis le début »", [b.property("texte") for b in e.boutons()], ["Lire", "Ajouter à une playlist", "Marquer comme vu"])
+    controler("film pas commencé : pas de « Depuis le début »", [b.property("texte") for b in e.boutons()], ["Lire", "Ajouter à une playlist", "Marquer comme vu", "Corriger"])
     e.montrer(vu=True)
-    controler("film vu : non plus", [b.property("texte") for b in e.boutons()], ["Revoir", "Ajouter à une playlist", "Remettre à voir"])
+    controler("film vu : non plus", [b.property("texte") for b in e.boutons()], ["Revoir", "Ajouter à une playlist", "Remettre à voir", "Corriger"])
     e.montrer(reprise=20 * MIN, avance=0.2)
     demandes = []
     for bouton in e.boutons()[:2]:

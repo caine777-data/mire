@@ -48,6 +48,7 @@ VOILES = {
     "pas de signal": ("chaines", "MireService", "panneLecture"),
     "fin des programmes": ("chaines", "MireRonde", "finAffichee"),
     "cartouche d'un titre": ("Films", "Cartouche", "cartouche"),
+    "panneau Corriger": ("Films", "Corriger", "corriger"),
     "page d'un titre": ("Films", "FicheTitre", "fiche"),
     "titres sans fiche": ("Films", "PageSansFiche", "sansFicheOuverte"),
     # Une page, pas un voile : elle est là pour le défilement, qui doit partir d'un bouton comme d'ailleurs.
@@ -143,7 +144,7 @@ class Sonde:
 
 
 def ouvrir(fenetre, sonde: Sonde, comment: str) -> None:
-    from PySide6.QtCore import QMetaObject, QObject
+    from PySide6.QtCore import Q_ARG, QMetaObject, QObject
     from PySide6.QtQml import QQmlEngine
     bibliotheque = QQmlEngine.contextForObject(fenetre).contextProperty("bibliotheque")
     if comment in ("radio", "stations"):
@@ -156,6 +157,8 @@ def ouvrir(fenetre, sonde: Sonde, comment: str) -> None:
         QMetaObject.invokeMethod(panneau, "valider")
     elif comment == "cartouche":
         QMetaObject.invokeMethod(next(e for e in sonde.elements() if e.metaObject().className().startswith("Carte_QML")), "menu")
+    elif comment == "corriger":
+        QMetaObject.invokeMethod(fenetre, "corrigerTitre", Q_ARG("QVariant", bibliotheque.cheminsRayon()[0]))
     elif comment == "fiche":
         fenetre.setProperty("ficheOuverte", bibliotheque.cheminsRayon()[0])
     elif comment == "profils":

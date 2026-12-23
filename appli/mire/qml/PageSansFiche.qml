@@ -1,6 +1,8 @@
 // Page « Sans fiche » : les films et les séries que TMDB n'a pas reconnus, à corriger à la chaîne.
 // Une seule ligne est ouverte à la fois : ses propositions sont déjà cherchées, un clic sur la bonne suffit,
 // et la ligne suivante s'ouvre d'elle-même. Elle ne fait que demander à « fiches » (proposer, retenir, refuser).
+// Dans Films et Séries, c'est le contenu de l'onglet « À ranger » (enOnglet) : sans titre ni retour, et pour les séries,
+// les vidéos sans série passent devant (GroupesARanger). Une catégorie personnelle l'ouvre comme une page.
 import QtQuick
 import QtQuick.Controls
 
@@ -8,7 +10,13 @@ Item {
     id: page
     property real marge: 0
     property string rayon: ""            // le rayon d'où l'on vient, pour le lien de retour
+    property bool enOnglet: false
+    property color encre: Jetons.crete
+    property color surEncre: Jetons.fond
+    property var groupes: []             // ce que rend bibliotheque.aRanger ; seulement en onglet
     signal fermer()
+    signal corrigerGroupe(var groupe)
+    signal regarder(string chemin)
 
     property var lignes: []              // ce que rend bibliotheque.titresSansFiche, moins ce qui vient d'être traité
     property var traitees: ({})          // cibles réglées dans cette visite : la réponse de TMDB arrive après le clic
@@ -18,8 +26,24 @@ Item {
     property string message: ""
 
     function relire() {
-        lignes = bibliotheque.titresSansFiche().filter(l => !traitees[l.cible])
-        if (!lignes.some(l => l.cible === ouverte)) ouvrir(lignes.length > 0 ? lignes[0] : null)
+        // Télécommande : la ligne rangée emporte le focus avec elle, qui revient à celle qui a pris sa place.
+        const garde = Jetons.canape && page.visible && contientLeFocus()
+        const rang = garde ? groupesARanger.rangDe(fenetre.activeFocusItem) : -1
+        const place = garde ? fenetre.activeFocusItem.mapToItem(corpsDefilant, 0, 0).y : 0
+        const nouveaux = enOnglet && rayon === "Séries" ? bibliotheque.aRanger() : []
+        const change = JSON.stringify(nouveaux) !== JSON.stringify(groupes)
+        if (change) groupes = nouveaux
+        lignes = bibliotheque.titresSansFicheDe(rayon).filter(l => !traitees[l.cible])
+        // Des groupes d'abord : une recherche ouverte plus bas ferait défiler la page sous les yeux.
+        if (!lignes.some(l => l.cible === ouverte)) ouvrir(lignes.length > 0 && groupes.length === 0 ? lignes[0] : null)
+        if (garde && change) Qt.callLater(() => { if (page.visible && !(rang >= 0 && groupesARanger.entrer(rang))) reprendre(place) })
+    }
+    function contientLeFocus() { for (let e = fenetre.activeFocusItem; e; e = e.parent) if (e === page) return true; return false }
+    function reprendre(place) {
+        const trouves = navigation.atteignables(corpsDefilant, [])
+        if (trouves.length === 0) return
+        const ecart = e => Math.abs(e.mapToItem(corpsDefilant, 0, 0).y - place)
+        navigation.prendreFocus(trouves.reduce((a, b) => ecart(b) < ecart(a) ? b : a))
     }
     // Déplie une ligne et lance sa recherche avec le titre lu dans le nom du fichier.
     function ouvrir(ligne) {
@@ -42,7 +66,14 @@ Item {
         lignes = lignes.filter(l => l.cible !== cible)
         ouvrir(lignes.length > 0 ? lignes[Math.min(rang, lignes.length - 1)] : null)
     }
-    onVisibleChanged: if (visible) { traitees = ({}); ouverte = ""; relire() }
+    onVisibleChanged: if (visible) { traitees = ({}); ouverte = ""; defilant.contentY = 0; relire() }
+    onRayonChanged: if (visible) { traitees = ({}); ouverte = ""; defilant.contentY = 0; relire() }
+    Connections {
+        target: bibliotheque
+        enabled: page.visible && page.enOnglet
+        function onOngletsChanged() { page.relire() }
+        function onMarquageChanged() { page.relire() }
+    }
     Connections {
         target: fiches
         enabled: page.visible
@@ -58,32 +89,57 @@ Item {
         id: entete
         width: parent.width - page.marge
         spacing: 0.8 * Jetons.u
-        LienRetour { vers: page.rayon; dit: "Retour au rayon " + page.rayon; onClique: page.fermer() }
-        Titre { text: "Sans fiche"; taille: 2.6 * Jetons.u }
+        LienRetour { visible: !page.enOnglet; vers: page.rayon; dit: "Retour au rayon " + page.rayon; onClique: page.fermer() }
+        Titre { visible: !page.enOnglet; text: "Sans fiche"; taille: 2.6 * Jetons.u }
         Texte {
-            width: Math.min(parent.width, 52 * Jetons.u)
+            width: Math.min(parent.width, (page.enOnglet ? 66 : 52) * Jetons.u)      // en onglet, la consigne tient sur une ligne
             color: Jetons.texte2
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
-            text: page.lignes.length === 0 ? "Tous vos films et vos séries ont une fiche, ou vous avez dit qu'ils n'en ont pas."
-                : (page.lignes.length > 1 ? page.lignes.length + " titres n'ont pas été reconnus." : "Un titre n'a pas été reconnu.")
-                  + " Choisissez la bonne fiche dans la liste, ou corrigez le titre et cherchez à nouveau."
+            text: page.groupes.length > 0 ? "Ces vidéos sont dans vos dossiers de séries, mais Mire ne sait pas ce qu'elles sont. Dites-le une fois par dossier." : page.explication
         }
     }
+    readonly property string explication: lignes.length === 0 ? "Tous vos films et vos séries ont une fiche, ou vous avez dit qu'ils n'en ont pas."
+        : (lignes.length > 1 ? lignes.length + " titres n'ont pas été reconnus." : "Un titre n'a pas été reconnu.")
+          + " Choisissez la bonne fiche dans la liste, ou corrigez le titre et cherchez à nouveau."
 
-    ListView {
-        id: liste
+    Flickable {
+        id: defilant
         anchors { left: parent.left; right: parent.right; top: entete.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u; rightMargin: page.marge }
+        // Le contour de focus déborde de l'élément : sans cette marge, le bord de la zone le couperait.
+        readonly property real debord: 0.5 * Jetons.u
+        anchors.leftMargin: -debord
+        contentWidth: width
+        contentHeight: corpsDefilant.height + 2 * Jetons.u
         clip: true
-        spacing: 0.5 * Jetons.u
-        model: page.lignes
         boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
+    Column {
+        id: corpsDefilant
+        x: defilant.debord
+        width: defilant.width - 2 * defilant.debord
+        spacing: 0.5 * Jetons.u
+        GroupesARanger {
+            id: groupesARanger
+            width: parent.width
+            groupes: page.groupes
+            encre: page.encre; surEncre: page.surEncre
+            onAccepter: groupe => bibliotheque.corriger(groupe.chemins[0], { chemins: groupe.chemins, forme: groupe.proposition, rattache: groupe.cible })
+            onCorriger: groupe => page.corrigerGroupe(groupe)
+            onRegarder: chemin => page.regarder(chemin)
+        }
+        Titre { visible: page.groupes.length > 0 && page.lignes.length > 0; topPadding: Jetons.u; text: page.rayon === "Séries" ? "Séries sans fiche" : "Sans fiche" }
+        Texte { visible: page.groupes.length > 0 && page.lignes.length > 0; width: Math.min(parent.width, 52 * Jetons.u); bottomPadding: 0.5 * Jetons.u
+                color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: page.explication }
+
+        Repeater {
+        model: page.lignes
         delegate: Rectangle {
             id: ligne
             required property var modelData
             readonly property bool depliee: page.ouverte === modelData.cible
-            width: Math.min(liste.width, 52 * Jetons.u)
+            width: Math.min(corpsDefilant.width, 52 * Jetons.u)
             height: corps.height + 1.6 * Jetons.u
             color: depliee ? Jetons.surface : "transparent"
             border.width: 1
@@ -155,5 +211,7 @@ Item {
                 }
             }
         }
+        }
+    }
     }
 }

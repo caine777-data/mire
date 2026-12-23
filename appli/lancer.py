@@ -17,7 +17,7 @@ Variables d'essai (facultatives) :
   MIRE_A_VERIFIER=1        avec MIRE_VUE=reglages : ouvre la page « Fichiers à vérifier »
   MIRE_CLE_REFUSEE=1       fait comme si TMDB avait refusé la clé (section « Vie privée » des réglages), sans rien demander à TMDB
   MIRE_LIGNEE=1            avec MIRE_LIRE=1 (et MIRE_RANG=n, le titre à lire dans le rayon) : lance la lignée du morceau
-  MIRE_FICHE=1             ouvre la page d'un film du rayon affiché (2 : avec « Ce n'est pas le bon film ») ; MIRE_RANG=3 choisit lequel
+  MIRE_FICHE=1             ouvre la page d'un film du rayon affiché (2 : avec le panneau « Corriger » et sa recherche de fiche) ; MIRE_RANG=3 choisit lequel
   MIRE_OUVERTURE=aucune    saute l'animation d'ouverture (ou « reduite » : logo fixe, « complete »)
   MIRE_PLANTER=1           fait tomber Mire dès l'ouverture du journal, pour constater plantage.log
   MIRE_ESSAI=1             appli compilée seulement : sans elle, les variables d'essai y sont ignorées

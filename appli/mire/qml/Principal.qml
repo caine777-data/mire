@@ -205,7 +205,13 @@ ApplicationWindow {
     property int fichesRestantes: fiches.restant()      // fiches en ligne encore à chercher (voir fiches.py)
     property int rangFiche: 0            // sa place dans le rayon, pour que la lecture enchaîne sur les suivants
     property bool sansFicheOuverte: false               // page des titres non reconnus (voir PageSansFiche.qml)
-    property int nombreSansFiche: bibliotheque.titresSansFiche().length
+    property int fichesArrivees: 0                      // avance à chaque rafale de fiches : le compte ci-dessous se refait
+    readonly property int nombreSansFiche: { fichesArrivees; return rayonCourant.perso === true ? bibliotheque.titresSansFicheDe(vue).length : 0 }
+    // Le rayon et l'onglet où ramène « ‹ », tels qu'on les lit : « Films », « Films, Animation ».
+    readonly property string nomDuRetour: {
+        const ici = pageRayon.onglets.liste.find(o => o.cle === pageRayon.onglets.ouvert)
+        return rayonCourant.nom + (ici && ici.nom !== rayonCourant.nom ? ", " + ici.nom : "")
+    }
 
     function aller(cle) {
         // Un profil enfant ne va ni aux Réglages ni aux Chaînes, quel que soit le chemin qui y mène.
@@ -776,11 +782,21 @@ ApplicationWindow {
     // Un écran plein cadre est ouvert (tour de départ, choix du profil) : l'interface dessous ne prend ni focus ni Retour.
     readonly property bool voileOuvert: voileSurTout || enEcoute || panneauRadio.enMain
     // Les mêmes sans « En écoute » ni « Ajouter une radio », qui peuvent rester ouverts sous l'un d'eux.
-    readonly property bool voileSurTout: nomPlaylist.ouverte || cartouche.ouverte || departOuvert || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint
+    readonly property bool voileSurTout: nomPlaylist.ouverte || cartouche.ouverte || panneauCorriger.ouverte || departOuvert || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint
     // --- Cartouche d'un titre (voir Cartouche.qml) ---
     function ouvrirCartouche(chemin, element, volet, ajouts) { cartouche.ouvrir(chemin, element, volet, ajouts) }
     function ouvrirCartoucheActions(decrit, element, rendreFocus) { cartouche.ouvrirActions(decrit, element, rendreFocus) }
     function ouvrirCartoucheAntenne(programme, element) { cartouche.ouvrirProgramme(programme, element) }
+    // --- Dire ce qu'est un titre (voir Corriger.qml) ---
+    function corrigerTitre(cible) { panneauCorriger.ouvrir(bibliotheque.rangementDe(cible)) }
+    function corrigerGroupe(groupe) { panneauCorriger.ouvrir(bibliotheque.rangementDuGroupe(groupe.chemins)) }
+    // Le titre dont la page est ouverte n'est peut-être plus ce qu'elle montre : on suit ce qu'il est devenu.
+    function suivreCorrection(cible, nouvelle) {
+        if (nouvelle === "" || nouvelle === cible || (cible !== ficheOuverte && cible !== "serie:" + serieOuverte)) return
+        if (nouvelle.startsWith("serie:")) { ficheOuverte = ""; ouvrirRecent(nouvelle) }
+        else if (ficheOuverte !== "") ficheOuverte = nouvelle
+        else aller("Séries")
+    }
     function nomDePlaylistPropose() { return nomPlaylist.proposition() }
     // Ce que la touche Menu désigne : l'élément qui a le focus, ou la carte choisie de la liste qui l'a. Tous ont un « menu ».
     readonly property var elementAMenu: {
@@ -958,6 +974,7 @@ ApplicationWindow {
         // La page d'un titre couvre la grille : sans cette ligne, Droite depuis le rail visait la grille cachée et ne faisait rien.
         if (ficheOuverte !== "") { ficheTitre.reprendreFocus(); return }
         if (sansFicheOuverte) { premierFocus(pageSansFiche); return }
+        if (pageRayon.enRangement && !serieOuverte && !sagaOuverte) { if (!premierFocus(pageRayon.aRanger)) pageRayon.onglets.entrer(); return }
         if (enFrise) { pageRayon.frisePerso.entrer(); return }
         if (vue === "reglages") { premierFocus(pageReglages); return }
         if (vue === "playlists") { premierFocus(vuePlaylists); return }
@@ -1258,7 +1275,8 @@ ApplicationWindow {
         id: appli
         parent: scene
         z: 1
-        enabled: !fenetre.suspendue     // sous le voile, rien ne doit rester atteignable au clavier
+        // Sous un voile, rien ne doit rester atteignable au clavier : Tab sortirait du panneau « Corriger » vers la page cachée.
+        enabled: !fenetre.suspendue && !panneauCorriger.ouverte
         anchors.fill: parent
         color: Jetons.fond
         visible: !fenetre.videoOuverte
@@ -1324,6 +1342,7 @@ ApplicationWindow {
                 anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
                 marge: fenetre.marge
                 chemin: fenetre.ficheOuverte
+                retour: fenetre.vueRayon ? fenetre.nomDuRetour : rayon.nom
                 // Le film ouvert par la rangée des titres liés peut ne pas être dans la grille affichée (recherche) : on le lit seul.
                 onLire: position => { const liste = bibliotheque.cheminsRayon(), rang = liste.indexOf(fenetre.ficheOuverte)
                     if (rang >= 0) fenetre.lire(liste, rang, false, position); else fenetre.lire([fenetre.ficheOuverte], 0, false, position) }
@@ -1331,13 +1350,15 @@ ApplicationWindow {
                 // La version retenue prend la place de l'autre dans le rayon : la page suit.
                 onVersionChoisie: chemin => { bibliotheque.choisirVersion(chemin); fenetre.ficheOuverte = chemin }
                 onLireBonus: chemin => fenetre.lire([chemin], 0)
+                onMenuBonus: (chemin, element) => fenetre.ouvrirCartouche(chemin, element)
+                onCorriger: fenetre.corrigerTitre(fenetre.ficheOuverte)
                 onFermer: fenetre.fermerFiche()
                 onMenu: bouton => fenetre.ouvrirCartouche(fenetre.ficheOuverte, bouton, "playlists")
                 onMarquer: vu => fenetre.basculerVu(fenetre.ficheOuverte, vu)
             }
             PageSansFiche {
                 id: pageSansFiche
-                rayon: fenetre.rayonCourant.nom
+                rayon: fenetre.vue
                 Keys.onPressed: event => fenetre.toucheSpatiale(event, pageSansFiche, fenetre.focusRail)
                 onVisibleChanged: if (visible && Jetons.canape) Qt.callLater(() => fenetre.premierFocus(pageSansFiche))
                 visible: fenetre.sansFicheOuverte
@@ -1449,6 +1470,7 @@ ApplicationWindow {
     }
     NomPlaylist { id: nomPlaylist; hote: fenetre; parent: scene; anchors.fill: parent; z: 3 }
     Cartouche { id: cartouche; hote: fenetre; parent: scene; anchors.fill: parent; z: 3 }
+    Corriger { id: panneauCorriger; hote: fenetre; parent: scene; anchors.fill: parent; z: 3; onCorrige: (cible, nouvelle) => fenetre.suivreCorrection(cible, nouvelle) }
 
     // ================= Lecteur vidéo : habillage par-dessus l'image =================
     HabillageLecteur { id: habillage; hote: fenetre; parent: scene; voletReglages: voletReglages; voletSuite: voletSuite }
@@ -1693,10 +1715,11 @@ ApplicationWindow {
     Timer { interval: 3500; running: essai.chaine > 0; onTriggered: fenetre.ouvrirChaine(essai.chaine, -1) }
     // Essai : ouvre la page d'une saga du rayon affiché.
     Timer { interval: 3500; running: essai.saga > 0; onTriggered: fenetre.ouvrirCarte("saga:" + essai.saga, 0) }
-    // Essai : ouvre la page du premier film du rayon ; à 2, ouvre aussi « Ce n'est pas le bon film ».
+    // Essai : ouvre la page d'un titre du rayon ; à 2, ouvre aussi le panneau « Corriger » et sa recherche.
     Timer { interval: 3500; running: essai.fiche > 0; onTriggered: {
         if (essai.fiche === 3) { fenetre.sansFicheOuverte = true; return }      // 3 : la page « Sans fiche »
-        fenetre.ouvrirCarte(bibliotheque.cheminsRayon()[essai.rang], essai.rang); if (essai.fiche > 1) ficheTitre.ouvrirChoix() } }
+        pageRayon.grille.currentIndex = essai.rang      // une carte de série n'est pas dans cheminsRayon : on la lit dans la grille
+        fenetre.ouvrirCarte(bibliotheque.cheminsRayon()[essai.rang] || pageRayon.grille.currentItem.model.chemin, essai.rang); if (essai.fiche > 1) { fenetre.corrigerTitre(fenetre.ficheOuverte || "serie:" + fenetre.serieOuverte); panneauCorriger.chercherFiche() } } }
     Timer { interval: 5000; running: essai.lire && essai.lignee; onTriggered: fenetre.lancerLignee() }
     Timer { interval: 3500; running: essai.lire; onTriggered: {
         const chemins = bibliotheque.cheminsRayon()

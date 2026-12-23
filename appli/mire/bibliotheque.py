@@ -29,7 +29,7 @@ from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
 from mire.noms import analyser, series_a_reunir, titre_depuis_fichier
-from mire import accueil, famille, fiches_base, musique, playlists, recherche, sauvegarde_base, schema, suivi_fichiers, tri, versions
+from mire import accueil, famille, familles, fiches_base, musique, playlists, rangement, recherche, sauvegarde_base, schema, suivi_fichiers, tri, versions
 from mire.cadence import Cadence
 from mire.constantes import (
     A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_TROUVEE, FIN_DE_PREFIXE,
@@ -212,6 +212,8 @@ class Bibliotheque(QObject):
                          self.modele_films, self.modele_series, self.modele_perso)
         self._rayon_affiche = ""
         self._filtres = dict(SANS_FILTRE)
+        self._onglet = ""               # famille affichée dans le rayon (voir familles.py) ; vide : pas d'onglets
+        self._onglets: list[dict] = []
         self._serie_ouverte = ""
         self._saga_ouverte = 0          # identifiant TMDB de la saga dont on regarde les films (0 : aucune)
         self._album_ouvert = ""         # dossier de l'album dont on regarde les pistes, dans le rayon Musique (voir albums.py)
@@ -227,6 +229,7 @@ class Bibliotheque(QObject):
         self._lettres: list[dict] = []
         self._rangees: list[dict] = []     # rangées de la recherche en cours (voir recherche.py)
         self._avant_marquage: list[tuple] = []      # de quoi annuler le dernier marquage à la main (voir vus.marquer)
+        self._avant_rangement: dict | None = None   # de même pour la dernière correction (voir rangement.corriger)
         self._dit_du_marquage = ""
         for signal in (self.profilsChanged, self.restauree):
             signal.connect(self.oublierMarquage)
@@ -324,7 +327,8 @@ class Bibliotheque(QObject):
         Les épisodes qui changent de nom reprennent la fiche en ligne de ceux qu'ils rejoignent : tous les
         épisodes d'une série portent la même. Ne valide pas la base : l'appelant le fait.
         """
-        episodes = self._base.execute("SELECT chemin, serie, fiche_etat, fiche_id FROM medias WHERE rayon = ? AND serie != ''", (RAYON_SERIES,)).fetchall()
+        # « forme = '' » : un épisode rangé à la main reste dans la série désignée, quel que soit son dossier (voir rangement.suivre_serie).
+        episodes = self._base.execute("SELECT chemin, serie, fiche_etat, fiche_id FROM medias WHERE rayon = ? AND serie != '' AND forme = ''", (RAYON_SERIES,)).fetchall()
         # Une fiche choisie ou refusée à la main vaut quel que soit l'identifiant du dossier : l'utilisateur a tranché.
         fiches = frozenset((e["serie"], 0 if e["fiche_etat"] in (FICHE_CHOISIE, FICHE_REFUSEE) else e["fiche_id"]) for e in episodes
                            if e["fiche_etat"] in (FICHE_TROUVEE, FICHE_CHOISIE, FICHE_REFUSEE))
@@ -332,15 +336,18 @@ class Bibliotheque(QObject):
         anciens = {e["chemin"]: e["serie"] for e in episodes}
         for chemin, retenu in changements.items():
             modele = self._base.execute(
-                "SELECT fiche_etat, fiche_id, fiche_le, resume, genres, affiche_serie, annee FROM medias WHERE rayon = ? AND serie = ? LIMIT 1",
+                "SELECT fiche_etat, fiche_id, fiche_le, resume, genres, langue, famille_choisie, affiche_serie, annee FROM medias WHERE rayon = ? AND serie = ? LIMIT 1",
                 (RAYON_SERIES, retenu)).fetchone()
             # Personne ne porte encore ce nom (des saisons réunies sous un nom neuf) : la fiche est à chercher.
-            fiche = tuple(modele) if modele is not None else (FICHE_A_CHERCHER, 0, 0.0, "", "", "", 0)
+            fiche = tuple(modele) if modele is not None else (FICHE_A_CHERCHER, 0, 0.0, "", "", "", "", "", 0)
             self._base.execute(
-                "UPDATE medias SET serie = ?, sous_titre = ?, fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, "
-                "affiche_serie = ?, annee = COALESCE(NULLIF(?, 0), annee) WHERE chemin = ?", (retenu, retenu, *fiche, chemin))
+                "UPDATE medias SET serie = ?, sous_titre = ?, fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, langue = ?, "
+                # Une famille choisie à la main n'est pas perdue parce que la série change de nom.
+                "famille_choisie = COALESCE(NULLIF(?, ''), famille_choisie), affiche_serie = ?, annee = COALESCE(NULLIF(?, 0), annee) WHERE chemin = ?", (retenu, retenu, *fiche, chemin))
             # Le générique repéré pour l'ancien nom suit, sauf si le nouveau nom a déjà le sien pour cette saison.
             self._base.execute("UPDATE OR IGNORE generiques SET serie = ? WHERE serie = ?", (retenu, anciens[chemin]))
+        for ancien, retenu in {anciens[chemin]: retenu for chemin, retenu in changements.items()}.items():
+            rangement.suivre_serie(self, ancien, retenu)
 
     @property
     def base(self) -> sqlite3.Connection:
@@ -455,6 +462,8 @@ class Bibliotheque(QObject):
             dernier = next(reversed(self._parcours_a_conclure))
             nouveaux = sum(self._parcours_a_conclure.values())
             self._parcours_a_conclure.clear()
+            # Ce que l'utilisateur a dit de ce dossier passe avant ce que le nom du fichier laisse croire.
+            rangement.appliquer_regles(self)
             # Avant tout le reste : un épisode pris pour un film fausserait les bonus, les versions et la recherche des fiches.
             episodes.ranger(self)
             self._rattacher_bonus()
@@ -471,17 +480,19 @@ class Bibliotheque(QObject):
         """Note, pour chaque vidéo du rayon Films, le film qu'elle accompagne si c'est un bonus (voir bonus.py).
 
         Refait en entier à chaque passage : un film ajouté après ses bonus les reçoit, un dossier renommé les rend.
+        Ce que l'utilisateur a rangé à la main n'est pas refait, sauf un bonus dont le film ou la série n'est plus là.
         """
-        lignes = self._base.execute("SELECT chemin, bonus_de FROM medias WHERE rayon = ? AND genre = 'video'", (RAYON_FILMS,)).fetchall()
+        lignes = self._base.execute("SELECT chemin, bonus_de, forme FROM medias WHERE rayon = ? AND genre = 'video' AND forme != ?", (RAYON_FILMS, rangement.BONUS)).fetchall()
         liens = bonus.rattacher([ligne["chemin"] for ligne in lignes])
         for ligne in lignes:
-            film = liens.get(ligne["chemin"], "")
+            film = liens.get(ligne["chemin"], "") if not ligne["forme"] else ""
             if film != ligne["bonus_de"]:
                 self._base.execute("UPDATE medias SET bonus_de = ? WHERE chemin = ?", (film, ligne["chemin"]))
+        rangement.liberer_bonus(self)
 
     @Slot(str, result="QVariantList")
     def bonusDe(self, chemin: str) -> list[dict]:
-        """Les bonus de ce film, pour sa page : [{ chemin, titre, duree }]."""
+        """Les bonus de ce film, ou de cette série (« serie:Nom »), pour sa page : [{ chemin, titre, duree }]."""
         return [{"chemin": b["chemin"], "titre": bonus.nom_affiche(b["chemin"], b["titre"]), "duree": b["duree"]}
                 # « bonus_de != '' » ne filtre rien de plus : il fait prendre l'index partiel medias_bonus.
                 for b in self._base.execute("SELECT chemin, titre, duree FROM lisibles WHERE bonus_de != '' AND bonus_de = ? AND absent_depuis = 0 "
@@ -529,6 +540,9 @@ class Bibliotheque(QObject):
         self._base.execute("DELETE FROM ecoutes WHERE chemin NOT IN (SELECT chemin FROM medias)")
         self._base.execute("DELETE FROM extraits WHERE chemin NOT IN (SELECT chemin FROM medias)")
         self._base.execute("DELETE FROM dossiers WHERE chemin = ?", (dossier,))
+        self._base.execute(f"DELETE FROM regles_dossiers WHERE {SOUS_DOSSIER.replace('chemin', 'dossier')}", self._bornes_sous(dossier))
+        # Un bonus rangé ailleurs, dont le film ou la série était là, reparaît.
+        self._rattacher_bonus()
         # La version principale d'un film était peut-être dans ce dossier : celles qui restent ailleurs reparaissent.
         self._reunir_versions()
         self._introuvables.pop(dossier, None)
@@ -817,6 +831,10 @@ class Bibliotheque(QObject):
     def titresSansFiche(self) -> list[dict]:
         return fiches_base.titres_sans_fiche(self)
 
+    @Slot(str, result="QVariantList")
+    def titresSansFicheDe(self, rayon: str) -> list[dict]:
+        return fiches_base.titres_sans_fiche(self, rayon)
+
     def noter_fiche(self, cible: str, fiche: dict) -> None:
         fiches_base.noter_fiche(self, cible, fiche)
 
@@ -974,6 +992,7 @@ class Bibliotheque(QObject):
         titres = [chemin for chemin in titres if bool(self._base.execute("SELECT vu FROM medias WHERE chemin = ?", (chemin,)).fetchone()["vu"]) != vu]
         if not titres:
             return
+        self._avant_rangement = None
         self._avant_marquage = vus.marquer(self._base, vus.versions_comprises(self._base, titres), vu)
         self._base.commit()
         if len(titres) == 1:
@@ -992,7 +1011,10 @@ class Bibliotheque(QObject):
 
     @Slot()
     def annulerMarquage(self) -> None:
-        """Rend aux titres du dernier marquage l'état qu'ils avaient, point de reprise compris."""
+        """Rend aux titres du dernier marquage l'état qu'ils avaient, point de reprise compris ; ou défait la dernière correction."""
+        if self._avant_rangement:
+            rangement.annuler(self)
+            return
         if not self._avant_marquage:
             return
         vus.retablir(self._base, self._avant_marquage)
@@ -1003,7 +1025,7 @@ class Bibliotheque(QObject):
     @Slot()
     def oublierMarquage(self) -> None:
         """Le délai d'annulation est passé, ou l'état a changé de mains (profil, sauvegarde)."""
-        self._avant_marquage, self._dit_du_marquage = [], ""
+        self._avant_marquage, self._avant_rangement, self._dit_du_marquage = [], None, ""
         self.marquageChanged.emit()
 
     def _montrer_marquage(self) -> None:
@@ -1242,17 +1264,87 @@ class Bibliotheque(QObject):
 
     @Slot(str)
     def montrerRayon(self, rayon: str) -> None:
-        if rayon != self._rayon_affiche:
-            self._filtres = dict(SANS_FILTRE)       # un filtre ne suit pas d'un rayon à l'autre : il y surprendrait
+        self._changer_de_rayon(rayon)
         self._rayon_affiche, self._recherche, self._serie_ouverte, self._saga_ouverte, self._album_ouvert = rayon, "", "", 0, ""
         self._recharger_grille()
+
+    def _changer_de_rayon(self, rayon: str) -> None:
+        """Un filtre ou un onglet ne suit pas d'un rayon à l'autre : il y surprendrait."""
+        if rayon != self._rayon_affiche:
+            self._filtres, self._onglet = dict(SANS_FILTRE), ""
+
+    # --- Onglets du rayon affiché (voir familles.py) et rangement à la main (voir rangement.py) ---
+
+    ongletsChanged = Signal()
+
+    @Slot(result="QVariantList")
+    def onglets(self) -> list[dict]:
+        """Les onglets du rayon affiché : [{ cle, nom, nombre }] ; vide quand il n'en a pas."""
+        return self._onglets
+
+    @Slot(result=str)
+    def onglet(self) -> str:
+        return self._onglet
+
+    @Slot(str)
+    def montrerOnglet(self, cle: str) -> None:
+        """Passe à cette famille. Les filtres s'effacent : ils ne proposent que ce que la famille contient."""
+        change = cle != self._onglet
+        if change:
+            self._onglet, self._filtres = cle, dict(SANS_FILTRE)
+        self._recharger_grille()
+        if change:
+            self.ongletsChanged.emit()      # _relire_onglets n'annonce que ce que la relecture a changé elle-même
+
+    def _relire_onglets(self) -> None:
+        """Recompte les familles du rayon affiché. L'onglet ouvert reste, sauf s'il vient de se vider : le premier le remplace."""
+        rayon = self._rayon_affiche
+        avant = self._onglet, self._onglets
+        a_ranger = rangement.compter_a_ranger(self, rayon)
+        self._onglets = familles.onglets(rayon, familles.compter(self._base, rayon), a_ranger, 0 if a_ranger else self._sans_place_visibles())
+        if self._onglet not in [o["cle"] for o in self._onglets]:
+            if self._onglet:
+                self._filtres = dict(SANS_FILTRE)       # ceux de l'onglet qui vient de se vider
+            self._onglet = self._onglets[0]["cle"] if self._onglets else ""
+        if (self._onglet, self._onglets) != avant:
+            self.ongletsChanged.emit()
+
+    def _sans_place_visibles(self) -> int:
+        """Vidéos sans série à laisser dans la grille du rayon Séries : pour un profil enfant, qui n'a pas la page « À ranger »."""
+        if self._rayon_affiche != RAYON_SERIES or profils.rayons_permis(self._base) is None:
+            return 0
+        return self._base.execute(f"SELECT COUNT(*) FROM presents WHERE {rangement.SANS_PLACE}").fetchone()[0]
+
+    @Slot(result="QVariantList")
+    def aRanger(self) -> list[dict]:
+        return rangement.a_ranger(self)
+
+    @Slot(str, result="QVariantMap")
+    def rangementDe(self, cible: str) -> dict:
+        """Ce que montre le panneau « Corriger » ; vide pour ce qui ne se range pas (musique, vidéo perso, saga)."""
+        return rangement.decrire(self, cible)
+
+    @Slot("QVariantList", result="QVariantMap")
+    def rangementDuGroupe(self, chemins: list) -> dict:
+        return rangement.decrire_groupe(self, list(chemins))
+
+    @Slot(str, bool, result="QVariantList")
+    def ciblesDeRangement(self, texte: str, series_seulement: bool) -> list[dict]:
+        return rangement.cibles(self, texte, series_seulement)
+
+    @Slot(str, "QVariantMap", result=str)
+    def corriger(self, cible: str, demande: dict) -> str:
+        """Applique une correction (voir rangement.corriger) et rend la cible à montrer ensuite. Annulable par annulerMarquage."""
+        # Un profil enfant ne range pas : ses vues restreintes fausseraient le compte de ce qui est touché.
+        return rangement.corriger(self, cible, demande) if profils.rayons_permis(self._base) is None else ""
 
     # --- Filtres du rayon affiché : genre, décennie, pas encore vus ---
 
     @Slot(str, result="QVariantMap")
     def filtresPossibles(self, rayon: str) -> dict:
         """Les genres et les décennies qu'on trouve vraiment dans ce rayon : on ne propose pas un filtre vide."""
-        lignes = self._base.execute(f"SELECT genres, annee FROM presents WHERE rayon = ? AND genre != '{GENRE_RADIO}'", (rayon,)).fetchall()
+        famille_ouverte, valeurs = familles.condition(rayon, self._onglet) if rayon == self._rayon_affiche else ("", [])
+        lignes = self._base.execute(f"SELECT genres, annee FROM presents WHERE rayon = ? AND genre != '{GENRE_RADIO}'{famille_ouverte}", (rayon, *valeurs)).fetchall()
         genres = sorted({g for l in lignes for g in l["genres"].split(SEPARATEUR_NOMS) if g}, key=str.casefold)
         decennies = sorted({l["annee"] // ANNEES_PAR_DECENNIE * ANNEES_PAR_DECENNIE for l in lignes if l["annee"]}, reverse=True)
         return {"genres": genres, "decennies": decennies}
@@ -1355,6 +1447,7 @@ class Bibliotheque(QObject):
     @Slot(str)
     def montrerSerie(self, serie: str) -> None:
         """Ouvre une série : ses épisodes, dans l'ordre des saisons."""
+        self._changer_de_rayon(RAYON_SERIES)
         self._rayon_affiche, self._recherche, self._serie_ouverte, self._saga_ouverte, self._album_ouvert = RAYON_SERIES, "", serie, 0, ""
         self._recharger_grille()
 
@@ -1413,10 +1506,14 @@ class Bibliotheque(QObject):
         if self._filtres["decennie"]:
             genre += " AND annee BETWEEN ? AND ?"
             valeurs += [self._filtres["decennie"], self._filtres["decennie"] + ANNEES_PAR_DECENNIE - 1]
-        non_vues = " HAVING SUM(vu) < COUNT(*)" if self._filtres["non_vus"] else ""
+        gardees = ["SUM(vu) < COUNT(*)"] if self._filtres["non_vus"] else []
+        if self._onglet in familles.NOMS or self._onglet == familles.COURANTE:
+            gardees.append(f"{familles.FAMILLE_D_UNE_SERIE} = ?")
+            valeurs.append(self._onglet)
+        condition_du_groupe = f" HAVING {' AND '.join(gardees)}" if gardees else ""
         for s in self._base.execute(
             "SELECT serie, COUNT(*) AS episodes, COUNT(DISTINCT saison) AS saisons, SUM(vu) AS vus, MAX(ajoute) AS ajoute, MIN(NULLIF(annee, 0)) AS annee FROM presents "
-            f"WHERE rayon = ? AND serie != ''{genre} GROUP BY serie COLLATE NOCASE{non_vues} ORDER BY serie COLLATE NOCASE", (RAYON_SERIES, *valeurs)
+            f"WHERE rayon = ? AND serie != ''{genre} GROUP BY serie COLLATE NOCASE{condition_du_groupe} ORDER BY serie COLLATE NOCASE", (RAYON_SERIES, *valeurs)
         ).fetchall():
             saisons = f"{s['saisons']} saison" + ("s" if s["saisons"] > 1 else "")
             episodes = f"{s['episodes']} épisode" + ("s" if s["episodes"] > 1 else "")
@@ -1462,6 +1559,8 @@ class Bibliotheque(QObject):
         colonnes = ", ".join(COLONNES)
         self._lettres = []      # posées par _ranger, seulement pour la grille d'un rayon triée par titre
         self._rangees = []
+        if not self._recherche and not self._serie_ouverte and not self._saga_ouverte:
+            self._relire_onglets()
         if self._recherche:
             trouves = self._base.execute(
                 f"SELECT {colonnes}, saga_id, artiste, album FROM presents WHERE titre LIKE ? OR sous_titre LIKE ?{PAR_ETIQUETTE}",
@@ -1477,12 +1576,13 @@ class Bibliotheque(QObject):
             lignes = self._base.execute(
                 f"SELECT {colonnes} FROM presents WHERE serie = ? COLLATE NOCASE ORDER BY saison, episode", (self._serie_ouverte,)
             ).fetchall()
+        elif self._onglet == familles.A_RANGER:
+            lignes = []         # une page à part, pas une grille (PageARanger.qml)
         elif self._rayon_affiche == RAYON_SERIES:
-            # Les vidéos du rayon sans numéro d'épisode restent visibles, après les séries.
-            conditions, valeurs = self._conditions_filtres()
-            lignes = self._series() + self._base.execute(
-                f"SELECT {colonnes}, ajoute, annee FROM presents WHERE rayon = ? AND serie = ''{conditions}", (RAYON_SERIES, *valeurs)
-            ).fetchall()
+            lignes = self._series()
+            if self._onglet in ("", familles.TOUT) and self._sans_place_visibles():
+                conditions, valeurs = self._conditions_filtres()
+                lignes += self._base.execute(f"SELECT {colonnes}, ajoute, annee FROM presents WHERE {rangement.SANS_PLACE}{conditions}", valeurs).fetchall()
             lignes = self._ranger(lignes)
         elif self._rayon_affiche == RAYON_MUSIQUE:
             lignes = musique.pistes_ou_albums(self)
@@ -1490,6 +1590,8 @@ class Bibliotheque(QObject):
             # Les radios ne sont pas dans la grille du rayon Musique : elles ont leur rangée dans la page Chaînes.
             # Les morceaux se rangent par artiste, album et piste : un disque reste d'un seul tenant (ailleurs ces colonnes sont vides).
             conditions, valeurs = self._conditions_filtres()
+            de_la_famille, sa_valeur = familles.condition(self._rayon_affiche, self._onglet)
+            conditions, valeurs = conditions + de_la_famille, valeurs + sa_valeur
             # Sous un filtre, les stations maison s'effacent : elles ne sont d'aucun genre ni d'aucune année.
             lignes = (musique.stations_maison(self) if self._rayon_affiche == RAYON_MUSIQUE and not conditions else []) + self._base.execute(
                 f"SELECT {colonnes}, saga_id, ajoute, annee FROM presents WHERE rayon = ? AND genre != '{GENRE_RADIO}'{conditions}", (self._rayon_affiche, *valeurs)

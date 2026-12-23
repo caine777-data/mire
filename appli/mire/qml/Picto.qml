@@ -45,6 +45,7 @@ Canvas {
         switch (nom) {
         case "arret": ligne(ctx, [[6, 6], [18, 6], [18, 18], [6, 18]], true); break
         case "lecture": ligne(ctx, [[8, 5], [19, 12], [8, 19]], true); break
+        case "coche": ligne(ctx, [[5, 12.5], [10, 17.5], [19, 7]], false); break
         case "pause":
             if (plein) { ctx.fillRect(6, 4, 4, 16); ctx.fillRect(14, 4, 4, 16) }
             else { ligne(ctx, [[8, 5], [8, 19]], false); ligne(ctx, [[16, 5], [16, 19]], false) }

@@ -26,6 +26,7 @@ DELAI_MAX_S = 150
 DEPART_MS = 5000            # l'appli s'ouvre, les rayons se remplissent
 PAS_MS = 450                # entre deux touches, au moins : rejouer_touches attend d'avoir lu le focus de la précédente
 CATEGORIE = "Concerts"
+ONGLET = '"Films" n°0 < QQuickFlow < Onglets'        # l'onglet ouvert, entre la barre et les boutons du haut
 CARTE, BOUTON_DOSSIER = "QQuickGridView", 'Bouton "Ajouter un dossier"'
 
 # Pour chaque rayon : les touches, et ce qui doit se lire dans la description du focus après chacune.
@@ -36,13 +37,15 @@ PARCOURS = {
         ("Right", '"Titre" < Choix'),
         ("Left", 'Bouton "Filtres"'),
         ("Return", 'Bouton "Filtres"'),             # dépliée : le focus reste sur le bouton
+        ("Up", ONGLET),
         ("Up", BOUTON_DOSSIER),
+        ("Down", ONGLET),
         ("Down", 'Bouton "Filtres"'),
         ("Down", '"Tous" < Choix'),                  # première ligne de genres
         ("Right", "< Choix"),
         ("Return", "< Choix"),                       # un genre posé : la grille se refait, le focus ne bouge pas
         ("Up", "Bouton"),                            # selon la largeur : « Filtres (1) » ou « Tout montrer »
-        ("Up", BOUTON_DOSSIER),
+        ("Up", ONGLET),
         ("Down", 'Bouton "Filtres (1)"'),
         ("Right", 'Bouton "Tout montrer"'),
         ("Return", 'Bouton "Filtres"'),             # « Tout montrer » s'efface : « Filtres » reprend le focus

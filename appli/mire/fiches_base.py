@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from mire.constantes import (
     A_FICHES_DE_FILM, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE, PREFIXE_SERIE, RAYON_SERIES)
+from mire.familles import FAMILLE_D_UN_FILM
 from mire.noms import serie_du_dossier
 
 if TYPE_CHECKING:
@@ -39,27 +40,35 @@ def sans_fiche(biblio: "Bibliotheque", avant: float) -> list[tuple[str, str, int
     # Une série introuvable n'attend pas des mois : un essai par semaine, et par jour si son dossier donne l'identifiant.
     maintenant = time.time()
     attente = f"({attente} OR (fiche_etat = {FICHE_INTROUVABLE} AND fiche_le < {maintenant - REESSAYER_APRES_S:.0f}))"
-    series = biblio._base.execute("SELECT serie, MAX(fiche_etat) AS etat, MAX(fiche_id) AS identifiant, MIN(chemin) AS chemin, "
+    series = biblio._base.execute("SELECT serie, MIN(chemin) AS chemin, "
                                 f"MAX({attente}) AS attend FROM presents WHERE rayon = ? AND serie != '' AND ({attente} OR (fiche_etat = {FICHE_INTROUVABLE} "
                                 "AND fiche_le < ?)) GROUP BY serie", (avant, RAYON_SERIES, avant, maintenant - UN_JOUR_S))
+    # Un épisode arrivé depuis attend seul : ce que l'utilisateur a décidé pour la série se lit sur les autres. Sans cela,
+    # la recherche par le titre remplaçait la fiche qu'il avait choisie, ou en rendait une à la série dont il l'avait retirée.
+    decidees = {s["serie"]: s for s in biblio._base.execute(
+        f"SELECT serie, MAX(fiche_etat) AS etat, MAX(fiche_id) AS identifiant FROM medias WHERE rayon = ? AND serie != '' "
+        f"AND fiche_etat IN ({FICHE_CHOISIE}, {FICHE_REFUSEE}) GROUP BY serie", (RAYON_SERIES,))}
     for s in series:
-        choisie = s["etat"] == FICHE_CHOISIE
+        decidee = decidees.get(s["serie"])
+        if decidee is not None and decidee["etat"] == FICHE_REFUSEE:
+            continue
+        choisie = decidee is not None
         dossier = None if choisie else serie_du_dossier(s["chemin"])
-        identifiant = s["identifiant"] if choisie else dossier[2] if dossier else 0
+        identifiant = decidee["identifiant"] if choisie else dossier[2] if dossier else 0
         if s["attend"] or identifiant:
             cibles.append((PREFIXE_SERIE + s["serie"], s["serie"], 0, True, identifiant, choisie))
     return cibles
 
 
-def titres_sans_fiche(biblio: "Bibliotheque") -> list[dict]:
-    """Les films et les séries que la recherche n'a pas reconnus, pour la page « Sans fiche ».
+def titres_sans_fiche(biblio: "Bibliotheque", rayon: str = "") -> list[dict]:
+    """Les films et les séries que la recherche n'a pas reconnus, pour la page « Sans fiche » ; d'un seul rayon s'il est donné.
 
     « fichier » rappelle d'où vient le titre lu : c'est souvent le nom du fichier qui explique l'échec.
     """
-    films = biblio._base.execute(f"SELECT chemin, titre, annee FROM presents WHERE {A_FICHES_DE_FILM} AND fiche_etat = ? "
-                               "ORDER BY titre COLLATE NOCASE", (FICHE_INTROUVABLE,))
+    films = biblio._base.execute(f"SELECT chemin, titre, annee FROM presents WHERE {A_FICHES_DE_FILM} AND fiche_etat = ? AND (? = '' OR rayon = ?) "
+                               "ORDER BY titre COLLATE NOCASE", (FICHE_INTROUVABLE, rayon, rayon))
     series = biblio._base.execute("SELECT serie, COUNT(*) AS episodes FROM presents WHERE rayon = ? AND serie != '' AND fiche_etat = ? "
-                                "GROUP BY serie ORDER BY serie COLLATE NOCASE", (RAYON_SERIES, FICHE_INTROUVABLE))
+                                "GROUP BY serie ORDER BY serie COLLATE NOCASE", (RAYON_SERIES, FICHE_INTROUVABLE)) if rayon in ("", RAYON_SERIES) else []
     liste = [{"cible": f["chemin"], "titre": f["titre"], "annee": f["annee"], "serie": False, "fichier": Path(f["chemin"]).name} for f in films]
     return liste + [{"cible": PREFIXE_SERIE + s["serie"], "titre": s["serie"], "annee": 0, "serie": True,
                      "fichier": f"{s['episodes']} épisode" + ("s" if s["episodes"] > 1 else "")} for s in series]
@@ -74,7 +83,7 @@ def image_tiree(biblio: "Bibliotheque", chemin: str) -> str:
 def noter_fiche(biblio: "Bibliotheque", cible: str, fiche: dict) -> None:
     """Range le résultat d'une recherche. La jaquette trouvée ne remplace jamais celle que l'utilisateur a posée."""
     etat = fiche["etat"]
-    valeurs = (etat, fiche.get("identifiant", 0), time.time(), fiche.get("resume", ""), fiche.get("genres", ""))
+    valeurs = (etat, fiche.get("identifiant", 0), time.time(), fiche.get("resume", ""), fiche.get("genres", ""), fiche.get("langue", ""))
     if cible.startswith(PREFIXE_SERIE):
         affiche = fiche.get("affiche", "")
         # Sans nouvelle jaquette (téléchargement manqué), on garde celle qu'on avait. Sauf après un choix ou un refus
@@ -83,7 +92,7 @@ def noter_fiche(biblio: "Bibliotheque", cible: str, fiche: dict) -> None:
         # L'année de la série est répétée sur ses épisodes, comme sa jaquette : les filtres du rayon s'y appuient.
         # Une fiche sans année laisse celle qu'on avait.
         annee = int(fiche.get("annee", 0))
-        biblio._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, "
+        biblio._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, langue = ?, "
                            "affiche_serie = CASE WHEN ? = '' AND ? = 1 THEN affiche_serie ELSE ? END, "
                            "annee = CASE WHEN ? > 0 THEN ? ELSE annee END WHERE rayon = ? AND serie = ?",
                            (*valeurs, affiche, garder, affiche, annee, annee, RAYON_SERIES, cible[len(PREFIXE_SERIE):]))
@@ -91,9 +100,12 @@ def noter_fiche(biblio: "Bibliotheque", cible: str, fiche: dict) -> None:
         biblio._relecture_fiches.demander()
         biblio.ficheNotee.emit()
         return
-    ligne = biblio._base.execute("SELECT affiche, vignette, titre, fiche_id, saga_id FROM medias WHERE chemin = ?", (cible,)).fetchone()
-    if ligne is None:
+    lire_famille = f"SELECT {FAMILLE_D_UN_FILM} FROM medias WHERE chemin = ?"
+    ligne = biblio._base.execute("SELECT affiche, vignette, titre, fiche_id, saga_id, rayon, fiche_etat FROM medias WHERE chemin = ?", (cible,)).fetchone()
+    # Une demande partie avant que l'utilisateur ne range ce film parmi les épisodes, ou n'en choisisse la fiche, n'a plus d'objet.
+    if ligne is None or ligne["rayon"] == RAYON_SERIES or (ligne["fiche_etat"] == FICHE_CHOISIE and etat in (FICHE_TROUVEE, FICHE_INTROUVABLE)):
         return
+    famille = biblio._base.execute(lire_famille, (cible,)).fetchone()[0]
     image = ligne["vignette"]
     if not ligne["affiche"]:
         if fiche.get("affiche"):
@@ -109,7 +121,7 @@ def noter_fiche(biblio: "Bibliotheque", cible: str, fiche: dict) -> None:
     # sans fiche, le film n'est d'aucune saga.
     a_une_fiche = etat in (FICHE_TROUVEE, FICHE_CHOISIE)
     saga_id = fiche.get("saga_id") if a_une_fiche else 0
-    biblio._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, vignette = ?, "
+    biblio._base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, langue = ?, vignette = ?, "
                        "realisateur = ?, titre_fiche = ?, saga_id = ?, saga = ?, sortie = ? WHERE chemin = ?",
                        (*valeurs, image, fiche.get("realisateur", ""), titre_fiche, saga_id,
                         fiche.get("saga", "") if a_une_fiche else "", fiche.get("sortie", "") if a_une_fiche else "", cible))
@@ -122,7 +134,8 @@ def noter_fiche(biblio: "Bibliotheque", cible: str, fiche: dict) -> None:
     # Un film de saga peut faire apparaître sa carte : on relit sans chercher à le savoir. Le savoir
     # (sagas_montrees) lisait toute la table à chaque fiche ; la relecture, elle, est regroupée par la cadence.
     # L'ancienne saga compte aussi : une fiche refusée laissait sa carte de saga dans la grille.
-    if cartes_changees or saga_id or ligne["saga_id"]:
+    # Une fiche qui change la famille du film le fait changer d'onglet.
+    if cartes_changees or saga_id or ligne["saga_id"] or biblio._base.execute(lire_famille, (cible,)).fetchone()[0] != famille:
         biblio._relecture_fiches.demander()
     else:
         biblio._rafraichir_media(cible)

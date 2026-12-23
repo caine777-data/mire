@@ -2599,16 +2599,30 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Vérifié** : 81 essais sur 81 ; 68 titres publics ambigus sur le vrai TMDB, 12 trouvés en plus, tous justes ; copie de la vraie base : X-Files 217 épisodes, Ninjago 30, Man vs. Wild réunie. Hercule (1995) portait l'affiche du dessin animé de 1998 : rétablie par l'identifiant du dossier.
 - **NON vérifié** : appli compilée. **Limite** : Cobra Time Drive (un épisode spécial, titre TMDB trop différent) se choisit à la main, page « Sans fiche ».
 
-## Maquette en attente de Cédric (2026-12-23) : onglets de famille et bouton « Corriger »
+## Maquette codée en 0.85.0 (2026-12-23) : onglets de famille et bouton « Corriger »
 
 - Demande : « la dissociation drama, série, dessin animé, film est trop confuse ». Piste retenue pour la maquette : onglets dans Films et Séries (Tout, Fiction, Dessins animés, Dramas, Documentaires, À ranger), pas de nouvelles entrées dans la colonne.
 - `etudes/maquette_084_onglets.html` (cliquable, non suivie par git). Rien n'est codé. À coder après son accord : famille d'après le genre et le pays d'origine de TMDB (le pays n'est pas encore gardé en base), choix de l'utilisateur gardé, page « À ranger » par dossier.
 - Constat : aucune action ne permet aujourd'hui de dire qu'un titre est un film, un épisode ou un bonus ; une catégorie personnelle ne garde pas les épisodes (ils partent dans Séries).
 
-### Deuxième version de cette maquette (2026-12-23), toujours en attente
+### Deuxième version de cette maquette (2026-12-23), validée puis codée en 0.85.0
 
 - Retour de Cédric : côté films rien n'était pensé (un film d'animation reste noyé dans « Films »), et les règles doivent valoir pour tout le monde, pas pour ses seuls fichiers.
 - Changement : le rayon s'ouvre sur son premier onglet, sans l'animation ni les documentaires ; « Tout » passe en dernier. Films : Films, Animation, Documentaires, Tout. Séries : Séries, Animation, Dramas asiatiques, Documentaires, Émissions, Tout, et « À ranger » à droite. « Fiction » et « Dessins animés » sont abandonnés.
 - Règles, dans cet ordre, la première qui répond gagne : choix de l'utilisateur ; choix fait pour tout le dossier ; genre TMDB Animation (16) ; Documentaire (99) ; pour une série, téléréalité, débat ou actualités (10764, 10767, 10763) ; pour une série, langue d'origine ko, zh, cn, ja ou th ; sinon le premier onglet. Sans fiche TMDB : le nom du dossier (idée, non mesurée).
 - Mesuré sur 1994 films et 2317 séries très connus de TMDB (`etudes/mesure_familles_tmdb.py`, non suivi) : 2 titres sans genre. Films : 89 % / 10 % animation / 5 documentaires. L'échantillon de séries est grossi en séries asiatiques et françaises : ses pourcentages ne disent pas la part réelle.
 - Limites connues : « Qui veut la peau de Roger Rabbit ? » est en animation chez TMDB ; les spectacles d'humoristes sont des comédies, donc dans Films.
+
+## 0.85.0 (2026-12-23) : onglets de famille, page « À ranger », panneau « Corriger » (maquette 2 validée par Cédric)
+
+- **Onglets** (`Onglets.qml`, `familles.py`) en haut de Films et de Séries, avec leur nombre. La règle est écrite une seule fois, en SQL (`familles.regle`) : choix du titre, choix du dossier, genre Animation, Documentaire, Émission, langue d'origine, sinon premier onglet. Un onglet vide ne se montre pas ; un seul onglet non plus, sauf « À ranger ».
+- **Base** (révision 6) : colonnes `langue`, `famille_choisie`, `famille_dossier`, `forme`, table `regles_dossiers`. La langue des séries déjà connues est redemandée une fois à TMDB après la mise à jour.
+- **« À ranger »** (`rangement.a_ranger`, `GroupesARanger.qml` dans `PageSansFiche.qml`) : vidéos du rayon Séries sans série, réunies par réponse probable, puis titres sans fiche. Une proposition ne se fait que si la série voisine est sûre (90 % des épisodes du dossier, ou dossier à son nom).
+- **« Corriger »** (`Corriger.qml`, `rangement.corriger`) : page d'un film, d'une série, clic droit, « Autre chose ». Rien n'est écrit avant « Valider » ; tout s'annule par le bandeau (`annulerMarquage`). Une correction survit au parcours, à un renommage et à un déplacement (`suivi_fichiers.py`).
+- `montrerOnglet` annonce lui-même le changement : `_relire_onglets` ne voit que ce que la relecture a changé.
+- Un profil enfant voit les onglets, sans « À ranger » ni « Corriger » ; les vidéos sans série restent alors dans « Tout ».
+- **Écarts avec la maquette** : « À ranger » existe aussi dans Films (films sans fiche, qui restent aussi dans leur onglet) ; la case du dossier donne son nombre de titres ; en Canapé, les onglets de Séries passent sur deux lignes et « À ranger » suit les autres. Les catégories personnelles gardent leur bouton « N sans fiche ».
+- **Vérifié** : 83 essais sur 83 (puis sept rejoués après les dernières retouches) ; `test_rangement.py` (règles, corrections, annulations, renommages) et `test_onglets_telecommande.py` (télécommande) sont nouveaux. Vraie fenêtre sur une copie de la vraie base : onglets, « À ranger », panneau, bandeau, Bureau et Canapé. 92 000 titres factices : rayon Séries ouvert en 0,14 s, page « À ranger » en 0,1 s.
+- **NON vérifié** : appli compilée, Mac, Linux, vraie télécommande, vraie base (seulement sa copie).
+- **Limites** : les choix ne sont pas synchronisés entre deux postes ; la page du téléphone n'a pas d'onglets ; une série renommée sur le disque peut demander de rattacher ses bonus à nouveau.
+- **À ne pas coder sans demande** : épingler un onglet dans la colonne ; ranger d'après le nom du dossier un fichier sans fiche.

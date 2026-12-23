@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from mire import etiquettes, fiches_base, profils
+from mire import etiquettes, fiches_base, profils, rangement
 from mire.constantes import (
     A_FICHES_DE_FILM, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE, PREFIXE_SERIE,
     RAYON_SERIES, SOUS_DOSSIER)
@@ -295,6 +295,8 @@ def faire_suivre(biblio: "Bibliotheque", ancien: str, fiche: dict) -> None:
         "serie = :serie, saison = :saison, episode = :episode, taille = :taille, date_fichier = :date_fichier, absent_depuis = 0, "
         f"fiche_etat = CASE WHEN fiche_etat IN ({FICHE_TROUVEE}, {FICHE_INTROUVABLE}) AND (titre != :titre OR serie != :serie) "
         f"THEN {FICHE_A_CHERCHER} ELSE fiche_etat END, "
+        # La famille choisie pour un dossier ne vaut que dans ce dossier : la fin du parcours pose celle du nouveau.
+        "famille_dossier = '', "
         # L'image posée près de l'ancien fichier n'a pas forcément suivi : sans image près du nouveau, on en retire une de la vidéo.
         # Un morceau repasse à la sonde : elle seule sait si son titre venait de ses étiquettes ou de l'ancien nom.
         "sonde = CASE WHEN genre = 'audio' OR (:vignette = '' AND affiche = 1) THEN 0 ELSE sonde END, "
@@ -311,7 +313,9 @@ def connu_sans_le_nom(base: sqlite3.Connection, ancien: str, fiche: dict) -> dic
 
     Rend les champs de « fiche » (tirée du nouveau nom) à remplacer par ceux que le titre a déjà.
     """
-    avant = base.execute("SELECT genre, titre, sous_titre, annee, serie, fiche_etat FROM medias WHERE chemin = ?", (ancien,)).fetchone()
+    avant = base.execute("SELECT genre, rayon, titre, sous_titre, annee, serie, saison, episode, fiche_etat, forme FROM medias WHERE chemin = ?", (ancien,)).fetchone()
+    if gardes := rangement.garder_le_choix(avant, fiche):
+        return gardes
     if avant["genre"] == fiche["genre"] == "audio":
         nom = Path(ancien)
         # Un titre égal au nom du fichier peut venir des deux : le nouveau nom gagne, et la sonde corrige s'il le faut.
@@ -355,6 +359,8 @@ def reporter_historique(biblio: "Bibliotheque", ligne: sqlite3.Row, disparus: fr
         # Valables tels quels : ils sont notés avec la taille du fichier, la même des deux côtés.
         "constats_ignores = CASE WHEN constats_ignores = '' THEN :constats_ignores ELSE constats_ignores END WHERE chemin = :nouveau",
         {**ancienne, "nouveau": nouveau})
+    # Avant la suite : un film pris pour un épisode n'aurait pas sa fiche (reporter_fiche_manuelle).
+    rangement.reporter(biblio, ancienne, nouveau)
     deplacer_references(biblio._base, ligne["chemin"], nouveau)
     biblio._base.execute("DELETE FROM medias WHERE chemin = ?", (ligne["chemin"],))
     biblio._deplaces[ligne["chemin"]] = nouveau
@@ -379,7 +385,7 @@ def reporter_fiche_manuelle(biblio: "Bibliotheque", ancienne: dict, nouveau: str
         return
     fiche = {"etat": ancienne["fiche_etat"]}
     if ancienne["fiche_etat"] == FICHE_CHOISIE:
-        fiche |= {"identifiant": ancienne["fiche_id"], "resume": ancienne["resume"], "genres": ancienne["genres"]}
+        fiche |= {"identifiant": ancienne["fiche_id"], "resume": ancienne["resume"], "genres": ancienne["genres"], "langue": ancienne["langue"]}
     if ancienne["recoit_fiche_de_film"] and neuve["recoit_fiche_de_film"]:
         if ancienne["fiche_etat"] == FICHE_CHOISIE:
             fiche |= {"titre": ancienne["titre_fiche"], "realisateur": ancienne["realisateur"], "saga_id": ancienne["saga_id"], "saga": ancienne["saga"],

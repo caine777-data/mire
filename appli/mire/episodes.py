@@ -123,22 +123,27 @@ def ranger(biblio: "Bibliotheque") -> int:
     a dit que c'était ce film-là.
     """
     videos = biblio._base.execute(
-        "SELECT chemin, rayon FROM medias WHERE genre = 'video' AND serie = '' AND rayon IN (?, ?) AND bonus_de = '' AND fiche_etat != ?",
+        "SELECT chemin, rayon FROM medias WHERE genre = 'video' AND serie = '' AND rayon IN (?, ?) AND bonus_de = '' AND fiche_etat != ? AND forme = ''",
         (RAYON_FILMS, RAYON_SERIES, FICHE_CHOISIE)).fetchall()
     racines = [ligne["chemin"] for ligne in biblio._base.execute("SELECT chemin FROM dossiers")]
     # Les épisodes déjà en place comptent comme voisins : sans eux, celui qui arrive seul chaque semaine resterait un film.
     deja_ranges = [(ligne["chemin"], ligne["episode"]) for ligne in biblio._base.execute(
         "SELECT chemin, episode FROM medias WHERE genre = 'video' AND serie != '' AND rayon = ?", (RAYON_SERIES,))] if videos else []
     reconnus = episodes_reconnus([(v["chemin"], v["rayon"]) for v in videos], racines, deja_ranges)
-    for chemin, e in reconnus.items():
-        numero = f"S{e.saison:02d}E{e.episode:02d}"
-        # Tout ce que la fiche d'un film avait posé s'en va : la fiche de la série est à chercher. L'image de film aussi,
-        # sauf si elle vient de l'utilisateur (affiche = 1) : l'épisode retrouve celle tirée de sa vidéo.
-        biblio._base.execute(
-            "UPDATE medias SET rayon = ?, titre = ?, sous_titre = ?, serie = ?, saison = ?, episode = ?, annee = ?, "
-            "vignette = CASE WHEN fiche_id > 0 AND affiche = 0 THEN ? ELSE vignette END, "
-            "fiche_etat = ?, fiche_id = 0, fiche_le = 0, resume = '', genres = '', titre_fiche = '', realisateur = NULL, "
-            "saga_id = NULL, saga = '', sortie = '', version_de = '', versions = 0, version_choisie = 0 WHERE chemin = ?",
-            (RAYON_SERIES, numero + (" · " + e.titre_episode if e.titre_episode else ""), e.titre, e.titre, e.saison, e.episode,
-             e.annee or 0, image_tiree(biblio, chemin), FICHE_A_CHERCHER, chemin))
+    for chemin, episode in reconnus.items():
+        poser(biblio, chemin, episode)
     return len(reconnus)
+
+
+def poser(biblio: "Bibliotheque", chemin: str, e: Identite) -> None:
+    """Fait de cette vidéo l'épisode donné. Position, « vu », durée et playlists sont gardés ; ne valide pas la base."""
+    numero = f"S{e.saison:02d}E{e.episode:02d}"
+    # Tout ce que la fiche d'un film avait posé s'en va : la fiche de la série est à chercher. L'image de film aussi,
+    # sauf si elle vient de l'utilisateur (affiche = 1) : l'épisode retrouve celle tirée de sa vidéo.
+    biblio._base.execute(
+        "UPDATE medias SET rayon = ?, titre = ?, sous_titre = ?, serie = ?, saison = ?, episode = ?, annee = ?, "
+        "vignette = CASE WHEN fiche_id > 0 AND affiche = 0 THEN ? ELSE vignette END, "
+        "fiche_etat = ?, fiche_id = 0, fiche_le = 0, resume = '', genres = '', titre_fiche = '', realisateur = NULL, "
+        "saga_id = NULL, saga = '', sortie = '', version_de = '', versions = 0, version_choisie = 0 WHERE chemin = ?",
+        (RAYON_SERIES, numero + (" · " + e.titre_episode if e.titre_episode else ""), e.titre, e.titre, e.saison, e.episode,
+         e.annee or 0, image_tiree(biblio, chemin), FICHE_A_CHERCHER, chemin))

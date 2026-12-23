@@ -203,7 +203,7 @@ def demander(chemin: str, parametres: dict, cle: str) -> dict:
 
 def telecharger_image(chemin_image: str, destination: Path) -> bool:
     """Enregistre une jaquette. Renvoie False si elle n'a pas pu être lue : la fiche reste sans image."""
-    # Un nom par fil : « Ce n'est pas le bon film » télécharge parfois la même jaquette que le fil de fond.
+    # Un nom par fil : une recherche à la main télécharge parfois la même jaquette que le fil de fond.
     provisoire = destination.with_suffix(f".{threading.get_ident()}.tmp")
     try:
         with urllib.request.urlopen(ADRESSE_IMAGES + chemin_image, timeout=DELAI_S, context=contexte_tls()) as reponse:
@@ -354,7 +354,7 @@ def realisateur_de(identifiant: int, cle: str, appel=demander) -> str:
 
 
 def _message_d_echec(erreur: ErreurReseau) -> str:
-    """Le message d'un échec de « Ce n'est pas le bon film » : clé refusée, ou réseau."""
+    """Le message d'un échec d'une recherche à la main : clé refusée, ou réseau."""
     return MESSAGE_CLE_REFUSEE if isinstance(erreur, ErreurCleRefusee) else MESSAGE_SANS_RESEAU
 
 
@@ -531,7 +531,8 @@ class Fiches(QObject):
         else:
             noms = self._noms_des_genres(est_une_serie)
             genres = [noms[g] for g in resultat.get("genre_ids", []) if g in noms]
-        fiche = {"etat": etat, "identifiant": resultat["id"], "resume": resultat.get("overview") or "", "genres": ", ".join(genres), "affiche": ""}
+        fiche = {"etat": etat, "identifiant": resultat["id"], "resume": resultat.get("overview") or "", "genres": ", ".join(genres),
+                 "langue": resultat.get("original_language") or "", "affiche": ""}
         if est_une_serie:
             # L'année de première diffusion : c'est elle qui permet de filtrer les séries par décennie.
             annee = (resultat.get("first_air_date") or "")[:4]
@@ -614,7 +615,7 @@ class Fiches(QObject):
         self._bibliotheque.noter_saga(chemin, saga)
         self.avance.emit()
 
-    # --- « Ce n'est pas le bon film » : demandes faites à la main depuis la page d'un titre ou la page « Sans fiche » ---
+    # --- Demandes faites à la main, depuis le panneau « Corriger » ou la page « Sans fiche » ---
     # Chacune part dans son propre fil : elles doivent répondre même si le fil de fond s'est arrêté.
     # La cible est le chemin d'un film, ou « serie:Nom » pour une série entière.
 

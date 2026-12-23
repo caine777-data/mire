@@ -11,7 +11,7 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from mire import categories, episodes, etiquettes, profils, seances, versions, vus
+from mire import categories, episodes, etiquettes, familles, profils, rangement, seances, versions, vus
 from mire.constantes import FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_TROUVEE, RAYON_PERSO, RAYON_SERIES
 from mire.dates import date_de_tournage
 
@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 #     au lieu de l'ouvrir sans les comprendre.
 # 4 : colonne « version_a_part » (0.61.6), aucune reprise de données.
 # 5 : colonne « serie » du journal des lectures ; les séances déjà notées reçoivent la série de leur épisode.
+# 6 : familles et rangement à la main (0.85.0) ; les fiches de séries sont redemandées une fois, pour leur langue d'origine.
 # Tout changement à venir du schéma ou des données doit prendre le numéro suivant : c'est aussi ce numéro qui
 # empêche une Mire plus ancienne d'ouvrir une base qu'elle ne comprend pas.
 REVISION_ANNEE_DES_SERIES = 1
@@ -34,7 +35,8 @@ REVISION_DATES_DES_VIDEOS_PERSO = 2
 REVISION_SCHEMA_0_61 = 3
 REVISION_VERSIONS_A_PART = 4
 REVISION_SERIE_DES_SEANCES = 5
-REVISION_COURANTE = REVISION_SERIE_DES_SEANCES
+REVISION_FAMILLES = 6
+REVISION_COURANTE = REVISION_FAMILLES
 # Index posés au lancement, sur les bases existantes aussi. Les séries se comparent sans la casse : l'index aussi,
 # sinon SQLite ne s'en sert pas. Les étiquettes n'en ont pas besoin : leur clé (chemin, nom) commence par le chemin.
 INDEX = (
@@ -130,6 +132,12 @@ COLONNES_AJOUTEES = {
     # quand il n'y a rien à dire. « coupe_a » : position où une lecture s'est arrêtée avant la fin annoncée.
     # « constats_ignores » : ceux que l'utilisateur a écartés, tant que le fichier garde sa taille.
     "constat": "TEXT", "coupe_a": "REAL NOT NULL DEFAULT 0", "constats_ignores": "TEXT NOT NULL DEFAULT ''",
+    # Famille du titre (voir familles.py) : langue d'origine donnée par la fiche (« ko »), famille choisie à la main pour ce
+    # titre, famille choisie pour son dossier (recopiée de la table regles_dossiers). Vides : Mire décide.
+    "langue": "TEXT NOT NULL DEFAULT ''", "famille_choisie": "TEXT NOT NULL DEFAULT ''", "famille_dossier": "TEXT NOT NULL DEFAULT ''",
+    # Ce que l'utilisateur a dit de ce fichier (voir rangement.py) : « film », « episode » ou « bonus ». Vide : le nom décide.
+    # Rempli, plus aucune relecture du nom ne change le rayon, la série ou le bonus.
+    "forme": "TEXT NOT NULL DEFAULT ''",
 }
 # « lisibles » : les titres tels qu'on les montre. Un film qui a sa fiche en ligne porte le titre de la fiche
 # (« 20 000 lieues sous les mers ») ; le titre lu dans le nom du fichier reste dans la table, sous « titre_fichier » ici.
@@ -179,7 +187,7 @@ def preparer_schema(biblio: "Bibliotheque") -> None:
     n'a pas toutes les tables (journal des lectures, étiquettes, profils), et ce qui suit en a besoin.
     Chaque ordre est sans effet sur une base déjà à jour.
     """
-    for schema in (SCHEMA, etiquettes.SCHEMA, categories.SCHEMA, profils.SCHEMA, vus.SCHEMA):
+    for schema in (SCHEMA, etiquettes.SCHEMA, categories.SCHEMA, profils.SCHEMA, vus.SCHEMA, rangement.SCHEMA):
         biblio._base.executescript(schema)
     seances.creer_table(biblio._base)
     ajouter_colonnes_manquantes(biblio)
@@ -221,7 +229,8 @@ def reprendre_donnees(biblio: "Bibliotheque") -> None:
                 (REVISION_DATES_DES_VIDEOS_PERSO, lambda: dater_videos_perso(biblio)),
                 (REVISION_SCHEMA_0_61, lambda: None),
                 (REVISION_VERSIONS_A_PART, lambda: None),
-                (REVISION_SERIE_DES_SEANCES, lambda: seances.completer_series(biblio._base)))
+                (REVISION_SERIE_DES_SEANCES, lambda: seances.completer_series(biblio._base)),
+                (REVISION_FAMILLES, lambda: redemander_langue_des_series(biblio)))
     revision = biblio._base.execute("PRAGMA user_version").fetchone()[0]
     for numero, reprise in reprises:
         if revision >= numero:
@@ -242,6 +251,13 @@ def redemander_annee_des_series(biblio: "Bibliotheque") -> None:
     # Leur fiche est tenue pour périmée : la recherche en ligne la redemande et rapporte l'année de la série.
     biblio._base.execute(f"UPDATE medias SET fiche_le = 0 WHERE rayon = ? AND serie != '' AND annee = 0 "
                          f"AND fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE})", (RAYON_SERIES,))
+
+
+def redemander_langue_des_series(biblio: "Bibliotheque") -> None:
+    """Une série dont les genres ne disent pas la famille attend sa langue d'origine, que Mire ne gardait pas."""
+    lignes = biblio._base.execute(f"SELECT serie FROM medias WHERE rayon = ? AND serie != '' AND fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) "
+                                  f"GROUP BY serie HAVING {familles.FAMILLE_D_UNE_SERIE} = ?", (RAYON_SERIES, familles.COURANTE)).fetchall()
+    biblio._base.executemany("UPDATE medias SET fiche_le = 0 WHERE rayon = ? AND serie = ?", [(RAYON_SERIES, ligne["serie"]) for ligne in lignes])
 
 
 def refaire_vues(biblio: "Bibliotheque") -> None:
