@@ -8,11 +8,13 @@ Rangement à la main : ce que l'utilisateur dit d'un titre quand Mire se trompe 
 - `annuler` défait la dernière correction.
 
 Un choix est gardé dans la colonne « forme » du titre, et dans la table `regles_dossiers` quand il vaut pour un dossier :
-ce qui y arrive ensuite le reçoit (`appliquer_regles`). La bibliothèque est passée en paramètre : pas d'import circulaire.
+ce qui y arrive ensuite le reçoit (`appliquer_regles`). Chacun porte la date du geste : les autres postes le reprennent
+(voir rangement_partage.py). La bibliothèque est passée en paramètre : pas d'import circulaire.
 """
 
 import re
 import sqlite3
+import time
 from collections import Counter, defaultdict
 from pathlib import Path, PureWindowsPath
 from statistics import median
@@ -32,8 +34,11 @@ if TYPE_CHECKING:
 SCHEMA = """
 -- Ce que l'utilisateur a dit d'un dossier entier. « dossier » finit par sa barre : « Films 2 » n'est pas dans « Films ».
 CREATE TABLE IF NOT EXISTS regles_dossiers (
-    dossier TEXT PRIMARY KEY, famille TEXT NOT NULL DEFAULT '', forme TEXT NOT NULL DEFAULT '', cible TEXT NOT NULL DEFAULT '');
+    dossier TEXT PRIMARY KEY, famille TEXT NOT NULL DEFAULT '', forme TEXT NOT NULL DEFAULT '', cible TEXT NOT NULL DEFAULT '',
+    modifie REAL NOT NULL DEFAULT 0);
 """
+# Une règle retirée reste, vide et datée : sans cette trace, la synchronisation la ferait revenir d'un autre poste.
+COLONNES_REGLES = {"modifie": "REAL NOT NULL DEFAULT 0"}
 FILM, EPISODE, BONUS, SERIE = "film", "episode", "bonus", "serie"
 # Vidéos d'un dossier de séries que rien ne rattache à une série : ni numéro, ni voisins, ni réponse de l'utilisateur.
 SANS_PLACE = f"rayon = '{RAYON_SERIES}' AND serie = '' AND genre = 'video' AND forme = ''"
@@ -48,7 +53,7 @@ HORS_SAISON = 0
 COLONNES_RENDUES = (
     "rayon", "titre", "sous_titre", "annee", "serie", "saison", "episode", "vignette", "affiche", "affiche_serie", "fiche_etat", "fiche_id", "fiche_le",
     "resume", "genres", "langue", "titre_fiche", "realisateur", "saga_id", "saga", "sortie", "bonus_de", "version_de", "versions", "version_choisie",
-    "forme", "famille_choisie")
+    "forme", "famille_choisie", "forme_le", "famille_le", "fiche_choisie_le")
 
 
 # --- Dossiers ---
@@ -134,7 +139,7 @@ def _recaler_regles(biblio: "Bibliotheque") -> None:
     « nas\\Films ») : la règle ne trouvait plus aucun de ses titres. On ne cherche que pour celles-là, la recherche
     lit toute la base.
     """
-    for dossier in [r["dossier"] for r in biblio._base.execute("SELECT dossier FROM regles_dossiers")]:
+    for dossier in [r["dossier"] for r in biblio._base.execute("SELECT dossier FROM regles_dossiers WHERE famille != '' OR forme != ''")]:
         if biblio._base.execute(f"SELECT 1 FROM presents WHERE {SOUS_DOSSIER} LIMIT 1", _bornes(dossier)).fetchone():
             continue
         # « _ » vaut n'importe quel caractère : barres, accents (LIKE ignore la casse des seules lettres sans accent) et jokers.
@@ -162,13 +167,13 @@ def appliquer_regles(biblio: "Bibliotheque") -> None:
                 _changer_de_forme(biblio, nouveaux, r["forme"], r["cible"])
 
 
-def _noter_regle(biblio: "Bibliotheque", dossier: str, **champs: str) -> None:
+def _noter_regle(biblio: "Bibliotheque", dossier: str, date: float = 0, **champs: str) -> None:
+    """Change la règle d'un dossier. date : celle du geste s'il vient d'un autre poste, sinon maintenant."""
     if connue := _regles(biblio).get(_normal(dossier)):
         biblio._base.execute("UPDATE regles_dossiers SET dossier = ? WHERE dossier = ?", (dossier, connue["dossier"]))
     biblio._base.execute("INSERT OR IGNORE INTO regles_dossiers (dossier) VALUES (?)", (dossier,))
-    for champ, valeur in champs.items():
+    for champ, valeur in {**champs, "modifie": date or time.time()}.items():
         biblio._base.execute(f"UPDATE regles_dossiers SET {champ} = ? WHERE dossier = ?", (valeur, dossier))
-    biblio._base.execute("DELETE FROM regles_dossiers WHERE famille = '' AND forme = ''")
 
 
 def _refaire_familles_des_dossiers(biblio: "Bibliotheque") -> None:
@@ -220,7 +225,7 @@ def _en_bonus(biblio: "Bibliotheque", chemin: str, cible: str) -> None:
 
 def _prendre_la_fiche(biblio: "Bibliotheque", chemin: str, serie: str) -> None:
     """Tous les épisodes d'une série portent la même fiche : celui qui la rejoint la reçoit, refus et famille choisie compris."""
-    champs = ("fiche_etat", "fiche_id", "fiche_le", "resume", "genres", "langue", "affiche_serie", "annee", "famille_choisie")
+    champs = ("fiche_etat", "fiche_id", "fiche_le", "resume", "genres", "langue", "affiche_serie", "annee", "famille_choisie", "famille_le", "fiche_choisie_le")
     modele = biblio._base.execute(f"SELECT {', '.join(champs)} FROM medias WHERE rayon = ? AND serie = ? COLLATE NOCASE AND chemin != ? AND fiche_etat != {FICHE_A_CHERCHER} LIMIT 1",
                                   (RAYON_SERIES, serie, chemin)).fetchone()
     if modele is not None:
@@ -303,9 +308,9 @@ def garder_le_choix(avant: sqlite3.Row, fiche: dict) -> dict:
 
 def reporter(biblio: "Bibliotheque", ancienne: dict, nouveau: str) -> None:
     """Le même fichier a été rangé comme nouveau avant que l'ancien soit constaté manquant : le choix passe de l'un à l'autre."""
-    champs = ["famille_choisie"] if ancienne["famille_choisie"] else []
+    champs = ["famille_choisie", "famille_le"] if ancienne["famille_choisie"] else []
     if ancienne["forme"]:
-        champs += ["forme", "rayon", "titre", "sous_titre", "annee", "serie", "saison", "episode", "bonus_de"]
+        champs += ["forme", "forme_le", "rayon", "titre", "sous_titre", "annee", "serie", "saison", "episode", "bonus_de"]
     if champs:
         biblio._base.execute(f"UPDATE medias SET {', '.join(f'{c} = ?' for c in champs)} WHERE chemin = ?", (*(ancienne[c] for c in champs), nouveau))
 
@@ -407,6 +412,36 @@ def _fichiers_de(biblio: "Bibliotheque", cible: str) -> list[str]:
     return list(vus.versions_comprises(biblio._base, [cible]))
 
 
+def lignes_de(cible: str) -> tuple[str, tuple]:
+    """La condition qui désigne en base un titre, ou tous les épisodes d'une série, et ses valeurs."""
+    if cible.startswith(PREFIXE_SERIE):
+        return "rayon = ? AND serie = ? COLLATE NOCASE", (RAYON_SERIES, cible[len(PREFIXE_SERIE):])
+    return "chemin = ?", (cible,)
+
+
+def fiche_dite(titre: sqlite3.Row) -> int:
+    """Ce que l'utilisateur a dit de la fiche : l'identifiant choisi, -1 s'il n'en veut pas, 0 s'il laisse Mire décider."""
+    return titre["fiche_id"] if titre["fiche_etat"] == FICHE_CHOISIE else -1 if titre["fiche_etat"] == FICHE_REFUSEE else 0
+
+
+def _dater_les_gestes(biblio: "Bibliotheque", avant: dict) -> None:
+    """Date ce que la correction (ou son annulation) vient de changer, et cela seulement : le reste a pu être dit ailleurs depuis."""
+    maintenant = time.time()
+    for chemin, *valeurs in avant["lignes"]:
+        a = dict(zip(COLONNES_RENDUES, valeurs))
+        b = biblio._base.execute(f"SELECT {', '.join(COLONNES_RENDUES)} FROM medias WHERE chemin = ?", (chemin,)).fetchone()
+        if b is None:
+            continue
+        place = ("forme", "bonus_de", "serie", "saison", "episode")
+        # Le nom d'une série qui change seul n'est pas un geste sur chacun de ses épisodes ; « bonus_de » peut venir du dossier.
+        deplace = (a["forme"] or b["forme"]) and any(a[c] != b[c] for c in place)
+        dates = {"forme_le": deplace}
+        if not (deplace and b["forme"] in (EPISODE, BONUS)):     # un épisode qui rejoint une série en a reçu la famille, la fiche et leurs dates
+            dates |= {"famille_le": a["famille_choisie"] != b["famille_choisie"], "fiche_choisie_le": fiche_dite(a) != fiche_dite(b)}
+        for colonne in (c for c, change in dates.items() if change):
+            biblio._base.execute(f"UPDATE medias SET {colonne} = ? WHERE chemin = ?", (maintenant, chemin))
+
+
 def corriger(biblio: "Bibliotheque", cible: str, demande: dict) -> str:
     """Applique ce que le panneau demande et rend la cible à montrer ensuite, vide si rien n'était possible.
 
@@ -443,6 +478,7 @@ def corriger(biblio: "Bibliotheque", cible: str, demande: dict) -> str:
     if forme in (FILM, SERIE) and not groupe and nouvelle:
         _poser_famille(biblio, nouvelle, chemins, actuel, demande)
         _poser_fiche(biblio, nouvelle, int(demande.get("fiche", 0)))
+    _dater_les_gestes(biblio, biblio._avant_rangement)
     biblio._dit_du_marquage = _phrase(biblio, chemins if groupe or not seul else [cible], actuel, forme, rattache, nouvelle)
     _conclure(biblio)
     return nouvelle or chemins[0]
@@ -483,8 +519,7 @@ def _poser_fiche(biblio: "Bibliotheque", cible: str, identifiant: int) -> None:
     if identifiant < 0:
         fiches_base.noter_fiche(biblio, cible, {"etat": FICHE_REFUSEE})
     elif identifiant:
-        ou = "rayon = ? AND serie = ? COLLATE NOCASE" if cible.startswith(PREFIXE_SERIE) else "chemin = ?"
-        qui = (RAYON_SERIES, cible[len(PREFIXE_SERIE):]) if cible.startswith(PREFIXE_SERIE) else (cible,)
+        ou, qui = lignes_de(cible)
         biblio._base.execute(f"UPDATE medias SET fiche_etat = {FICHE_CHOISIE}, fiche_id = ?, fiche_le = 0 WHERE {ou}", (identifiant, *qui))
 
 
@@ -505,16 +540,21 @@ def _photographier(biblio: "Bibliotheque", chemins: list[str]) -> dict:
     lignes = [biblio._base.execute(lire, (c,)).fetchone() for c in dict.fromkeys(chemins)]
     # Un fichier retiré entre l'ouverture du panneau et « Valider » n'a plus rien à rendre.
     return {"lignes": [tuple(ligne) for ligne in lignes if ligne is not None],
-            "regles": [tuple(r) for r in biblio._base.execute("SELECT dossier, famille, forme, cible FROM regles_dossiers")]}
+            "regles": [tuple(r) for r in biblio._base.execute("SELECT dossier, famille, forme, cible, modifie FROM regles_dossiers")]}
 
 
 def annuler(biblio: "Bibliotheque") -> None:
     """Rend aux titres de la dernière correction, et aux règles des dossiers, l'état d'avant."""
     avant, biblio._avant_rangement, biblio._dit_du_marquage = biblio._avant_rangement, None, ""
+    corrige = _photographier(biblio, [ligne[0] for ligne in avant["lignes"]])
     biblio._base.executemany(f"UPDATE medias SET {', '.join(f'{c} = ?' for c in COLONNES_RENDUES)} WHERE chemin = ?",
                              [(*valeurs, chemin) for chemin, *valeurs in avant["lignes"]])
-    biblio._base.execute("DELETE FROM regles_dossiers")
-    biblio._base.executemany("INSERT INTO regles_dossiers (dossier, famille, forme, cible) VALUES (?, ?, ?, ?)", avant["regles"])
+    _dater_les_gestes(biblio, corrige)
+    d_avant = {regle[0]: regle for regle in avant["regles"]}
+    for regle in corrige["regles"]:
+        if regle != d_avant.get(regle[0]):
+            _, famille, forme, sa_cible, _ = d_avant.get(regle[0], ("",) * 5)
+            _noter_regle(biblio, regle[0], famille=famille, forme=forme, cible=sa_cible)
     _refaire_familles_des_dossiers(biblio)
     _conclure(biblio)
 
@@ -529,6 +569,15 @@ def _conclure(biblio: "Bibliotheque") -> None:
     biblio.marquageChanged.emit()
     # Comme après un parcours : les chaînes se recomposent, et ce qui n'a plus de fiche en reçoit une.
     biblio.parcoursFini.emit("", 0)
+
+
+def conclure_des_corrections_recues(biblio: "Bibliotheque") -> None:
+    """Après la synchronisation. La dernière correction faite ici ne s'annule plus : l'état d'avant effacerait ce qui arrive."""
+    if biblio._avant_rangement:
+        biblio.oublierMarquage()
+    episodes.ranger(biblio)
+    biblio._reunir_series()
+    _conclure(biblio)
 
 
 # --- La page « À ranger » ---

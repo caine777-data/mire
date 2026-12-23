@@ -64,8 +64,9 @@ def bibliotheque(dossier: Path) -> Bibliotheque:
 
 def etat(biblio: Bibliotheque) -> list[tuple]:
     """Toute la base qui compte ici, pour comparer avant et après une annulation. « sonde » ne se rend pas : l'image est refaite."""
-    colonnes = ", ".join(("chemin", *rangement.COLONNES_RENDUES, "famille_dossier"))
-    return [tuple(l) for table, quoi in (("medias", colonnes), ("regles_dossiers", "*"))
+    # Les dates des gestes non plus : annuler en est un, que les autres postes doivent apprendre (voir test_rangement_partage).
+    colonnes = ", ".join(c for c in ("chemin", *rangement.COLONNES_RENDUES, "famille_dossier") if c not in ("forme_le", "famille_le", "fiche_choisie_le"))
+    return [tuple(l) for table, quoi in (("medias", colonnes), ("regles_dossiers WHERE famille != '' OR forme != ''", "dossier, famille, forme, cible"))
             for l in biblio.base.execute(f"SELECT {quoi} FROM {table} ORDER BY 1")]
 
 
@@ -274,7 +275,7 @@ def essai_du_reste(biblio: Bibliotheque, dossier: Path) -> None:
               ((0.0,), (9.0,), (9.0,)))
     biblio.noter_fiche("serie:Goblin", {"etat": FICHE_TROUVEE, "identifiant": 6, "genres": "Drame", "langue": "ko"})
     controler("et reçue", biblio.rangementDe("serie:Goblin")["famille"], "drama")
-    controler("révision de la base", biblio.base.execute("PRAGMA user_version").fetchone()[0], schema.REVISION_FAMILLES)
+    controler("révision de la base", biblio.base.execute("PRAGMA user_version").fetchone()[0], schema.REVISION_COURANTE)
     # Profil enfant : rien à ranger ni à corriger, mais les vidéos sans série se voient.
     biblio.creerProfil("Parent")
     biblio.creerProfil("Petit")

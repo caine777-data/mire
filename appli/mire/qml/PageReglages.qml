@@ -770,7 +770,7 @@ Item {
                 }
                 Note { visible: page.messageSauvegarde !== ""; width: parent.width; color: Jetons.texte; text: page.messageSauvegarde; topPadding: 0.6 * Jetons.u }
                 Rubrique { text: "Plusieurs postes" }
-                Note { width: parent.width; text: "Choisissez un dossier commun (sur votre NAS, par exemple), le même sur chaque poste. Mire y dépose ses positions de lecture et ses playlists à l'ouverture et à la fermeture, et reprend celles des autres postes : un film commencé au salon se reprend au bureau. Chaque poste garde sa propre bibliothèque." }
+                Note { width: parent.width; text: "Choisissez un dossier commun (sur votre NAS, par exemple), le même sur chaque poste. Mire y dépose ses positions de lecture, ses playlists et vos corrections à l'ouverture et à la fermeture, et reprend celles des autres postes : un film commencé au salon se reprend au bureau, une série rangée ici l'est aussi là-bas. Chaque poste garde sa propre bibliothèque." }
                 Texte { visible: synchro.dossier !== ""; width: parent.width; color: Jetons.texte2; text: Jetons.cheminNatif(synchro.dossier); elide: Text.ElideMiddle; topPadding: 0.6 * Jetons.u }
                 Item { width: 1; height: 0.8 * Jetons.u }
                 Row {

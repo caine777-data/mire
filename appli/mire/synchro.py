@@ -26,7 +26,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 
-from mire import etiquettes, profils, vus
+from mire import etiquettes, profils, rangement, rangement_partage, vus
 
 journal = logging.getLogger(__name__)
 
@@ -64,6 +64,12 @@ def cle_portable(chemin: str, sources: list[tuple[str, str]]) -> str:
     return ""
 
 
+def _rayon_donne(chemin: str, sources: list[tuple[str, str]]) -> str:
+    """Le rayon du dossier donné à Mire qui contient ce fichier."""
+    normal = _normaliser(chemin)
+    return next((rayon for dossier, rayon in sources if normal.startswith(dossier + "/")), "")
+
+
 def _index(base: sqlite3.Connection) -> dict[str, sqlite3.Row]:
     """Titres de ce poste, rangés par clé portable."""
     sources = sources_suivies(base)
@@ -96,8 +102,9 @@ def exporter(base: sqlite3.Connection) -> dict:
     # sur le profil du même prénom, sinon les reprises de l'un se mêleraient à celles de l'autre.
     return {"format": FORMAT, "profil": _profil_actif(base), "positions": positions, "playlists": playlists,
             "etiquettes": etiquettes.exporter(base, lambda chemin: cle_portable(chemin, sources)),
-            # À part des positions : un poste plus ancien refuserait une position à cinq valeurs. Il ignore ces deux clés.
+            # À part des positions : un poste plus ancien refuserait une position à cinq valeurs. Il ignore ces clés.
             "vus": vus.exporter(base, lambda chemin: cle_portable(chemin, sources)),
+            "rangement": rangement_partage.exporter(base, lambda chemin: cle_portable(chemin, sources)),
             "playlists_retirees": {ligne["cle"]: ligne["date"] for ligne in base.execute("SELECT cle, date FROM playlists_retirees")}}
 
 
@@ -180,6 +187,24 @@ def integrer(base: sqlite3.Connection, etat: dict) -> int:
         return 0
     if ignorees:
         journal.warning("Synchronisation : %d entrée(s) mal formée(s) ignorée(s) dans l'état du poste « %s ».", ignorees, _nom_du_poste(etat))
+    return changements
+
+
+def integrer_rangement(biblio, etat: dict) -> int:
+    """Retient les corrections (« Corriger », « À ranger ») faites plus récemment sur l'autre poste. Tout ou rien, comme integrer."""
+    if "rangement" not in etat:
+        return 0        # poste d'une version plus ancienne
+    sources = sources_suivies(biblio.base)
+    try:
+        changements, ignorees = rangement_partage.integrer(
+            biblio, etat["rangement"], lambda chemin: cle_portable(chemin, sources), lambda chemin: _rayon_donne(chemin, sources), _date_valide)
+        biblio.base.commit()
+    except (sqlite3.Error, ValueError, KeyError, TypeError, AttributeError) as erreur:
+        biblio.base.rollback()
+        journal.warning("Synchronisation : corrections du poste « %s » non reprises, annulées (%r).", _nom_du_poste(etat), erreur)
+        return 0
+    if ignorees:
+        journal.warning("Synchronisation : %d correction(s) mal formée(s) ignorée(s) dans l'état du poste « %s ».", ignorees, _nom_du_poste(etat))
     return changements
 
 
@@ -338,6 +363,7 @@ class Synchro(QObject):
         self._poste = identifiant_du_poste(dossier_donnees)
         self._etats: list[dict] = []     # gardés pour être relus quand un parcours ajoute des titres
         self._message = ""
+        self._en_cours = False
         bibliotheque.est_synchronisee = lambda: self._dossier() is not None
         self._lus.connect(self._retenir)
         self._echec.connect(self._dire)
@@ -398,8 +424,17 @@ class Synchro(QObject):
         self._appliquer(silencieux=False)
 
     def _appliquer(self, silencieux: bool) -> None:
-        changements = sum(integrer(self._bibliotheque.base, etat) for etat in self._etats)
-        if changements:
+        if self._en_cours:
+            return      # conclure un rangement annonce un parcours fini, qui rappelle cette fonction
+        corrections = sum(integrer_rangement(self._bibliotheque, etat) for etat in self._etats)
+        changements = corrections + sum(integrer(self._bibliotheque.base, etat) for etat in self._etats)
+        if corrections:
+            self._en_cours = True
+            try:
+                rangement.conclure_des_corrections_recues(self._bibliotheque)
+            finally:
+                self._en_cours = False
+        if changements > corrections:       # conclure a déjà tout relu
             self._bibliotheque.relire_tout()
             self._bibliotheque.etiquettesChanged.emit()
         if silencieux:

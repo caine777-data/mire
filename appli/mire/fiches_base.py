@@ -83,6 +83,11 @@ def image_tiree(biblio: "Bibliotheque", chemin: str) -> str:
 def noter_fiche(biblio: "Bibliotheque", cible: str, fiche: dict) -> None:
     """Range le résultat d'une recherche. La jaquette trouvée ne remplace jamais celle que l'utilisateur a posée."""
     etat = fiche["etat"]
+    if etat in (FICHE_CHOISIE, FICHE_REFUSEE):
+        # Un nouveau choix se date, pour les autres postes ; le rafraîchissement d'une fiche déjà choisie n'en est pas un.
+        ou, qui = ("rayon = ? AND serie = ?", (RAYON_SERIES, cible[len(PREFIXE_SERIE):])) if cible.startswith(PREFIXE_SERIE) else ("chemin = ? AND rayon != ?", (cible, RAYON_SERIES))
+        biblio._base.execute(f"UPDATE medias SET fiche_choisie_le = ? WHERE {ou} AND (fiche_etat != ? OR (fiche_etat = {FICHE_CHOISIE} AND fiche_id != ?))",
+                             (time.time(), *qui, etat, fiche.get("identifiant", 0)))
     valeurs = (etat, fiche.get("identifiant", 0), time.time(), fiche.get("resume", ""), fiche.get("genres", ""), fiche.get("langue", ""))
     if cible.startswith(PREFIXE_SERIE):
         affiche = fiche.get("affiche", "")

@@ -2660,3 +2660,16 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **NON vérifié** : un vrai glisser depuis l'Explorateur ou le Finder (l'essai envoie à Qt les mêmes événements) ; appli compilée, Mac, Linux ; lecteur d'écran réel.
 - **Limite** : une Mire lancée en administrateur ne reçoit rien de l'Explorateur, c'est Windows qui l'interdit.
 - **Restent de l'étude** : lots 3 (synchronisation des corrections), 4 (onglets sur le téléphone, maquette), 5 (filet de « Corriger », glissement du panneau de la visite, aperçu), 6 (alléger `Principal.qml`, `qmllint` dans la CI).
+
+## 0.88.0 (2026-12-23) : les corrections se retrouvent sur les autres postes (lot 3 de l'étude 0.86.0)
+
+- **Ce qui voyage** (`rangement_partage.py`, clé `rangement` du fichier de poste) : la forme d'un titre (film, épisode, bonus), sa famille, sa fiche choisie ou refusée, et les règles « Tout le dossier est comme ça ». `FORMAT` reste à 1 : un poste d'avant 0.88 ignore cette clé.
+- **Une date par rubrique** (`forme_le`, `famille_le`, `fiche_choisie_le`, `regles_dossiers.modifie`) : le dernier geste l'emporte, rubrique par rubrique. « Annuler » est un geste daté, sinon l'autre poste renverrait la correction. Seul ce qui a changé est daté (`rangement._dater_les_gestes`) : un épisode qui rejoint une série en reçoit la famille, la fiche et leurs dates, pas celle du jour.
+- **Une règle retirée reste en base**, vide et datée. Toute lecture de `regles_dossiers` doit donc tester `famille` ou `forme`.
+- **Révision 7 de la base.** Les corrections d'avant reçoivent la date 1 : elles partent vers les autres postes et cèdent à tout geste daté.
+- **Dossier donné à Mire** : sa clé porte aussi son nom (« séries///animes »), sinon la règle d'« Animes » tomberait sur le premier dossier de séries de l'autre poste. Un lecteur entier (« Z:/ ») n'a pas de nom : sa règle ne se partage pas.
+- Titre, film ou série pas encore là : la correction attend, les états sont relus après chaque parcours. Deux fichiers d'ici sous la même clé : rien n'est appliqué.
+- **Après une réception**, la dernière correction faite ici ne s'annule plus : l'état d'avant effacerait ce qui arrive.
+- Essai : `test_rangement_partage.py` (deux postes, un sous Windows et un en chemins Unix ; vrai dossier de synchronisation à la fin).
+- **Vérifié** : cet essai, la suite entière (voir 0.88.1), et le passage de la révision 5 à la 7 sur une copie de la vraie base (15 859 titres, export en 0,02 s). **NON vérifié** : deux vrais postes reliés par le NAS.
+- **Limites** : les positions et les corrections s'échangent à l'ouverture, à la fermeture et sur « Synchroniser maintenant », pas en direct. Les deux postes doivent être en 0.88 ou plus.
