@@ -73,6 +73,29 @@ def main() -> None:
         verifier(de_la_saga[1]["precision"].startswith("2 sur 3"), f"chaque film dit son rang : {de_la_saga[1]['precision']}")
         verifier(partage.films_de_la_saga(base, "77 OR 1=1") == [], "identifiant de saga illisible : rien")
         verifier("series" in partage.contenu_du_rayon(base, "Séries"), "le rayon Séries garde ses séries")
+
+        # Familles : les onglets du poste, sans « À ranger ». Une saga ne réunit que ses films de l'onglet ouvert.
+        poser(base, "F:\\Marées 4.mkv", "Les Marées de fer 4", "Films", saga_id=77, saga="Les Marées de fer", sortie="2014-01-01", genres="Animation")
+        for serie, langue, genres in (("Quai Sud", "fr", "Drame"), ("Le Thé", "ko", "Drame"), ("Pépin", "fr", "Animation")):
+            for n in (1, 2):
+                poser(base, f"S:\\{serie}\\{n}.mkv", f"S01E0{n}", "Séries", serie=serie, saison=1, episode=n, langue=langue, genres=genres)
+        poser(base, "S:\\Divers\\x.mkv", "x", "Séries")
+        base.commit()
+
+        def demande(texte: str) -> tuple:
+            recu = partage.rayon_demande(base, texte)
+            return recu["famille"], [(o["cle"], o["nombre"]) for o in recu["familles"]], [l.get("nom") or (l["titre"], l["precision"]) for l in recu.get("series", recu.get("titres"))]
+
+        des_series, des_films = [("courant", 1), ("animation", 1), ("drama", 1), ("tout", 3)], [("courant", 5), ("animation", 1), ("tout", 6)]
+        verifier(demande("Séries\n") == ("courant", des_series, ["Quai Sud"]), f"première famille d'office : {demande('Séries' + chr(10))}")
+        verifier(demande("Séries\ndrama") == ("drama", des_series, ["Le Thé"]), "la famille demandée")
+        verifier(demande("Séries\ntout")[2] == ["Le Thé", "Pépin", "Quai Sud"], "« Tout »")
+        verifier(demande("Séries\nranger' OR 1=1")[0] == "courant", "famille inconnue : la première")
+        verifier(demande("Films\n")[1] == des_films and ("Les Marées de fer", "Saga · 3 films") in demande("Films\n")[2], f"la saga compte ses films de l'onglet : {demande('Films' + chr(10))}")
+        verifier([t for t, _ in demande("Films\nanimation")[2]] == ["Les Marées de fer 4"], "seul de sa saga dans cet onglet : un film ordinaire")
+        verifier(("Les Marées de fer", "Saga · 4 films") in demande("Films\ntout")[2], "« Tout » réunit la saga entière")
+        verifier("familles" not in partage.rayon_demande(base, "Films") and len(partage.rayon_demande(base, "Séries")["series"]) == 3, "une page ouverte avant cette version reçoit tout le rayon")
+        verifier(partage.rayon_demande(base, "Musique\n")["familles"] == [], "la musique n'a pas d'onglets")
         verifier("fin_programmes" in telecommande.AUTRES_ACTIONS and "finProgrammes" in telecommande.ETAT_VIDE,
                  "la touche « Fin des programmes » passe par le serveur et l'état la publie")
         base.close()

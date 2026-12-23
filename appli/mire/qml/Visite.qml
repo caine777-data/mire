@@ -149,6 +149,9 @@ Item {
     Rectangle {
         id: panneau
         x: visite.place.x; y: visite.place.y
+        // Il part et arrive avec le cadre : l'œil suit un seul mouvement.
+        Glisse on x {}
+        Glisse on y {}
         width: Math.min(34 * Jetons.u, visite.width - 2 * visite.ecart)
         height: contenu.height + 3.2 * Jetons.u
         color: Jetons.fond

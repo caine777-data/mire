@@ -16,7 +16,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from mire import albums, categories, sagas
+from mire import albums, categories, familles, sagas
 
 ENCRE_PAR_DEFAUT = "gris"
 RAYON_SERIES = "Séries"
@@ -28,6 +28,7 @@ SEUIL_REPRISE_S = 30            # en dessous, on repart du début (même seuil q
 LONGUEUR_CLE = 40               # une empreinte SHA-1 en hexadécimal
 RELEVE_DELAI_MIN_S = 5          # entre deux relevés provoqués par des clés inconnues (voir Partage.chemin_de)
 SEPARATEUR_POSITION = "|"
+SEPARATEUR_FAMILLE = "\n"       # « rayon, saut de ligne, famille » : le nom d'une catégorie peut contenir tout le reste
 
 COLONNES = "chemin, titre, sous_titre, rayon, genre, duree, position, vu, vignette, annee, serie, saison, episode"
 
@@ -116,10 +117,11 @@ def morceaux_de_l_album(base: sqlite3.Connection, dossier: str) -> list[dict]:
     return [_ligne(e, encres) for e in lignes[:LIGNES_MAX]]
 
 
-def _titres_avec_sagas(base: sqlite3.Connection, rayon: str) -> list[dict]:
+def _titres_avec_sagas(base: sqlite3.Connection, rayon: str, famille: str) -> list[dict]:
     """Les titres d'un rayon de films, une saga possédée en deux films ou plus tenant en une seule ligne, comme sur le poste."""
-    lignes = base.execute(f"SELECT {COLONNES}, saga_id, saga, sortie FROM presents WHERE rayon = ? AND genre != ? ORDER BY titre COLLATE NOCASE",
-                          (rayon, GENRE_RADIO)).fetchall()
+    de_la_famille, valeurs = familles.condition(rayon, famille)
+    lignes = base.execute(f"SELECT {COLONNES}, saga_id, saga, sortie FROM presents WHERE rayon = ? AND genre != ?{de_la_famille} ORDER BY titre COLLATE NOCASE",
+                          (rayon, GENRE_RADIO, *valeurs)).fetchall()
     par_saga: dict[int, list[sqlite3.Row]] = {}
     for e in lignes:
         if e["saga_id"]:
@@ -150,26 +152,45 @@ def films_de_la_saga(base: sqlite3.Connection, saga: str) -> list[dict]:
     return lignes
 
 
-def contenu_du_rayon(base: sqlite3.Connection, rayon: str, cartes_d_albums: Callable[[], list[dict]] | None = None) -> dict:
+def rayon_demande(base: sqlite3.Connection, texte: str, cartes_d_albums: Callable[[], list[dict]] | None = None) -> dict:
+    """La réponse à la page : le contenu du rayon, avec ses onglets et celui qui est ouvert.
+
+    « texte » : le rayon, puis la famille voulue. Famille vide, inconnue ou vidée depuis : le premier onglet, comme sur
+    le poste. Sans séparateur, c'est une page ouverte avant cette version : elle reçoit tout le rayon et n'a pas d'onglets.
+    """
+    rayon, separateur, voulue = texte.partition(SEPARATEUR_FAMILLE)
+    if not separateur:
+        return contenu_du_rayon(base, rayon, cartes_d_albums)
+    # Ni « À ranger » (on ne corrige pas du téléphone), ni les vidéos sans série : la page ne montre que des séries.
+    onglets = familles.onglets(rayon, familles.compter(base, rayon), 0)
+    cles = [o["cle"] for o in onglets]
+    ouverte = voulue if voulue in cles else cles[0] if cles else ""
+    return contenu_du_rayon(base, rayon, cartes_d_albums, ouverte) | {"familles": onglets, "famille": ouverte}
+
+
+def contenu_du_rayon(base: sqlite3.Connection, rayon: str, cartes_d_albums: Callable[[], list[dict]] | None = None, famille: str = "") -> dict:
     """Ce que la page montre en ouvrant un rayon : des séries, des albums, ou des titres (sagas comprises).
+
+    « famille » : n'en garder qu'une (voir familles.py) ; vide ou « tout » : le rayon entier.
 
     « cartes_d_albums » : les albums déjà faits par la bibliothèque, pour ne pas relire 80 000 morceaux pendant
     que le poste attend (1 s mesurée, audit expert 0.75.1, I3) ; sans elle, ils sont lus dans la base.
     """
     if rayon == RAYON_SERIES:
-        return {"series": series(base)}
+        return {"series": series(base, famille)}
     if rayon == RAYON_MUSIQUE:
         return {"albums": lignes_d_albums(cartes_d_albums() if cartes_d_albums else lire_albums(base))}
     if rayon in RAYONS_SANS_SAGA:
         return {"titres": titres_du_rayon(base, rayon)}
-    return {"titres": _titres_avec_sagas(base, rayon)}
+    return {"titres": _titres_avec_sagas(base, rayon, famille)}
 
 
-def series(base: sqlite3.Connection) -> list[dict]:
+def series(base: sqlite3.Connection, famille: str = "") -> list[dict]:
     """Les séries du rayon Séries : nom, nombre d'épisodes, et la clé d'un épisode pour l'image."""
+    de_la_famille, valeurs = familles.condition(RAYON_SERIES, famille)
     lignes = base.execute(
-        "SELECT serie, COUNT(*) AS nombre, MIN(chemin) AS chemin FROM presents WHERE rayon = ? AND serie != '' "
-        "GROUP BY serie ORDER BY serie COLLATE NOCASE", (RAYON_SERIES,))
+        "SELECT serie, COUNT(*) AS nombre, MIN(chemin) AS chemin FROM presents WHERE rayon = ? AND serie != ''"
+        f"{de_la_famille} GROUP BY serie ORDER BY serie COLLATE NOCASE", (RAYON_SERIES, *valeurs))
     return [{"nom": e["serie"], "nombre": e["nombre"], "cle": cle_de(e["chemin"])} for e in lignes]
 
 
@@ -260,7 +281,7 @@ class Partage:
         """
         ouverts = {
             "rayons": lambda _texte: {"rayons": rayons(self._base)},
-            "rayon": lambda texte: contenu_du_rayon(self._base, texte, self._cartes_d_albums),
+            "rayon": lambda texte: rayon_demande(self._base, texte, self._cartes_d_albums),
             "serie": lambda texte: {"titres": episodes(self._base, texte)},
             "album": lambda texte: {"titres": morceaux_de_l_album(self._base, texte)},
             "saga": lambda texte: {"titres": films_de_la_saga(self._base, texte)},

@@ -20,7 +20,8 @@ QtObject {
     readonly property color surface: "#141414"
     readonly property color surface2: "#1f1f1f"
     readonly property color trait: "#2e2e2e"
-    // Le filet d'un champ de saisie : un champ vide n'a que lui pour se montrer (3,5:1 sur le fond ; « trait » fait 1,4:1).
+    // Le contour d'une demande posée sur un voile (Corriger, NomPlaylist, Depot), qui s'y perdrait avec « trait ».
+    // Et le filet d'un champ de saisie : un champ vide n'a que lui pour se montrer (3,5:1 sur le fond ; « trait » fait 1,4:1).
     readonly property color traitChamp: "#6a6a6a"
     readonly property color texte: "#d9d9d2"
     readonly property color texte2: "#a2a29b"

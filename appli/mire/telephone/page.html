@@ -118,6 +118,18 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
 .champ input { flex: 1; min-width: 0; min-height: 3.2rem; background: none; border: 0; color: var(--crete); font: inherit; font-size: 1.05rem; -webkit-user-select: text; user-select: text; }
 .champ input::placeholder { color: var(--texte-2); }
 
+/* Familles d'un rayon (Films, Animation…) : les onglets du poste, en une ligne qui défile au doigt et reste en haut de la liste. */
+.familles { position: sticky; top: -1rem; z-index: 1; margin: 0 -1rem; background: var(--fond); border-bottom: 1px solid var(--trait); }
+.familles > div { display: flex; gap: 1.5rem; overflow-x: auto; padding: 0 1rem; scroll-padding: 0 3rem; scrollbar-width: none; }
+.familles > div::-webkit-scrollbar { display: none; }
+.familles button { flex: none; min-height: 3.2rem; padding: 0; border: solid transparent; border-width: .25rem 0; color: var(--texte-2); font-weight: 600; white-space: nowrap; }
+.familles button:focus-visible { outline-offset: -2px; }
+.familles small { color: inherit; margin-left: .1rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.familles button[aria-selected="true"] { color: var(--crete); font-weight: 700; border-bottom-color: var(--encre-rayon); }
+/* Il en reste à droite : le bord s'éteint. */
+.familles.suite::after { content: ""; position: absolute; inset: 0 0 1px auto; width: 2.8rem; background: linear-gradient(to right, transparent, var(--fond)); pointer-events: none; }
+.familles:not([hidden]) + .lignes > :first-child { border-top: 0; }
+
 /* Onglets du bas : sous le pouce, la zone sûre ajoute sa marge en dessous. */
 #onglets { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--trait); background: var(--surface); padding-bottom: env(safe-area-inset-bottom); }
 /* Cinq onglets sur 360 px : 72 px chacun. Des noms courts (« Touches », « Titres ») tiennent à 12 px ; « Télécommande » demandait 10 px. */
@@ -147,6 +159,7 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
 @media (min-width: 700px) {
   .lignes.deux { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.5rem; }
   .lignes.deux > :last-child { border-bottom: 0; }
+  .familles:not([hidden]) + .lignes.deux > :nth-child(2) { border-top: 0; }
 }
 .fiche { max-width: 40rem; }
 .fiche .vignette { width: 100%; margin-bottom: 1rem; }
@@ -244,6 +257,7 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
         <h1 id="biblio-titre">Bibliothèque</h1>
       </div>
       <label class="champ" id="biblio-champ" hidden><svg><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="biblio-filtre" type="search" autocomplete="off" autocapitalize="off" placeholder="Filtrer par titre" aria-label="Filtrer les titres affichés"></label>
+      <div class="familles" id="familles" hidden><div role="tablist" aria-label="Familles du rayon"></div></div>
       <div class="lignes" id="liste-biblio"></div>
       <div id="fin-biblio" aria-hidden="true"></div>
       <p class="note" id="vide-biblio" hidden></p>
@@ -964,7 +978,10 @@ function demarrerLecteur(t, depart, ctx) {
 
 // --- Navigation ---
 function corpsDeVue(vue) {
-  return vue.quoi === 'rayons' ? { quoi: 'rayons' } : { quoi: vue.quoi, texte: vue.texte };
+  if (vue.quoi === 'rayons') return { quoi: 'rayons' };
+  // La famille voulue suit le rayon ; vide, le poste ouvre la première (voir partage.rayon_demande).
+  if (vue.quoi === 'rayon') return { quoi: 'rayon', texte: vue.texte + '\n' + (familleOuverte[vue.texte] || '') };
+  return { quoi: vue.quoi, texte: vue.texte };
 }
 
 function noteBiblio(texte) {
@@ -974,7 +991,7 @@ function noteBiblio(texte) {
 
 // Ouvre la dernière vue du chemin proposé. Le chemin n'est adopté qu'une fois la réponse reçue :
 // si le poste ne répond pas, on reste où l'on était.
-async function aller(nouveau) {
+async function aller(nouveau, garderFiltre = false) {
   const numero = ++numeroBiblio;
   const vue = nouveau[nouveau.length - 1];
   if (!temoinPose) await poserTemoin();
@@ -987,7 +1004,8 @@ async function aller(nouveau) {
   fermerLecteur();
   chemin = nouveau;
   biblioAffichee = true;
-  dessinerVue(vue, donnees);
+  // Le filtre se relit maintenant, pas au départ : on a pu continuer de taper pendant que le poste répondait.
+  dessinerVue(vue, donnees, garderFiltre ? $('biblio-filtre').value : '');
 }
 
 function reinitialiserBibliotheque() {
@@ -997,18 +1015,65 @@ function reinitialiserBibliotheque() {
   biblioAffichee = false;
   temoinPose = false;
   montrerLignes([]);
+  montrerFamilles([], '', '');
   $('fiche').replaceChildren();
   noteBiblio('');
 }
 
-function dessinerVue(vue, donnees) {
+// --- Familles du rayon ouvert ---
+const familleOuverte = {};      // { rayon: famille } : chaque rayon rouvre sur l'onglet qu'on y a laissé
+
+function montrerFamilles(familles, ouverte, encre) {
+  const barre = $('familles');
+  const suite = barre.firstElementChild;
+  const avaitLeFocus = suite.contains(document.activeElement);
+  barre.hidden = familles.length === 0;
+  barre.style.setProperty('--encre-rayon', `var(--${ENCRES.includes(encre) ? encre : 'gris'})`);
+  suite.replaceChildren(...familles.map(f => {
+    const onglet = creer('button', '', String(f.nom || ''));
+    onglet.setAttribute('role', 'tab');
+    onglet.setAttribute('aria-selected', String(f.cle === ouverte));
+    onglet.dataset.famille = String(f.cle || '');
+    onglet.append(' ', creer('small', '', String(Number(f.nombre) || 0)));     // l'espace : un lecteur d'écran lirait « Séries30 »
+    return onglet;
+  }));
+  const choisi = suite.querySelector('[aria-selected="true"]');
+  if (!choisi) return;
+  choisi.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  if (avaitLeFocus) choisi.focus({ preventScroll: true });
+  signalerSuite();
+}
+
+// Le bord droit s'éteint tant qu'il reste des onglets hors de l'écran.
+function signalerSuite() {
+  const suite = $('familles').firstElementChild;
+  $('familles').classList.toggle('suite', suite.scrollLeft + suite.clientWidth < suite.scrollWidth - 4);
+}
+$('familles').firstElementChild.addEventListener('scroll', signalerSuite, { passive: true });
+window.addEventListener('resize', signalerSuite);
+$('familles').addEventListener('click', e => {
+  const onglet = e.target.closest('[data-famille]');
+  const vue = chemin[chemin.length - 1];
+  if (!onglet || !vue || vue.quoi !== 'rayon') return;
+  familleOuverte[vue.texte] = onglet.dataset.famille;
+  // Ce qu'on a tapé vaut aussi pour l'onglet suivant : on cherche un titre sans savoir où il est rangé.
+  aller(chemin, true);
+});
+
+function dessinerVue(vue, donnees, filtre) {
   const estFiche = vue.quoi === 'titre';
   const filtrable = ['rayon', 'serie', 'album', 'saga'].includes(vue.quoi);
   $('biblio-titre').textContent = vue.quoi === 'rayons' ? 'Bibliothèque' : String(vue.libelle || '');
   $('biblio-retour').hidden = chemin.length < 2;
   $('biblio-champ').hidden = !filtrable;
   clearTimeout(minuterieFiltre);   // un filtre encore en attente porterait sur la vue qu'on quitte
-  $('biblio-filtre').value = '';
+  $('biblio-filtre').value = filtre;
+  const familles = Array.isArray(donnees.familles) ? donnees.familles : [];
+  montrerFamilles(familles, donnees.famille, vue.encre);
+  // Le titre cherché est peut-être dans l'onglet d'à côté : la note dit où l'on a regardé.
+  const ouverte = familles.find(f => f.cle === donnees.famille && f.cle !== 'tout');
+  vue.dansFamille = ouverte ? ` dans « ${ouverte.nom} »` : '';
+  if (vue.quoi === 'rayon') familleOuverte[vue.texte] = String(donnees.famille || '');
   document.querySelector('main').scrollTop = 0;
   $('liste-biblio').hidden = estFiche;
   $('fiche').hidden = !estFiche;
@@ -1038,8 +1103,7 @@ function dessinerVue(vue, donnees) {
   vue.videVide = videVide;
   $('liste-biblio').classList.toggle('deux', filtrable);
   lignesBiblio = lignes;
-  montrerLignes(lignes);
-  noteBiblio(lignes.length === 0 ? videVide : '');
+  filtrerBiblio();
 }
 
 // --- Longues listes : dessinées par tranches, à mesure que l'on défile ---
@@ -1140,7 +1204,7 @@ function filtrerBiblio() {
   const retenues = texte ? lignesBiblio.filter(l => l.nom.includes(texte)) : lignesBiblio;
   montrerLignes(retenues);
   const vue = chemin[chemin.length - 1];
-  noteBiblio(lignesBiblio.length === 0 ? (vue && vue.videVide) || '' : (retenues.length === 0 ? 'Rien ne porte ce nom.' : ''));
+  noteBiblio(lignesBiblio.length === 0 ? (vue && vue.videVide) || '' : (retenues.length === 0 ? `Rien ne porte ce nom${vue && vue.dansFamille || ''}.` : ''));
 }
 $('biblio-filtre').addEventListener('input', () => {
   clearTimeout(minuterieFiltre);

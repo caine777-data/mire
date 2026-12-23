@@ -145,7 +145,7 @@ FocusScope {
         height: Math.min(contenu.height + 3.6 * Jetons.u, parent.height - 3 * Jetons.u)
         color: Jetons.surface
         border.width: 1
-        border.color: Jetons.trait
+        border.color: Jetons.traitChamp
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
         Flickable {
             id: zone

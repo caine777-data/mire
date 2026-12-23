@@ -24,6 +24,7 @@ DOSSIER_APPLI = Path(__file__).parent.parent / "appli" / "mire"
 NOMBRE_DE_FILMS = 3000
 TRANCHE = 100                   # lignes affichées d'un coup (TRANCHE_BIBLIO dans la page)
 LIGNES = "document.querySelectorAll('#liste-biblio > *').length"
+FAMILLES_DE_SERIES = (("courant", "Enquête", 30), ("animation", "Dessin", 7), ("drama", "Palais", 4), ("documentaire", "Fleuve", 1))
 RESULTATS: list[bool] = []
 
 
@@ -59,7 +60,18 @@ def fournisseurs(vignette: Path) -> dict:
     # Un nom de fichier piégé : il doit s'afficher tel quel et ne rien exécuter.
     films[0]["titre"] = "Film 0001 <img src=x onerror=\"window.pirate = 1\">"
 
-    return {"rayons": lambda _t: {"rayons": [{"nom": "Films", "nombre": NOMBRE_DE_FILMS, "encre": "jaune"}]}, "rayon": lambda _t: {"titres": films},
+    def rayon(texte: str) -> dict:
+        nom, _, voulue = texte.partition("\n")
+        if nom == "Films":
+            return {"titres": films, "familles": [], "famille": ""}
+        contenu = {f: [{"nom": f"{titre} {n}", "nombre": n, "cle": ""} for n in range(1, combien + 1)] for f, titre, combien in FAMILLES_DE_SERIES}
+        contenu["tout"] = [s for series in contenu.values() for s in series]
+        ouverte = voulue or "courant"
+        noms = dict(zip(contenu, ("Séries", "Animation", "Dramas asiatiques", "Documentaires", "Tout")))
+        return {"series": contenu[ouverte], "famille": ouverte, "familles": [{"cle": f, "nom": noms[f], "nombre": len(s)} for f, s in contenu.items()]}
+
+    return {"rayons": lambda _t: {"rayons": [{"nom": "Films", "nombre": NOMBRE_DE_FILMS, "encre": "jaune"}, {"nom": "Séries", "nombre": 42, "encre": "cyan"}]}, "rayon": rayon,
+            "serie": lambda _t: {"titres": films[:3]},
             "titre": lambda cle: {"titre": {"cle": cle, "id": "x", "titre": "Film 0002", "genre": "video", "image": True, "duree": 5400, "encre": "jaune"}},
             "image": lambda _cle: {"chemin": str(vignette)}, "chaines": lambda _t: {"chaines": []}, "suite": lambda _t: {"suite": []},
             "recherche": lambda _t: {"resultats": []}}
@@ -157,14 +169,14 @@ def essayer_le_niveau(page: navigateur.Navigateur, telecommande: Telecommande, p
 def essayer_la_bibliotheque(page: navigateur.Navigateur, photos: Path | None) -> None:
     """Trois mille films : par tranches, filtre compris, avec un mot d'attente quand le poste tarde (C2)."""
     page.toucher("[data-onglet=bibliotheque]")
-    page.attendre(f"{LIGNES} === 1")
+    page.attendre(f"{LIGNES} === 2")
     # La lenteur est posée dans la page : côté serveur elle figerait aussi l'essai, qui partage le fil de Mire.
     page.evaluer("window.vraiFetch = fetch; window.fetch = async (...a) => { await new Promise(f => setTimeout(f, 1500)); return vraiFetch(...a); }; 0")
-    page.toucher("[data-rayon]")
+    page.toucher("[data-rayon=Films]")
     controler("le poste tarde : « Chargement… » s'affiche", page.attendre("document.querySelector('#attente')?.hidden === false", 3))
     if photos:
         page.photographier(photos / "telephone_chargement.png")
-    page.attendre(f"{LIGNES} > 1")
+    page.attendre(f"{LIGNES} > 2")
     controler("la liste arrive : « Chargement… » disparaît", page.evaluer("document.querySelector('#attente')?.hidden"))
     page.evaluer("window.fetch = window.vraiFetch; 0")
     page.patienter(0.3)
@@ -187,6 +199,64 @@ def essayer_la_bibliotheque(page: navigateur.Navigateur, photos: Path | None) ->
     controler("filtre vidé : la liste revient", page.attendre(f"{LIGNES} === {TRANCHE} && document.querySelector('#vide-biblio').hidden", 3))
     page.toucher("#liste-biblio > :nth-child(2)")
     controler("une ligne ouvre toujours sa fiche", page.attendre("document.querySelector('#fiche h2')?.textContent === 'Film 0002'", 5))
+
+
+def essayer_les_familles(page: navigateur.Navigateur, photos: Path | None) -> None:
+    """Les onglets d'un rayon : une ligne qui défile, un onglet retenu par rayon, un filtre qui suit d'un onglet à l'autre."""
+    ouvert = "document.querySelector('#familles [aria-selected=true]')?.dataset.famille"
+    premier = "document.querySelector('#liste-biblio .corps span')?.textContent"
+    entier = "(() => { const o = document.querySelector('#familles [aria-selected=true]').getBoundingClientRect(); return o.left >= 0 && o.right <= innerWidth; })()"
+    page.evaluer("aller([{ quoi: 'rayons' }]); 0")
+    page.attendre("!!document.querySelector('[data-rayon=Films]')")
+    page.toucher("[data-rayon=Films]")
+    page.attendre("!!document.querySelector('[data-titre]')")
+    controler("un rayon d'une seule famille n'a pas d'onglets", page.evaluer("document.querySelector('#familles').hidden"))
+    page.toucher("#biblio-retour")
+    page.attendre("!!document.querySelector('[data-rayon=Séries]')")
+    controler("la liste des rayons non plus", page.evaluer("document.querySelector('#familles').hidden"))
+    page.toucher("[data-rayon=Séries]")
+    page.attendre(f"{ouvert} === 'courant'")
+    controler("le rayon s'ouvre sur sa première famille", page.evaluer(f"[{premier}, document.querySelector('#familles').innerText.replace(/\\s+/g, ' ').trim()]"),
+              ["Enquête 1", "Séries 30 Animation 7 Dramas asiatiques 4 Documentaires 1 Tout 42"])
+    controler("le bord dit qu'il en reste à droite", page.evaluer("document.querySelector('#familles').classList.contains('suite')"))
+    if photos:
+        page.photographier(photos / "telephone_familles.png")
+    page.evaluer("document.querySelector('main').scrollTop = 900; 0")
+    page.patienter(0.3)
+    controler("les onglets restent en haut de la liste", page.evaluer(
+        "Math.abs(document.querySelector('#familles').getBoundingClientRect().top - document.querySelector('main').getBoundingClientRect().top) < 2"))
+    if photos:
+        page.photographier(photos / "telephone_familles_bas.png")
+    page.toucher("[data-famille=drama]")
+    page.attendre(f"{ouvert} === 'drama'")
+    controler("un autre onglet montre sa famille, depuis le début, en entier dans l'écran",
+              page.evaluer(f"[{premier}, {LIGNES}, document.querySelector('main').scrollTop, {entier}]"), ["Palais 1", 4, 0, True])
+    if photos:
+        page.photographier(photos / "telephone_familles_drama.png")
+    page.toucher("[data-serie]")
+    page.attendre("!!document.querySelector('[data-titre]')")
+    controler("dans une série, plus d'onglets", page.evaluer("document.querySelector('#familles').hidden"))
+    page.toucher("#biblio-retour")
+    controler("Retour ramène à l'onglet quitté", page.attendre(f"{ouvert} === 'drama'"))
+    page.toucher("#biblio-retour")
+    page.attendre("!!document.querySelector('[data-rayon=Séries]')")
+    page.toucher("[data-rayon=Séries]")
+    controler("le rayon rouvre sur l'onglet qu'on y a laissé", page.attendre(f"{ouvert} === 'drama'"))
+    page.evaluer("(() => { const f = document.querySelector('#biblio-filtre'); f.value = 'dessin 5'; f.dispatchEvent(new Event('input')); return 0; })()")
+    page.patienter(0.4)
+    controler("rien de ce nom ici : la page dit où elle a cherché", page.evaluer("document.querySelector('#vide-biblio').textContent"), "Rien ne porte ce nom dans « Dramas asiatiques ».")
+    page.toucher("[data-famille=animation]")
+    page.attendre(f"{ouvert} === 'animation'")
+    controler("ce qu'on a tapé vaut pour l'onglet suivant", page.evaluer(f"[document.querySelector('#biblio-filtre').value, {premier}, {LIGNES}]"), ["dessin 5", "Dessin 5", 1])
+    page.toucher("[data-famille=courant]")
+    page.evaluer("document.querySelector('#biblio-filtre').value = 'enquête 2'; 0")
+    page.attendre(f"{ouvert} === 'courant'")
+    controler("ce qu'on tape pendant que le poste répond n'est pas perdu", page.evaluer(f"[document.querySelector('#biblio-filtre').value, {premier}, {LIGNES}]"), ["enquête 2", "Enquête 2", 11])
+    if photos:
+        page.demander("Emulation.setDeviceMetricsOverride", width=844, height=390, deviceScaleFactor=1, mobile=True)
+        page.evaluer("document.querySelector('main').scrollTop = 150; 0")
+        page.patienter(0.5)
+        page.photographier(photos / "telephone_familles_couche.png")
 
 
 def main() -> int:
@@ -221,6 +291,7 @@ def main() -> int:
             essayer_le_fil(page, telecommande, recues, photos)
             essayer_le_niveau(page, telecommande, photos)
             essayer_la_bibliotheque(page, photos)
+            essayer_les_familles(page, photos)
             controler("un script ajouté à la page est refusé", page.evaluer(
                 "(() => { const s = document.createElement('script'); s.textContent = 'window.pirate = 2'; document.body.append(s); return window.pirate === undefined; })()"))
             # Attendus : le script refusé ci-dessus, et l'icône d'onglet que tout navigateur réclame (Mire n'en sert pas).

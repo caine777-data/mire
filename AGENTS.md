@@ -2681,3 +2681,13 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **`essais/test_qmllint.py`** : tous les écrans, aucun signalement permis. Il tourne avec la suite, donc dans la CI sous Windows et Linux (le Mac ne joue pas la suite). Corrigés pour cela : deux zones de dépôt nommées `depot` dans `Principal.qml`, un identifiant qui masquait une propriété dans `PageChaines.qml` (sans effet visible).
 - **Vérifié** : suite entière sur copie propre identique au code commité (au numéro de version près), 88 essais sur 88. **NON vérifié** : `test_qmllint.py` sur les machines de la CI ; appli compilée, Mac, Linux.
 - **Restent de l'étude, à valider par Cédric** : lot 4 (onglets sur le téléphone, `etudes/maquette_088_telephone.html`), lot 5 (contour `Jetons.traitChamp` et panneau de visite qui glisse, `etudes/maquette_088_2_contour.png` et `maquette_088_3_glissement.gif`). Rien n'est codé.
+
+## 0.89.0 (2026-12-23) : onglets de famille sur le téléphone, contour et glissement (lots 4 et 5, validés par Cédric)
+
+- **Téléphone** : la page demande un rayon par « rayon, saut de ligne, famille » et reçoit `familles` et `famille` avec le contenu (`partage.rayon_demande`). Famille vide, inconnue ou vidée : la première. Sans saut de ligne, c'est une page ouverte avant la mise à jour : elle reçoit tout le rayon, sans onglets.
+- **Mêmes onglets que le poste** (`familles.onglets`), sauf « À ranger » : on ne corrige pas du téléphone. Une saga ne réunit que ses films de l'onglet ouvert.
+- La barre reste en haut de la liste, chaque rayon retient son onglet tant que la page est ouverte, le texte du filtre suit d'un onglet à l'autre, et la note dit où l'on a cherché (« Rien ne porte ce nom dans « Animation ». »). Ce dernier point est un ajout à la maquette.
+- **Contour** : `Jetons.traitChamp` autour de `Corriger`, `NomPlaylist` et de la question de `Depot`. **Glissement** : le panneau de `Visite.qml` suit le cadre (200 ms), sauf mouvement réduit.
+- **Essais** : `test_page_telephone.py` (vrai navigateur, `essayer_les_familles`) et `test_titres_telephone.py`. Piège : `page.attendre("document.querySelector(…)")` ne se conclut jamais, l'élément revient vide côté Python ; écrire `!!document.querySelector(…)`.
+- **Vérifié** : ces essais, la suite entière sur copie propre (88 sur 88 ; une retouche du filtre de la page est venue après, essais du téléphone rejoués), les captures du téléphone debout et couché, le panneau filmé dans l'appli. **NON vérifié** : un vrai téléphone, l'appli compilée, Mac, Linux.
+- L'étude 0.86.0 est épuisée : lots 1 à 6 faits.
