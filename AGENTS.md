@@ -2626,3 +2626,11 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **NON vérifié** : appli compilée, Mac, Linux, vraie télécommande, vraie base (seulement sa copie).
 - **Limites** : les choix ne sont pas synchronisés entre deux postes ; la page du téléphone n'a pas d'onglets ; une série renommée sur le disque peut demander de rattacher ses bonus à nouveau.
 - **À ne pas coder sans demande** : épingler un onglet dans la colonne ; ranger d'après le nom du dossier un fichier sans fiche.
+
+## Maquette en attente de Cédric (2026-12-23) : visite guidée au premier démarrage
+
+- **Demande** : un tuto au premier démarrage, qui explique les fonctions et comment bien démarrer. Maquette `etudes/maquette_086_visite.html` (flèches du clavier ; `c` à l'étape 3 : Canapé) et trois planches PNG. **Rien n'est codé.**
+- **Principe** : la mire de réglage existante garde ses cinq étapes ; la dernière propose « Visiter Mire » ou « Ouvrir Mire » à la place des quatre rappels. La visite montre sept endroits de la vraie appli : Rayons, Fichiers (noms compris par Mire), Onglets, Corriger, Lecture, Chaînes, Au salon.
+- **Bibliothèque encore vide** : l'endroit absent (onglets, menu d'une carte) n'est pas encadré, le panneau reste seul au centre.
+- **Se rejoue** depuis Réglages, « À propos », « Revoir la visite ». Une installation existante ne la voit pas s'ouvrir seule. Pas proposée à un profil enfant.
+- En Canapé, les textes parlent de OK, Retour et Menu au lieu du clic et du clavier.
