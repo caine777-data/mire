@@ -328,13 +328,17 @@ def _cle_sans_saison(serie: str) -> frozenset[str]:
 # « Andromeda (2000) {tmdb-2985} », « [tvdbid=79168] » : la convention de Plex, de Jellyfin et des outils de rangement.
 _IDENTIFIANT = re.compile(r"[\[{](tmdb|tvdb|imdb)(?:id)?[-=](?:tt)?(\d+)[\]}]", re.I)
 
+# « X-files.1993.S01.x265 », « Man.Vs.Wild.S01.FRENCH.DVDRiP » : la saison au milieu des étiquettes. Trop large pour nommer une
+# série (« Apollo S13 »), suffisant pour savoir qu'il faut regarder le dossier du dessus.
+_SAISON_DANS_LE_NOM = re.compile(r"(?<![^\W_])(?:saison|season|s)[ ._-]*\d{1,2}(?![^\W_])", re.I)
+
 
 @lru_cache(maxsize=4096)
 def _serie_du_dossier(dossier: str) -> tuple[str, str, int] | None:
     chemin = PureWindowsPath(dossier)
     if not _IDENTIFIANT.search(chemin.name):
         # Un cran plus haut seulement au-dessus d'une saison : un autre sous-dossier peut ranger une série dérivée.
-        if est_un_dossier_de_saison(chemin.name) is None and saison_en_fin(chemin.name) is None:
+        if not _SAISON_DANS_LE_NOM.search(chemin.name):
             return None
         chemin = chemin.parent
     m = _IDENTIFIANT.search(chemin.name)

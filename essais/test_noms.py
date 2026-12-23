@@ -166,6 +166,8 @@ def essai_des_dossiers_identifies() -> int:
         ("autres écritures", [serie_du_dossier(f"A:/S/{nom}/Saison 1/e.mkv")[1:] for nom in
                               ("Dark (2017) [tmdbid=70523]", "Dark (2017) {tvdb-334824}", "Dark (2017) [imdbid-tt5753856]")],
          [("Dark", 70523), ("Dark", 0), ("Dark", 0)]),
+        ("dossiers de saison chargés d'étiquettes", [serie_du_dossier(f"{andromeda}\\{nom}\\e.mkv")[2] for nom in
+                                                      ("X-files.1993.S01.x265", "Man.Vs.Wild.S01.FRENCH.DVDRiP.XViD-HTO", "Dark_S02_1080p", "Dark Saison 3 VF")], [2985] * 4),
         ("sous-dossier qui n'est pas une saison", serie_du_dossier(f"{andromeda}\\Série dérivée\\e.mkv"), None),
         ("dossier sans identifiant", serie_du_dossier("X:/Serie2/Andromeda/S1/e.mkv"), None)]
     rates = [f"ÉCHEC  {nom}\n   attendu {attendu}\n   obtenu  {obtenu}" for nom, obtenu, attendu in cas if obtenu != attendu]

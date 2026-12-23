@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from mire.bibliotheque import Bibliotheque
 
 UN_JOUR_S = 24 * 3600
+REESSAYER_APRES_S = 7 * UN_JOUR_S       # une série introuvable peut arriver chez TMDB, ou être mieux cherchée par la Mire d'après
 
 
 def sans_fiche(biblio: "Bibliotheque", avant: float) -> list[tuple[str, str, int, bool, int, bool]]:
@@ -35,10 +36,12 @@ def sans_fiche(biblio: "Bibliotheque", avant: float) -> list[tuple[str, str, int
     cibles = [(f["chemin"], f["titre"], f["annee"], False, f["fiche_id"] if f["fiche_etat"] == FICHE_CHOISIE else 0, f["fiche_etat"] == FICHE_CHOISIE)
               for f in films]
     # Tous les épisodes d'une série portent la même fiche : un seul suffit à la décrire.
-    # Une série introuvable par son titre n'attend pas des mois si son dossier donne l'identifiant : un essai par jour.
+    # Une série introuvable n'attend pas des mois : un essai par semaine, et par jour si son dossier donne l'identifiant.
+    maintenant = time.time()
+    attente = f"({attente} OR (fiche_etat = {FICHE_INTROUVABLE} AND fiche_le < {maintenant - REESSAYER_APRES_S:.0f}))"
     series = biblio._base.execute("SELECT serie, MAX(fiche_etat) AS etat, MAX(fiche_id) AS identifiant, MIN(chemin) AS chemin, "
                                 f"MAX({attente}) AS attend FROM presents WHERE rayon = ? AND serie != '' AND ({attente} OR (fiche_etat = {FICHE_INTROUVABLE} "
-                                "AND fiche_le < ?)) GROUP BY serie", (avant, RAYON_SERIES, avant, time.time() - UN_JOUR_S))
+                                "AND fiche_le < ?)) GROUP BY serie", (avant, RAYON_SERIES, avant, maintenant - UN_JOUR_S))
     for s in series:
         choisie = s["etat"] == FICHE_CHOISIE
         dossier = None if choisie else serie_du_dossier(s["chemin"])

@@ -2590,3 +2590,11 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Vérifié** : copie de la vraie base, vrai TMDB (séries seulement) : Andromeda 107 épisodes, 5 saisons, une fiche ; quatre séries sans fiche retrouvées ; réunion en 0,02 s. Essais dans `test_noms.py` et `test_fiches.py`.
 - **NON vérifié** : appli compilée. **Limites** : séries seulement, l'identifiant d'un dossier de film n'est pas lu ; une fiche choisie à la main dont l'identifiant disparaît de TMDB arrête encore la file (déjà le cas avant).
 - Restent sans fiche, dossiers sans identifiant : X-Files, « S01EMan Vs Wild », Ninjago, Cobra Time Drive.
+
+## 0.84.2 (2026-12-23) : séries sans affiche, pour toutes les bibliothèques (question de Cédric)
+
+- **Dossier de saison chargé d'étiquettes** (« The X-Files (1993) {tmdb-4087}/X-files.1993.S01.x265 ») : `serie_du_dossier` remonte maintenant au-dessus. X-Files et Man vs. Wild avaient bien un identifiant (la section 0.84.1 dit le contraire, à tort).
+- **Titre en raccourci** (`fiches.choisir_serie_abregee`, séries seulement, en tout dernier recours) : sans l'article (« Witcher », « Boys »), ou premier étage du titre d'ORIGINE (« Ninjago » pour « Ninjago: Masters of Spinjitzu ») si la série a 100 votes et cinq fois plus que toute autre au même début. Essayé et écarté : le premier étage du titre français, et sans compter les rivales (« Marvel », « Lego », « Fate » recevaient une affiche au hasard).
+- **Réessayer** : une série introuvable se redemande au bout de 7 jours, pas 150 (elle peut arriver chez TMDB, ou la règle s'améliorer).
+- **Vérifié** : 81 essais sur 81 ; 68 titres publics ambigus sur le vrai TMDB, 12 trouvés en plus, tous justes ; copie de la vraie base : X-Files 217 épisodes, Ninjago 30, Man vs. Wild réunie. Hercule (1995) portait l'affiche du dessin animé de 1998 : rétablie par l'identifiant du dossier.
+- **NON vérifié** : appli compilée. **Limite** : Cobra Time Drive (un épisode spécial, titre TMDB trop différent) se choisit à la main, page « Sans fiche ».

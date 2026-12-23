@@ -72,6 +72,10 @@ ETIQUETTE_TRONQUEE = re.compile(r" True$")              # « Le Chat Potte True 
 NUMERO_EN_TETE = re.compile(r"^\d{1,3} (?=\D)")         # « 23 Munich » : numéro de rangement (« 12 Angry Men » est trouvé avant)
 MOTS_COLLES = re.compile(r"(?<=[a-z])(?=[A-Z][a-z])")   # « TheExorcist »
 SEPARATEUR_DE_TITRES = " - "                            # « Miami Vice - Deux Flics à Miami » : deux langues, ou collection et film
+ARTICLE_EN_TETE = re.compile(r"^(?:the|a|an|le|la|les|l|un|une) (?=.)")      # sur un titre normalisé
+DEUX_ETAGES = re.compile(r" ?: | - ")                   # « X-Files : Aux frontières du réel »
+VOTES_MIN = 100                                         # en dessous, TMDB n'a pas assez d'avis pour dire qui est la plus connue
+NETTEMENT_PLUS_CONNUE = 5                               # fois plus de votes que la suivante de même début
 PARTIE_MIN = 4                                          # lettres : en dessous, un bout de titre trouve n'importe quoi
 
 # Sans réponse pour un titre trop bavard (« Kiss Kiss Bang Bang Shane Black »), on redemande en retirant les derniers mots.
@@ -248,8 +252,36 @@ def chercher(titre: str, annee: int, est_une_serie: bool, cle: str, appel=demand
             # (« Tortue ninja » 1990 n'est pas le « Tortue Ninja » de 2025).
             if retenu is not None and (not annee or _annee_concorde(retenu, annee, est_une_serie)):
                 return retenu
-        return _chercher_raccourci(titre, annee, est_une_serie, cle, appel)
+        # Les résultats du titre entier, en tout dernier : cette règle ne peut que trouver une série jusque-là introuvable.
+        return _chercher_raccourci(titre, annee, est_une_serie, cle, appel) or (choisir_serie_abregee(resultats, titre) if est_une_serie else None)
     return retenu
+
+
+def choisir_serie_abregee(resultats: list[dict], titre: str) -> dict | None:
+    """La série que l'on nomme en raccourci : sans son article (« X-Files » pour « The X-Files »), ou par le premier étage de
+    son titre (« Ninjago » pour « Ninjago: Masters of Spinjitzu »).
+
+    Un premier étage est souvent partagé par des séries dérivées : on n'en retient une que si elle est bien plus connue que
+    les autres. Séries seulement : « Le Seigneur des anneaux » seul ne dit pas de quel film il s'agit.
+    """
+    def ecritures(resultat: dict) -> list[str]:
+        return [resultat.get("name") or "", resultat.get("original_name") or ""]
+
+    def votes(resultat: dict) -> int:
+        return resultat.get("vote_count") or 0
+
+    cherche = {normaliser(titre), ARTICLE_EN_TETE.sub("", normaliser(titre))}
+    for r in resultats:
+        if any(cherche & {normaliser(e), ARTICLE_EN_TETE.sub("", normaliser(e))} for e in ecritures(r)):
+            return r
+    # Le titre d'origine seulement : en français, « Marvel : Les Agents du S.H.I.E.L.D. » donnerait cette affiche à « Marvel ».
+    abregees = [r for r in resultats if DEUX_ETAGES.search(origine := r.get("original_name") or "") and normaliser(DEUX_ETAGES.split(origine)[0]) in cherche]
+    if not abregees:
+        return None
+    retenue = max(abregees, key=votes)
+    # Toute série qui commence pareil est une rivale, même sans deux étages : « Fate/Zero » face à « Fate: The Winx Saga ».
+    rivales = [votes(r) for r in resultats if r is not retenue and any(normaliser(e).startswith(tuple(c + " " for c in cherche)) for e in ecritures(r))]
+    return retenue if votes(retenue) >= max(VOTES_MIN, NETTEMENT_PLUS_CONNUE * max(rivales, default=0)) else None
 
 
 def _annee_concorde(resultat: dict, annee: int, est_une_serie: bool) -> bool:

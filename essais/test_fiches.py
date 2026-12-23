@@ -88,6 +88,18 @@ def main() -> int:
     serie = {"id": 7, "name": "Hautes Terres", "original_name": "Highlands", "first_air_date": "2020-01-01"}
     controler("série : comparée sur « name »", fiches.choisir([serie], "hautes terres", 0, est_une_serie=True) == serie)
 
+    print("Série nommée en raccourci")
+
+    def abregee(titre, *series):
+        resultats = [{"id": rang, "name": nom, "original_name": origine, "vote_count": votes} for rang, (nom, origine, votes) in enumerate(series, 1)]
+        return (fiches.chercher(titre, 0, True, "cle", lambda _c, p, _k: {"results": resultats if p["query"] == titre else []}) or {}).get("id")
+    controler("sans son article", abregee("X-Files", ("Joseon X-Files", "Joseon", 5), ("X-Files : Aux frontières du réel", "The X-Files", 3842)) == 2)
+    ninjago = ("LEGO Ninjago : Les maîtres du Spinjitzu", "Ninjago: Masters of Spinjitzu", 811)
+    controler("premier étage du titre, quand elle domine", abregee("Ninjago", ("Ninjago: Decoded", "Ninjago: Decoded", 0), ninjago) == 2)
+    controler("mais rien si une autre du même début est connue", abregee("Fate", ("Destin : La saga Winx", "Fate: The Winx Saga", 1603), ("Fate/Zero", "Fate/Zero", 411)) is None)
+    controler("rien pour une marque", abregee("Marvel", ("Marvel : Les Agents du S.H.I.E.L.D.", "Marvel's Agents of S.H.I.E.L.D.", 3991)) is None)
+    controler("ni pour une série presque inconnue", abregee("Lego", ("Lego : Essai", "Lego: Essai", 31)) is None)
+
     print("Recherche")
     demandes = []
 
@@ -154,6 +166,12 @@ def main() -> int:
               biblio.sans_fiche(recent) == [("serie:Andromeda", "Andromeda", 0, True, 2985, False)])
     biblio.noter_fiche("serie:Andromeda", {"etat": fiches.INTROUVABLE})
     controler("mais pas deux fois le même jour", biblio.sans_fiche(recent) == [])
+    biblio.base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, serie, fiche_etat, fiche_le) VALUES ('s/N/e.mkv', 'x', '', 'Séries', 'video', 0, 'Ninjago', ?, ?)",
+                        (fiches.INTROUVABLE, time.time() - 6 * 24 * 3600))
+    controler("sans identifiant, une série introuvable attend une semaine", biblio.sans_fiche(recent) == [])
+    biblio.base.execute("UPDATE medias SET fiche_le = ? WHERE serie = 'Ninjago'", (time.time() - 8 * 24 * 3600,))
+    controler("puis se redemande", [d[0] for d in biblio.sans_fiche(recent)] == ["serie:Ninjago"])
+    biblio.base.execute("DELETE FROM medias WHERE serie = 'Ninjago'")
     service = fiches.Fiches.__new__(fiches.Fiches)
     service._cle = "cle"
     vrai_details, fiches.details = fiches.details, lambda identifiant, _serie, _cle: {"id": identifiant}
