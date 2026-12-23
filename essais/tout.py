@@ -28,6 +28,9 @@ ECHANTILLONS = ICI / "echantillons"
 LIBMPV = ICI.parent / "banc_qml" / "libmpv"     # sous Windows, la bibliothèque de mpv du poste de développement
 MOT_ECHANTILLONS = "echantillons"     # un essai qui écrit ce mot lit un fichier du dossier
 DELAI_MAX_S = 180                     # le plus long (synchro) tient en moins d'une minute sur un poste ordinaire
+# Joué seul, un essai en a davantage : sur une machine Windows de GitHub, test_clics_traversants a pris de 157 à plus de 180 s
+# selon la machine, et a fait échouer une publication (2026-12-23). Un vrai blocage finit quand même par être compté.
+DELAI_SEUL_S = 420
 # Ce que Qt répète à la fermeture d'un essai : vingt-cinq de ces lignes cachaient l'assertion en échec (CI du 2026-12-21).
 BRUIT_DE_QT = ("QObject::~QObject: Timers", "QObject::killTimer: Timers")
 LIGNES_MONTREES = 25                  # fin de la sortie d'un essai en échec : assez pour voir l'assertion
@@ -37,14 +40,14 @@ def demande_les_echantillons(essai: Path) -> bool:
     return MOT_ECHANTILLONS in essai.read_text(encoding="utf-8")
 
 
-def jouer(essai: Path) -> tuple[str, float, str]:
+def jouer(essai: Path, delai_s: int = DELAI_MAX_S) -> tuple[str, float, str]:
     """Lance un essai. Rend son verdict (« conforme », « ÉCHEC », « trop long »), sa durée et sa sortie."""
     debut = time.monotonic()
     # Tous les essais n'ajoutent pas eux-mêmes la bibliothèque de mpv au PATH : le lanceur le fait pour tous.
     environnement = dict(os.environ, PATH=str(LIBMPV) + os.pathsep + os.environ["PATH"], PYTHONIOENCODING="utf-8")
     try:
         fini = subprocess.run([sys.executable, str(essai)], capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=DELAI_MAX_S, check=False, env=environnement)
+                              errors="replace", timeout=delai_s, check=False, env=environnement)
     except subprocess.TimeoutExpired as depasse:
         sortie = depasse.stdout if isinstance(depasse.stdout, str) else ""
         return "trop long", time.monotonic() - debut, sortie
@@ -85,7 +88,7 @@ def main() -> int:
         a_jouer = jouer_de_front(a_jouer, choix.de_front)
     echecs = []
     for essai in a_jouer:
-        verdict, duree, sortie = jouer(essai)
+        verdict, duree, sortie = jouer(essai, DELAI_SEUL_S)
         print(f"  {verdict:<10} {essai.stem} ({duree:.1f} s)", flush=True)
         if verdict != "conforme":
             echecs.append(essai.stem)
