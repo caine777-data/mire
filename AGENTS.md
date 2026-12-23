@@ -2581,3 +2581,12 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Vérifié** : 81 essais sur 81 ; vraie fenêtre (fichier, second fichier, fenêtre réduite qui revient devant).
 - **NON vérifié** : appli compilée, vrai double-clic, icône et page « Applications par défaut », désinstallation, Mac, Linux, démarrage à froid.
 - **En attente de Cédric** : garder « Qui regarde ? » avant la lecture d'un fichier (état actuel) ou lire avec le dernier profil ; texte de la ligne des Réglages.
+
+## 0.84.1 (2026-12-23) : le dossier identifié nomme la série (défaut vu par Cédric sur Andromeda)
+
+- Constat : « Andromeda (2000) {tmdb-2985}/S1/bong.a_s01e01_int.avi » était rangé sous « BonG A », sans affiche. Les saisons 1 et 3 (44 épisodes) formaient une série à part. Même défaut pour Battlestar Galactica (« BSG »), The Twilight Zone (en trois), Jack Ryan et Marshals (en deux), Scooby-Doo.
+- `noms.serie_du_dossier` lit `{tmdb-N}`, `{tvdb-N}`, `[imdbid-ttN]` sur le dossier de l'épisode, ou un cran au-dessus d'un dossier de saison. `series_a_reunir` range tout ce qu'il contient sous UN nom : celui que TMDB a déjà reconnu avec ce même identifiant (« La quatrième dimension » reste en français), ou celui choisi à la main, sinon le titre du dossier.
+- `sans_fiche` rend un sixième champ (choisie à la main) et l'identifiant du dossier : la fiche se demande par `/tv/N`, sans deviner. Identifiant inconnu (404, `ErreurIntrouvable`) : le titre est cherché, la file n'est pas vidée. Série introuvable dont le dossier est identifié : un essai par jour au lieu d'attendre 150 jours.
+- **Vérifié** : copie de la vraie base, vrai TMDB (séries seulement) : Andromeda 107 épisodes, 5 saisons, une fiche ; quatre séries sans fiche retrouvées ; réunion en 0,02 s. Essais dans `test_noms.py` et `test_fiches.py`.
+- **NON vérifié** : appli compilée. **Limites** : séries seulement, l'identifiant d'un dossier de film n'est pas lu ; une fiche choisie à la main dont l'identifiant disparaît de TMDB arrête encore la file (déjà le cas avant).
+- Restent sans fiche, dossiers sans identifiant : X-Files, « S01EMan Vs Wild », Ninjago, Cobra Time Drive.

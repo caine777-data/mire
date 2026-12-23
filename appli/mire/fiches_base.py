@@ -12,27 +12,40 @@ from typing import TYPE_CHECKING
 
 from mire.constantes import (
     A_FICHES_DE_FILM, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE, PREFIXE_SERIE, RAYON_SERIES)
+from mire.noms import serie_du_dossier
 
 if TYPE_CHECKING:
     from mire.bibliotheque import Bibliotheque
 
+UN_JOUR_S = 24 * 3600
 
-def sans_fiche(biblio: "Bibliotheque", avant: float) -> list[tuple[str, str, int, bool, int]]:
+
+def sans_fiche(biblio: "Bibliotheque", avant: float) -> list[tuple[str, str, int, bool, int, bool]]:
     """Ce qui attend une fiche, ou dont la fiche date d'avant l'instant donné.
 
-    Rend (cible, titre, année, est une série, identifiant). L'identifiant n'est donné que pour une fiche
-    choisie à la main : elle se redemande telle quelle, sans nouvelle recherche. Films et séries seulement ;
-    une série ne donne qu'une recherche, sous la cible « serie:Nom ». Une fiche refusée n'est jamais redemandée.
+    Rend (cible, titre, année, est une série, identifiant, choisie à la main). L'identifiant vient d'un choix fait à la
+    main, qui se redemande tel quel, ou du dossier de la série (« Andromeda (2000) {tmdb-2985} ») ; 0 sinon, et le titre
+    est cherché. Films et séries seulement ; une série ne donne qu'une recherche, sous la cible « serie:Nom ». Une fiche
+    refusée n'est jamais redemandée.
     """
     attente = f"(fiche_etat = {FICHE_A_CHERCHER} OR (fiche_etat IN ({FICHE_TROUVEE}, {FICHE_INTROUVABLE}, {FICHE_CHOISIE}) AND fiche_le < ?))"
     # Une fiche rangée avant que Mire ne garde son titre est redemandée une fois, pour le recevoir.
     sans_titre = f"(fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND titre_fiche = '')"
     films = biblio._base.execute(f"SELECT chemin, titre, annee, fiche_etat, fiche_id FROM presents WHERE {A_FICHES_DE_FILM} AND ({attente} OR {sans_titre})", (avant,))
-    cibles = [(f["chemin"], f["titre"], f["annee"], False, f["fiche_id"] if f["fiche_etat"] == FICHE_CHOISIE else 0) for f in films]
+    cibles = [(f["chemin"], f["titre"], f["annee"], False, f["fiche_id"] if f["fiche_etat"] == FICHE_CHOISIE else 0, f["fiche_etat"] == FICHE_CHOISIE)
+              for f in films]
     # Tous les épisodes d'une série portent la même fiche : un seul suffit à la décrire.
-    series = biblio._base.execute(f"SELECT serie, MAX(fiche_etat) AS etat, MAX(fiche_id) AS identifiant FROM presents "
-                                f"WHERE rayon = ? AND serie != '' AND {attente} GROUP BY serie", (RAYON_SERIES, avant))
-    return cibles + [(PREFIXE_SERIE + s["serie"], s["serie"], 0, True, s["identifiant"] if s["etat"] == FICHE_CHOISIE else 0) for s in series]
+    # Une série introuvable par son titre n'attend pas des mois si son dossier donne l'identifiant : un essai par jour.
+    series = biblio._base.execute("SELECT serie, MAX(fiche_etat) AS etat, MAX(fiche_id) AS identifiant, MIN(chemin) AS chemin, "
+                                f"MAX({attente}) AS attend FROM presents WHERE rayon = ? AND serie != '' AND ({attente} OR (fiche_etat = {FICHE_INTROUVABLE} "
+                                "AND fiche_le < ?)) GROUP BY serie", (avant, RAYON_SERIES, avant, time.time() - UN_JOUR_S))
+    for s in series:
+        choisie = s["etat"] == FICHE_CHOISIE
+        dossier = None if choisie else serie_du_dossier(s["chemin"])
+        identifiant = s["identifiant"] if choisie else dossier[2] if dossier else 0
+        if s["attend"] or identifiant:
+            cibles.append((PREFIXE_SERIE + s["serie"], s["serie"], 0, True, identifiant, choisie))
+    return cibles
 
 
 def titres_sans_fiche(biblio: "Bibliotheque") -> list[dict]:

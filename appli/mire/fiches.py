@@ -51,6 +51,7 @@ FICHIER_CLE = "cle_tmdb.txt"            # à côté de ce module, hors dépôt ;
 FICHIER_CLE_PERSO = "cle_tmdb_perso.txt"
 # Un « API Read Access Token » de TMDB est un jeton JWT : des lettres, des chiffres, « - », « _ » et des points.
 FORME_CLE = re.compile(r"[A-Za-z0-9._-]{20,1000}")
+CODE_INTROUVABLE = 404                  # l'identifiant demandé n'existe pas (ou plus)
 CODES_CLE_REFUSEE = (401,)              # TMDB répond 401 à une clé inconnue, révoquée ou mal recopiée
 CLE_REGLAGE = "fiches_en_ligne"
 RAYON_FILMS = "Films"
@@ -98,6 +99,10 @@ A_CHERCHER, TROUVEE, INTROUVABLE, CHOISIE, REFUSEE = FICHE_A_CHERCHER, FICHE_TRO
 
 class ErreurReseau(Exception):
     """TMDB n'a pas répondu, ou a refusé : on s'arrête pour cette session, sans rien marquer."""
+
+
+class ErreurIntrouvable(ErreurReseau):
+    """TMDB répond, mais ne connaît pas cet identifiant."""
 
 
 class ErreurCleRefusee(ErreurReseau):
@@ -185,6 +190,8 @@ def demander(chemin: str, parametres: dict, cle: str) -> dict:
         # Le détail ne reprend que le code : l'adresse et les en-têtes, où est la clé, n'en sortent pas.
         if erreur.code in CODES_CLE_REFUSEE:
             raise ErreurCleRefusee(f"HTTP {erreur.code}") from erreur
+        if erreur.code == CODE_INTROUVABLE:
+            raise ErreurIntrouvable(f"HTTP {erreur.code}") from erreur
         raise ErreurReseau(f"HTTP {erreur.code}") from erreur
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ValueError, OSError) as erreur:
         raise ErreurReseau(str(erreur)) from erreur
@@ -443,10 +450,10 @@ class Fiches(QObject):
                     self._mettre_en_file(demande)
                 for prefixe, chemin, identifiant in complements:
                     if chemin not in self._en_file:
-                        self._mettre_en_file((prefixe + chemin, "", 0, False, identifiant))
+                        self._mettre_en_file((prefixe + chemin, "", 0, False, identifiant, False))
         self.avance.emit()
 
-    def _mettre_en_file(self, demande: tuple[str, str, int, bool, int]) -> None:
+    def _mettre_en_file(self, demande: tuple[str, str, int, bool, int, bool]) -> None:
         """Ajoute une demande, sauf si elle attend déjà. À appeler en tenant _verrou_file."""
         if demande[0] not in self._en_file:
             self._en_file.add(demande[0])
@@ -517,10 +524,20 @@ class Fiches(QObject):
         credits = complete.get("credits")
         return realisateurs_dans(credits) if isinstance(credits, dict) else realisateur_de(identifiant, self._cle)
 
+    def _par_identifiant(self, identifiant: int, est_une_serie: bool) -> dict | None:
+        """La fiche que désigne le dossier, ou None s'il n'en désigne pas ou se trompe : le titre est alors cherché."""
+        if not identifiant:
+            return None
+        try:
+            return details(identifiant, est_une_serie, self._cle)
+        except ErreurIntrouvable:
+            # Surtout pas une panne du réseau : elle viderait la file, et ce dossier bloquerait toutes les autres fiches.
+            return None
+
     def _travailler(self) -> None:
         """Fil de fond : une recherche après l'autre. Au premier échec du réseau, il abandonne la file et attend une relance."""
         while True:
-            cible, titre, annee, est_une_serie, identifiant = self._file.get()
+            cible, titre, annee, est_une_serie, identifiant, choisie = self._file.get()
             if not self.disponible:
                 self._sortir_de_la_file(cible)
                 continue
@@ -533,11 +550,11 @@ class Fiches(QObject):
                     self._realisateur_trouve.emit(chemin, self._realisateur_lu(complete, identifiant))
                     self._saga_trouvee.emit(chemin, saga_de(complete))
                     continue
-                if identifiant:
+                if choisie:
                     # Fiche choisie à la main : on la redemande telle quelle, sans refaire de recherche.
                     fiche = self._fiche_de(details(identifiant, est_une_serie, self._cle), est_une_serie, CHOISIE)
                 else:
-                    resultat = chercher(titre, annee, est_une_serie, self._cle)
+                    resultat = self._par_identifiant(identifiant, est_une_serie) or chercher(titre, annee, est_une_serie, self._cle)
                     fiche = {"etat": INTROUVABLE} if resultat is None else self._fiche_de(resultat, est_une_serie, TROUVEE)
                 self._trouvee.emit(cible, fiche)
             except ErreurReseau as erreur:

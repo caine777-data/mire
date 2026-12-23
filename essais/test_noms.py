@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "appli"))
-from mire.noms import analyser, series_a_reunir  # noqa: E402
+from mire.noms import analyser, serie_du_dossier, series_a_reunir  # noqa: E402
 
 # (nom sans extension, dossiers parents du plus proche au plus lointain, titre, année, saison, épisode, titre d'épisode)
 CAS = [
@@ -147,7 +147,30 @@ def series_reunies() -> int:
         print(f"ÉCHEC  séries à réunir\n   attendu {attendu}\n   obtenu  {obtenu}")
         return 1
     print("Séries écrites de deux façons : réunies comme attendu.")
-    return 0
+    return essai_des_dossiers_identifies()
+
+
+def essai_des_dossiers_identifies() -> int:
+    """« Andromeda (2000) {tmdb-2985}/S1/bong.a_s01e01 » : le dossier identifié nomme la série, pas le sigle du fichier."""
+    andromeda, zone = "X:/Serie2\\Andromeda (2000) {tmdb-2985}", "X:/Serie2\\The Twilight Zone (1959) {tmdb-6357}"
+    sigle, francais = f"{andromeda}\\S1\\bong.a_s01e01_int.avi", f"{zone}\\S1\\La quatrieme dimension S01E01.avi"
+    episodes = [(sigle, "BonG A"), (f"{andromeda}\\S2\\Andromeda.S02E01.avi", "Andromeda"),
+                (francais, "La quatrième dimension"), (f"{zone}\\S2\\4D S02E01.avi", "4D"),
+                ("X:/Serie2\\BSG\\BSG S01E01.avi", "BSG")]
+    cas = [
+        ("sans fiche, le nom du dossier", series_a_reunir(episodes), {sigle: "Andromeda", francais: "The Twilight Zone", episodes[3][0]: "The Twilight Zone"}),
+        ("le nom déjà reconnu est gardé", series_a_reunir(episodes, frozenset({("La quatrième dimension", 6357), ("4D", 12)})),
+         {sigle: "Andromeda", episodes[3][0]: "La quatrième dimension"}),
+        ("un choix fait à la main aussi", series_a_reunir(episodes[2:3], frozenset({("La quatrième dimension", 0)})), {}),
+        ("identifiant lu", serie_du_dossier(sigle)[1:], ("Andromeda", 2985)),
+        ("autres écritures", [serie_du_dossier(f"A:/S/{nom}/Saison 1/e.mkv")[1:] for nom in
+                              ("Dark (2017) [tmdbid=70523]", "Dark (2017) {tvdb-334824}", "Dark (2017) [imdbid-tt5753856]")],
+         [("Dark", 70523), ("Dark", 0), ("Dark", 0)]),
+        ("sous-dossier qui n'est pas une saison", serie_du_dossier(f"{andromeda}\\Série dérivée\\e.mkv"), None),
+        ("dossier sans identifiant", serie_du_dossier("X:/Serie2/Andromeda/S1/e.mkv"), None)]
+    rates = [f"ÉCHEC  {nom}\n   attendu {attendu}\n   obtenu  {obtenu}" for nom, obtenu, attendu in cas if obtenu != attendu]
+    print("\n".join(rates) or "Dossiers identifiés : la série porte leur nom.")
+    return 1 if rates else 0
 
 
 if __name__ == "__main__":

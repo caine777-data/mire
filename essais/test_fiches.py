@@ -143,6 +143,29 @@ def main() -> int:
     biblio.noter_realisateur("f/Alien.mkv", "Ridley Scott")
     controler("une fois noté, il n'est plus demandé", ligne("f/Alien.mkv")["realisateur"] == "Ridley Scott" and biblio.sans_realisateur() == [])
 
+    print("Dossier identifié")
+    dossier = "s/Andromeda (2000) {tmdb-2985}"
+    for chemin, nom in ((f"{dossier}/S1/bong.a_s01e01.avi", "BonG A"), (f"{dossier}/S2/Andromeda.S02E01.avi", "Andromeda")):
+        biblio.base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, serie, fiche_etat, fiche_le) VALUES (?, 'x', '', 'Séries', 'video', 0, ?, ?, ?)",
+                            (chemin, nom, fiches.INTROUVABLE, time.time() - 2 * 24 * 3600))
+    biblio._reunir_series()
+    recent = time.time() - fiches.RAFRAICHIR_APRES_S
+    controler("les saisons se réunissent, et la fiche se demande par l'identifiant sans attendre des mois",
+              biblio.sans_fiche(recent) == [("serie:Andromeda", "Andromeda", 0, True, 2985, False)])
+    biblio.noter_fiche("serie:Andromeda", {"etat": fiches.INTROUVABLE})
+    controler("mais pas deux fois le même jour", biblio.sans_fiche(recent) == [])
+    service = fiches.Fiches.__new__(fiches.Fiches)
+    service._cle = "cle"
+    vrai_details, fiches.details = fiches.details, lambda identifiant, _serie, _cle: {"id": identifiant}
+    controler("l'identifiant donne la fiche", service._par_identifiant(2985, True) == {"id": 2985})
+
+    def inconnu(*_):
+        raise fiches.ErreurIntrouvable("HTTP 404")
+    fiches.details = inconnu
+    controler("un identifiant faux laisse chercher le titre", service._par_identifiant(1, True) is None)
+    fiches.details = vrai_details
+    biblio.base.execute("DELETE FROM medias WHERE serie = 'Andromeda'")
+
     print("Fiche corrigée à la main")
     biblio.noter_fiche("f/Alien.mkv", {"etat": fiches.CHOISIE, "identifiant": 999, "resume": "Un autre.", "genres": "", "affiche": "autre.jpg"})
     controler("la fiche choisie remplace la jaquette", (ligne("f/Alien.mkv")["fiche_id"], ligne("f/Alien.mkv")["vignette"]) == (999, "autre.jpg"))

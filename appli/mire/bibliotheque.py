@@ -324,18 +324,21 @@ class Bibliotheque(QObject):
         Les épisodes qui changent de nom reprennent la fiche en ligne de ceux qu'ils rejoignent : tous les
         épisodes d'une série portent la même. Ne valide pas la base : l'appelant le fait.
         """
-        episodes = self._base.execute("SELECT chemin, serie FROM medias WHERE rayon = ? AND serie != ''", (RAYON_SERIES,)).fetchall()
-        changements = series_a_reunir([(e["chemin"], e["serie"]) for e in episodes])
+        episodes = self._base.execute("SELECT chemin, serie, fiche_etat, fiche_id FROM medias WHERE rayon = ? AND serie != ''", (RAYON_SERIES,)).fetchall()
+        # Une fiche choisie ou refusée à la main vaut quel que soit l'identifiant du dossier : l'utilisateur a tranché.
+        fiches = frozenset((e["serie"], 0 if e["fiche_etat"] in (FICHE_CHOISIE, FICHE_REFUSEE) else e["fiche_id"]) for e in episodes
+                           if e["fiche_etat"] in (FICHE_TROUVEE, FICHE_CHOISIE, FICHE_REFUSEE))
+        changements = series_a_reunir([(e["chemin"], e["serie"]) for e in episodes], fiches)
         anciens = {e["chemin"]: e["serie"] for e in episodes}
         for chemin, retenu in changements.items():
             modele = self._base.execute(
-                "SELECT fiche_etat, fiche_id, fiche_le, resume, genres, affiche_serie FROM medias WHERE rayon = ? AND serie = ? LIMIT 1",
+                "SELECT fiche_etat, fiche_id, fiche_le, resume, genres, affiche_serie, annee FROM medias WHERE rayon = ? AND serie = ? LIMIT 1",
                 (RAYON_SERIES, retenu)).fetchone()
             # Personne ne porte encore ce nom (des saisons réunies sous un nom neuf) : la fiche est à chercher.
-            fiche = tuple(modele) if modele is not None else (FICHE_A_CHERCHER, 0, 0.0, "", "", "")
+            fiche = tuple(modele) if modele is not None else (FICHE_A_CHERCHER, 0, 0.0, "", "", "", 0)
             self._base.execute(
                 "UPDATE medias SET serie = ?, sous_titre = ?, fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, "
-                "affiche_serie = ? WHERE chemin = ?", (retenu, retenu, *fiche, chemin))
+                "affiche_serie = ?, annee = COALESCE(NULLIF(?, 0), annee) WHERE chemin = ?", (retenu, retenu, *fiche, chemin))
             # Le générique repéré pour l'ancien nom suit, sauf si le nouveau nom a déjà le sien pour cette saison.
             self._base.execute("UPDATE OR IGNORE generiques SET serie = ? WHERE serie = ?", (retenu, anciens[chemin]))
 
@@ -807,7 +810,7 @@ class Bibliotheque(QObject):
 
     # --- Fiches en ligne (voir fiches.py) ---
 
-    def sans_fiche(self, avant: float) -> list[tuple[str, str, int, bool, int]]:
+    def sans_fiche(self, avant: float) -> list[tuple[str, str, int, bool, int, bool]]:
         return fiches_base.sans_fiche(self, avant)
 
     @Slot(result="QVariantList")

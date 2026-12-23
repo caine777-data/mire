@@ -14,7 +14,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from mire.albums import dossier_de
 
@@ -325,7 +325,33 @@ def _cle_sans_saison(serie: str) -> frozenset[str]:
     return cle_de_serie(sans_saison(serie))
 
 
-def series_a_reunir(episodes: list[tuple[str, str]]) -> dict[str, str]:
+# « Andromeda (2000) {tmdb-2985} », « [tvdbid=79168] » : la convention de Plex, de Jellyfin et des outils de rangement.
+_IDENTIFIANT = re.compile(r"[\[{](tmdb|tvdb|imdb)(?:id)?[-=](?:tt)?(\d+)[\]}]", re.I)
+
+
+@lru_cache(maxsize=4096)
+def _serie_du_dossier(dossier: str) -> tuple[str, str, int] | None:
+    chemin = PureWindowsPath(dossier)
+    if not _IDENTIFIANT.search(chemin.name):
+        # Un cran plus haut seulement au-dessus d'une saison : un autre sous-dossier peut ranger une série dérivée.
+        if est_un_dossier_de_saison(chemin.name) is None and saison_en_fin(chemin.name) is None:
+            return None
+        chemin = chemin.parent
+    m = _IDENTIFIANT.search(chemin.name)
+    titre = titre_et_annee(chemin.name)[0] if m else ""
+    return (str(chemin).lower(), titre, int(m.group(2)) if m.group(1).lower() == "tmdb" else 0) if titre else None
+
+
+def serie_du_dossier(chemin: str) -> tuple[str, str, int] | None:
+    """La série que nomme le dossier d'un épisode, s'il porte un identifiant : (dossier, titre, identifiant TMDB ou 0).
+
+    Ce dossier a été identifié, par l'utilisateur ou par un outil : il est plus sûr que le nom du fichier, qui n'est
+    parfois qu'un sigle d'équipe (« bong.a_s01e01 » dans « Andromeda (2000) {tmdb-2985} »).
+    """
+    return _serie_du_dossier(dossier_de(chemin))      # gardé en mémoire par dossier : passage refait à chaque lancement
+
+
+def series_a_reunir(episodes: list[tuple[str, str]], fiches: frozenset[tuple[str, int]] = frozenset()) -> dict[str, str]:
     """Pour des épisodes (chemin, série), dit lesquels doivent changer de nom de série : chemin -> nom retenu.
 
     Deux noms sont réunis s'ils ont les mêmes mots qui comptent ET si leurs fichiers ont le même dossier
@@ -334,16 +360,31 @@ def series_a_reunir(episodes: list[tuple[str, str]]) -> dict[str, str]:
 
     Un nom qui finit par sa saison (« Code Quantum Saison 02 », rangé ainsi par une version qui prenait le
     dossier de saison pour le nom de la série) la perd : les saisons se retrouvent sous un seul nom.
+
+    Sous un dossier identifié (voir serie_du_dossier), tout est une seule série, même sans un mot en commun.
+    fiches : les couples (série, identifiant TMDB) déjà reconnus ; l'identifiant 0 dit que l'utilisateur a tranché
+    lui-même pour ce nom. Un nom reconnu est gardé (« La quatrième dimension » dans « The Twilight Zone (1959) »),
+    sinon celui du dossier s'impose.
     """
+    changements = {}
+    identifies: dict[tuple[str, str, int], dict[str, list[str]]] = {}
     groupes: dict[tuple[frozenset[str], str], dict[str, list[str]]] = {}
     for chemin, serie in episodes:
+        if dossier := serie_du_dossier(chemin):
+            identifies.setdefault(dossier, {}).setdefault(serie, []).append(chemin)
+            continue
         cle = _cle_sans_saison(serie)
         if cle:
             # Découpe de chaîne plutôt que Path(chemin).parent.parent : ce passage a lieu à chaque lancement, et
             # pathlib en faisait l'essentiel (audit de rapidité 0.65, I5). Les deux barres sont lues comme Windows
             # les lit ; sur Mac et Linux la clé change d'écriture mais regroupe les mêmes dossiers.
             groupes.setdefault((cle, dossier_de(dossier_de(chemin)).lower()), {}).setdefault(serie, []).append(chemin)
-    changements = {}
+    for (_dossier, titre, identifiant), noms in identifies.items():
+        reconnus = [nom for nom in noms if (nom, 0) in fiches or (identifiant and (nom, identifiant) in fiches)]
+        retenu = min(reconnus, key=lambda nom: (-len(noms[nom]), nom)) if reconnus else titre
+        for nom, chemins in noms.items():
+            if nom != retenu:
+                changements.update(dict.fromkeys(chemins, retenu))
     for noms in groupes.values():
         # Un nom sans saison passe devant, même porté par moins d'épisodes. À égalité, le premier par ordre
         # alphabétique : le choix ne dépend pas de l'ordre de lecture des dossiers.
