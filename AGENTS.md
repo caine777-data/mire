@@ -2604,3 +2604,11 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - Demande : « la dissociation drama, série, dessin animé, film est trop confuse ». Piste retenue pour la maquette : onglets dans Films et Séries (Tout, Fiction, Dessins animés, Dramas, Documentaires, À ranger), pas de nouvelles entrées dans la colonne.
 - `etudes/maquette_084_onglets.html` (cliquable, non suivie par git). Rien n'est codé. À coder après son accord : famille d'après le genre et le pays d'origine de TMDB (le pays n'est pas encore gardé en base), choix de l'utilisateur gardé, page « À ranger » par dossier.
 - Constat : aucune action ne permet aujourd'hui de dire qu'un titre est un film, un épisode ou un bonus ; une catégorie personnelle ne garde pas les épisodes (ils partent dans Séries).
+
+### Deuxième version de cette maquette (2026-12-23), toujours en attente
+
+- Retour de Cédric : côté films rien n'était pensé (un film d'animation reste noyé dans « Films »), et les règles doivent valoir pour tout le monde, pas pour ses seuls fichiers.
+- Changement : le rayon s'ouvre sur son premier onglet, sans l'animation ni les documentaires ; « Tout » passe en dernier. Films : Films, Animation, Documentaires, Tout. Séries : Séries, Animation, Dramas asiatiques, Documentaires, Émissions, Tout, et « À ranger » à droite. « Fiction » et « Dessins animés » sont abandonnés.
+- Règles, dans cet ordre, la première qui répond gagne : choix de l'utilisateur ; choix fait pour tout le dossier ; genre TMDB Animation (16) ; Documentaire (99) ; pour une série, téléréalité, débat ou actualités (10764, 10767, 10763) ; pour une série, langue d'origine ko, zh, cn, ja ou th ; sinon le premier onglet. Sans fiche TMDB : le nom du dossier (idée, non mesurée).
+- Mesuré sur 1994 films et 2317 séries très connus de TMDB (`etudes/mesure_familles_tmdb.py`, non suivi) : 2 titres sans genre. Films : 89 % / 10 % animation / 5 documentaires. L'échantillon de séries est grossi en séries asiatiques et françaises : ses pourcentages ne disent pas la part réelle.
+- Limites connues : « Qui veut la peau de Roger Rabbit ? » est en animation chez TMDB ; les spectacles d'humoristes sont des comédies, donc dans Films.
