@@ -9,6 +9,7 @@ Variables d'essai (facultatives) :
   MIRE_QUITTER=1           quitte après la capture
   MIRE_VUE=Films           ouvre directement un rayon (« fin » : la mire de fin des programmes ; « guide » : le Guide, chaîne 0)
   MIRE_DEPART=3            ouvre la mire de réglage à cette étape (1 à 5), même avec une bibliothèque garnie
+  MIRE_VISITE=3            ouvre la visite guidée à cette étape (1 à 7)
   MIRE_LIRE=1              lance le premier titre du rayon ouvert
   MIRE_DOSSIER=chemin      ajoute ce dossier au rayon de MIRE_VUE (ou Films)
   MIRE_HEURE=21:07         fige l'horloge des chaînes ; MIRE_JOUR=2026-12-14 fige leur date
@@ -350,6 +351,7 @@ def relier_services(contexte: QQmlContext, dossier_journal: Path, ouvreur: ouvri
         "lire": os.environ.get("MIRE_LIRE", "") == "1",
         "section": os.environ.get("MIRE_SECTION", ""),
         "depart": entier_d_environnement("MIRE_DEPART"),
+        "visite": entier_d_environnement("MIRE_VISITE"),
         "volet": os.environ.get("MIRE_VOLET", "") == "1",
         "chaine": entier_d_environnement("MIRE_CHAINE"),
         "fiche": entier_d_environnement("MIRE_FICHE"),

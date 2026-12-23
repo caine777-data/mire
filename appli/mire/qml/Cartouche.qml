@@ -21,6 +21,7 @@ Item {
     property var cadre: Qt.rect(0, 0, 0, 0) // la carte, dans nos coordonnées
     property var rendre: null               // l'élément qui avait le focus, et sa carte choisie si c'est une liste
     property int rangARendre: -1
+    property alias pave: pave               // encadré par la visite guidée
     readonly property int longueurMax: 60
     readonly property real largeurPave: (Jetons.canape ? 19.6 : 21.5) * Jetons.u
     readonly property real ecart: 0.8 * Jetons.u

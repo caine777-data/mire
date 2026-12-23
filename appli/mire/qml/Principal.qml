@@ -302,6 +302,7 @@ ApplicationWindow {
         if (amorce.ouverture) amorce.ouverture.fermer()
         // Le tour de départ se referme sans être tenu pour fait : il reviendra au prochain lancement ordinaire.
         departOuvert = false
+        if (visiteOuverte) quitterVisite()
         // Le blocage à distance passe avant tout. Et le titre se note au compte de quelqu'un : on attend de savoir de qui.
         if (suspendue || quiRegardeOuvert) return
         const demandes = fichiersEnAttente
@@ -782,7 +783,7 @@ ApplicationWindow {
     // Un écran plein cadre est ouvert (tour de départ, choix du profil) : l'interface dessous ne prend ni focus ni Retour.
     readonly property bool voileOuvert: voileSurTout || enEcoute || panneauRadio.enMain
     // Les mêmes sans « En écoute » ni « Ajouter une radio », qui peuvent rester ouverts sous l'un d'eux.
-    readonly property bool voileSurTout: nomPlaylist.ouverte || cartouche.ouverte || panneauCorriger.ouverte || departOuvert || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint
+    readonly property bool voileSurTout: nomPlaylist.ouverte || cartouche.ouverte || panneauCorriger.ouverte || departOuvert || visiteOuverte || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint
     // --- Cartouche d'un titre (voir Cartouche.qml) ---
     function ouvrirCartouche(chemin, element, volet, ajouts) { cartouche.ouvrir(chemin, element, volet, ajouts) }
     function ouvrirCartoucheActions(decrit, element, rendreFocus) { cartouche.ouvrirActions(decrit, element, rendreFocus) }
@@ -878,6 +879,85 @@ ApplicationWindow {
         departOuvert = false
         aller("accueil")
         if (Jetons.canape) focusRail()
+    }
+    // --- Visite guidée (voir Visite.qml) : elle montre la vraie appli, page après page, puis ramène d'où l'on vient. ---
+    property bool visiteOuverte: false
+    property string vueAvantVisite: "accueil"
+    property bool menuDeVisite: false       // le menu de carte ouvert l'a été pour la visite
+    property Item carteDeVisite: null       // et cette carte
+    function visiter(retour) {
+        vueAvantVisite = retour
+        visiteOuverte = true
+    }
+    function quitterVisite() {
+        fermerMenuDeVisite()
+        visiteOuverte = false
+        aller(vueAvantVisite)
+        if (Jetons.canape && !videoOuverte) focusRail()
+    }
+    function fermerMenuDeVisite() {
+        const bouton = activeFocusItem
+        if (menuDeVisite) cartouche.fermer(true)
+        if (bouton && bouton.visible) bouton.forceActiveFocus()
+        menuDeVisite = false
+        carteDeVisite = null
+    }
+    // La page où se trouve un endroit de la visite. Les onglets et les affiches se montrent dans Séries si Films est vide.
+    function preparerVisite(lieu) {
+        fermerMenuDeVisite()
+        aller(lieu === "chaines" ? "chaines" : "Films")
+        if (["onglets", "carte"].includes(lieu) && pageRayon.grille.count === 0) {
+            aller("Séries")
+            if (pageRayon.grille.count === 0) aller("Films")
+        }
+        if (vueRayon && pageRayon.enRangement) pageRayon.choisirOnglet(pageRayon.onglets.liste[0].cle)
+        pageRayon.grille.positionViewAtBeginning()
+    }
+    // Où il est à l'écran ; null tant qu'il n'y est pas. Relu plusieurs fois par seconde par la visite.
+    function lieuDeVisite(lieu) {
+        const place = (e, hauteurMax) => {
+            if (!e || !e.visible || e.width <= 0) return null
+            const coin = e.mapToItem(scene, 0, 0)
+            return Qt.rect(coin.x, coin.y, e.width, hauteurMax ? Math.min(hauteurMax, e.height) : e.height)
+        }
+        if (lieu === "rayons") {
+            const haut = place(rail.rayonsRail.itemAt(0)), bas = place(rail.entreeCategorie.visible ? rail.entreeCategorie : rail.entreeChaines)
+            return haut && bas ? Qt.rect(haut.x, haut.y, haut.width, bas.y + bas.height - haut.y) : null
+        }
+        if (lieu === "dossier") return place(pageRayon.boutonDossier)
+        if (lieu === "onglets") return place(pageRayon.onglets)
+        if (lieu === "chaines") return place(pageChaines.antenne, 15 * Jetons.u)      // les heures, le Guide et deux chaînes : le reste se ressemble
+        if (lieu === "distance") return place(modeCanape)
+        if (lieu === "carte") {
+            // Des titres arrivent, la grille se décale ou se refait : le menu suit sa carte.
+            const ici = carteDeVisite ? cartouche.cadrer(carteDeVisite) : null
+            if (menuDeVisite && (!ici || Math.abs(ici.x - cartouche.cadre.x) + Math.abs(ici.y - cartouche.cadre.y) > 1)) fermerMenuDeVisite()
+            ouvrirMenuDeVisite()
+            if (!menuDeVisite || !cartouche.ouverte) return null
+            const menu = place(cartouche.pave), carte = cartouche.cadre
+            // En Bureau, l'affiche touche son menu : on montre les deux. En Canapé il est au bord de l'écran, et la carte reste cernée.
+            if (Jetons.canape) return menu
+            const x = Math.min(menu.x, carte.x), y = Math.min(menu.y, carte.y)
+            return Qt.rect(x, y, Math.max(menu.x + menu.width, carte.x + carte.width) - x, Math.max(menu.y + menu.height, carte.y + carte.height) - y)
+        }
+        return null
+    }
+    // Le vrai menu d'une vraie carte, en sommeil. Une saga ou un album n'ont pas « Corriger » : on cherche la première carte qui l'a.
+    function ouvrirMenuDeVisite() {
+        if (cartouche.ouverte) return
+        const grille = pageRayon.grille, milieu = Math.floor(grille.width / grille.cellWidth / 2)
+        for (let pas = 0; pas < 2 * milieu; pas++) {
+            const carte = grille.itemAtIndex((milieu + pas) % (2 * milieu))
+            const decrit = carte ? cartouche.decrire(carte.model.chemin) : null
+            if (!decrit || !decrit.actions.some(a => a.mots === "Corriger")) continue
+            menuDeVisite = true
+            carteDeVisite = carte
+            // Le menu prend le focus en s'ouvrant, tout de suite puis en différé : on le rend au bouton de la visite après lui.
+            const bouton = activeFocusItem
+            cartouche.ouvrir(carte.model.chemin, carte)
+            Qt.callLater(() => { if (visiteOuverte && bouton && bouton.visible) bouton.forceActiveFocus(); else visite.prendreFocus() })
+            return
+        }
     }
     // --- Fiche des raccourcis (F1 ou « ? ») : voir FicheRaccourcis.qml. ---
     property bool aideOuverte: false
@@ -1058,6 +1138,7 @@ ApplicationWindow {
     // En différé : ce qui se ferme avec l'arrivée ou le départ de la vidéo doit l'avoir fait. En Canapé, le retour du focus
     // passe par rendreFocusALaPage, comme pour le reste de la page.
     onVideoOuverteChanged: {
+        if (videoOuverte && visiteOuverte) quitterVisite()        // lancée du téléphone : c'est elle qu'on veut voir
         if (videoOuverte) { enEcoute = false; Qt.callLater(laisserChamp) }
         else if (!Jetons.canape) Qt.callLater(rendreChampEnBureau)
     }
@@ -1169,7 +1250,10 @@ ApplicationWindow {
     }
 
     // Sous l'animation d'ouverture (z 20) : au premier lancement, la mire se découvre quand elle finit.
-    MireReglage { id: mireReglage; parent: scene; z: 15; anchors.fill: parent; hote: fenetre; ouverte: fenetre.departOuvert; onFermer: fenetre.fermerDepart() }
+    MireReglage { id: mireReglage; parent: scene; z: 15; anchors.fill: parent; hote: fenetre; ouverte: fenetre.departOuvert; onFermer: fenetre.fermerDepart()
+        onVisiter: { fenetre.fermerDepart(); fenetre.visiter("accueil") } }
+    Visite { id: visite; parent: scene; z: 15; anchors.fill: parent; hote: fenetre; ouverte: fenetre.visiteOuverte; onFermer: fenetre.quitterVisite() }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.visiteOuverte && !fenetre.aideOuverte; onActivated: fenetre.quitterVisite() }
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.departOuvert && !mireReglage.listeOuverte && !fenetre.aideOuverte; onActivated: fenetre.fermerDepart() }
     QuiRegarde { id: quiRegarde; parent: scene; z: 16; anchors.fill: parent; hote: fenetre; ouvert: fenetre.quiRegardeOuvert
         onChoisi: identifiant => fenetre.changerProfil(identifiant); onFermer: fenetre.quiRegardeOuvert = false }
@@ -1276,7 +1360,7 @@ ApplicationWindow {
         parent: scene
         z: 1
         // Sous un voile, rien ne doit rester atteignable au clavier : Tab sortirait du panneau « Corriger » vers la page cachée.
-        enabled: !fenetre.suspendue && !panneauCorriger.ouverte
+        enabled: !fenetre.suspendue && !panneauCorriger.ouverte && !fenetre.visiteOuverte
         anchors.fill: parent
         color: Jetons.fond
         visible: !fenetre.videoOuverte
@@ -1388,6 +1472,7 @@ ApplicationWindow {
                 marge: fenetre.marge
                 onDemanderDossier: (rayon, depart) => fenetre.choisirDossier(rayon, depart)
                 onDemanderDepart: fenetre.departOuvert = true
+                onDemanderVisite: fenetre.visiter("reglages")
             }
 
             // ---------- Rayon et recherche ----------
@@ -1469,7 +1554,7 @@ ApplicationWindow {
         anchors { left: parent.left; leftMargin: rail.width; right: parent.right; bottom: parent.bottom; bottomMargin: pied.height }
     }
     NomPlaylist { id: nomPlaylist; hote: fenetre; parent: scene; anchors.fill: parent; z: 3 }
-    Cartouche { id: cartouche; hote: fenetre; parent: scene; anchors.fill: parent; z: 3 }
+    Cartouche { id: cartouche; hote: fenetre; enabled: !fenetre.visiteOuverte; parent: scene; anchors.fill: parent; z: 3 }
     Corriger { id: panneauCorriger; hote: fenetre; parent: scene; anchors.fill: parent; z: 3; onCorrige: (cible, nouvelle) => fenetre.suivreCorrection(cible, nouvelle) }
 
     // ================= Lecteur vidéo : habillage par-dessus l'image =================
@@ -1702,6 +1787,8 @@ ApplicationWindow {
         // Ni un lancement par double-clic sur un fichier : on est venu le regarder.
         if (essai.depart > 0 || (reglages.valeur("depart") !== "fait" && bibliotheque.dossiers().length === 0 && !ouvreur.aOuvrir())) departOuvert = true
         if (essai.depart > 1) mireReglage.aller(essai.depart - 1)
+        if (essai.visite > 0) visiter("accueil")
+        if (essai.visite > 1) visite.aller(essai.visite - 1)
         // À plusieurs, Mire demande qui regarde avant de montrer les reprises de quelqu'un.
         relireProfils()
         if (profils.length > 1 && !departOuvert) quiRegardeOuvert = true

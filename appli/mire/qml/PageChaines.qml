@@ -334,6 +334,7 @@ Item {
         }
     }
 
+    property alias antenne: antenne      // encadrée par la visite guidée
     // --- Grille ---
     Rectangle {
         id: antenne

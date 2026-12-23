@@ -2627,10 +2627,14 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Limites** : les choix ne sont pas synchronisés entre deux postes ; la page du téléphone n'a pas d'onglets ; une série renommée sur le disque peut demander de rattacher ses bonus à nouveau.
 - **À ne pas coder sans demande** : épingler un onglet dans la colonne ; ranger d'après le nom du dossier un fichier sans fiche.
 
-## Maquette en attente de Cédric (2026-12-23) : visite guidée au premier démarrage
+## Visite guidée du premier démarrage (0.86.0, maquette `maquette_086_visite.html` validée par Cédric)
 
-- **Demande** : un tuto au premier démarrage, qui explique les fonctions et comment bien démarrer. Maquette `etudes/maquette_086_visite.html` (flèches du clavier ; `c` à l'étape 3 : Canapé) et trois planches PNG. **Rien n'est codé.**
-- **Principe** : la mire de réglage existante garde ses cinq étapes ; la dernière propose « Visiter Mire » ou « Ouvrir Mire » à la place des quatre rappels. La visite montre sept endroits de la vraie appli : Rayons, Fichiers (noms compris par Mire), Onglets, Corriger, Lecture, Chaînes, Au salon.
-- **Bibliothèque encore vide** : l'endroit absent (onglets, menu d'une carte) n'est pas encadré, le panneau reste seul au centre.
-- **Se rejoue** depuis Réglages, « À propos », « Revoir la visite ». Une installation existante ne la voit pas s'ouvrir seule. Pas proposée à un profil enfant.
-- En Canapé, les textes parlent de OK, Retour et Menu au lieu du clic et du clavier.
+- **Où** : `Visite.qml` (les sept étapes et leurs textes), `CasesEtapes.qml` (les cases du bas, communes avec `MireReglage.qml`), et dans `Principal.qml` `visiter`, `quitterVisite`, `preparerVisite` (quelle page) et `lieuDeVisite` (quel endroit encadrer).
+- **Quand** : la dernière étape des réglages de départ propose « Visiter Mire » ou « Ouvrir Mire ». Ensuite, Réglages, « À propos », « Revoir la visite », qui ramène aux Réglages. Une installation existante ne la voit pas s'ouvrir seule ; un profil enfant n'y a pas accès (ni départ, ni Réglages).
+- **La place d'un endroit est relue toutes les 300 ms**, jamais notée : au premier lancement la bibliothèque se remplit pendant qu'on lit. Un endroit absent n'est pas encadré, le panneau reste au centre.
+- **Étape « Corriger »** : c'est le vrai `Cartouche` d'une vraie carte, en sommeil (`enabled: false`). Il prend quand même le focus en s'ouvrant, tout de suite puis en différé : `ouvrirMenuDeVisite` le rend au bouton de la visite.
+- **Ajouter une étape** : une entrée dans `etapes`, et son `lieu` dans `lieuDeVisite`. Le panneau choisit seul son côté. En Canapé, l'étape « Chaînes » tient tout juste au-dessus de la grille : ne pas allonger son texte.
+- **Changer un texte de la visite** quand la fonction qu'elle décrit change (touches, noms des Réglages, onglets).
+- Levier d'essai : `MIRE_VISITE=1` à `7`. Essais : `test_visite.py`, et le voile « visite guidée » de `test_clics_traversants.py`.
+- **Écarts avec la maquette** : l'affiche est à gauche de son menu et montrée avec lui ; les touches sont écrites en gras, sans dessin de touche, comme dans la fiche des raccourcis ; « Quitter la visite » a un filet ; à l'étape « Chaînes », les touches sont en lignes.
+- **Vérifié** : suite entière sur copie propre, 84 essais sur 84 ; vraie fenêtre en Bureau et en Canapé sur une copie de la vraie base, et sur une base vide ; bouton des Réglages, cases et « Quitter la visite » à la souris. **NON vérifié** : appli compilée, Mac, Linux, vraie télécommande, lecteur d'écran, bibliothèque qui se remplit vraiment pendant la visite. **Limite** : la visite passe par Films, donc les filtres posés dans ce rayon sont oubliés, comme à chaque changement de rayon.

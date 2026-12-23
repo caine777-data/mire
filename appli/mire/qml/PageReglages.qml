@@ -25,6 +25,7 @@ Item {
     property real marge: 0            // zone sûre à droite (affichage canapé)
     signal demanderDossier(string rayon, string depart)
     signal demanderDepart()           // rejouer la mire de réglage du premier lancement
+    signal demanderVisite()           // et la visite guidée qui la suit
     property var sortiesSon: []       // [{ v, t }] : les sorties audio du poste, relues à l'ouverture de « Image et son »
 
     readonly property var sections: [
@@ -994,7 +995,11 @@ Item {
                     }
                 }
                 Item { width: 1; height: 0.8 * Jetons.u }
-                Bouton { texte: "Refaire les réglages de départ"; onClique: { page.oublierPartage(); page.demanderDepart() } }
+                Row {
+                    spacing: 0.6 * Jetons.u
+                    Bouton { texte: "Refaire les réglages de départ"; onClique: { page.oublierPartage(); page.demanderDepart() } }
+                    Bouton { texte: "Revoir la visite"; onClique: { page.oublierPartage(); page.demanderVisite() } }
+                }
                 Rubrique { text: "En cas de problème" }
                 Note { width: parent.width; topPadding: 0; text: "Mire note ses erreurs dans un journal, sur ce poste. Il n'est jamais envoyé nulle part. Il peut contenir des noms de vos fichiers : relisez-le avant de le transmettre à quelqu'un." }
                 Item { width: 1; height: 0.8 * Jetons.u }

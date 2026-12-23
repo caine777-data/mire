@@ -14,6 +14,7 @@ Rectangle {
     // Le nom de chaque étape, écrit dans sa case en bas de mire : on sait où l'on est et ce qui reste.
     readonly property var nomsEtapes: ["Écran", "Films", "Autres rayons", "Son", "Prêt"]
     signal fermer()
+    signal visiter()          // la dernière étape propose la visite guidée (Visite.qml), qui explique ce que ce tour ne règle pas
 
     readonly property int nombreEtapes: 5
     // Les rayons de l'étape 3, dans l'ordre de la colonne. Films a son étape à lui : c'est le rayon
@@ -183,47 +184,11 @@ Rectangle {
         enTravail: mire.hote.activite !== "" || mire.recherche === "encours"
     }
 
-    // Bas de mire : une case par étape, avec son nom. En cours, le blanc de crête ; faite, le filet blanc.
-    // Pas d'encre ici : les encres nomment les rayons, jamais un état.
-    Row {
+    CasesEtapes {
         id: progression
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: 3 * Jetons.u
-        Repeater {
-            model: mire.nombreEtapes
-            Rectangle {
-                id: caseEtape
-                required property int index
-                readonly property bool enCours: index === mire.etape
-                readonly property bool faite: index < mire.etape
-                width: progression.width / mire.nombreEtapes
-                height: progression.height
-                color: enCours ? Jetons.crete : faite ? Jetons.surface2 : Jetons.surface
-                border.width: 1
-                border.color: enCours ? Jetons.crete : Jetons.fond
-                // Le filet de l'étape faite est posé en retrait : le bord extérieur reste le joint noir entre les cases.
-                Rectangle {
-                    visible: caseEtape.faite
-                    anchors.fill: parent
-                    anchors.margins: 1
-                    color: "transparent"
-                    border.width: 1
-                    border.color: Jetons.crete
-                }
-                Texte {
-                    // L'étape est déjà dite par le nom accessible de la mire.
-                    Accessible.ignored: true
-                    anchors.centerIn: parent
-                    width: parent.width - Jetons.u
-                    horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideRight
-                    text: mire.nomsEtapes[caseEtape.index]
-                    taille: 0.87 * Jetons.u
-                    graisse: caseEtape.enCours ? 700 : 400
-                    color: caseEtape.enCours ? Jetons.fond : Jetons.texte2
-                }
-            }
-        }
+        noms: mire.nomsEtapes
+        etape: mire.etape
     }
 
     Rectangle {
@@ -497,21 +462,7 @@ Rectangle {
                 Note { text: mire.sources.length === 0 ? "Aucun dossier pour l'instant. Vous en ajouterez dans Réglages, « Sources », ou depuis un rayon."
                           : mire.hote.activite !== "" ? "Mire range vos fichiers en ce moment : les titres arrivent dans leurs rayons au fur et à mesure."
                           : "Vos titres sont dans leurs rayons." }
-                Repeater {
-                    model: [["Chaînes", "Vos titres passent aussi à l'antenne, comme à la télévision ; la chaîne 0, le Guide, les montre toutes"],
-                            ["F1", "Tous les raccourcis du clavier et de la télécommande"],
-                            ["Recherche", "Un titre ou un nom de dossier, dans le champ du haut"],
-                            ["Bureau · Canapé", "En haut à droite, pour changer de distance"]]
-                    Row {
-                        id: rappel
-                        required property var modelData
-                        width: parent.width
-                        spacing: Jetons.u
-                        Texte { width: 9 * Jetons.u; graisse: 600; text: rappel.modelData[0] }
-                        Texte { width: parent.width - 10 * Jetons.u; color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: rappel.modelData[1] }
-                    }
-                }
-                Note { text: "Ce tour se rejoue depuis Réglages, « À propos »." }
+                Note { color: Jetons.texte; text: (mire.hote.activite !== "" ? "Le temps qu'ils arrivent, une" : "Une") + " visite d'une minute montre l'essentiel : les rayons, les noms de fichiers, les corrections, la lecture, les chaînes. Vous pouvez la quitter à tout moment." }
             }
 
             Rectangle { width: parent.width; height: 1; color: Jetons.trait }
@@ -523,12 +474,13 @@ Rectangle {
                     // « Plus tard » tant que l'étape n'a rien réglé : on voit qu'on a le droit de passer.
                     // Il n'est alors pas plein : en blanc de crête, il se confondait avec le focus (audit designer 0.61, C7).
                     principal: texte !== "Plus tard"
-                    texte: mire.etape === mire.nombreEtapes - 1 ? "Ouvrir Mire"
+                    texte: mire.etape === mire.nombreEtapes - 1 ? "Visiter Mire"
                          : mire.etape === 1 && mire.sourcesDe("Films").length === 0 ? "Plus tard"
                          : mire.etape === 2 && mire.sources.every(s => s.rayon === "Films") ? "Plus tard"
                          : "Continuer"
-                    onClique: if (mire.etape === mire.nombreEtapes - 1) mire.fermer(); else mire.aller(mire.etape + 1)
+                    onClique: if (mire.etape === mire.nombreEtapes - 1) mire.visiter(); else mire.aller(mire.etape + 1)
                 }
+                Bouton { visible: mire.etape === mire.nombreEtapes - 1; texte: "Ouvrir Mire"; onClique: mire.fermer() }
             }
         }
     }

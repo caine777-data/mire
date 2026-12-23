@@ -44,6 +44,7 @@ VOILES = {
     "raccourcis du clavier": ("accueil", "FicheRaccourcis", "aideOuverte"),
     "qui regarde": ("chaines", "QuiRegarde", "profils"),
     "tour de départ": ("chaines", "MireReglage", "departOuvert"),
+    "visite guidée": ("Films", "Visite", "visiteOuverte"),
     "en écoute": ("accueil", "EnEcoute", "enEcoute"),
     "pas de signal": ("chaines", "MireService", "panneLecture"),
     "fin des programmes": ("chaines", "MireRonde", "finAffichee"),

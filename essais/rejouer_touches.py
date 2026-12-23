@@ -23,7 +23,8 @@ ANIMATION_MS = 100          # la liste glisse encore tant que l'élément n'a pa
 LECTURES_MAX = 20           # au-delà, on écrit ce qu'on voit : quelque chose bouge sans fin
 ANCETRES_MONTRES = 7
 ETATS = ("vue", "enEcoute", "videoOuverte", "ficheOuverte", "serieOuverte", "sagaOuverte", "albumOuvert", "finAffichee", "panneLecture",
-         "episodePropose", "suiteSurPage", "cartonEnMain", "telecommandeSurBarre", "titresAvantFin", "guideOuvert")
+         "episodePropose", "suiteSurPage", "cartonEnMain", "telecommandeSurBarre", "titresAvantFin", "guideOuvert",
+         "visiteOuverte", "menuDeVisite")
 
 sys.path.insert(0, str(APPLI))
 if not os.environ.get("MIRE_DONNEES"):
