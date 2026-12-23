@@ -2691,3 +2691,4 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Essais** : `test_page_telephone.py` (vrai navigateur, `essayer_les_familles`) et `test_titres_telephone.py`. Piège : `page.attendre("document.querySelector(…)")` ne se conclut jamais, l'élément revient vide côté Python ; écrire `!!document.querySelector(…)`.
 - **Vérifié** : ces essais, la suite entière sur copie propre (88 sur 88 ; une retouche du filtre de la page est venue après, essais du téléphone rejoués), les captures du téléphone debout et couché, le panneau filmé dans l'appli. **NON vérifié** : un vrai téléphone, l'appli compilée, Mac, Linux.
 - L'étude 0.86.0 est épuisée : lots 1 à 6 faits.
+- **CI** : première publication arrêtée par l'essai du partage sous Linux (un chemin « Z: » n'y est pas un chemin). Corrigé dans l'essai seul. Tout essai qui fabrique des chemins Windows doit prévoir le cas Linux.

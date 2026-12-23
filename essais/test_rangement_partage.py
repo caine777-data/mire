@@ -206,7 +206,10 @@ def essayer(a: Poste, b: Poste, racine: Path, appli: QCoreApplication) -> None:
 def main() -> int:
     appli = QCoreApplication(sys.argv)
     racine = Path(tempfile.mkdtemp(prefix="mire_partage_"))
-    a, b = Poste(racine, "salon", "/nas/Films", "/nas/Séries"), Poste(racine, "bureau", r"Z:\Mes films", r"Z:\Mes séries")
+    # Le second poste est sous Windows quand l'essai l'est aussi. Ailleurs, « Z:\\… » n'est pas un chemin : une appli Linux
+    # n'en a jamais dans sa base, et relire le nom d'un épisode y donnerait le chemin entier pour nom de série.
+    du_bureau = (r"Z:\Mes films", r"Z:\Mes séries") if sys.platform == "win32" else ("/media/bureau/Mes films", "/media/bureau/Mes séries")
+    a, b = Poste(racine, "salon", "/nas/Films", "/nas/Séries"), Poste(racine, "bureau", *du_bureau)
     try:
         essayer(a, b, racine, appli)
     finally:
