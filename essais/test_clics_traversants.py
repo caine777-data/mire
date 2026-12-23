@@ -50,6 +50,7 @@ VOILES = {
     "fin des programmes": ("chaines", "MireRonde", "finAffichee"),
     "cartouche d'un titre": ("Films", "Cartouche", "cartouche"),
     "panneau Corriger": ("Films", "Corriger", "corriger"),
+    "dossier déposé": ("Films", "Depot", "depot"),
     "page d'un titre": ("Films", "FicheTitre", "fiche"),
     "titres sans fiche": ("Films", "PageSansFiche", "sansFicheOuverte"),
     # Une page, pas un voile : elle est là pour le défilement, qui doit partir d'un bouton comme d'ailleurs.
@@ -160,6 +161,8 @@ def ouvrir(fenetre, sonde: Sonde, comment: str) -> None:
         QMetaObject.invokeMethod(next(e for e in sonde.elements() if e.metaObject().className().startswith("Carte_QML")), "menu")
     elif comment == "corriger":
         QMetaObject.invokeMethod(fenetre, "corrigerTitre", Q_ARG("QVariant", bibliotheque.cheminsRayon()[0]))
+    elif comment == "depot":
+        QMetaObject.invokeMethod(sonde.du_type("Depot"), "demander", Q_ARG("QVariant", [{"nom": "Concerts", "adresse": ""}]))
     elif comment == "fiche":
         fenetre.setProperty("ficheOuverte", bibliotheque.cheminsRayon()[0])
     elif comment == "profils":

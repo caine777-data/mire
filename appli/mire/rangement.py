@@ -112,18 +112,42 @@ def _dossier_d_ensemble(biblio: "Bibliotheque", chemins: list[str]) -> str:
     return commun
 
 
+def _regles(biblio: "Bibliotheque") -> dict[str, sqlite3.Row]:
+    """Les règles par dossier, sans tenir compte des barres ni de la casse."""
+    return {_normal(r["dossier"]): r for r in biblio._base.execute("SELECT * FROM regles_dossiers")}
+
+
 def _regle_de(biblio: "Bibliotheque", chemin: str) -> sqlite3.Row | None:
     """La règle de famille qui vaut pour ce fichier : celle du dossier le plus proche."""
-    dossier = _dossier_de(chemin)
+    regles, dossier = _regles(biblio), _dossier_de(chemin)
     while dossier:
-        if regle := biblio._base.execute("SELECT * FROM regles_dossiers WHERE dossier = ? AND famille != ''", (dossier,)).fetchone():
+        if (regle := regles.get(_normal(dossier))) and regle["famille"]:
             return regle
         dossier = _au_dessus(dossier)
     return None
 
 
+def _recaler_regles(biblio: "Bibliotheque") -> None:
+    """Réécrit le dossier d'une règle comme la base écrit aujourd'hui les chemins qu'il contient.
+
+    Remplacer un dossier donné par celui qui le contient change les barres de ses chemins (« nas/Films » devient
+    « nas\\Films ») : la règle ne trouvait plus aucun de ses titres. On ne cherche que pour celles-là, la recherche
+    lit toute la base.
+    """
+    for dossier in [r["dossier"] for r in biblio._base.execute("SELECT dossier FROM regles_dossiers")]:
+        if biblio._base.execute(f"SELECT 1 FROM presents WHERE {SOUS_DOSSIER} LIMIT 1", _bornes(dossier)).fetchone():
+            continue
+        # « _ » vaut n'importe quel caractère : barres, accents (LIKE ignore la casse des seules lettres sans accent) et jokers.
+        motif = re.sub(r"[^A-Za-z0-9 .:()-]", "_", dossier) + "%"
+        for (chemin,) in biblio._base.execute("SELECT chemin FROM presents WHERE chemin LIKE ?", (motif,)):
+            if _normal(chemin[:len(dossier)]) == _normal(dossier):
+                biblio._base.execute("UPDATE OR REPLACE regles_dossiers SET dossier = ? WHERE dossier = ?", (chemin[:len(dossier)], dossier))
+                break
+
+
 def appliquer_regles(biblio: "Bibliotheque") -> None:
     """Donne aux titres arrivés depuis ce que l'utilisateur a dit de leur dossier. Ne valide pas la base."""
+    _recaler_regles(biblio)
     regles = biblio._base.execute("SELECT * FROM regles_dossiers ORDER BY length(dossier)").fetchall()
     # Du plus large au plus précis : la règle d'un sous-dossier l'emporte sur celle du dossier qui le contient.
     for r in regles:
@@ -139,6 +163,8 @@ def appliquer_regles(biblio: "Bibliotheque") -> None:
 
 
 def _noter_regle(biblio: "Bibliotheque", dossier: str, **champs: str) -> None:
+    if connue := _regles(biblio).get(_normal(dossier)):
+        biblio._base.execute("UPDATE regles_dossiers SET dossier = ? WHERE dossier = ?", (dossier, connue["dossier"]))
     biblio._base.execute("INSERT OR IGNORE INTO regles_dossiers (dossier) VALUES (?)", (dossier,))
     for champ, valeur in champs.items():
         biblio._base.execute(f"UPDATE regles_dossiers SET {champ} = ? WHERE dossier = ?", (valeur, dossier))
@@ -427,8 +453,8 @@ def _noter_regles_de_forme(biblio: "Bibliotheque", chemins: list[str], forme: st
     for dossier in {_dossier_de(c) for c in chemins}:
         if not groupe:
             # Ce fichier contredit peut-être la règle de son dossier : on ne l'applique plus aux suivants.
-            contraire = biblio._base.execute("SELECT 1 FROM regles_dossiers WHERE dossier = ? AND forme NOT IN ('', ?)", (dossier, forme)).fetchone()
-            if contraire:
+            regle = _regles(biblio).get(_normal(dossier))
+            if regle and regle["forme"] not in ("", forme):
                 _noter_regle(biblio, dossier, forme="", cible="")
             continue
         restent = biblio._base.execute(f"SELECT chemin FROM medias WHERE {SOUS_DOSSIER} AND {SANS_PLACE} AND bonus_de = ''", _bornes(dossier)).fetchall()
@@ -476,7 +502,9 @@ def _phrase(biblio: "Bibliotheque", chemins: list[str], actuel: dict, forme: str
 
 def _photographier(biblio: "Bibliotheque", chemins: list[str]) -> dict:
     lire = f"SELECT chemin, {', '.join(COLONNES_RENDUES)} FROM medias WHERE chemin = ?"
-    return {"lignes": [tuple(biblio._base.execute(lire, (c,)).fetchone()) for c in dict.fromkeys(chemins)],
+    lignes = [biblio._base.execute(lire, (c,)).fetchone() for c in dict.fromkeys(chemins)]
+    # Un fichier retiré entre l'ouverture du panneau et « Valider » n'a plus rien à rendre.
+    return {"lignes": [tuple(ligne) for ligne in lignes if ligne is not None],
             "regles": [tuple(r) for r in biblio._base.execute("SELECT dossier, famille, forme, cible FROM regles_dossiers")]}
 
 

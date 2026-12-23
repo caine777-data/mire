@@ -29,7 +29,13 @@ FocusScope {
         : nombre > 1 ? [{ v: "episode", t: "Des épisodes" }, { v: "film", t: "Des films" }, { v: "bonus", t: "Des bonus" }]
         : [{ v: "film", t: "Un film" }, { v: "episode", t: "Un épisode de série" }, { v: "bonus", t: "Un bonus" }]
     // Un épisode peut fonder une série que Mire ne connaît pas encore ; un bonus accompagne forcément quelque chose qu'elle a.
-    readonly property bool valable: forme !== "" && (!rattachable || rattache !== "" || (forme === "episode" && champSerie.text.trim() !== ""))
+    readonly property bool numeroManque: champSaison.visible && (champSaison.text === "" || champEpisode.text === "")
+    readonly property bool valable: forme !== "" && !numeroManque && (!rattachable || rattache !== "" || (forme === "episode" && champSerie.text.trim() !== ""))
+    // Une réponse donnée, même en partie : un clic à côté du panneau ne doit plus la jeter.
+    readonly property bool entamee: ouverte && (forme !== titre.forme || fiche !== null || champSerie.text !== titre.rattache || rattache !== rattacheDepart
+        || champSaison.text !== String(titre.saison) || champEpisode.text !== String(titre.episode)
+        || (inchangee && enRecherche && recherche.entamee) || familleAuto !== titre.familleAuto || famille !== titre.famille || toutLeDossier !== titre.dossierChoisi)
+    property string rattacheDepart: ""
     readonly property var encres: Jetons.rayon(titre.rayon || "Films")
     readonly property real largeurLibelle: 9 * Jetons.u
     readonly property bool etroit: contenu.width < 36 * Jetons.u      // le libellé passe alors au-dessus de la réponse
@@ -49,6 +55,7 @@ FocusScope {
         champSaison.text = decrit.saison
         champEpisode.text = decrit.episode
         chercherCibles()
+        rattacheDepart = rattache
         ouverte = true
         zone.contentY = 0
         // Au Bureau, le blanc du focus sur la première réponse la ferait croire choisie : Tab y mène, rien n'y est posé.
@@ -92,7 +99,7 @@ FocusScope {
     Accessible.role: Accessible.Dialog
     Accessible.name: "Corriger " + (titre.titre || "")
     Rectangle { anchors.fill: parent; color: "#b80c0c0c" }
-    MouseArea { anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.AllButtons; onClicked: panneau.fermer(); onWheel: molette => molette.accepted = true }
+    MouseArea { anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.AllButtons; onClicked: if (!panneau.entamee) panneau.fermer(); onWheel: molette => molette.accepted = true }
     Keys.onPressed: event => {
         const champ = hote.activeFocusItem
         const saisie = champ && champ.cursorPosition !== undefined && champ.text !== ""      // là, Retour arrière efface
@@ -227,6 +234,9 @@ FocusScope {
                         Champ {
                             id: champSerie
                             width: Math.min(17.5 * Jetons.u, parent.width)
+                            rightPadding: croixSerie.visible ? croixSerie.width : leftPadding
+                            Accessible.name: "Rattaché à"
+                            CroixEffacer { id: croixSerie; champ: champSerie; nomAccessible: "Effacer le nom"; onEfface: panneau.chercherCibles() }
                             placeholderText: panneau.forme === "bonus" ? "Un film ou une série" : "Le titre de la série"
                             onTextEdited: panneau.chercherCibles()
                             onAccepted: panneau.valider()
@@ -249,7 +259,8 @@ FocusScope {
                                 largeurMax: contenu.width - panneau.largeurLibelle
                                 texte: modelData.titre + (modelData.detail === "Série" ? "" : " (" + modelData.detail.toLowerCase() + ")")
                                 retenu: panneau.rattache === modelData.cible
-                                onClique: panneau.rattache = modelData.cible
+                                // Le champ dit ce qui est retenu ; la liste reste, pour pouvoir en prendre une autre.
+                                onClique: { panneau.rattache = modelData.cible; champSerie.text = modelData.titre }
                             }
                         }
                     }
@@ -257,6 +268,7 @@ FocusScope {
                         visible: text !== ""
                         readonly property string saisi: champSerie.text.trim()
                         text: panneau.forme === "bonus" ? (saisi !== "" && panneau.cibles.length === 0 ? "Aucun film ni aucune série de votre bibliothèque ne porte ce nom." : "")
+                            : panneau.numeroManque ? "Donnez la saison et l'épisode. Saison 0 : un épisode spécial."
                             : saisi !== "" && panneau.rattache === "" ? "« " + saisi + " » sera une nouvelle série."
                             : panneau.groupe ? "Mire prend les numéros dans les noms de fichiers. S'il en manque, elle suit l'ordre du dossier." : ""
                     }

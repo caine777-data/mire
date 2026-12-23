@@ -16,6 +16,7 @@ Format : « délai_ms:geste:x,y » séparés par des points-virgules, gestes
 que lui donne Qt (Up, Down, Space, Return, Ctrl+Up...). La molette s'écrit « délai_ms:molette:x,y,crans »
 (crans négatifs pour descendre). Une action de la télécommande sur téléphone s'écrit « délai_ms:telecommande:action » (ou « action=valeur »), un clic droit « délai_ms:clicdroit:x,y », un texte tapé « délai_ms:texte:mot »,
 un glisser « délai_ms:glisse:x1,y1,x2,y2 » (appui, déplacement par petits pas, relâchement), un survol « délai_ms:survol:x,y »,
+un fichier de l'Explorateur tenu au-dessus de la fenêtre « délai_ms:survole:chemin », ou lâché dedans « délai_ms:depose:chemin »,
 une photo de toute la fenêtre « délai_ms:photo:nom » (rangée à côté de MIRE_CAPTURE) :
 elle entre là où le serveur la remet à l'interface, sans passer par le réseau. Exemple :
     MIRE_GESTES=6000:clic:1148,144;7000:appui:1200,60;9000:relache:1200,60;9500:touche:Up
@@ -25,8 +26,8 @@ import importlib
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, Qt, QTimer
-from PySide6.QtGui import QKeyEvent, QMouseEvent, QWheelEvent
+from PySide6.QtCore import QCoreApplication, QEvent, QMimeData, QPoint, QPointF, Qt, QTimer, QUrl
+from PySide6.QtGui import QDragEnterEvent, QDropEvent, QKeyEvent, QMouseEvent, QWheelEvent
 
 DELAI_ACTIVATION_MS = 300
 PAS_DE_GLISSE = 12        # déplacements entre l'appui et le relâchement d'un glisser
@@ -89,6 +90,16 @@ def _tourner_molette(fenetre, position: QPoint, crans: int) -> None:
     QCoreApplication.postEvent(fenetre, evenement)
 
 
+def _deposer(fenetre, chemin: str, lacher: bool) -> None:
+    """Un fichier ou un dossier venu de l'Explorateur : au-dessus de la fenêtre, puis lâché si on le demande."""
+    contenu = QMimeData()
+    contenu.setUrls([QUrl.fromLocalFile(chemin)])
+    ou, avec = QPoint(fenetre.width() // 2, fenetre.height() // 2), Qt.KeyboardModifier.NoModifier
+    QCoreApplication.sendEvent(fenetre, QDragEnterEvent(ou, Qt.DropAction.CopyAction, contenu, Qt.MouseButton.LeftButton, avec))
+    if lacher:
+        QCoreApplication.sendEvent(fenetre, QDropEvent(QPointF(ou), Qt.DropAction.CopyAction, contenu, Qt.MouseButton.LeftButton, avec))
+
+
 def programmer_gestes(fenetre, description: str, telecommande=None) -> None:
     for morceau in filter(None, (m.strip() for m in description.split(";"))):
         delai, geste, position = morceau.split(":", 2)     # la valeur peut contenir des deux-points (un chemin Windows)
@@ -110,6 +121,9 @@ def programmer_gestes(fenetre, description: str, telecommande=None) -> None:
             continue
         if geste == "texte":
             QTimer.singleShot(int(delai), lambda t=position: _ecrire(fenetre, t))
+            continue
+        if geste in ("survole", "depose"):
+            QTimer.singleShot(int(delai), lambda c=position, g=geste: _deposer(fenetre, c, g == "depose"))
             continue
         if geste == "clicdroit":
             x, y = (int(v) for v in position.split(","))

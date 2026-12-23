@@ -95,7 +95,7 @@ Item {
                 }
                 // Sur deux lignes, la suite de l'onglet du bout est au début de la suivante : une recherche par position ne l'y trouve pas.
                 function voisin(event, rang) {
-                    const cible = Jetons.canape ? onglets.itemAt(rang) : null
+                    const cible = onglets.itemAt(rang)
                     if (cible) cible.forceActiveFocus(); else event.accepted = false
                 }
                 Keys.onLeftPressed: event => voisin(event, index - 1)

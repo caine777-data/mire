@@ -51,12 +51,17 @@ Column {
                         Titre { width: parent.width; text: groupe.modelData.nom }
                         Texte { width: parent.width; color: Jetons.texte2; taille: 0.93 * Jetons.u; text: groupe.modelData.detail }
                     }
-                    Row {
+                    // D'un seul tenant tant qu'elle tient ; plus large que la page (Canapé, longue raison), elle passe à la ligne.
+                    Flow {
                         id: reponse
                         spacing: 0.6 * Jetons.u
+                        readonly property real naturelle: { let somme = -spacing; for (const e of children) if (e.visible) somme += e.width + spacing; return somme }
+                        width: Math.min(naturelle, tete.width)
                         Texte {
                             visible: text !== ""
-                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(implicitWidth, tete.width)
+                            height: autre.height
+                            verticalAlignment: Text.AlignVCenter
                             rightPadding: 0.5 * Jetons.u
                             color: Jetons.texte2; taille: 0.93 * Jetons.u
                             text: groupe.modelData.raison
@@ -68,6 +73,7 @@ Column {
                             onClique: page.accepter(groupe.modelData)
                         }
                         Bouton {
+                            id: autre
                             texte: groupe.modelData.proposition !== "" ? "Autre chose" : "Dire ce que c'est"
                             onClique: page.corriger(groupe.modelData)
                         }

@@ -194,7 +194,8 @@ class Allumage:
         self._lancee_a = time.monotonic()
         # À l'horloge, et non par une attente dans l'animation : la première image de l'interface arrête un instant le
         # fil de rendu, et le fondu en serait retardé d'autant.
-        QTimer.singleShot(self.ouverture.property("debutFondu"), lambda: self.ouverture.setProperty("dessinFini", True))
+        # Rattaché à elle : fermer Mire avant la fin emporte la minuterie, qui viserait sinon un objet détruit.
+        QTimer.singleShot(self.ouverture.property("debutFondu"), self.ouverture, lambda: self.ouverture.setProperty("dessinFini", True))
 
     def _attendre_images(self, fenetre: QQuickWindow, nombre: int) -> QThread | None:
         """Laisse passer ce nombre d'images à l'écran. Rend le fil qui les dessine, ou None si le délai est dépassé."""

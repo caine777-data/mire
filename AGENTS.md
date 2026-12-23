@@ -2646,3 +2646,17 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Bénins** : deux messages collés dans `Ouvreur._lire` (Mire n'en envoie qu'un par liaison) ; minuteur d'`allumage.py` (mesuré : une ligne d'erreur au journal, pas de plantage).
 - **Non repris** : G1, champ de recherche retiré en Canapé, c'est M6, écarté par Cédric ; conflit entre deux règles de dossier d'une même série (`MAX`), trop rare ; CSP du téléphone, où seul le style est permis en ligne, jamais le script.
 - **Lots proposés** : 1. correctifs sans choix (S1, S2, S3, M2, U1, U2, U3, G2) ; 2. glisser-déposer un fichier dans la fenêtre ; 3. synchronisation des corrections entre postes ; 4. onglets sur le téléphone (maquette) ; 5. filet de « Corriger » et glissement du panneau de la visite (aperçu) ; 6. sortir la visite et la barre d'outils de `Principal.qml`, `qmllint` dans la CI.
+
+## 0.87.0 (2026-12-23) : lots 1 et 2 de l'étude 0.86.0, demandés par Cédric
+
+- **Glisser-déposer** (`Depot.qml`, `ouvrir_fichier.trier_le_depot`) : un fichier lâché dans la fenêtre se lit comme s'il avait été double-cliqué, et remplace ce qui joue. Un dossier demande son rayon. Mélange des deux : les fichiers sont lus, et Mire dit de déposer le dossier seul. Pas de dossier pendant une lecture ni en profil enfant ; rien ne se dépose tant que « Qui regarde ? » attend. Le disque est consulté dans un fil à part : un NAS endormi figerait la fenêtre.
+- **Règle de dossier** : retrouvée quelles que soient les barres et la casse. Quand elle ne trouve plus aucun titre, `_recaler_regles` la réécrit comme la base écrit les chemins aujourd'hui (cas mesuré : un dossier donné remplacé par son parent).
+- **« Corriger »** : un clic à côté ne referme plus une réponse commencée (`entamee`) ; Échap et « Annuler » referment toujours. Une série proposée remplit le champ. Saison et épisode vides retiennent « Valider », et le panneau dit pourquoi. Croix d'effacement et noms accessibles.
+- **Clavier et lecteurs d'écran** : flèches sur les onglets en Bureau ; cases de la visite annoncées.
+- **Visite, « Chaînes »** : le cadre s'arrête sous une ligne entière ; en Canapé, le panneau est à gauche et laisse voir les radios.
+- **Code** : deux messages collés sur le canal sont lus tous les deux ; minuterie d'ouverture rattachée à son objet ; `_photographier` supporte un fichier disparu ; réponse de « À ranger » qui passe à la ligne.
+- **Essais** : `test_depot.py` et `test_corriger.py` sont nouveaux. Gestes `survole:chemin` et `depose:chemin` dans `MIRE_GESTES`. Trois bancs écrivaient `"fiches_en_ligne": "non"`, lu comme vrai : ils interrogeaient TMDB. C'est `False`.
+- **Vérifié** : suite entière sur copie propre identique au code commité, 86 essais sur 86 ; captures Bureau et Canapé sur une copie de la base (visite, dépôt, « Corriger », « À ranger »).
+- **NON vérifié** : un vrai glisser depuis l'Explorateur ou le Finder (l'essai envoie à Qt les mêmes événements) ; appli compilée, Mac, Linux ; lecteur d'écran réel.
+- **Limite** : une Mire lancée en administrateur ne reçoit rien de l'Explorateur, c'est Windows qui l'interdit.
+- **Restent de l'étude** : lots 3 (synchronisation des corrections), 4 (onglets sur le téléphone, maquette), 5 (filet de « Corriger », glissement du panneau de la visite, aperçu), 6 (alléger `Principal.qml`, `qmllint` dans la CI).

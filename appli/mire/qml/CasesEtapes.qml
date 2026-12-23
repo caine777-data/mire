@@ -24,6 +24,11 @@ Row {
             color: enCours ? Jetons.crete : faite || survol.hovered ? Jetons.surface2 : Jetons.surface
             border.width: 1
             border.color: enCours ? Jetons.crete : Jetons.fond
+            // Un lecteur d'écran n'a que faire d'une case qu'on ne peut pas choisir : le tour dit déjà où l'on en est.
+            Accessible.ignored: !cases.cliquable
+            Accessible.role: Accessible.Button
+            Accessible.name: "Étape " + (index + 1) + " : " + modelData + (enCours ? ", en cours" : "")
+            Accessible.onPressAction: cases.choisie(index)
             // Le filet de l'étape faite est posé en retrait : le bord extérieur reste le joint noir entre les cases.
             Rectangle {
                 visible: caseEtape.faite
@@ -34,7 +39,7 @@ Row {
                 border.color: Jetons.crete
             }
             Texte {
-                // L'étape est déjà dite par le nom accessible du tour.
+                // Déjà dit par la case, ou par le nom accessible du tour.
                 Accessible.ignored: true
                 anchors.centerIn: parent
                 width: parent.width - Jetons.u

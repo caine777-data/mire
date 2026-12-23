@@ -36,7 +36,7 @@ def preparer(video: Path, dossier: Path) -> None:
     il_y_a_une_heure = time.time() - 3600
     os.utime(dossier / "films" / video.name, (il_y_a_une_heure, il_y_a_une_heure))
     (dossier / "donnees").mkdir()
-    reglages = {"general": {"telecommande": "oui", "fiches_en_ligne": "non", "generiques_auto": "non", "depart": "fait", "canape": "non"}}
+    reglages = {"general": {"telecommande": "oui", "fiches_en_ligne": False, "generiques_auto": "non", "depart": "fait", "canape": "non"}}
     (dossier / "donnees" / "reglages.json").write_text(json.dumps(reglages), encoding="utf-8")
 
 

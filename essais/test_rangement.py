@@ -196,6 +196,20 @@ def essai_corriger(biblio: Bibliotheque) -> None:
         controler("famille choisie", (biblio.rangementDe(ALIEN)["famille"], biblio.rangementDe(ALIEN)["familleAuto"]), ("documentaire", False))
         controler("ce qu'on dit d'elle", biblio.marquageDit(), "« Alien » est rangé dans Films, Documentaires")
 
+    def regle_reecrite() -> None:
+        """Le dossier donné est remplacé par celui qui le contient : les mêmes fichiers, d'autres barres."""
+        dessins, reecrits = (TOTORO, NEMO), [c.replace("/", "\\") for c in (TOTORO, NEMO)]
+        for ancien, nouveau in zip(dessins, reecrits):
+            biblio.base.execute("UPDATE medias SET chemin = ?, famille_dossier = '' WHERE chemin = ?", (nouveau, ancien))
+        controler("la règle se retrouve sous une autre écriture du chemin", rangement._regle_de(biblio, reecrits[0].upper()) is not None)
+        rangement.appliquer_regles(biblio)
+        controler("... et s'applique encore", [ligne(biblio, c, "famille_dossier") for c in reecrits], [("documentaire",)] * 2)
+        rangement._noter_regle(biblio, f"{FILMS}/Dessins/", famille="documentaire")
+        controler("... sans jamais faire deux règles d'un dossier", biblio.base.execute("SELECT COUNT(*) FROM regles_dossiers").fetchone()[0], 1)
+        for ancien, nouveau in zip(dessins, reecrits):
+            biblio.base.execute("UPDATE medias SET chemin = ? WHERE chemin = ?", (ancien, nouveau))
+        controler("un dossier voisin au nom proche n'y passe pas", rangement._regle_de(biblio, f"{FILMS}/Dessins 2/x.mkv"), None)
+
     def famille_du_dossier() -> None:
         biblio.corriger(TOTORO, {"forme": "film", "famille": "documentaire", "toutLeDossier": True})
         controler("tout le dossier suit", grille(biblio, "Films", "documentaire"), ["Nemo", "Oceans", "Totoro"])
@@ -205,6 +219,7 @@ def essai_corriger(biblio: Bibliotheque) -> None:
         rangement.appliquer_regles(biblio)
         controler("un film arrivé ensuite aussi", ligne(biblio, neuf, "famille_dossier"), ("documentaire",))
         biblio.base.execute("DELETE FROM medias WHERE chemin = ?", (neuf,))
+        regle_reecrite()
         retour = biblio._avant_rangement
         biblio.corriger(NEMO, {"forme": "film", "famille": ""})
         controler("revenir au choix de Mire retire la règle", (biblio.rangementDe(TOTORO)["famille"], ligne(biblio, TOTORO, "famille_dossier")), ("animation", ("",)))

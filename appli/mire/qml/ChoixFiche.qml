@@ -10,19 +10,22 @@ Column {
     property bool attente: false
     property var propositions: []
     property string message: ""
+    property string titreDepart: ""
+    readonly property bool entamee: saisie.text !== titreDepart
     signal retenue(var proposition)      // { identifiant, titre, annee, resume }
     signal aucune()
 
     function ouvrir(titre) {
-        champ.text = titre
+        titreDepart = titre
+        saisie.text = titre
         demander()
-        champ.forceActiveFocus()
+        saisie.forceActiveFocus()
     }
     function demander() {
         attente = true
         propositions = []
         message = ""
-        fiches.proposer(cible, champ.text)
+        fiches.proposer(cible, saisie.text)
     }
 
     spacing: 0.6 * Jetons.u
@@ -42,7 +45,7 @@ Column {
         width: parent.width
         spacing: 0.6 * Jetons.u
         TextField {
-            id: champ
+            id: saisie
             width: Math.min(20 * Jetons.u, panneau.width)
             height: 2.9 * Jetons.u
             placeholderText: panneau.estSerie ? "Le titre de la série" : "Le titre du film"
@@ -50,7 +53,10 @@ Column {
             font.pixelSize: Jetons.u
             color: Jetons.texte
             leftPadding: 0.9 * Jetons.u
-            background: Rectangle { color: Jetons.fond; border.width: champ.activeFocus ? 0.2 * Jetons.u : 1; border.color: champ.activeFocus ? Jetons.crete : Jetons.traitChamp }
+            rightPadding: croix.visible ? croix.width : leftPadding
+            Accessible.name: placeholderText
+            CroixEffacer { id: croix; champ: saisie; nomAccessible: "Effacer le titre" }
+            background: Rectangle { color: Jetons.fond; border.width: saisie.activeFocus ? 0.2 * Jetons.u : 1; border.color: saisie.activeFocus ? Jetons.crete : Jetons.traitChamp }
             onAccepted: panneau.demander()
         }
         Bouton { texte: "Chercher"; onClique: panneau.demander() }

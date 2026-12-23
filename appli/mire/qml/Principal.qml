@@ -783,7 +783,7 @@ ApplicationWindow {
     // Un écran plein cadre est ouvert (tour de départ, choix du profil) : l'interface dessous ne prend ni focus ni Retour.
     readonly property bool voileOuvert: voileSurTout || enEcoute || panneauRadio.enMain
     // Les mêmes sans « En écoute » ni « Ajouter une radio », qui peuvent rester ouverts sous l'un d'eux.
-    readonly property bool voileSurTout: nomPlaylist.ouverte || cartouche.ouverte || panneauCorriger.ouverte || departOuvert || visiteOuverte || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint
+    readonly property bool voileSurTout: nomPlaylist.ouverte || cartouche.ouverte || panneauCorriger.ouverte || depot.ouverte || departOuvert || visiteOuverte || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint
     // --- Cartouche d'un titre (voir Cartouche.qml) ---
     function ouvrirCartouche(chemin, element, volet, ajouts) { cartouche.ouvrir(chemin, element, volet, ajouts) }
     function ouvrirCartoucheActions(decrit, element, rendreFocus) { cartouche.ouvrirActions(decrit, element, rendreFocus) }
@@ -926,7 +926,7 @@ ApplicationWindow {
         }
         if (lieu === "dossier") return place(pageRayon.boutonDossier)
         if (lieu === "onglets") return place(pageRayon.onglets)
-        if (lieu === "chaines") return place(pageChaines.antenne, 15 * Jetons.u)      // les heures, le Guide et deux chaînes : le reste se ressemble
+        if (lieu === "chaines") return place(pageChaines.antenne, pageChaines.hauteurJusqua(Jetons.canape ? 0 : 1))      // les heures, le Guide, une ou deux chaînes : le reste se ressemble
         if (lieu === "distance") return place(modeCanape)
         if (lieu === "carte") {
             // Des titres arrivent, la grille se décale ou se refait : le menu suit sa carte.
@@ -1250,13 +1250,15 @@ ApplicationWindow {
     }
 
     // Sous l'animation d'ouverture (z 20) : au premier lancement, la mire se découvre quand elle finit.
-    MireReglage { id: mireReglage; parent: scene; z: 15; anchors.fill: parent; hote: fenetre; ouverte: fenetre.departOuvert; onFermer: fenetre.fermerDepart()
+    MireReglage { id: mireReglage; enabled: !depot.ouverte; parent: scene; z: 15; anchors.fill: parent; hote: fenetre; ouverte: fenetre.departOuvert; onFermer: fenetre.fermerDepart()
         onVisiter: { fenetre.fermerDepart(); fenetre.visiter("accueil") } }
     Visite { id: visite; parent: scene; z: 15; anchors.fill: parent; hote: fenetre; ouverte: fenetre.visiteOuverte; onFermer: fenetre.quitterVisite() }
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.visiteOuverte && !fenetre.aideOuverte; onActivated: fenetre.quitterVisite() }
-    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.departOuvert && !mireReglage.listeOuverte && !fenetre.aideOuverte; onActivated: fenetre.fermerDepart() }
+    Shortcut { sequences: ["Escape", "Backspace"]; enabled: fenetre.departOuvert && !mireReglage.listeOuverte && !depot.ouverte && !fenetre.aideOuverte; onActivated: fenetre.fermerDepart() }
     QuiRegarde { id: quiRegarde; parent: scene; z: 16; anchors.fill: parent; hote: fenetre; ouvert: fenetre.quiRegardeOuvert
         onChoisi: identifiant => fenetre.changerProfil(identifiant); onFermer: fenetre.quiRegardeOuvert = false }
+    // Au-dessus du tour de départ : y déposer un dossier est une façon de répondre à sa question.
+    Depot { id: depot; parent: scene; z: 16; anchors.fill: parent; hote: fenetre }
     // Retour arrière sert aussi à corriger le code : il ne ferme que tant qu'on choisit encore.
     Shortcut { sequence: "Escape"; enabled: fenetre.quiRegardeOuvert && !fenetre.departOuvert && !fenetre.aideOuverte; onActivated: fenetre.changerProfil(fenetre.profil.id) }
     Shortcut { sequence: "Backspace"; enabled: fenetre.quiRegardeOuvert && quiRegarde.enAttente === null && !fenetre.departOuvert && !fenetre.aideOuverte; onActivated: fenetre.changerProfil(fenetre.profil.id) }
@@ -1360,7 +1362,7 @@ ApplicationWindow {
         parent: scene
         z: 1
         // Sous un voile, rien ne doit rester atteignable au clavier : Tab sortirait du panneau « Corriger » vers la page cachée.
-        enabled: !fenetre.suspendue && !panneauCorriger.ouverte && !fenetre.visiteOuverte
+        enabled: !fenetre.suspendue && !panneauCorriger.ouverte && !depot.ouverte && !fenetre.visiteOuverte
         anchors.fill: parent
         color: Jetons.fond
         visible: !fenetre.videoOuverte

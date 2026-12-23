@@ -211,7 +211,7 @@ def fabriquer(dossier: Path, profils: tuple = (), depart: str = "fait") -> tuple
         assert biblio.creerProfil(nom) == "" and biblio.reglerProfil(rang, nom, enfant, rayons) == ""
     biblio.fermer()
     (donnees / "reglages.json").write_text(json.dumps({"general": {
-        "fiches_en_ligne": "non", "generiques_auto": "non", "depart": depart, "canape": "non", "telecommande": "non", "partage": "non"}}), encoding="utf-8")
+        "fiches_en_ligne": False, "generiques_auto": "non", "depart": depart, "canape": "non", "telecommande": "non", "partage": "non"}}), encoding="utf-8")
     return donnees, fichiers
 
 
@@ -439,6 +439,15 @@ def essai_messages_directs(donnees: Path, mire: Mire, f: dict[str, Path]) -> Non
         reponses.append(liaison.readAll().data())
         liaison.abort()
     controler("canal : ni accusé ni effet pour un message mal formé, trop long ou inachevé", (reponses, mire.etat()), ([b""] * 4, avant))
+    double = QLocalSocket()
+    double.connectToServer(canal)
+    double.waitForConnected(5000)
+    double.write(o.ecrire_message([str(f["brazil"])]) + o.ecrire_message([str(f["chanson"])]))
+    double.waitForReadyRead(10_000)
+    controler("canal : deux messages arrivés d'un coup ne se perdent pas", double.readAll().data(), o.ACCUSE)
+    double.abort()
+    etat = mire.jusqu_a(lambda e: len(e["file"]) == 2)
+    controler("... leurs fichiers se suivent", [Path(c).name for c in etat["file"]], ["brazil.avi", "chanson.mp3"])
 
 
 def essai_plusieurs_au_lancement(dossier: Path) -> None:

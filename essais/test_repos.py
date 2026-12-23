@@ -23,7 +23,7 @@ REACTION_MS = 1500
 RELECTURES_MAX = 2          # la première, et une éventuelle annonce « les chaînes ont changé »
 
 donnees = Path(tempfile.mkdtemp(prefix="mire_repos_"))
-(donnees / "reglages.json").write_text(json.dumps({"general": {"depart": "fait", "fiches_en_ligne": "non"}}), encoding="utf-8")
+(donnees / "reglages.json").write_text(json.dumps({"general": {"depart": "fait", "fiches_en_ligne": False}}), encoding="utf-8")
 (donnees / "source").mkdir()
 os.environ.update({"MIRE_DONNEES": str(donnees), "MIRE_OUVERTURE": "aucune", "MIRE_HEURE": "15:07", "QT_QPA_PLATFORM": "offscreen",
                    "QT_FORCE_STDERR_LOGGING": "1"})

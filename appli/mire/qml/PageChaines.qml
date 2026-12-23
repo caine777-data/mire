@@ -335,6 +335,11 @@ Item {
     }
 
     property alias antenne: antenne      // encadrée par la visite guidée
+    // Hauteur de la grille jusqu'au bas de cette chaîne : la visite n'en coupe aucune en deux.
+    function hauteurJusqua(rang) {
+        const chaine = liste.itemAtIndex(Math.min(rang, liste.count - 1))
+        return chaine ? liste.y + chaine.y + chaine.height - liste.contentY : antenne.height
+    }
     // --- Grille ---
     Rectangle {
         id: antenne

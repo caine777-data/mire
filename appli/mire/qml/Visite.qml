@@ -35,9 +35,10 @@ Item {
                          : [["Espace", "Pause, reprise"], ["←  →", "Reculer, avancer"], ["Ctrl + ↑  ↓", "Volume, ou la molette sur l'image"], ["F11", "Plein écran"], ["Échap", "Quitter le plein écran, puis arrêter"]],
           notes: canape ? ["Un film arrêté en route reprend où vous l'avez laissé.", "Sur un clavier, F1 montre tous les raccourcis."]
                         : ["Bougez la souris pour afficher la barre : langue, sous-titres, réglages de l'image et du son. Un film arrêté en route reprend où vous l'avez laissé.", "F1 montre tous les raccourcis, à tout moment."] },
-        { lieu: "chaines", nom: "Chaînes", titre: "Vos titres à l'antenne",
+        // En Canapé, les radios sont à droite du titre de la page : collé à gauche, le panneau les laisse voir.
+        { lieu: "chaines", nom: "Chaînes", titre: "Vos titres à l'antenne", aGauche: canape,
           // Plus court en Canapé : le panneau doit tenir au-dessus de la grille, qu'il cacherait sinon.
-          intro: ["Chaque chaîne enchaîne vos films, vos épisodes ou vos albums" + (canape ? ". Les radios en direct sont sur la même page." : ", comme à la télévision.")],
+          intro: ["Chaque chaîne enchaîne vos films, vos épisodes ou vos albums" + (canape ? ". Les radios en direct sont en haut de la même page." : ", comme à la télévision.")],
           lignes: [["↑  ↓", "Changer de chaîne"], ["0", "Ouvrir le Guide, qui montre toute la soirée"]],
           notes: canape ? [] : ["Les radios en direct sont sur la même page."] },
         { lieu: "distance", nom: "Au salon", titre: "Au salon",
@@ -130,7 +131,7 @@ Item {
         const c = cadre, l = panneau.width, h = panneau.height * panneau.scale
         const borner = (v, max) => Math.max(ecart, Math.min(v, max - ecart))
         // Aligné sur le bord de l'endroit le plus proche du bord de l'écran, pour ne pas s'en éloigner.
-        const x = borner(c.width > l ? c.x + (c.width - l) / 2 : c.x + c.width / 2 > width / 2 ? c.x + c.width - l : c.x, width - l)
+        const x = courante.aGauche ? ecart : borner(c.width > l ? c.x + (c.width - l) / 2 : c.x + c.width / 2 > width / 2 ? c.x + c.width - l : c.x, width - l)
         const y = borner(c.y + ecart, zone - h)
         if (encadre) {
             const dessous = c.y + c.height + 2 * ecart + h <= zone ? Qt.point(x, c.y + c.height + ecart) : null

@@ -5,6 +5,8 @@ Contient la lecture des arguments, la remise des fichiers à une Mire déjà ouv
 seulement à la réveiller), et `Ouvreur`, qui les tient prêts jusqu'à ce que la fenêtre puisse les lire. La fenêtre
 décide du reste (blocage à distance, « Qui regarde ? ») : voir ouvrirFichiers dans Principal.qml.
 
+Les fichiers lâchés dans la fenêtre suivent le même chemin ; un dossier lâché demande son rayon (voir Depot.qml).
+
 Rien n'est ajouté à la bibliothèque : un fichier qu'elle connaît est lu comme depuis Mire, un autre est lu tel quel.
 """
 
@@ -13,6 +15,7 @@ import logging
 import ntpath
 import os
 import sys
+import threading
 import time
 import unicodedata
 from collections.abc import Callable
@@ -54,6 +57,7 @@ class Demande:
     """Ce que la ligne de commande demande : les fichiers à lire, et le message à montrer pour ceux qu'on écarte."""
     chemins: list[str] = field(default_factory=list)
     message: str = ""
+    dossiers: list[str] = field(default_factory=list)       # lâchés dans la fenêtre seulement
 
 
 # --- Arguments ---
@@ -98,7 +102,33 @@ def lire_arguments(arguments: list[str]) -> Demande:
             refus.append(raison)
         elif chemin not in demande.chemins:
             demande.chemins.append(chemin)
-    demande.message = refus[0] if len(refus) == 1 else f"{len(refus)} fichiers n'ont pas pu être ouverts." if refus else ""
+    demande.message = dire_les_refus(refus)
+    return demande
+
+
+def dire_les_refus(refus: list[str]) -> str:
+    return refus[0] if len(refus) == 1 else f"{len(refus)} fichiers n'ont pas pu être ouverts." if refus else ""
+
+
+def trier_le_depot(chemins: list[str]) -> Demande:
+    """Trie ce qu'on a lâché dans la fenêtre. Consulte le disque : à appeler hors du fil d'interface.
+
+    Des dossiers mêlés à des fichiers ne sont pas ajoutés : lire et ranger sont deux gestes, on fait le premier et on le dit.
+    """
+    demande, refus = Demande(), []
+    for chemin in chemins:
+        if not chemin:
+            refus.append("Mire ne lit pas les adresses d'un site : enregistrez d'abord le fichier.")
+        elif os.path.isdir(chemin):
+            demande.dossiers.append(chemin)
+        elif raison := raison_du_refus(chemin):
+            refus.append(raison)
+        else:
+            demande.chemins.append(os.path.abspath(chemin))
+    demande.message = dire_les_refus(refus)
+    if demande.chemins and demande.dossiers:
+        demande.dossiers = []
+        demande.message = demande.message or "Pour ajouter un dossier à Mire, déposez-le seul."
     return demande
 
 
@@ -252,6 +282,8 @@ class Ouvreur(QObject):
     ouvrir = Signal("QVariantList")     # à lire à la place de ce qui joue
     ajouter = Signal("QVariantList")    # arrivés juste derrière les précédents : à mettre à leur suite
     avertir = Signal(str)
+    dossiersDeposes = Signal("QVariantList")    # [{ nom, adresse }] : la fenêtre demande leur rayon
+    _depot_trie = Signal(object)        # du fil qui consulte le disque vers celui de l'interface
 
     def __init__(self, demande: Demande, bibliotheque=None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -266,6 +298,7 @@ class Ouvreur(QObject):
         self._serveur.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         self._serveur.newConnection.connect(self._accueillir)
         self._recus: dict[QLocalSocket, bytearray] = {}
+        self._depot_trie.connect(self._suivre_le_depot)
 
     # --- Le canal ---
 
@@ -306,10 +339,12 @@ class Ouvreur(QObject):
             return
         if FIN_DE_MESSAGE not in recu:
             return
-        chemins = lire_message(bytes(recu))
-        if not chemins:
+        *messages, reste = bytes(recu).split(FIN_DE_MESSAGE)
+        lots = [lire_message(message) for message in messages]
+        if reste or not all(lots):
             self._abandonner(liaison)
             return
+        chemins = [chemin for lot in lots for chemin in lot]
         del self._recus[liaison]
         liaison.write(ACCUSE)
         liaison.disconnectFromServer()      # attend de lui-même que l'accusé soit parti
@@ -369,6 +404,35 @@ class Ouvreur(QObject):
     def aOuvrir(self) -> bool:
         """Vrai si Mire a été lancée pour lire un fichier : ni animation d'ouverture ni tour de départ."""
         return bool(self._en_attente)
+
+    # --- Lâchés dans la fenêtre ---
+
+    @Slot("QVariantList", result=bool)
+    def seLisent(self, adresses: list[QUrl]) -> bool:
+        """Vrai si l'un de ces fichiers se lit, d'après son seul nom : appelée pendant le geste, sans consulter le disque."""
+        return any(extension_connue(adresse.toLocalFile()) for adresse in adresses)
+
+    @Slot("QVariantList")
+    def deposer(self, adresses: list[QUrl]) -> None:
+        chemins = [adresse.toLocalFile() for adresse in adresses]
+        threading.Thread(target=self._trier, args=(chemins,), name="depot", daemon=True).start()
+
+    def _trier(self, chemins: list[str]) -> None:
+        demande = trier_le_depot(chemins)
+        try:
+            self._depot_trie.emit(demande)
+        except RuntimeError:
+            pass        # Mire s'est fermée pendant qu'un disque lent répondait : plus personne à qui le dire
+
+    @Slot(object)
+    def _suivre_le_depot(self, demande: Demande) -> None:
+        if demande.message:
+            self.avertir.emit(demande.message)
+        if demande.chemins:
+            # Toujours « ouvrir », même juste après un autre : lâcher un second fichier, c'est vouloir voir celui-là.
+            self.ouvrir.emit(demande.chemins)
+        elif demande.dossiers:
+            self.dossiersDeposes.emit([{"nom": os.path.basename(d.rstrip("\\/")) or d, "adresse": QUrl.fromLocalFile(d)} for d in demande.dossiers])
 
     @Slot("QVariantList", result="QVariantList")
     def lisibles(self, chemins: list) -> list[str]:
