@@ -116,13 +116,15 @@ def mur() -> Image.Image:
 # --- Son ---
 
 def lire(nom: str) -> np.ndarray:
-    brut = subprocess.run(["ffmpeg", "-v", "error", "-i", str(VIDEO / "sons" / f"{nom}.flac"), "-ac", "2", "-ar", str(ECH), "-f", "f32le", "-"], capture_output=True, check=True).stdout
+    brut = subprocess.run(["ffmpeg", "-v", "error", "-i", str(next((VIDEO / "sons").glob(f"{nom}.*"))), "-ac", "2", "-ar", str(ECH), "-f", "f32le", "-"], capture_output=True, check=True).stdout
     son = np.frombuffer(brut, np.float32).reshape(-1, 2).copy()
     return son / np.abs(son).max()
 
 
 def premier_temps(son: np.ndarray, bpm: float) -> float:
     """L'instant d'un premier temps, passé les deux premières mesures : là où attaques et graves s'additionnent le mieux."""
+    if MUSIQUE.startswith("lyria"):         # composée pour la vidéo : elle part sur son premier temps, au tout début
+        return int(np.argmax(np.abs(son).max(1) > 0.08)) / ECH
     f, t, z = stft(son.mean(1), ECH, nperseg=1024, noverlap=1024 - 441)
     force = np.maximum(0, np.diff(np.log1p(50 * np.abs(z[f < 6000])), axis=1)).sum(0) + 6 * np.maximum(0, np.diff(np.log1p(50 * np.abs(z[f < 160])), axis=1)).sum(0)
     mesure = 4 * 60 / bpm * 100
@@ -275,7 +277,7 @@ def main() -> int:
     son = VIDEO / f"{nom}.wav"
     wavfile.write(son, ECH, (monter(duree, sons) * 32767).astype(np.int16))
     sortie = VIDEO / f"{nom}.mp4"
-    encodeur = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{L}x{H}", "-r", str(IPS), "-i", "-", "-i", str(son), "-af", "loudnorm=I=-15:TP=-1.5:LRA=11",
+    encodeur = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{L}x{H}", "-r", str(IPS), "-i", "-", "-i", str(son), "-af", "loudnorm=I=-15:TP=-2.5:LRA=11",
                                  "-ar", "48000", "-c:v", "libx264", "-crf", "19", "-preset", "fast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(sortie)],
                                 stdin=subprocess.PIPE)
     for k in range(math.floor(duree * IPS)):
