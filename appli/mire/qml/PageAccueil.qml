@@ -23,6 +23,8 @@ Flickable {
 
     // --- Heure d'antenne : celle des chaînes, pour que l'horloge et les tuiles ne se contredisent jamais ---
     property real minute: chaines.minute()
+    // Relu à chaque minute (il change à minuit) et quand la langue change.
+    readonly property string jourDit: { minute; langues.code; return chaines.jourDit() }
     // Le film du soir (voir chaines.rendezVous) ; vide hors de ses heures et les jours sans rendez-vous.
     property var rendezVous: ({})
     property var enCeMoment: []
@@ -173,16 +175,16 @@ Flickable {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 0.3 * Jetons.u
             Accessible.role: Accessible.Heading
-            Accessible.name: Jetons.phrase(qsTr("Il est %1 heures %2, %3"), Math.floor(pageAccueil.minute / 60), Math.floor(pageAccueil.minute % 60), chaines.jourDit())
+            Accessible.name: Jetons.phrase(qsTr("Il est %1, %2"), Jetons.heureDite(pageAccueil.minute), pageAccueil.jourDit)
             Row {
                 readonly property real taille: (Jetons.canape ? 3 : 3.4) * Jetons.u
                 id: horloge
                 // Chiffres de largeur fixe : l'heure ne bouge pas d'un pixel quand un 1 remplace un 8.
-                Titre { text: String(Math.floor(pageAccueil.minute / 60) % 24).padStart(2, "0"); taille: horloge.taille; graisse: 800; color: Jetons.crete; font.features: ({ "tnum": 1 }); Accessible.ignored: true }
+                Titre { text: Jetons.heureCourte(pageAccueil.minute).split(":")[0]; taille: horloge.taille; graisse: 800; color: Jetons.crete; font.features: ({ "tnum": 1 }); Accessible.ignored: true }
                 Titre { text: ":"; taille: horloge.taille; graisse: 800; color: Jetons.crete; opacity: pageAccueil.deuxPointsAllumes ? 1 : 0.3; Accessible.ignored: true }
-                Titre { text: String(Math.floor(pageAccueil.minute % 60)).padStart(2, "0"); taille: horloge.taille; graisse: 800; color: Jetons.crete; font.features: ({ "tnum": 1 }); Accessible.ignored: true }
+                Titre { text: Jetons.heureCourte(pageAccueil.minute).split(":")[1]; taille: horloge.taille; graisse: 800; color: Jetons.crete; font.features: ({ "tnum": 1 }); Accessible.ignored: true }
             }
-            Texte { text: chaines.jourDit(); color: Jetons.texte2; taille: 0.92 * Jetons.u; Accessible.ignored: true }
+            Texte { text: pageAccueil.jourDit; color: Jetons.texte2; taille: 0.92 * Jetons.u; Accessible.ignored: true }
         }
         // Avant l'heure, Entrée ouvre la fiche du film ; une fois le film commencé, elle prend la chaîne en route.
         Rectangle {

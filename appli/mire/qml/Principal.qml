@@ -1278,6 +1278,7 @@ ApplicationWindow {
     }
     Timer { interval: 0; running: true; onTriggered: { if (reglages.valeur("canape") === "oui") Jetons.canape = true
         Jetons.episodesFlous = reglages.valeur("episodes_flous") === "oui" } }
+    Binding { target: Jetons; property: "douzeHeures"; value: langues.douzeHeures }
     Connections { target: reglages; function onRegle(cle) { if (cle === "episodes_flous" || cle === "") Jetons.episodesFlous = reglages.valeur("episodes_flous") === "oui" } }
 
     FolderDialog {

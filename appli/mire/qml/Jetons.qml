@@ -14,6 +14,8 @@ QtObject {
     property bool canape: false
     // Réglage « Épisodes pas encore vus : image floutée » ; posé par Principal.qml, lu par les cartes.
     property bool episodesFlous: false
+    // « 8:50 PM » plutôt que « 20:50 » : décidé par la langue et la région du poste (choix_langue.py), posé par Principal.qml.
+    property bool douzeHeures: false
     readonly property real u: canape ? Math.max(uCanapeMin, Math.min(uCanapeMax, Math.round(hauteurFenetre / partCanape))) : 15
 
     readonly property color fond: "#0c0c0c"
@@ -112,9 +114,16 @@ QtObject {
     // Heure en minutes depuis minuit (celles des chaînes) : « 20 h 50 », « 21 h ».
     function heureDite(minutes) {
         const h = Math.floor(minutes / 60) % 24, m = Math.floor(minutes % 60)
+        // Comme temps.heure_dite : l'espace est insécable, « PM » ne passe pas seul à la ligne.
+        if (douzeHeures) return surDouze(h) + (m ? ":" + deux(m) : "") + "\u00a0" + (h < 12 ? "AM" : "PM")
         return phrase(m ? qsTr("%1 h %2", "heure") : qsTr("%1 h", "heure"), h, deux(m))
     }
     function heureDiteDe(date) { return heureDite(date.getHours() * 60 + date.getMinutes()) }
-    // Cadran : « 21:07 ».
-    function heureCourte(minutes) { return deux(minutes / 60 % 24) + ":" + deux(minutes % 60) }
+    // Minuit et midi s'écrivent 12.
+    function surDouze(h) { return (h + 11) % 12 + 1 }
+    // Cadran : « 21:07 », ou « 9:07 » sur douze heures : une horloge ne dit pas « PM », on sait si c'est le soir.
+    function heureCourte(minutes) {
+        const h = Math.floor(minutes / 60 % 24)
+        return (douzeHeures ? surDouze(h) : deux(h)) + ":" + deux(minutes % 60)
+    }
 }

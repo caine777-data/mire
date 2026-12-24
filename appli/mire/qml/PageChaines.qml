@@ -77,7 +77,8 @@ Item {
         if (liste.headerItem && liste.headerItem.visible) { liste.positionViewAtBeginning(); liste.headerItem.forceActiveFocus() }
         else entrerGrille()
     }
-    function minuscule(t) { return t.charAt(0).toLowerCase() + t.slice(1) }
+    // En français seulement : l'anglais garde la majuscule de « Monday », l'allemand celle de tous ses noms.
+    function minuscule(t) { return langues.code === "fr" ? t.charAt(0).toLowerCase() + t.slice(1) : t }
 
     function grilleALeFocus() {
         for (let element = page.Window.activeFocusItem; element; element = element.parent) if (element === liste) return true
@@ -362,7 +363,7 @@ Item {
             Rectangle {
                 width: page.colonne; height: parent.height; color: Jetons.surface
                 Texte { anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 0.9 * Jetons.u; rightMargin: 0.5 * Jetons.u }
-                    color: Jetons.texte2; taille: 0.85 * Jetons.u; text: { page.maintenant; return chaines.jourDit() } }
+                    color: Jetons.texte2; taille: 0.85 * Jetons.u; text: { page.maintenant; langues.code; return chaines.jourDit() } }
             }
             Item {
                 id: echelle

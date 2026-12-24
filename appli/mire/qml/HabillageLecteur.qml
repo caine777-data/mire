@@ -142,7 +142,7 @@ Item {
             taille: 3 * Jetons.u; color: Jetons.crete; font.features: ({ "tnum": 1 }); style: Text.Raised; styleColor: "#cc000000"
             text: Jetons.heureCourte(habillage.minute)
         }
-        Texte { color: Jetons.crete; style: Text.Raised; styleColor: "#cc000000"; text: habillage.pauseLongue ? chaines.jourDit() : "" }
+        Texte { color: Jetons.crete; style: Text.Raised; styleColor: "#cc000000"; text: { langues.code; return habillage.pauseLongue ? chaines.jourDit() : "" } }
     }
     Rectangle {
         visible: habillage.pauseLongue

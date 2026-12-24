@@ -193,14 +193,21 @@ def scene_sommaire_bureau(fenetre) -> list[tuple]:
 
 
 def scene_sommaire_canape(fenetre) -> list[tuple]:
+    """Douze entrées dépassent en Canapé (maquette validée avec l'entrée « Langue ») : la liste défile, et la télécommande va au bout."""
     entree, sommaire = entree_a_propos(fenetre)
+    entrees = [e for e in entree.parentItem().childItems() if e.property("modelData") is not None]
     controles = []
     # Une télévision en 16/9, un moniteur en 16/10, et la plus petite télévision.
     for largeur, hauteur in (SALON, GRAND_SALON, (1920, 1200), (1280, 720)):
         fenetre.resize(largeur, hauteur)
+        entrees[0].forceActiveFocus()
+        for _ in entrees[1:]:
+            appuyer(fenetre, "Down")
         attendre()
-        bas = place(entree, sommaire)[1] + entree.height()
-        controles.append((f"{largeur} x {hauteur} : « À propos » est entier (bas à {bas:.0f} px sur {sommaire.height():.0f})", bas <= sommaire.height()))
+        haut = place(entree, sommaire)[1]
+        controles.append((f"{largeur} x {hauteur} : Bas mène jusqu'à « À propos »", fenetre.activeFocusItem() == entree))
+        controles.append((f"{largeur} x {hauteur} : elle se montre alors en entier (de {haut:.0f} à {haut + entree.height():.0f} px sur {sommaire.height():.0f})",
+                          haut >= -1 and haut + entree.height() <= sommaire.height() + 1))
     return controles
 
 

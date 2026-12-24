@@ -1630,6 +1630,10 @@
         <translation type="unfinished" />
     </message>
     <message>
+        <source>Langue · Language</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
         <source>Vos films</source>
         <translation type="unfinished" />
     </message>
@@ -1908,7 +1912,7 @@
         <translation type="unfinished" />
     </message>
     <message>
-        <source>Il est %1 heures %2, %3</source>
+        <source>Il est %1, %2</source>
         <translation type="unfinished" />
     </message>
     <message numerus="yes">
@@ -2793,6 +2797,31 @@
     </message>
     <message>
         <source>Automatique</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Langue · Language</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Langue</source>
+        <comment>de l'interface</comment>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Mire parle</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Automatique : la langue de cet ordinateur. Le changement est immédiat.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Les dates et les heures suivent la région de votre ordinateur.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce réglage ne vaut que pour ce poste : vos autres postes gardent leur langue.</source>
         <translation type="unfinished" />
     </message>
     <message>
@@ -3934,6 +3963,10 @@
     </message>
     <message>
         <source>Un épisode : la série, la saison, le numéro</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Yellowstone / Saison 2 / Yellowstone S02E05.mkv</source>
         <translation type="unfinished" />
     </message>
     <message>
@@ -5805,6 +5838,10 @@
             <numerusform>%n nouveaux ép.</numerusform>
             <numerusform>%n nouveaux ép.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>S{saison} É{episode}</source>
+        <translation type="unfinished" />
     </message>
     <message>
         <source>Hors saison</source>

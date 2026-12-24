@@ -9,9 +9,11 @@ L'arrondi reste à l'appelant : une attente s'arrondit au-dessus, une durée au 
 
 from datetime import date
 
-from mire.langue import phrase, tr
+from mire.langue import phrase, region, tr
 
 MINUTES_PAR_HEURE = 60
+MIDI = 12
+HEURES_PAR_JOUR = 24
 
 
 def duree_dite(minutes: int) -> str:
@@ -24,9 +26,23 @@ def duree_dite(minutes: int) -> str:
 def heure_dite(minutes: int, minutes_toujours: bool = False) -> str:
     """« 19 h 30 » et « 8 h », d'après les minutes depuis minuit. « minutes_toujours » : « 8 h 00 »."""
     heures, reste = divmod(minutes, MINUTES_PAR_HEURE)
+    if region().douze_heures:
+        return _sur_douze_heures(heures, reste, minutes_toujours)
     if not reste and not minutes_toujours:
         return phrase(tr("Jetons", "%1 h", "heure"), heures)
     return phrase(tr("Jetons", "%1 h %2", "heure"), heures, f"{reste:02d}")
+
+
+def _sur_douze_heures(heures: int, reste: int, minutes_toujours: bool = True) -> str:
+    """« 8:50 PM », « 8 PM ». Minuit et midi s'écrivent 12 ; l'espace est insécable, « PM » ne passe pas seul à la ligne."""
+    minutes = f":{reste:02d}" if reste or minutes_toujours else ""
+    return f"{(heures - 1) % MIDI + 1}{minutes}\u00a0{'AM' if heures % HEURES_PAR_JOUR < MIDI else 'PM'}"
+
+
+def heure_au_cadran(minutes: int) -> str:
+    """« 19:30 », ou « 7:30 PM » là où l'heure se dit ainsi : une heure seule dans une liste ou à la fin d'une phrase."""
+    heures, reste = divmod(minutes, MINUTES_PAR_HEURE)
+    return _sur_douze_heures(heures, reste) if region().douze_heures else f"{heures:02d}:{reste:02d}"
 
 
 def mois(numero: int) -> str:
@@ -41,21 +57,27 @@ def _jour_de_la_semaine(jour: date) -> str:
             tr("temps", "vendredi"), tr("temps", "samedi"), tr("temps", "dimanche"))[jour.weekday()]
 
 
+def _forme(jour_avant_mois: str, traduite: str) -> str:
+    """La forme d'une date : celle de la traduction, sauf si la région met le jour avant le mois, comme le français."""
+    return jour_avant_mois if region().jour_avant_mois else traduite
+
+
 def _quantieme(jour: date) -> str:
     return tr("temps", "1er", "premier jour du mois") if jour.day == 1 else str(jour.day)
 
 
 def jour_et_mois(jour: date) -> str:
     """« 25 décembre », « 1er mars »."""
-    return tr("temps", "{jour} {mois}").format(jour=_quantieme(jour), mois=mois(jour.month))
+    return _forme("{jour} {mois}", tr("temps", "{jour} {mois}")).format(jour=_quantieme(jour), mois=mois(jour.month))
 
 
 def date_dite(jour: date) -> str:
     """« 25 décembre 2023 »."""
-    return tr("temps", "{jour} {mois} {annee}").format(jour=_quantieme(jour), mois=mois(jour.month), annee=jour.year)
+    return _forme("{jour} {mois} {annee}", tr("temps", "{jour} {mois} {annee}")).format(jour=_quantieme(jour), mois=mois(jour.month), annee=jour.year)
 
 
 def semaine_jour_et_mois(jour: date) -> str:
     """« Mercredi 24 décembre », tel qu'il s'écrit seul sur une ligne."""
-    dit = tr("temps", "{semaine} {jour} {mois}").format(semaine=_jour_de_la_semaine(jour), jour=_quantieme(jour), mois=mois(jour.month))
+    forme = _forme("{semaine} {jour} {mois}", tr("temps", "{semaine} {jour} {mois}"))
+    dit = forme.format(semaine=_jour_de_la_semaine(jour), jour=_quantieme(jour), mois=mois(jour.month))
     return dit[:1].upper() + dit[1:]

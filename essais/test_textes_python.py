@@ -30,13 +30,14 @@ RIEN_A_TRADUIRE = {
     "allumage": {"Amorce", "nom du fichier à l'écran", "ouverture lancée"},             # un objet QML ; les étapes du chronomètre d'essai
     "bibliotheque": {"Radio"},                                                          # valeur rangée en base (SOUS_TITRE_RADIO)
     "bonus": {"behind the scenes", "deleted scenes"},                                   # des noms de dossiers
-    "categories": {"chaînes", "réglages"},                                              # noms réservés, tels qu'on pourrait les taper
+    "categories": {"chaînes", "réglages", "Jetons", "Rail"},                            # noms réservés, tels qu'on pourrait les taper ; contextes de traduction
     "chaines": {"composition des chaînes"},                                             # des noms de fils, ici et plus bas
+    "choix_langue": {"Reglages"},                                                       # des types annoncés, ici et pour langue
     "essais_gestes": {"Ctrl", "Geste inconnu dans MIRE_GESTES : {}"},
     "fiches": {"Director", "Authorization", "Accept", "Bearer {}"},                     # les échanges avec TMDB
     "generiques": {"générique", "crédits", "[a-zà-ÿ]+"},                                # des titres de chapitres à reconnaître
     "guide": {"ambiance:Détente"},                                                      # la clé d'une station
-    "langue": {"Français"},                                                             # chaque langue se nomme dans la sienne
+    "langue": {"Français", "English", "QTranslator | None"},                                                          # chaque langue se nomme dans la sienne
     "maj": {"Version d'essai.", "Accept", "Mire"},                                                        # essais seulement ; la vraie vient de version.json
     "musique": {"préchargement des morceaux"},
     "noms": {"intégrale"},                                                              # un mot à reconnaître dans un nom de fichier
@@ -48,6 +49,7 @@ RIEN_A_TRADUIRE = {
     "sauvegarde": {"la copie du jour est mise de côté ({})"},
     "sauvegarde_base": {"Sauvegarde Mire"},                                             # un dossier : la restauration le cherche sous ce nom
     "stations": {"big band", "métal", "new wave", "hip hop", "électro", "opéra", "variété", "raï", "bande originale"},      # lus dans les fichiers
+    "temps": {"{jour} {mois}", "{jour} {mois} {annee}", "{semaine} {jour} {mois}"},      # l'ordre des régions où le jour précède le mois
     "telecommande": {"Mire", "Telecommande", "Authorization", "Cookie", "Range", "Host"},
 }
 

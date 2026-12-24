@@ -12,16 +12,20 @@ langues différentes.
 
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from PySide6.QtCore import QCoreApplication
+    from PySide6.QtCore import QCoreApplication, QTranslator
 
 LANGUE_D_ORIGINE = "fr"
 # Les langues livrées, chacune écrite comme la lisent ceux qui la parlent. En ajouter une : une ligne ici, puis outils/langues.py.
-LANGUES = {"fr": "Français"}
+LANGUES = {"fr": "Français", "en": "English"}
 DOSSIER = Path(__file__).parent / "langues"
+# Une même langue écrit l'heure et la date de deux façons : « 8:50 PM, December 22 » aux États-Unis, « 20:50, 22 December » en
+# Grande-Bretagne. Pour celles-ci on suit la région du poste ; les autres n'ont qu'un usage, celui de leur traduction.
+LANGUES_SELON_LA_REGION = ("en",)
 SANS_NOMBRE = -1                    # la valeur par laquelle Qt reconnaît un texte sans pluriel
 
 # « %n épisode(s) » : la marque du pluriel, entre parenthèses et collée à son mot, comme Qt la demande dans le texte d'origine.
@@ -29,7 +33,19 @@ _MARQUE_DU_PLURIEL = re.compile(r"(?<=\w)\((\w+)\)")
 
 _TROU = re.compile(r"%([1-9])")
 
+
+
+@dataclass(frozen=True)
+class Region:
+    """Ce que le poste impose à l'heure et à la date quand la langue laisse le choix."""
+
+    douze_heures: bool = False          # « 8:50 PM » plutôt que « 20:50 »
+    jour_avant_mois: bool = False       # l'ordre du français plutôt que celui de la traduction
+
+
 _traduire: Callable[[str, str, str, int], str] | None = None
+_traducteur: "QTranslator | None" = None
+_region = Region()
 
 
 def en_francais(texte: str, nombre: int = SANS_NOMBRE) -> str:
@@ -58,21 +74,45 @@ def tr(contexte: str, texte: str, precision: str = "", nombre: int = SANS_NOMBRE
     return _traduire(contexte, texte, precision, nombre) if _traduire else en_francais(texte, nombre)
 
 
-def charger(application: "QCoreApplication", code: str) -> str:
+def region() -> Region:
+    """La région à suivre pour écrire une heure ou une date dans la langue en cours."""
+    return _region
+
+
+def en_chaque_langue(contexte: str, texte: str) -> set[str]:
+    """Ce texte dans toutes les langues livrées, le français compris : de quoi reconnaître un nom réservé dans n'importe laquelle."""
+    from PySide6.QtCore import QTranslator
+
+    dits = {texte}
+    for code in LANGUES:
+        traducteur = QTranslator()
+        if traducteur.load(str(DOSSIER / f"mire_{code}.qm")):
+            dits.add(traducteur.translate(contexte, texte) or texte)
+    return dits
+
+
+def charger(application: "QCoreApplication", code: str, region_du_poste: Region | None = None) -> str:
     """Met l'interface dans cette langue, QML et Python. Rend la langue réellement posée : le français si l'autre manque.
 
-    À appeler avant le premier écran. Le français a son fichier lui aussi : sans lui, `qsTr` écrirait « 3 épisode(s) ».
+    À appeler avant le premier écran ; un second appel remplace la langue (voir choix_langue.py, qui fait relire les écrans). Le français a son fichier lui aussi : sans lui, `qsTr` écrirait « 3 épisode(s) ».
     """
-    global _traduire
+    global _traduire, _traducteur, _region
     from PySide6.QtCore import QCoreApplication, QTranslator
 
-    _traduire = None
+    _traduire, _region = None, Region()
+    if _traducteur is not None:
+        # Sinon un texte absent de la nouvelle langue ressortirait dans l'ancienne.
+        application.removeTranslator(_traducteur)
+        _traducteur = None
     if code not in LANGUES:
         code = LANGUE_D_ORIGINE
     traducteur = QTranslator(application)
     if not traducteur.load(str(DOSSIER / f"mire_{code}.qm")):
         return LANGUE_D_ORIGINE
     application.installTranslator(traducteur)
+    _traducteur = traducteur
+    if code in LANGUES_SELON_LA_REGION and region_du_poste is not None:
+        _region = region_du_poste
     # Le français de Python se passe de Qt : c'est le texte d'origine, et ses pluriels sont réglés par en_francais.
     if code != LANGUE_D_ORIGINE:
         _traduire = QCoreApplication.translate

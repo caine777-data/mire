@@ -69,6 +69,7 @@ def essais_sans_porte() -> None:
 
 def essais_du_francais(application: QCoreApplication) -> None:
     controler("les fichiers de langue sont à jour (python outils/langues.py)", langues.ecarts(), [])
+    controler("tout est traduit, avec les mêmes trous", langues.fautes_de_traduction(), [])
     controler("français", langue.charger(application, "fr"), "fr")
     controler("langue inconnue, réglage abîmé : français", (langue.charger(application, "xx"), langue.charger(application, "")), ("fr", "fr"))
     controler("textes de Python", (series.libelle_du_geste(series.REVOIR), series.nombre_d_episodes(53), series.nom_de_saison(2)),

@@ -58,7 +58,7 @@ def titre_par_defaut(saison: int, episode: int) -> str:
 
 def repere(saison: int, episode: int) -> str:
     """« S2 É4 » : la place d'un épisode, en bref, quand il se montre hors de la page de sa série."""
-    return f"S{saison} É{episode}"
+    return tr("series", "S{saison} É{episode}").format(saison=saison, episode=episode)
 
 
 def dans_l_ordre(episodes: Sequence[Mapping]) -> list[Mapping]:

@@ -19,7 +19,10 @@ SANS_DATE = 0       # année donnée aux clips dont on ne sait rien : ils fermen
 
 def _clip(video: dict) -> dict:
     """Ce que l'interface montre d'un clip dans un moment ouvert."""
-    heure = datetime.fromtimestamp(video["tournage"]).strftime("%H:%M") if video["tournage"] else ""
+    heure = ""
+    if video["tournage"]:
+        quand = datetime.fromtimestamp(video["tournage"])
+        heure = temps.heure_au_cadran(quand.hour * temps.MINUTES_PAR_HEURE + quand.minute)
     return {"chemin": video["chemin"], "titre": video["titre"], "heure": heure, "duree": video["duree"], "vignette": video["vignette"],
             "etiquettes": video.get("etiquettes", [])}
 

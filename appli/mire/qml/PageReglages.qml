@@ -29,6 +29,8 @@ Item {
     property var sortiesSon: []       // [{ v, t }] : les sorties audio du poste, relues à l'ouverture de « Image et son »
 
     readonly property var sections: [
+        // En français, écrite aussi en anglais : elle se retrouve sans savoir lire la langue affichée.
+        { cle: "langue", nom: qsTr("Langue · Language") },
         { cle: "sources", nom: qsTr("Sources") }, { cle: "lecture", nom: qsTr("Lecture") }, { cle: "antenne", nom: qsTr("Antenne") }, { cle: "soustitres", nom: qsTr("Sous-titres") },
         { cle: "image-son", nom: qsTr("Image et son") }, { cle: "telecommande", nom: qsTr("Télécommande") }, { cle: "famille", nom: qsTr("Famille") }, { cle: "bibliotheque", nom: qsTr("Bibliothèque") },
         { cle: "sauvegarde", nom: qsTr("Sauvegarde et postes") }, { cle: "vie-privee", nom: qsTr("Vie privée") },
@@ -191,7 +193,7 @@ Item {
                     Accessible.role: Accessible.PageTab
                     Accessible.name: modelData.nom
                     Accessible.selected: actif
-                    // Un peu plus basse en Canapé : à 2,9 u, les onze entrées dépassaient du bas de l'écran.
+                    // Un peu plus basse en Canapé : à 2,9 u, les entrées dépassaient du bas de l'écran.
                     width: sommaire.width; height: Math.max((Jetons.canape ? 2.8 : 2.9) * Jetons.u, nomEntree.height + 1.2 * Jetons.u)
                     activeFocusOnTab: true
                     color: actif || survolEntree.hovered ? Jetons.surface2 : "transparent"
@@ -223,6 +225,20 @@ Item {
             // gauche des boutons et des champs.
             x: 1
             width: Math.min(48 * Jetons.u, parent.width - page.marge)
+
+            // ---------- Langue ----------
+            Column {
+                visible: page.section === "langue"
+                width: parent.width
+                Titre { text: qsTr("Langue", "de l'interface"); bottomPadding: 0.6 * Jetons.u }
+                LigneReglage {
+                    titre: qsTr("Mire parle"); aide: qsTr("Automatique : la langue de cet ordinateur. Le changement est immédiat."); cle: "langue"
+                    options: [{ v: "auto", t: qsTr("Automatique") }].concat(langues.disponibles)
+                    enregistrer: v => langues.choisir(v)
+                }
+                Note { width: parent.width; text: (langues.suitLaRegion ? qsTr("Les dates et les heures suivent la région de votre ordinateur.") + " " : "")
+                                                  + qsTr("Ce réglage ne vaut que pour ce poste : vos autres postes gardent leur langue.") }
+            }
 
             // ---------- Sources ----------
             Column {
@@ -327,7 +343,7 @@ Item {
                     spacing: Jetons.u
                     Texte { id: rangerDans; text: qsTr("Ranger dans"); y: 0.6 * Jetons.u }
                     Choix { width: parent.width - rangerDans.width - Jetons.u
-                        options: page.rayonsDeFichiers.map(r => ({ v: r, t: r })); valeur: page.rayonCible; onChoisi: v => page.rayonCible = v }
+                        options: page.rayonsDeFichiers.map(r => ({ v: r, t: Jetons.nomDuRayon(r) })); valeur: page.rayonCible; onChoisi: v => page.rayonCible = v }
                 }
                 Item { width: 1; height: 0.8 * Jetons.u }
                 Row {

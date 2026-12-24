@@ -16,7 +16,7 @@ from pathlib import Path
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
 DEFAUTS = {
-    "langue": "fr",               # langue de l'interface sur ce poste (voir langue.py) ; lue au lancement
+    "langue": "auto",             # auto (celle du système) | fr | en : l'interface de ce poste, jamais synchronisée (voir choix_langue.py)
     # Ordre de la grille d'un rayon, retenu par rayon (« tri@Films ») : titre | ajout | annee | duree (voir tri.py)
     "tri": "titre",
     # Lecture
@@ -152,6 +152,10 @@ class Reglages(QObject):
     @Slot(str, result="QVariant")
     def valeur(self, cle: str):
         return self._donnees["general"].get(cle, DEFAUTS.get(cle.split("@")[0]))
+
+    def est_regle(self, cle: str) -> bool:
+        """Vrai si ce réglage a été écrit sur ce poste ; faux s'il n'a que sa valeur d'usine."""
+        return cle in self._donnees["general"]
 
     @Slot(str, "QVariant")
     def regler(self, cle: str, valeur) -> None:

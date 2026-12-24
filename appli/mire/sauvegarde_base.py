@@ -86,12 +86,26 @@ def lire_reglages(fichier: Path | None) -> str | None:
         return ""
 
 
+def _avec_la_langue_du_poste(texte: str, en_cours: str | None) -> str:
+    """Ces réglages, avec la langue de ce poste : une sauvegarde faite ailleurs, ou avant un changement de langue, ne la défait pas."""
+    try:
+        repris, actuels = json.loads(texte), json.loads(en_cours or "{}")
+        general = repris.setdefault("general", {})
+        general.pop("langue", None)
+        if "langue" in actuels.get("general", {}):
+            general["langue"] = actuels["general"]["langue"]
+    except (ValueError, AttributeError):        # réglages abîmés : Reglages les mettra de côté à la relecture
+        return texte
+    return json.dumps(repris, ensure_ascii=False, indent=1)
+
+
 def reprendre_reglages(biblio: "Bibliotheque", texte: str) -> bool:
     """Met ces réglages à la place de ceux du poste. Faux s'ils sont abîmés ou n'ont pas pu être écrits."""
     if not texte:
         return False
+    fichier = biblio._dossier_donnees / "reglages.json"
     try:
-        remplacer_texte(biblio._dossier_donnees / "reglages.json", texte)
+        remplacer_texte(fichier, _avec_la_langue_du_poste(texte, lire_reglages(fichier)))
     except OSError as erreur:
         journal.warning("Réglages de la sauvegarde non repris : %s", erreur)
         return False

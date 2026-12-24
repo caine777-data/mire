@@ -112,7 +112,7 @@ Rectangle {
         Titre { id: nomGuide; anchors { left: pastille.right; leftMargin: Jetons.u; verticalCenter: parent.verticalCenter } text: qsTr("Le Guide"); taille: 2 * Jetons.u; color: Jetons.crete }
         Titre { id: horloge; anchors { right: parent.right; top: parent.top } taille: 2.6 * Jetons.u; graisse: 800; color: Jetons.crete
             font.features: ({ "tnum": 1 }); text: Jetons.heureCourte(guide.minute) }
-        Texte { id: jour; anchors { right: parent.right; top: horloge.bottom } color: Jetons.texte2; text: { guide.minute; return chaines.jourDit() } }
+        Texte { id: jour; anchors { right: parent.right; top: horloge.bottom } color: Jetons.texte2; text: { guide.minute; langues.code; return chaines.jourDit() } }
     }
 
     // --- À l'antenne : une chaîne à la fois ---

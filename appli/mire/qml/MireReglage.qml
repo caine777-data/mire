@@ -222,6 +222,11 @@ Rectangle {
                     valeur: Jetons.canape
                     onChoisi: v => Jetons.canape = v
                 }
+                Row {
+                    spacing: Jetons.u
+                    Texte { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Langue · Language") }
+                    Choix { options: langues.disponibles; valeur: langues.code; onChoisi: v => langues.choisir(v) }
+                }
             }
 
             // ---------- 2. Films ----------
@@ -275,7 +280,7 @@ Rectangle {
                     visible: mire.listeOuverte && mire.trouves.length > 0
                     spacing: Jetons.u
                     Texte { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Ranger dans") }
-                    Choix { options: mire.autresRayons.map(r => ({ v: r, t: r })); valeur: mire.rayonVise; onChoisi: v => mire.rayonVise = v }
+                    Choix { options: mire.autresRayons.map(r => ({ v: r, t: Jetons.nomDuRayon(r) })); valeur: mire.rayonVise; onChoisi: v => mire.rayonVise = v }
                 }
             }
 

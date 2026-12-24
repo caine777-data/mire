@@ -378,6 +378,17 @@ class Bibliotheque(QObject):
         self._recharger()
         self._charger_playlists()
 
+    def changer_de_langue(self) -> None:
+        """La langue de l'interface vient de changer : tout ce que Python a déjà écrit est à redire.
+
+        Les titres datés des vidéos perso et les vues SQL portent des mots ; le reste suit le chemin d'un changement de
+        profil, qui relit déjà tout ce qui s'affiche.
+        """
+        self._titrer_videos_perso()
+        famille.appliquer_profil(self)
+        playlists.charger_elements(self)
+        self.dossiersChanged.emit()
+
     # --- Dossiers et parcours ---
 
     @Slot(QUrl, str)

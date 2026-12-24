@@ -23,7 +23,7 @@ Item {
                   qsTr("« + Catégorie » ajoute un rayon à vous : concerts, sport, dessins animés des enfants.")] },
         { lieu: "dossier", nom: qsTr("Fichiers"), titre: qsTr("Des noms que Mire comprend"),
           exemples: [["Abyss (1989).mkv", qsTr("Un film : son titre et son année")],
-                     ["Yellowstone / Saison 2 / Yellowstone S02E05.mkv", qsTr("Un épisode : la série, la saison, le numéro")]],
+                     [qsTr("Yellowstone / Saison 2 / Yellowstone S02E05.mkv"), qsTr("Un épisode : la série, la saison, le numéro")]],
           notes: [qsTr("Rien à renommer d'avance : ajoutez vos dossiers comme ils sont, et reprenez seulement ce qui n'a pas trouvé son affiche. Un fichier ajouté plus tard dans le dossier arrive tout seul.")] },
         { lieu: "onglets", nom: qsTr("Onglets"), titre: qsTr("Les onglets d'un rayon"),
           intro: [qsTr("Mire sépare les films, l'animation et les documentaires d'après leur fiche en ligne. Un onglet n'apparaît que s'il a des titres."),

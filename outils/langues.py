@@ -6,9 +6,11 @@ textes des écrans QML et des modules Python, sans toucher aux traductions déj�
 (versionné aussi : ni l'appli lancée depuis les sources ni la CI n'ont à le fabriquer).
 
 Lancement : python outils/langues.py              à relancer après tout texte ajouté ou changé
+            Rend 1 et la liste s'il reste des textes à traduire, ou une traduction qui perd un trou.
             python outils/langues.py --controler  ne touche à rien ; code 1 si les fichiers ne sont plus à jour
 """
 
+import re
 import subprocess
 import sys
 import tempfile
@@ -80,6 +82,23 @@ def ecarts() -> list[str]:
                 if not (DOSSIER / refait.name).is_file() or refait.read_bytes() != (DOSSIER / refait.name).read_bytes()]
 
 
+def fautes_de_traduction(dossier: Path = DOSSIER) -> list[str]:
+    """Les traductions qu'on ne peut pas livrer : manquantes, ou qui perdent un trou (%1, %n, {nom}) du texte d'origine."""
+    trou = re.compile(r"%[1-9n]|\{\w*\}")
+    fautes = []
+    for code in LANGUES:
+        for message in ET.parse(dossier / f"mire_{code}.ts").iter("message"):
+            traduction, original = message.find("translation"), message.findtext("source", "")
+            if code == LANGUE_D_ORIGINE and message.get("numerus") != "yes":
+                continue        # le texte d'origine se suffit
+            formes = [forme.text or "" for forme in traduction.findall("numerusform")] or [traduction.text or ""]
+            if traduction.get("type") == "unfinished" or not all(forme.strip() for forme in formes):
+                fautes.append(f"{code} : « {original} » n'est pas traduit")
+            elif any(set(trou.findall(forme)) != set(trou.findall(original)) for forme in formes):
+                fautes.append(f"{code} : « {original} » et sa traduction n'ont pas les mêmes trous")
+    return fautes
+
+
 def main() -> int:
     if "--controler" in sys.argv[1:]:
         perimes = ecarts()
@@ -88,7 +107,9 @@ def main() -> int:
     DOSSIER.mkdir(exist_ok=True)
     fabriquer(DOSSIER)
     print(f"{len(LANGUES)} langue(s) à jour dans {DOSSIER}")
-    return 0
+    fautes = fautes_de_traduction()
+    print("\n".join(fautes))
+    return 1 if fautes else 0
 
 
 if __name__ == "__main__":

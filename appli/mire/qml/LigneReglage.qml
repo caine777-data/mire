@@ -8,6 +8,8 @@ Item {
     property string aide
     property string cle
     property var options: []
+    // Remplace l'écriture simple du réglage quand le changement demande plus (la langue).
+    property var enregistrer: v => reglages.regler(cle, v)
     property color encre: "transparent"   // carré de rayon devant le titre, s'il y en a un
     // Pour les lecteurs d'écran : le réglage se dit par son titre et son aide, avant ses valeurs.
     Accessible.role: Accessible.Grouping
@@ -47,7 +49,7 @@ Item {
         options: ligne.options
         // « version » change à chaque écriture : la valeur affichée se relit alors d'elle-même.
         valeur: { reglages.version; return reglages.valeur(ligne.cle) }
-        onChoisi: v => reglages.regler(ligne.cle, v)
+        onChoisi: v => ligne.enregistrer(v)
     }
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
 }

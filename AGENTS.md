@@ -2795,6 +2795,22 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Vérifié** (Windows) : suite entière, 95 essais sur 95 ; 258 captures en français avant et après, sans autre écart que la date proposée pour une playlist (elle suit maintenant l'horloge de Mire), le numéro de version et ce qui bouge seul. **NON vérifié** : appli compilée, Mac, Linux, vraie base, télécommande sur un vrai téléphone.
 - **Limites** : un mot seul, en minuscules et sans accent, échappe à `test_textes_python.py`. Repéré en passant, déjà là avant : en petite fenêtre avec une catégorie de plus, « … existe déjà. » s'affiche sous le bas de la colonne, il faut la molette pour le lire.
 
+## Multilingue, livraison 4 : l'anglais (2026-12-24, branche `langues`, fusion en attente de l'accord de Cédric ; version 0.91.0)
+
+- **Contenu** : `mire_en.ts` traduit en entier (1 400 textes), entrée « Langue » en tête des Réglages, choix à la première étape du réglage de départ, changement sans relancer.
+- **Mots de Mire** (validés par Cédric, ne pas retraduire) : The Guide, Movie Night, Midnight Movie, Bottom of the Drawer, On This Day, Kids, Weeknight, Nonstop Shows, Short Takes, On Repeat, Now Playing, On air, To Sort, test card, Couch / Desktop. « Mire » reste « Mire ».
+- **`mire/choix_langue.py`** : `au_lancement` (réglage « auto », « fr » ou « en ») et `ChoixLangue`, donné au QML sous le nom `langues`. **Une Mire déjà installée (`mire.sqlite` présent, réglage jamais écrit) reste en français** ; une neuve prend la langue du système, ou l'anglais si Mire ne la parle pas. Le choix est écrit dès le premier lancement.
+- **Propre au poste** : ni synchronisé, ni repris d'une sauvegarde (`sauvegarde_base._avec_la_langue_du_poste`).
+- **Changement à chaud** : `langue.charger` remplace le traducteur, `Bibliotheque.changer_de_langue` redit les titres datés et les vues SQL puis suit le chemin d'un changement de profil, enfin `retranslate`. **Une liaison QML qui ne lit qu'une fonction Python rendant du texte ne se relit pas seule : y lire `langues.code`** (exemple : `PageAccueil.jourDit`).
+- **Région** : l'anglais suit les formats du système (« 8:50 PM, December 22 » ou « 20:50, 22 December »), par `langue.region()` côté Python et `Jetons.douzeHeures` côté QML. À l'heure pile « 7 PM ». Les cadrans disent « 9:07 », sans AM ni PM. Le français ne dépend pas de la région.
+- **Noms réservés** : une catégorie ne peut porter le nom d'un rayon dans aucune langue livrée.
+- **Ajouter ou changer un texte** : écrire le français dans le code, `python outils/langues.py`, traduire dans `mire_en.ts`, relancer l'outil. Il rend 1 tant qu'un texte manque ou perd un trou ; `test_langue.py` aussi.
+- **Essais** : `test_choix_langue.py` (lancement, région, restauration, deux postes en deux langues) ; `test_langue_a_chaud.py` (une Mire passée du français à l'anglais montre les mêmes textes qu'une Mire lancée en anglais, écran par écran) ; `test_debordements.py --langue en`. `tout.py` impose le français, les machines de la CI étant en anglais.
+- **En attente de Cédric** : page Playlists avec une playlist ouverte, jamais regardée jusque-là (scène « Playlists, par règles ») : allongés d'un tiers, « Nom d'une nouvelle playlist » est coupé et le bouton « Créer une playlist par règles » sort de sa colonne en Canapé. Le français et l'anglais y tiennent.
+- **Canapé** : douze entrées dépassent dans les Réglages, « À propos » passe sous le bas de la liste (maquette validée) ; `test_places_ecran.py` contrôle que la télécommande y mène et la montre en entier.
+- **Vérifié** (Windows, écran factice) : 96 essais sur 97, le 97e étant le point en attente ci-dessus ; aucun débordement en anglais (12 710 textes) ; captures en français inchangées hors de la ligne « Langue ». **NON vérifié** : appli compilée, Mac, Linux, vraie bibliothèque, lecteur d'écran, relecture par un anglophone.
+- **Limites** : « Langue du son » et sous-titres ne proposent encore que « Français d'abord », même en anglais ; la page du téléphone garde ses propres mots en français (livraison 6) ; les fiches TMDB restent en français (livraison 5) ; Windows donne ses noms de sorties audio dans sa langue.
+
 ## Faire connaître Mire : ordre validé et marche à suivre
 
 État au 2026-12-24 : vidéo validée, maquette de l'Atelier validée, adresse choisie, **rien en ligne**. Chaque mise en ligne se redemande à Cédric.

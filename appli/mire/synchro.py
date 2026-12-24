@@ -26,7 +26,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 
-from mire import etiquettes, profils, rangement, rangement_partage, vus
+from mire import etiquettes, profils, rangement, rangement_partage, temps, vus
 from mire.langue import tr
 
 journal = logging.getLogger(__name__)
@@ -441,7 +441,8 @@ class Synchro(QObject):
         if silencieux:
             return
         noms = ", ".join(sorted(_nom_du_poste(etat) for etat in self._etats))
-        heure = time.strftime("%H:%M")
+        maintenant = time.localtime()
+        heure = temps.heure_au_cadran(maintenant.tm_hour * temps.MINUTES_PAR_HEURE + maintenant.tm_min)
         if not self._etats:
             self._dire(tr("synchro", "Synchronisé à {}. Aucun autre poste n'a encore déposé son état dans ce dossier.").format(heure))
         else:

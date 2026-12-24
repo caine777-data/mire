@@ -45,6 +45,8 @@ def jouer(essai: Path, delai_s: int = DELAI_MAX_S) -> tuple[str, float, str]:
     debut = time.monotonic()
     # Tous les essais n'ajoutent pas eux-mêmes la bibliothèque de mpv au PATH : le lanceur le fait pour tous.
     environnement = dict(os.environ, PATH=str(LIBMPV) + os.pathsep + os.environ["PATH"], PYTHONIOENCODING="utf-8")
+    # Les machines de la CI sont en anglais : une Mire neuve y parlerait anglais, et les essais lisent du français.
+    environnement.setdefault("MIRE_LANGUE", "fr")
     try:
         fini = subprocess.run([sys.executable, str(essai)], capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=delai_s, check=False, env=environnement)

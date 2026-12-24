@@ -8,7 +8,7 @@ ne connaît que la base SQLite : il se teste sans Qt (voir essais/test_categorie
 
 import sqlite3
 
-from mire.langue import tr
+from mire.langue import en_chaque_langue, tr
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS categories (nom TEXT PRIMARY KEY, encre INTEGER NOT NULL);
@@ -54,7 +54,10 @@ def _controler(base: sqlite3.Connection, nom: str, sauf: str = "") -> None:
         raise ErreurCategorie(tr("categories", "Donnez un nom à la catégorie."))
     if len(nom) > LONGUEUR_MAX:
         raise ErreurCategorie(tr("categories", "Ce nom est trop long : {} caractères au plus.").format(LONGUEUR_MAX))
-    pris = {n.casefold() for n in (*CLES_FIXES, *NOMS_RESERVES)} | {c["nom"].casefold() for c in liste(base)}
+    # Dans toutes les langues livrées : « Movies » créée en français deviendrait un second « Movies » une fois Mire en anglais.
+    reserves = {dit for contexte in ("Jetons", "Rail") for nom_fixe in (*CLES_FIXES, *NOMS_RESERVES)
+                for dit in en_chaque_langue(contexte, nom_fixe[:1].upper() + nom_fixe[1:])}
+    pris = {n.casefold() for n in reserves} | {c["nom"].casefold() for c in liste(base)}
     pris.discard(sauf.casefold())
     if nom.casefold() in pris:
         raise ErreurCategorie(tr("categories", "« {} » existe déjà.").format(nom))

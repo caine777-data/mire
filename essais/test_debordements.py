@@ -11,6 +11,7 @@ de Python sont rallongés comme les autres ; ceux de la base (titres, noms d'alb
 
 Lancement : python test_debordements.py                  (code de sortie 1 s'il y a un débordement hors de TOLERES)
             python test_debordements.py --francais       le même relevé sans rallonge : ce qui déborde déjà
+            python test_debordements.py --langue en      dans la vraie traduction anglaise, avec les heures des États-Unis
             python test_debordements.py --seul Réglages  les seules scènes dont le nom contient ce mot
             python test_debordements.py --captures dossier   garde aussi une image de chaque écran
 """
@@ -42,7 +43,10 @@ MARQUE = "DEBORDEMENTS "        # la ligne du fils que le père relit, au milieu
 VARIABLE_FILS = "ESSAI_DEBORDEMENTS"            # posée : ce processus est Mire, et voici la part qu'il joue
 VARIABLE_LANGUE = "ESSAI_DEBORDEMENTS_LANGUE"   # le dossier de la fausse langue
 VARIABLE_CAPTURES = "ESSAI_DEBORDEMENTS_CAPTURES"
+VARIABLE_TEXTES = "ESSAI_DEBORDEMENTS_TEXTES"   # posée par test_langue_a_chaud.py : rendre aussi tous les textes lus, scène par scène
+VARIABLE_A_CHAUD = "ESSAI_DEBORDEMENTS_A_CHAUD" # de même : la langue à prendre en marche, une fois les écrans visités dans la première
 CODE_DE_LA_FAUSSE = "xx"
+REGIONS = {"en": "en_US"}       # la région essayée avec une vraie langue : « 12:50 PM » est plus long que « 12:50 »
 # Un caractère qui ne se voit pas et ne prend pas de place : il dit qu'un texte est passé par la traduction.
 TEMOIN = "\u2063"
 PARTS_PAR_MODE = 3              # chaque mode est partagé entre trois Mire, jouées en même temps
@@ -62,7 +66,7 @@ LIRE = """ouvrirCarte('serie:Série 0000', 0); const episodes = bibliotheque.che
 RANGER = "videoOuverte = false; aSuivre = []; file = []; enCours = ({}); episodePropose = ''; choixFinOuvert = false; titresAvantFin = 0; chaineSuivie = ({}); "
 MUSIQUE = "file = ['a', 'b', 'c']; aSuivre = ['b', 'c']; enCours = { titre: 'Valse du port', sousTitre: 'Artiste', genre: 'audio', rayon: 'Musique' }; "
 PREMIER = "bibliotheque.cheminsRayon()[0]"
-SECTIONS = ("sources", "lecture", "antenne", "soustitres", "image-son", "telecommande", "famille", "bibliotheque", "sauvegarde", "vie-privee", "apropos")
+SECTIONS = ("langue", "sources", "lecture", "antenne", "soustitres", "image-son", "telecommande", "famille", "bibliotheque", "sauvegarde", "vie-privee", "apropos")
 
 
 def menu(vue: str, cible: str, volet: str = "") -> Scene:
@@ -97,6 +101,9 @@ SCENES: dict[str, Scene] = {
     "Chaînes, radios": Scene("chaines", "panneauRadio.ouvrir()", "panneauRadio.fermer()", "panneauRadio.visible"),
     "Guide": Scene("chaines", "ouvrirGuide()", "fermerGuide()", "guideOuvert"),
     "Playlists": Scene("playlists"),
+    # Retirée ensuite : les autres écrans d'une liste vide restent ceux d'une Mire sans playlist.
+    "Playlists, par règles": Scene("playlists", "vuePlaylists.choisie = bibliotheque.creerPlaylistParRegles('Soir'); vuePlaylists.nomChoisie = 'Soir'; bibliotheque.ouvrirPlaylist(vuePlaylists.choisie)",
+                                   "bibliotheque.supprimerPlaylist(vuePlaylists.choisie); vuePlaylists.choisie = 0", "vuePlaylists.choisie > 0"),
     "Recherche, vide": Scene("recherche"),
     "Recherche": Scene("recherche", "outils.champ.text = 'film'", "outils.champ.text = ''"),
     **{f"Réglages, {s}": Scene("reglages", f"pageReglages.section = '{s}'", "", f"pageReglages.section === '{s}'") for s in SECTIONS},
@@ -137,7 +144,10 @@ TOLERES: dict[tuple[str, str], str] = {
 }
 
 
-# --- La fausse langue ---
+# --- La langue de l'essai ---
+
+TRADUITS: dict[str, str] = {}        # texte français -> tel qu'il s'affiche dans l'essai
+
 
 def rallonger(texte: str, part: float) -> str:
     """Le texte, un tiers plus long. Les mots s'étirent, comme en allemand ; les trous (%1, %n, {saison}) restent."""
@@ -155,11 +165,13 @@ def rallonger(texte: str, part: float) -> str:
     return re.sub(rf"{trous}|[^\W\d_]{{2,}}", etirer, texte) + TEMOIN
 
 
-def fabriquer_la_fausse_langue(dossier: Path, part: float) -> None:
+def fabriquer_la_langue(dossier: Path, code: str, part: float) -> None:
+    """Les textes de la fausse langue (« part » : leur rallonge) ou d'une vraie, chacun suivi du témoin."""
     sys.path[:0] = [str(ICI.parent / "appli"), str(ICI.parent / "outils")]
     import langues
     dossier.mkdir()
-    arbre = ET.parse(ICI.parent / "appli" / "mire" / "langues" / "mire_fr.ts")
+    fausse = code == CODE_DE_LA_FAUSSE
+    arbre = ET.parse(ICI.parent / "appli" / "mire" / "langues" / ("mire_fr.ts" if fausse else f"mire_{code}.ts"))
     for message in arbre.iter("message"):
         traduction, original = message.find("translation"), message.findtext("source", "")
         traduction.attrib.pop("type", None)
@@ -167,8 +179,9 @@ def fabriquer_la_fausse_langue(dossier: Path, part: float) -> None:
         for forme in formes:
             forme.text = rallonger(forme.text, part)
         if not formes:
-            traduction.text = rallonger(original, part)
-    fichier = dossier / f"mire_{CODE_DE_LA_FAUSSE}.ts"
+            traduction.text = rallonger(original if fausse else traduction.text, part)
+            TRADUITS[original] = traduction.text.replace(TEMOIN, "")
+    fichier = dossier / f"mire_{code}.ts"
     fichier.write_text(langues.ENTETE + ET.tostring(arbre.getroot(), encoding="unicode"), encoding="utf-8")
     langues.outil_de_qt("lrelease", str(fichier), "-qm", str(fichier.with_suffix(".qm")))
 
@@ -190,6 +203,7 @@ class Releve:
         self.fenetre, self.contexte = fenetre, QQmlEngine.contextForObject(fenetre)
         self.trouves: list[dict] = []
         self.textes = 0
+        self.lus: dict[str, list[str]] = {}
 
     def affiches(self, element, parents: tuple = ()) -> Iterator[tuple]:
         """Chaque élément visible et sa lignée, du plus proche parent au plus lointain."""
@@ -266,6 +280,8 @@ class Releve:
                 continue
             fond = next((p for p in parents if self.est_un_cadre(p) or type_de(p) in BLOCS), None)
             place = self.place_ecrite(element) if est_texte else self.dans_la_fenetre(element, 0, 0, element.width(), element.height())
+            if est_texte:
+                self.lus.setdefault(scene, []).append(contenu)
             blocs.append((element, contenu, fond, self.part_montree(place, parents), parents))
             if not est_texte or TEMOIN not in contenu:
                 continue
@@ -361,6 +377,14 @@ def dans_mire(canape: bool, scenes: dict[str, Scene]) -> None:
 
         try:
             rates.extend(le_releve_voit(fenetre))
+            if os.environ.get(VARIABLE_A_CHAUD):
+                for nom, scene in scenes.items():       # les pages se construisent dans la première langue
+                    regarder(nom, scene)
+                    faire(nom, scene.fin, PAGE_POSEE_MS)
+                    dire_en_lecture("")
+                releve.trouves.clear()
+                releve.lus.clear()
+                faire("changer de langue", f"aller('reglages'); langues.choisir('{os.environ[VARIABLE_A_CHAUD]}')", ANIMATION_MS)
             for nom, scene in scenes.items():
                 for taille in TAILLES[canape]:
                     fenetre.resize(*taille)
@@ -371,7 +395,8 @@ def dans_mire(canape: bool, scenes: dict[str, Scene]) -> None:
                         faire(nom, scene.fin, PAGE_POSEE_MS)
                     if scene.morceau:
                         dire_en_lecture("")
-            print(MARQUE + json.dumps({"trouves": releve.trouves, "textes": releve.textes, "rates": rates}), flush=True)
+            print(MARQUE + json.dumps({"trouves": releve.trouves, "textes": releve.textes, "rates": rates}
+                                     | ({"lus": releve.lus} if os.environ.get(VARIABLE_TEXTES) else {})), flush=True)
         finally:
             fenetre.close()     # quoi qu'il arrive : Mire laissée ouverte retiendrait l'essai jusqu'à son délai
 
@@ -393,18 +418,18 @@ def scenes_de(canape: bool, seulement: str) -> dict[str, Scene]:
     return {nom: gestes for nom, gestes in {**SCENES, **(EN_CANAPE_SEULEMENT if canape else {})}.items() if seulement in nom}
 
 
-def jouer_la_part(canape: bool, part: int, seulement: str, dossier: Path) -> dict:
+def jouer_la_part(canape: bool, part: int, seulement: str, dossier: Path, code: str, en_plus: dict[str, str] | None = None, prefixe: str = "") -> dict:
     """Une Mire, sur sa propre copie de la base, pour une scène sur PARTS_PAR_MODE."""
-    donnees = dossier / f"{'canape' if canape else 'bureau'}_{part}"
+    donnees = dossier / f"{prefixe}{'canape' if canape else 'bureau'}_{part}"
     shutil.copytree(dossier / "base" / "donnees", donnees)
     fichier = donnees / "reglages.json"
     reglages = json.loads(fichier.read_text(encoding="utf-8"))
     reglages.setdefault("general", {}).update({"canape": "oui" if canape else "non", "depart": "fait", "fiches_en_ligne": False})
     fichier.write_text(json.dumps(reglages), encoding="utf-8")
     fini = subprocess.run([sys.executable, __file__], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=DELAI_MAX_S, check=False,
-                          env=environnement(MIRE_DONNEES=str(donnees), MIRE_OUVERTURE="aucune", MIRE_HEURE="21:07", MIRE_JOUR="2026-12-14", MIRE_GESTES="x",
-                                            MIRE_LANGUE=CODE_DE_LA_FAUSSE, **{VARIABLE_LANGUE: str(dossier / "langues"),
-                                                                              VARIABLE_FILS: json.dumps([canape, part, seulement])}))
+                          env=environnement(**dict(MIRE_DONNEES=str(donnees), MIRE_OUVERTURE="aucune", MIRE_HEURE="21:07", MIRE_JOUR="2026-12-14", MIRE_GESTES="x",
+                                            MIRE_LANGUE=code, MIRE_REGION=REGIONS.get(code, "")) | {VARIABLE_LANGUE: str(dossier / "langues"),
+                                                                              VARIABLE_FILS: json.dumps([canape, part, seulement]), **(en_plus or {})}))
     ligne = next((ligne for ligne in fini.stdout.splitlines() if ligne.startswith(MARQUE)), None)
     if ligne is None:
         return {"trouves": [], "textes": 0, "rates": [f"rien n'a été relevé (code {fini.returncode})\n{fini.stderr[-600:]}"]}
@@ -415,7 +440,8 @@ def tolerance_de(cas: dict) -> tuple[str, str] | None:
     """La ligne de TOLERES qui couvre ce débordement, s'il y en a une."""
     def est_ce_texte(francais: str) -> bool:
         # Les trous sont remplis à l'écran ; le texte y est en français (--francais, un titre) ou rallongé.
-        formes = (francais, rallonger(francais, RALLONGE).replace(TEMOIN, ""))
+        # « francais » peut n'être qu'un bout de texte, que la table ne connaît pas.
+        formes = (francais, TRADUITS.get(francais, francais), rallonger(francais, RALLONGE).replace(TEMOIN, ""))
         return any(re.search(re.sub(r"%\w", ".+", re.escape(forme)), cas["texte"]) for forme in formes)
 
     return next((cle for cle in TOLERES if cle[0] in cas["ou"].split(" < ") and est_ce_texte(cle[1])), None)
@@ -430,12 +456,13 @@ def main() -> int:
         os.environ[VARIABLE_CAPTURES] = str(captures)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as nom:
         dossier = Path(nom)
-        fabriquer_la_fausse_langue(dossier / "langues", 0 if "--francais" in sys.argv else RALLONGE)
+        code = sys.argv[sys.argv.index("--langue") + 1] if "--langue" in sys.argv else CODE_DE_LA_FAUSSE
+        fabriquer_la_langue(dossier / "langues", code, RALLONGE if code == CODE_DE_LA_FAUSSE and "--francais" not in sys.argv else 0)
         subprocess.run([sys.executable, str(ICI / "banc_fabriquer.py"), str(dossier / "base"), "--facteur", FACTEUR_BASE],
                        check=True, capture_output=True, timeout=DELAI_MAX_S, env=environnement())
         parts = [(canape, part) for canape in (False, True) for part in range(PARTS_PAR_MODE)]
         with ThreadPoolExecutor(min(len(parts), os.cpu_count() or 1)) as groupe:
-            releves = list(groupe.map(lambda p: jouer_la_part(*p, seulement, dossier), parts))
+            releves = list(groupe.map(lambda p: jouer_la_part(*p, seulement, dossier, code), parts))
     # Le même texte au même endroit ne compte qu'une fois, avec les tailles et les scènes où il déborde.
     cas: dict[tuple, dict] = {}
     servies: set[tuple[str, str]] = set()
@@ -452,7 +479,7 @@ def main() -> int:
         print(f"ÉCHEC : {'Canapé' if canape else 'Bureau'}, {c['scene']} : « {c['texte'][:90]} » {c['tort']}   [{c['ou']}] {len(c['ou_ca'])} fois, dont {c['ou_ca'][0]}")
     for r in rates:
         print("ÉCHEC : la scène n'a pas joué :", r)
-    if not seulement and "--francais" not in sys.argv:
+    if not seulement and "--francais" not in sys.argv and code == CODE_DE_LA_FAUSSE:
         for type_qml, francais in sorted(TOLERES.keys() - servies):
             print(f"À retirer de TOLERES, plus rien n'y déborde : {type_qml}, « {francais} »")
     textes = sum(r["textes"] for r in releves)
