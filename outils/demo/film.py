@@ -146,20 +146,21 @@ def guide(t):
 
 
 @functools.cache
-def telephone(numero: int, appui: bool) -> tuple[Image.Image, Image.Image]:
-    """Le téléphone et son masque : la vraie page de Mire dans une coque sombre."""
+def telephone(numero: int, appui: bool, large: int = 456) -> tuple[Image.Image, Image.Image]:
+    """Le téléphone et son masque : la vraie page de Mire, sur `large` points, dans une coque sombre."""
     page = capture(f"telephone_{numero}").copy()
     if appui:
         zone = page.crop(TOUCHE_HAUT)
         page.paste(Image.eval(zone, lambda v: 255 - v), TOUCHE_HAUT[:2])
-    page = page.resize((456, 935), Image.LANCZOS)
-    coque = Image.new("RGB", (488, 967), "#050505")
-    ImageDraw.Draw(coque).rounded_rectangle((0, 0, 487, 966), 46, outline="#5a5a56", width=3)
+    haut = round(large * 935 / 456)
+    page = page.resize((large, haut), Image.LANCZOS)
+    coque = Image.new("RGB", (large + 32, haut + 32), "#050505")
+    ImageDraw.Draw(coque).rounded_rectangle((0, 0, large + 31, haut + 31), 46, outline="#5a5a56", width=3)
     ecran = Image.new("L", page.size, 0)
-    ImageDraw.Draw(ecran).rounded_rectangle((0, 0, 455, 934), 32, fill=255)
+    ImageDraw.Draw(ecran).rounded_rectangle((0, 0, large - 1, haut - 1), 32, fill=255)
     coque.paste(page, (16, 16), ecran)
     masque = Image.new("L", coque.size, 0)
-    ImageDraw.Draw(masque).rounded_rectangle((0, 0, 487, 966), 46, fill=255)
+    ImageDraw.Draw(masque).rounded_rectangle((0, 0, large + 31, haut + 31), 46, fill=255)
     return coque, masque
 
 
@@ -245,8 +246,9 @@ def bande_son() -> np.ndarray:
     return monter(DUREE, sons)
 
 
-def main() -> int:
-    son, sortie = VIDEO / "film.wav", VIDEO / "MIRE_demo.mp4"
+def main(nom: str = "MIRE_demo") -> int:
+    """Rend COUPES dans <video_mire>/<nom>.mp4, à la taille L x H (film_vertical.py change les trois)."""
+    son, sortie = VIDEO / f"{nom}.wav", VIDEO / f"{nom}.mp4"
     wavfile.write(son, ECH, (bande_son() * 32767).astype(np.int16))
     # Deux passes de niveau : la mesure d'abord, puis un gain constant, sinon le traitement fait « pomper » la musique.
     mesure = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(son), "-af", "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8").stderr
@@ -256,7 +258,8 @@ def main() -> int:
                                  "-c:v", "libx264", "-crf", "20", "-maxrate", "14M", "-bufsize", "20M", "-preset", "fast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-shortest", "-movflags", "+faststart", str(sortie)],
                                 stdin=subprocess.PIPE)
     with multiprocessing.Pool(min(8, multiprocessing.cpu_count() - 2)) as ouvriers:
-        for image in ouvriers.imap(image_a, range(math.floor(DUREE * IPS)), chunksize=8):
+        # Par deux : huit images brutes d'un coup font 50 Mo par message, et le rendu se fige quand la mémoire manque.
+        for image in ouvriers.imap(image_a, range(math.floor(DUREE * IPS)), chunksize=2):
             encodeur.stdin.write(image)
     encodeur.stdin.close()
     if encodeur.wait() == 0:
