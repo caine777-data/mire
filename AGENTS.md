@@ -2738,7 +2738,7 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Page avec la vidéo** : copie prête dans `etudes/site_mire/maquette_video/` (section « Mire en 33 secondes », rien de chargé avant le clic, 9,7 Mo), lecture vérifiée dans le navigateur intégré. Montrée à Cédric, mise en ligne à demander.
 - **Message à Korben** : brouillon `etudes/MESSAGE_KORBEN.md`, envoyé par Cédric seulement, par le formulaire de korben.info/contact.
 - **Adresse officielle choisie par Cédric (2026-12-24) : `icareetdedale.fr/mire`** (404 pour l'instant). Elle est déjà dans la fin de la vidéo, le message à Korben et `maquette_video/` : **ne rien publier de tout cela avant que l'adresse réponde**.
-- **Maquette de l'Atelier** : `etudes/site_mire/maquette_atelier/`, refaite par `etudes/site_mire/estampe/fabriquer_maquette.py`. Mire en « II. Le théâtre » (estampe Klein locale ; à la demande de Cédric, rideau repeint par script en sept bandes, couleurs et ordre de la mire), RamWatch passe en III. Montrée à Cédric, accord attendu. À appliquer ensuite dans `IcareEtDedale` : gravure `estampe/lieu-theatre.png` à copier dans `site/gravures/sources/`, `page_atelier()`, et la page `maquette_video/` servie sous `/mire/`.
+- **Maquette de l'Atelier** : `etudes/site_mire/maquette_atelier/`, refaite par `etudes/site_mire/estampe/fabriquer_maquette.py`. Mire en « II. Le théâtre » (estampe Klein locale ; à la demande de Cédric, rideau repeint par script en sept bandes, couleurs et ordre de la mire), RamWatch passe en III. **Validée par Cédric (2026-12-24).** À appliquer ensuite dans `IcareEtDedale` : gravure `estampe/lieu-theatre.png` à copier dans `site/gravures/sources/`, `page_atelier()`, et la page `maquette_video/` servie sous `/mire/`.
 - **Site Icare & Dédale et réseaux** (idée de Cédric, 2026-12-24) : proposé, rien de fait. Place naturelle : l'Atelier de Dédale (`/atelier/`), à côté de RamWatch, et une adresse `icareetdedale.fr/mire`. **Ne rien changer dans `IcareEtDedale` avant le 30/12** : des mises en ligne automatiques (30/12, 07/01, 21/01) refusent tout changement non prévu. L'adresse GitHub ne se poste pas sur les réseaux. Outil : `outils/demo/musique_lyria.py` (PAYANT, demander à chaque fois).
 - `outils/demo/sons_demo.py` : musiques et ambiances avec Stable Audio Open 1.0 en local (ComfyUI, gratuit, 83 s pour sept pistes). `outils/demo/accroches.py` : images Pillow, sons et zaps calés sur les temps, 9 s pour les trois.
 - Premier parti pris (dépassé pour la musique) : 16/9, ni voix ni musique, textes courts dans le cartouche de Mire, sons de télé fabriqués en local. Rien de payant.
@@ -2772,3 +2772,16 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Livraison 3, à savoir** : `titreEpisode` de `HabillageLecteur.qml` compare le titre venu de Python au nom écrit par QML : les deux traductions de « Saison %1 · Épisode %2 » doivent rester identiques, sinon la ligne se répète.
 - **Vérifié** (Windows) : suite entière, 94 essais ; 258 captures en français avant et après la traduction (sans les corrections), aucune différence autre que l'heure, les dates du jeu d'essai, le chemin du dossier temporaire et les animations. **NON vérifié** : appli compilée, Mac, Linux, machines de GitHub (durée de `test_debordements`, 45 s ici).
 - **Limites** : le contrôle ne voit ni les bulles d'aide (au survol), ni les états absents de `SCENES` ; les textes écrits par Python ne sont pas tous traduisibles, donc pas tous rallongés avant la livraison 3.
+
+## Faire connaître Mire : ordre validé et marche à suivre
+
+État au 2026-12-24 : vidéo validée, maquette de l'Atelier validée, adresse choisie, **rien en ligne**. Chaque mise en ligne se redemande à Cédric.
+
+1. **Site Icare & Dédale, pas avant que la mise en ligne automatique du 30/12 soit passée** (lire d'abord `IcareEtDedale/docs/REPRISE_SITE.md` et `outils/mettre_en_ligne.py`, qui refuse tout changement non prévu : il faudra déployer Mire puis vérifier que les envois des 07/01 et 21/01 passent encore) :
+   - copier `etudes/site_mire/estampe/lieu-theatre.png` dans `site/gravures/sources/`, puis `python outils/preparer_gravures.py lieu-theatre` ;
+   - dans `page_atelier()` de `outils/construire_site.py` : le lieu « II. Le théâtre » (texte exact dans `etudes/site_mire/estampe/fabriquer_maquette.py`), RamWatch en III et `lieu-gauche` ; description de la page Atelier à compléter ;
+   - servir `etudes/site_mire/maquette_video/` sous `/mire/`, l'ajouter au plan du site ; relire la page Confidentialité du site, qui parle de toutes les applications (Mire interroge TMDB, GitHub et Radio Browser) ;
+   - contrôler `icareetdedale.fr/mire` et `/mire/#demo`, puis faire pointer la page GitHub vers la nouvelle adresse.
+2. **YouTube** (@icareetdedale) : `etudes/video_mire/MIRE_demo.mp4`.
+3. **Instagram et TikTok** : version verticale de l'accroche A, puis la vidéo de 31 ans (accroche B) en second Reel. Un Reel par semaine au plus, le prochain est déjà prévu le 29/12.
+4. **Korben** : `etudes/MESSAGE_KORBEN.md`, envoyé par Cédric, en dernier. Puis nas-forum.com.
