@@ -28,9 +28,11 @@ from datetime import date, datetime, timedelta
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 
-from . import guide, seances_perso
+from . import guide, seances_perso, temps
+from . import genres as noms_de_genres
 from .albums import dossier_de
-from .moments import ECART_CE_JOUR_LA, NOMS_MOIS, ecart_au_jour
+from .langue import tr
+from .moments import ECART_CE_JOUR_LA, ecart_au_jour
 from .bibliotheque import RAYON_MUSIQUE, RAYON_PERSO, RAYON_SERIES, Bibliotheque
 from .constantes import RAYON_ATTENTE, SEUIL_REPRISE_S
 from .synchro import cle_portable, sources_suivies
@@ -82,14 +84,15 @@ PREMIER_NUMERO_PERSO = 21
 SEPARATEUR_LISTE = ", "         # entre deux genres, entre deux réalisateurs (écrit ainsi par fiches.py)
 # Chaînes de genre : sept familles plutôt qu'une chaîne par genre, pour que la grille reste lisible.
 # Films seulement : les séries ont leur chaîne. Un film à plusieurs genres passe sur plusieurs chaînes.
+# Les genres sont ceux que la base range (genres.NOMS) ; _noms_des_familles donne les noms de ces chaînes, dans cet ordre.
 FAMILLES = (
-    ("Action et aventure", ("Action", "Aventure")),
-    ("Comédie", ("Comédie",)),
-    ("Drame", ("Drame", "Romance", "Histoire")),
-    ("Policier et thriller", ("Crime", "Thriller", "Mystère")),
-    ("Science-fiction et fantastique", ("Science-Fiction", "Fantastique", "Horreur")),
-    ("Western et guerre", ("Western", "Guerre")),
-    ("Documentaire", ("Documentaire",)),
+    ("Action", "Aventure"),
+    ("Comédie",),
+    ("Drame", "Romance", "Histoire"),
+    ("Crime", "Thriller", "Mystère"),
+    ("Science-Fiction", "Fantastique", "Horreur"),
+    ("Western", "Guerre"),
+    ("Documentaire",),
 )
 # Jeunesse : films et séries pour enfants, sauf ceux qui portent aussi un genre qui n'est pas pour eux.
 GENRES_JEUNESSE = frozenset({"Familial", "Animation", "Kids"})
@@ -112,7 +115,6 @@ PLAFOND_MESURES_S = 30
 # un instant puis disparaissent sur une bibliothèque qui n'a aucune chaîne.
 TITRES_COMPOSITION_EN_FOND = 5000
 
-NOMS_JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 
 
 @dataclass(frozen=True)
@@ -185,10 +187,10 @@ def _emission(media: dict) -> Emission:
     """Le bloc d'un titre vidéo, avec la précision qui dit d'où il vient."""
     piste = (Piste(media["chemin"], media["duree"]),)
     if media["rayon"] == RAYON_SERIES:
-        return Emission(f"{media['serie']}, {media['titre']}", f"Série, saison {media['saison']}", RAYON_SERIES, piste)
+        return Emission(f"{media['serie']}, {media['titre']}", tr("chaines", "Série, saison {}").format(media["saison"]), RAYON_SERIES, piste)
     if media["rayon"] == RAYON_PERSO:
-        return Emission(media["titre"], f"Vidéo perso, {media['sous_titre']}", RAYON_PERSO, piste)
-    precision = f"Film, {media['annee']}" if media["annee"] else "Film"
+        return Emission(media["titre"], tr("chaines", "Vidéo perso, {}").format(media["sous_titre"]), RAYON_PERSO, piste)
+    precision = tr("chaines", "Film, {}").format(media["annee"]) if media["annee"] else tr("chaines", "Film")
     return Emission(media["titre"], precision, media["rayon"], piste)
 
 
@@ -197,7 +199,7 @@ def _seance(seance: seances_perso.Seance) -> Emission:
     if len(seance.videos) == 1:
         return _emission(seance.videos[0])      # seule, une vidéo se reconnaît mieux à son propre titre
     pistes = tuple(Piste(v["chemin"], v["duree"]) for v in seance.videos)
-    return Emission(seance.nom, f"Souvenirs, {len(pistes)} clips", RAYON_PERSO, pistes)
+    return Emission(seance.nom, tr("chaines", "Souvenirs, %n clip(s)", "", len(pistes)), RAYON_PERSO, pistes)
 
 
 def _souvenirs_du_jour(perso: list[dict], jour: date) -> list[Emission]:
@@ -210,8 +212,8 @@ def _souvenirs_du_jour(perso: list[dict], jour: date) -> list[Emission]:
             continue
         tournage = datetime.fromtimestamp(quand_tourne).date()
         if tournage.year < jour.year and ecart_au_jour(jour, tournage) <= ECART_CE_JOUR_LA:
-            quand = f"{tournage.day} {NOMS_MOIS[tournage.month - 1]} {tournage.year}"
-            emissions.append(Emission(video["titre"], f"Vidéo perso, {quand}", RAYON_PERSO, (Piste(video["chemin"], video["duree"]),)))
+            precision = tr("chaines", "Vidéo perso, {}").format(temps.date_dite(tournage))
+            emissions.append(Emission(video["titre"], precision, RAYON_PERSO, (Piste(video["chemin"], video["duree"]),)))
     return emissions
 
 
@@ -237,9 +239,13 @@ def _albums(morceaux: list[dict]) -> list[Emission]:
     # Rangés par nom d'album, puis par dossier : deux albums de même nom gardent toujours le même ordre.
     for _dossier, pistes in sorted(par_dossier.items(), key=lambda paire: (paire[1][0]["sous_titre"], paire[0])):
         nom = pistes[0]["sous_titre"]
-        nombre = f"{len(pistes)} morceaux" if len(pistes) > 1 else "1 morceau"
-        albums.append(Emission(nom, f"Album, {nombre}", RAYON_MUSIQUE, tuple(Piste(p["chemin"], p["duree"]) for p in pistes)))
+        albums.append(Emission(nom, tr("chaines", "Album, %n morceau(x)", "", len(pistes)), RAYON_MUSIQUE, tuple(Piste(p["chemin"], p["duree"]) for p in pistes)))
     return albums
+
+
+def _noms_des_familles() -> tuple[str, ...]:
+    return (tr("chaines", "Action et aventure"), tr("chaines", "Comédie"), tr("chaines", "Drame"), tr("chaines", "Policier et thriller"),
+            tr("chaines", "Science-fiction et fantastique"), tr("chaines", "Western et guerre"), tr("chaines", "Documentaire"))
 
 
 def _liste(texte: str | None) -> list[str]:
@@ -333,7 +339,7 @@ def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: d
     # demi-heure trahissait le rendez-vous (audit designer 0.65, I7). Il n'est film du soir que s'il ne reste que lui.
     a_voir = sorted(melange([f for f in longs if not f["vu"]], hasard), key=lambda f: f["position"] > SEUIL_REPRISE_S)
     ordre = a_voir + melange([f for f in longs if f["vu"]], hasard)
-    cine = Chaine(NUMERO_CINE, "Ciné du soir", "Films de plus de 1 h 20, jamais vus d'abord", RAYON_FILMS, [_emission(f) for f in ordre])
+    cine = Chaine(NUMERO_CINE, tr("chaines", "Ciné du soir"), tr("chaines", "Films de plus de 1 h 20, jamais vus d'abord"), RAYON_FILMS, [_emission(f) for f in ordre])
     # Le film du soir : le premier de l'ordre du jour, s'il n'a pas été vu. Tout est vu : pas de rendez-vous.
     cine.a_voir = len(a_voir)
     if cine.a_voir:
@@ -342,34 +348,34 @@ def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: d
 
     # 2. Jamais vus. Même règle que Ciné du soir pour une saga : seule « la suite » peut passer.
     ordre = melange([v for v in videos if _jamais_ouvert(v) and v["chemin"] not in hors_ordre], tirage(NUMERO_JAMAIS_VUS))
-    proposer(Chaine(NUMERO_JAMAIS_VUS, "Jamais vus", "Ce que vous n'avez jamais ouvert", ENCRE_MELEE, [_emission(v) for v in ordre]))
+    proposer(Chaine(NUMERO_JAMAIS_VUS, tr("chaines", "Jamais vus"), tr("chaines", "Ce que vous n'avez jamais ouvert"), ENCRE_MELEE, [_emission(v) for v in ordre]))
 
     # 3. Séries en continu : les saisons passent dans un ordre tiré au sort, leurs épisodes à la suite.
     saisons = _saisons(episodes)
     ordre = [e for saison in melange(list(saisons.values()), tirage(NUMERO_SERIES)) for e in saison]
-    proposer(Chaine(NUMERO_SERIES, "Séries en continu", "Vos séries, épisode après épisode", RAYON_SERIES, [_emission(e) for e in ordre]))
+    proposer(Chaine(NUMERO_SERIES, tr("chaines", "Séries en continu"), tr("chaines", "Vos séries, épisode après épisode"), RAYON_SERIES, [_emission(e) for e in ordre]))
 
     # 4. Formats courts.
     ordre = melange([v for v in videos if v["duree"] < FORMAT_COURT_S], tirage(NUMERO_COURTS))
-    proposer(Chaine(NUMERO_COURTS, "Formats courts", "Tout ce qui dure moins de 30 minutes", ENCRE_MELEE, [_emission(v) for v in ordre]))
+    proposer(Chaine(NUMERO_COURTS, tr("chaines", "Formats courts"), tr("chaines", "Tout ce qui dure moins de 30 minutes"), ENCRE_MELEE, [_emission(v) for v in ordre]))
 
     # 5. Souvenirs.
     # Des séances tirées au sort, chaque séance dans l'ordre du tournage : on suit un été, pas des clips en vrac.
     ordre = melange(seances_perso.decouper(perso), tirage(NUMERO_SOUVENIRS))
-    proposer(Chaine(NUMERO_SOUVENIRS, "Souvenirs", "Vos vidéos perso", RAYON_PERSO, [_seance(s) for s in ordre]))
+    proposer(Chaine(NUMERO_SOUVENIRS, tr("chaines", "Souvenirs"), tr("chaines", "Vos vidéos perso"), RAYON_PERSO, [_seance(s) for s in ordre]))
 
     # 6. Musique : des albums entiers.
-    proposer(Chaine(NUMERO_MUSIQUE, "Musique", "Vos albums, en entier", RAYON_MUSIQUE, melange(_albums(morceaux), tirage(NUMERO_MUSIQUE))))
+    proposer(Chaine(NUMERO_MUSIQUE, tr("chaines", "Musique"), tr("chaines", "Vos albums, en entier"), RAYON_MUSIQUE, melange(_albums(morceaux), tirage(NUMERO_MUSIQUE))))
 
     # 7. Ce jour-là.
     souvenirs = melange(_souvenirs_du_jour(perso, jour), tirage(NUMERO_CE_JOUR_LA))
     if len(souvenirs) >= TITRES_MIN_CE_JOUR_LA:
-        chaines.append(Chaine(NUMERO_CE_JOUR_LA, "Ce jour-là", "Vos vidéos perso de ces jours-ci, les années passées", RAYON_PERSO, souvenirs))
+        chaines.append(Chaine(NUMERO_CE_JOUR_LA, tr("chaines", "Ce jour-là"), tr("chaines", "Vos vidéos perso de ces jours-ci, les années passées"), RAYON_PERSO, souvenirs))
 
     # 8. Le fond du tiroir.
     anciens = [v for v in videos if _jamais_ouvert(v) and v["ajoute"] < minuit - ANCIENNETE_TIROIR_S]
     ordre = melange(anciens, tirage(NUMERO_TIROIR))
-    proposer(Chaine(NUMERO_TIROIR, "Le fond du tiroir", "Ajoutés depuis plus d'un an, jamais ouverts", ENCRE_MELEE, [_emission(v) for v in ordre]))
+    proposer(Chaine(NUMERO_TIROIR, tr("chaines", "Le fond du tiroir"), tr("chaines", "Ajoutés depuis plus d'un an, jamais ouverts"), ENCRE_MELEE, [_emission(v) for v in ordre]))
 
     # 9. Marathon : une saison ou une saga d'affilée, la même le samedi et le dimanche (tirage calé sur le samedi).
     # Une saga passe film par film, dans l'ordre de sortie.
@@ -379,13 +385,13 @@ def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: d
         samedi = jour - timedelta(days=(jour.weekday() - SAMEDI) % 7)
         rang = tirage(NUMERO_MARATHON, samedi).randrange(len(longues) + len(suites))
         programme, encre = (longues[rang], RAYON_SERIES) if rang < len(longues) else (suites[rang - len(longues)], RAYON_FILMS)
-        chaines.append(Chaine(NUMERO_MARATHON, "Marathon", "Le week-end : une saison ou une saga d'affilée", encre,
-                              [_emission(e) for e in programme], jours=JOURS_MARATHON, relache="Reprend samedi"))
+        chaines.append(Chaine(NUMERO_MARATHON, tr("chaines", "Marathon"), tr("chaines", "Le week-end : une saison ou une saga d'affilée"), encre,
+                              [_emission(e) for e in programme], jours=JOURS_MARATHON, relache=tr("chaines", "Reprend samedi")))
 
     # 10. Soir de semaine.
     ordre = melange([f for f in films if f["duree"] < FILM_COURT_S], tirage(NUMERO_SEMAINE))
-    proposer(Chaine(NUMERO_SEMAINE, "Soir de semaine", "Du lundi au jeudi : films de moins de 1 h 30", RAYON_FILMS,
-                    [_emission(f) for f in ordre], jours=JOURS_SEMAINE, relache="Reprend lundi"))
+    proposer(Chaine(NUMERO_SEMAINE, tr("chaines", "Soir de semaine"), tr("chaines", "Du lundi au jeudi : films de moins de 1 h 30"), RAYON_FILMS,
+                    [_emission(f) for f in ordre], jours=JOURS_SEMAINE, relache=tr("chaines", "Reprend lundi")))
 
     # 11. Cycle : les films d'un réalisateur, le même du lundi au dimanche, du plus ancien au plus récent.
     # Les réalisateurs passent à tour de rôle : l'ordre du tour est fixe, la semaine dit où l'on en est.
@@ -399,22 +405,22 @@ def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: d
         lundi = jour - timedelta(days=jour.weekday())
         realisateur = candidats[(lundi.toordinal() // JOURS_PAR_SEMAINE) % len(candidats)]
         ordre = sorted(par_realisateur[realisateur], key=lambda f: (f["annee"], f["cle"]))
-        chaines.append(Chaine(NUMERO_CYCLE, "Cycle", f"Cette semaine : les films de {realisateur}", RAYON_FILMS, [_emission(f) for f in ordre]))
+        chaines.append(Chaine(NUMERO_CYCLE, tr("chaines", "Cycle"), tr("chaines", "Cette semaine : les films de {}").format(realisateur), RAYON_FILMS, [_emission(f) for f in ordre]))
 
     # 12. Jeunesse : films un par un, séries saison par saison, dans un ordre tiré au sort.
     blocs = [[f] for f in films if _est_jeunesse(f)] + [saison for saison in saisons.values() if _est_jeunesse(saison[0])]
     ordre = [titre for bloc in melange(blocs, tirage(NUMERO_JEUNESSE)) for titre in bloc]
-    proposer(Chaine(NUMERO_JEUNESSE, "Jeunesse", "Films et séries pour les enfants", ENCRE_MELEE, [_emission(t) for t in ordre]))
+    proposer(Chaine(NUMERO_JEUNESSE, tr("chaines", "Jeunesse"), tr("chaines", "Films et séries pour les enfants"), ENCRE_MELEE, [_emission(t) for t in ordre]))
 
     # 13. Séance de minuit. Le genre Fantastique couvre aussi les contes pour enfants : ce qui va sur Jeunesse n'y passe pas.
     ordre = melange([f for f in films if set(_liste(f.get("genres"))) & GENRES_MINUIT and not _est_jeunesse(f)], tirage(NUMERO_MINUIT))
-    proposer(Chaine(NUMERO_MINUIT, "Séance de minuit", "Horreur, thriller, mystère, fantastique", RAYON_FILMS, [_emission(f) for f in ordre]))
+    proposer(Chaine(NUMERO_MINUIT, tr("chaines", "Séance de minuit"), tr("chaines", "Horreur, thriller, mystère, fantastique"), RAYON_FILMS, [_emission(f) for f in ordre]))
 
     # 14 à 20. Chaînes de genre.
-    for rang, (nom, genres) in enumerate(FAMILLES):
+    for rang, (nom, genres) in enumerate(zip(_noms_des_familles(), FAMILLES, strict=True)):
         numero = PREMIER_NUMERO_FAMILLE + rang
         ordre = melange([f for f in films if set(_liste(f.get("genres"))) & set(genres)], tirage(numero))
-        proposer(Chaine(numero, nom, "Vos films : " + SEPARATEUR_LISTE.join(genres), RAYON_FILMS, [_emission(f) for f in ordre]))
+        proposer(Chaine(numero, nom, tr("chaines", "Vos films : {}").format(noms_de_genres.liste_affichee(SEPARATEUR_LISTE.join(genres))), RAYON_FILMS, [_emission(f) for f in ordre]))
 
     # 21 et suivants. Vos chaînes : une par playlist, dans l'ordre que vous lui avez donné,
     # en partant chaque jour d'un autre titre.
@@ -422,11 +428,11 @@ def composer(medias: list[dict], playlists: list[tuple[str, list[str]]], jour: d
     numero = PREMIER_NUMERO_PERSO
     for nom, chemins in playlists:
         titres = [par_chemin[c] for c in chemins if c in par_chemin]
-        emissions = [_emission(t) if t["genre"] == "video" else Emission(t["titre"], f"Morceau, {t['sous_titre']}", RAYON_MUSIQUE, (Piste(t["chemin"], t["duree"]),))
+        emissions = [_emission(t) if t["genre"] == "video" else Emission(t["titre"], tr("chaines", "Morceau, {}").format(t["sous_titre"]), RAYON_MUSIQUE, (Piste(t["chemin"], t["duree"]),))
                      for t in titres]
         if _tient(emissions):
             depart = tirage(numero).randrange(len(emissions))
-            chaines.append(Chaine(numero, nom, f"Votre playlist « {nom} »", ENCRE_PERSO, emissions[depart:] + emissions[:depart], perso=True))
+            chaines.append(Chaine(numero, nom, tr("chaines", "Votre playlist « {} »").format(nom), ENCRE_PERSO, emissions[depart:] + emissions[:depart], perso=True))
             numero += 1
 
     return sorted(chaines, key=lambda chaine: chaine.numero)
@@ -485,7 +491,7 @@ def _grille_a_rendez_vous(chaine: Chaine, soir: Emission, rendez_vous_s: float) 
         fin = debut_attente if rang == nombre - 1 else debut + emission.duree - avance
         passages.append(Passage(emission, debut, fin, avance))
         debut = fin
-    attente = Emission(soir.titre, f"Le film du soir commence à {heure_dite(rendez_vous_s)}", RAYON_ATTENTE, ())
+    attente = Emission(soir.titre, tr("chaines", "Le film du soir commence à {}").format(heure_dite(rendez_vous_s)), RAYON_ATTENTE, ())
     passages.append(Passage(attente, debut_attente, rendez_vous_s))
     debut, emission, rang = rendez_vous_s, soir, nombre
     while debut < JOUR_S:
@@ -529,14 +535,12 @@ def heure_reglee(texte: str) -> float | None:
 
 def duree_dite(duree_s: float) -> str:
     """« 1 h 52 » ou « 38 min », arrondi à la minute du dessus : une attente n'est jamais de « 0 min »."""
-    minutes = max(1, -int(-duree_s // MINUTE_S))
-    return f"{minutes // 60} h {minutes % 60:02d}" if minutes >= 60 else f"{minutes} min"
+    return temps.duree_dite(max(1, -int(-duree_s // MINUTE_S)))
 
 
 def heure_dite(instant_s: float) -> str:
     """« 8 h » ou « 19 h 30 »."""
-    heures, minutes = int(instant_s // 3600), int(instant_s % 3600 // MINUTE_S)
-    return f"{heures} h {minutes:02d}" if minutes else f"{heures} h"
+    return temps.heure_dite(int(instant_s // MINUTE_S))
 
 
 def point_de_lecture(passage: Passage, instant_s: float) -> tuple[int, float]:
@@ -829,7 +833,7 @@ class Chaines(QObject):
         """Ce qu'affiche la ligne d'une chaîne fermée à cette heure ; vide si elle émet toute la journée."""
         if chaine.ouverture_s == 0 and chaine.fermeture_s >= JOUR_S:
             return ""
-        return f"Fin des programmes, reprise à {heure_dite(chaine.ouverture_s)}"
+        return tr("chaines", "Fin des programmes, reprise à {}").format(heure_dite(chaine.ouverture_s))
 
     def _chaine(self, numero: int, jour: date) -> Chaine | None:
         return next((c for c in self.du_jour(jour) if c.numero == numero), None)
@@ -865,9 +869,12 @@ class Chaines(QObject):
 
     @Slot(result=str)
     def jourDit(self) -> str:
-        jour = self._horloge().date()
-        numero = "1er" if jour.day == 1 else str(jour.day)
-        return f"{NOMS_JOURS[jour.weekday()].capitalize()} {numero} {NOMS_MOIS[jour.month - 1]}"
+        return temps.semaine_jour_et_mois(self._horloge().date())
+
+    @Slot(result=str)
+    def jourEtMoisDits(self) -> str:
+        """« 24 décembre » : la date dans une phrase, comme le nom proposé pour une playlist."""
+        return temps.jour_et_mois(self._horloge().date())
 
     @Slot(float, float, result="QVariantList")
     def antenne(self, debut_min: float, duree_min: float) -> list[dict]:
@@ -971,10 +978,11 @@ class Chaines(QObject):
             return {}
         commence = instant >= debut
         if commence:
-            surtitre, detail = f"En ce moment sur la {chaine.numero}", f"Commencé à {heure_dite(debut)} · fin à {heure_dite(fin)}"
+            surtitre = tr("chaines", "En ce moment sur la {}").format(chaine.numero)
+            detail = tr("chaines", "Commencé à {debut} · fin à {fin}").format(debut=heure_dite(debut), fin=heure_dite(fin))
         else:
-            surtitre = f"Ce soir sur la {chaine.numero} · {heure_dite(debut)}"
-            detail = f"{film.precision} · {duree_dite(film.duree)} · dans {duree_dite(debut - instant)}"
+            surtitre = tr("chaines", "Ce soir sur la {numero} · {heure}").format(numero=chaine.numero, heure=heure_dite(debut))
+            detail = tr("chaines", "{film} · {duree} · dans {attente}").format(film=film.precision, duree=duree_dite(film.duree), attente=duree_dite(debut - instant))
         return {"numero": chaine.numero, "titre": film.titre, "chemin": film.pistes[0].chemin, "rayon": film.rayon, "commence": commence,
                 "surtitre": surtitre, "detail": detail}
 
@@ -991,9 +999,9 @@ class Chaines(QObject):
         if ligne is not None:
             genres, realisateurs = _liste(ligne["genres"])[:GENRES_DITS_MAX], _liste(ligne["realisateur"])
             if genres:
-                parties.append(SEPARATEUR_LISTE.join(genres))
+                parties.append(noms_de_genres.liste_affichee(SEPARATEUR_LISTE.join(genres)))
             if realisateurs:
-                parties.append("de " + SEPARATEUR_LISTE.join(realisateurs))
+                parties.append(tr("chaines", "de {}", "réalisateur").format(SEPARATEUR_LISTE.join(realisateurs)))
         return " · ".join(parties)
 
     def _film_de_demain(self, ce_soir: Emission) -> dict:

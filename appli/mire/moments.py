@@ -9,7 +9,9 @@ il se teste seul (essais/test_moments.py). La date de chaque clip vient de dates
 from collections import Counter
 from datetime import date, datetime
 
-from mire.dates import NOMS_MOIS  # une seule liste des mois pour toute l'appli
+from mire import temps
+from mire.langue import tr
+
 # « Ce jour-là » : un moment d'une année passée, à ce nombre de jours près. Le jour exact tombe trop rarement juste.
 ECART_CE_JOUR_LA = 3
 SANS_DATE = 0       # année donnée aux clips dont on ne sait rien : ils ferment la frise, sous leur propre titre
@@ -27,7 +29,8 @@ def _moment(jour: date | None, videos: list[dict]) -> dict:
     clips = [_clip(v) for v in sorted(videos, key=lambda v: (v["tournage"], v["chemin"]))]
     return {
         "cle": jour.isoformat() if jour else "",
-        "jour": f"{jour.day} {NOMS_MOIS[jour.month - 1]}" if jour else "Sans date",
+        "jour": temps.jour_et_mois(jour) if jour else tr("moments", "Sans date"),
+        "date": temps.date_dite(jour) if jour else tr("moments", "Sans date"),
         "annee": jour.year if jour else SANS_DATE,
         "debut": clips[0]["heure"], "fin": clips[-1]["heure"],
         "duree": sum(c["duree"] for c in clips),
@@ -73,7 +76,7 @@ def moment_de_ce_jour(moments: list[dict], aujourdhui: date) -> dict:
         return {}
     moment = min(candidats, key=lambda c: c[:2])[2]
     annees = aujourdhui.year - moment["annee"]
-    return {**moment, "phrase": "Ce jour-là, il y a un an" if annees == 1 else f"Ce jour-là, il y a {annees} ans"}
+    return {**moment, "phrase": tr("moments", "Ce jour-là, il y a un an") if annees == 1 else tr("moments", "Ce jour-là, il y a {} ans").format(annees)}
 
 
 def composer_frise(videos: list[dict], aujourdhui: date) -> dict:
@@ -90,11 +93,11 @@ def composer_frise(videos: list[dict], aujourdhui: date) -> dict:
         mois = int(moment["cle"][5:7]) if moment["cle"] else 0
         if moment["annee"] != annee_en_cours:
             annee_en_cours, mois_en_cours = moment["annee"], None
-            lignes.append({"type": "annee", "titre": str(moment["annee"]) if moment["cle"] else "Sans date", "nombre": 0, "duree": 0.0})
+            lignes.append({"type": "annee", "titre": str(moment["annee"]) if moment["cle"] else tr("moments", "Sans date"), "nombre": 0, "duree": 0.0})
             entete = lignes[-1]
         if mois != mois_en_cours:
             mois_en_cours = mois
-            lignes.append({"type": "mois", "nom": NOMS_MOIS[mois - 1].capitalize() if mois else "", "moments": []})
+            lignes.append({"type": "mois", "nom": temps.mois(mois).capitalize() if mois else "", "moments": []})
         lignes[-1]["moments"].append(moment)
         entete["nombre"] += len(moment["clips"])
         entete["duree"] += moment["duree"]

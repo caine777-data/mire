@@ -17,6 +17,7 @@ from functools import lru_cache
 from pathlib import Path, PureWindowsPath
 
 from mire.albums import dossier_de
+from mire.langue import tr
 
 ANNEE_MIN = 1900
 ANNEE_MAX = date.today().year + 1
@@ -401,20 +402,23 @@ def series_a_reunir(episodes: list[tuple[str, str]], fiches: frozenset[tuple[str
 
 # --- Versions d'un même film : ce que le nom du fichier dit de son montage et de sa définition ---
 
-# (motif, nom affiché). « DC » ne compte qu'en majuscules et après un séparateur : en tête, c'est un titre (« DC Showcase »).
+REALISATEUR, FINAL, ULTIME, LONGUE, COURTE = "realisateur", "final", "ultime", "longue", "courte"
+CINEMA, INTEGRALE, RESTAUREE, ORIGINE, NON_CENSUREE = "cinema", "integrale", "restauree", "origine", "non_censuree"
+
+# (motif, montage ; voir _nom_du_montage). « DC » ne compte qu'en majuscules et après un séparateur : en tête, c'est un titre (« DC Showcase »).
 # Les mots anglais seuls (« extended », « theatrical »...) ne comptent qu'après un séparateur, pour la même raison.
-_NOMS_EDITIONS = tuple((re.compile(motif, drapeaux), nom) for motif, drapeaux, nom in (
-    (r"director[ ._']*s?[ ._]*cut", re.I, "Director's Cut"),
-    (r"(?<=[ ._(\[-])DC(?![A-Za-z\d])", 0, "Director's Cut"),
-    (r"final[ ._]cut", re.I, "Final Cut"),
-    (r"ultimate[ ._](?:cut|edition)", re.I, "Ultimate Cut"),
-    (r"version[ ._]longue|(?<=[ ._(\[-])extended(?![A-Za-z])", re.I, "Version longue"),
-    (r"version[ ._]courte", re.I, "Version courte"),
-    (r"version[ ._]cin[ée]ma|(?<=[ ._(\[-])theatrical(?![A-Za-z])", re.I, "Version cinéma"),
-    (r"version[ ._]int[ée]grale", re.I, "Version intégrale"),
-    (r"version[ ._]restaur[ée]e|(?<=[ ._(\[-])remaster(?:ed|is[ée]e?)?(?![A-Za-z])", re.I, "Version restaurée"),
-    (r"original[ ._]version", re.I, "Version d'origine"),
-    (r"(?<=[ ._(\[-])unrated(?![A-Za-z])", re.I, "Version non censurée"),
+_MONTAGES = tuple((re.compile(motif, drapeaux), montage) for motif, drapeaux, montage in (
+    (r"director[ ._']*s?[ ._]*cut", re.I, REALISATEUR),
+    (r"(?<=[ ._(\[-])DC(?![A-Za-z\d])", 0, REALISATEUR),
+    (r"final[ ._]cut", re.I, FINAL),
+    (r"ultimate[ ._](?:cut|edition)", re.I, ULTIME),
+    (r"version[ ._]longue|(?<=[ ._(\[-])extended(?![A-Za-z])", re.I, LONGUE),
+    (r"version[ ._]courte", re.I, COURTE),
+    (r"version[ ._]cin[ée]ma|(?<=[ ._(\[-])theatrical(?![A-Za-z])", re.I, CINEMA),
+    (r"version[ ._]int[ée]grale", re.I, INTEGRALE),
+    (r"version[ ._]restaur[ée]e|(?<=[ ._(\[-])remaster(?:ed|is[ée]e?)?(?![A-Za-z])", re.I, RESTAUREE),
+    (r"original[ ._]version", re.I, ORIGINE),
+    (r"(?<=[ ._(\[-])unrated(?![A-Za-z])", re.I, NON_CENSUREE),
 ))
 # (motif, nom affiché, hauteur en lignes) de la plus fine à la plus grossière : la première trouvée l'emporte.
 _DEFINITIONS = tuple((re.compile(rf"(?<![A-Za-z\d])(?:{motif})(?![A-Za-z\d])", re.I), nom, hauteur) for motif, nom, hauteur in (
@@ -427,11 +431,18 @@ _DEFINITIONS = tuple((re.compile(rf"(?<![A-Za-z\d])(?:{motif})(?![A-Za-z\d])", r
 _DISQUE = re.compile(r"(?<![A-Za-z\d])(?:cd|dis[ck]|dvd)[ ._-]?\d(?!\d)", re.I)
 
 
+def _nom_du_montage(montage: str) -> str:
+    return {REALISATEUR: tr("noms", "Director's Cut"), FINAL: tr("noms", "Final Cut"), ULTIME: tr("noms", "Ultimate Cut"),
+            LONGUE: tr("noms", "Version longue"), COURTE: tr("noms", "Version courte"), CINEMA: tr("noms", "Version cinéma"),
+            INTEGRALE: tr("noms", "Version intégrale"), RESTAUREE: tr("noms", "Version restaurée"), ORIGINE: tr("noms", "Version d'origine"),
+            NON_CENSUREE: tr("noms", "Version non censurée")}[montage]
+
+
 def edition_de(nom_fichier: str) -> str:
     """Le montage annoncé par le nom du fichier (« Director's Cut », « Version longue »), ou "" s'il n'en dit rien."""
-    for motif, nom in _NOMS_EDITIONS:
+    for motif, montage in _MONTAGES:
         if motif.search(nom_fichier):
-            return nom
+            return _nom_du_montage(montage)
     return ""
 
 

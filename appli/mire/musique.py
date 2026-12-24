@@ -17,6 +17,7 @@ from PySide6.QtCore import Qt, QTimer, QUrl
 
 from mire import albums, guide, lignee, stations
 from mire.constantes import COLONNES, RAYON_MUSIQUE, SEPARATEUR_NOMS
+from mire.langue import tr
 
 if TYPE_CHECKING:
     from mire.bibliotheque import Bibliotheque
@@ -120,7 +121,7 @@ def refus_de_lignee(biblio: "Bibliotheque", chemin: str) -> str:
     origine, fournee = fournee_de_lignee(biblio, chemin, [])
     if origine is None or fournee:
         return ""
-    return lignee.REFUS_SANS_PROCHE if lignee.peut_partir(origine) else lignee.REFUS_SANS_ETIQUETTE
+    return lignee.refus(origine)
 
 
 def morceaux_du_rayon(biblio: "Bibliotheque", dossier: str = "") -> list[dict]:
@@ -321,7 +322,7 @@ def oublier(biblio: "Bibliotheque") -> None:
 
 def stations_maison(biblio: "Bibliotheque") -> list[dict]:
     """Une carte par station qui a de quoi jouer, en tête du rayon Musique."""
-    return [{"chemin": stations.PREFIXE + s["cle"], "titre": s["nom"], "sous_titre": f"Station · {s['nombre']} morceaux", "morceaux": f"{s['nombre']} morceaux",
+    return [{"chemin": stations.PREFIXE + s["cle"], "titre": s["nom"], "sous_titre": tr("musique", "Station · %n morceau(x)", "", s["nombre"]), "morceaux": tr("musique", "%n morceau(x)", "", s["nombre"]),
              "rayon": RAYON_MUSIQUE, "genre": "station", "duree": 0.0, "position": 0.0, "vu": False, "vignette": ""}
             for s in stations.composer(morceaux_en_memoire(biblio), time.time())]
 

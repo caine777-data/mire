@@ -31,7 +31,7 @@ TOLERANCE_PX = 1
 MARQUE = "CONTROLES "           # la ligne du fils que le père relit, au milieu de ce que Mire écrit
 VARIABLE_SCENE = "ESSAI_PLACES_SCENE"      # posée : ce processus est Mire
 HAUTEUR_ENTREE_BUREAU_PX = 43.5       # 2,9 u de 15 px : le sommaire des Réglages en Bureau, à ne pas changer
-REFUS = "Ni artiste ni genre dans ce fichier"       # lignee.REFUS_SANS_ETIQUETTE : le plus long des deux refus
+REFUS = "Ni artiste ni genre dans ce fichier"       # lignee.refus : le plus long des deux refus
 SALON, GRAND_SALON = (1440, 900), (1920, 1080)
 
 

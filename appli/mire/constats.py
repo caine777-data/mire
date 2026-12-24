@@ -8,6 +8,9 @@ Un constat est un mot court rangé dans la colonne « constat » de la table med
 
 from collections.abc import Iterable
 
+from mire import temps
+from mire.langue import tr
+
 ILLISIBLE = "illisible"        # le fichier est là, mais mpv n'y a rien lu
 VIDE = "vide"                  # 0 octet : une copie interrompue, le plus souvent
 SANS_SON = "sans_son"          # une vidéo sans aucune piste son
@@ -22,10 +25,10 @@ INCONNU = "?"
 # Du plus gênant au moins gênant : c'est l'ordre des groupes dans la page.
 ORDRE = (VIDE, ILLISIBLE, SANS_SON, SANS_IMAGE, COUPE, DOUBLE)
 # Un fichier vide et un fichier illisible vont dans le même groupe : pour l'utilisateur, aucun des deux ne s'ouvre.
-GROUPES = {
-    VIDE: "Ne s'ouvre pas", ILLISIBLE: "Ne s'ouvre pas", SANS_SON: "Sans le son", SANS_IMAGE: "Sans image",
-    COUPE: "Arrêté avant la fin", DOUBLE: "En double",
-}
+def groupe(code: str) -> str:
+    return {VIDE: tr("constats", "Ne s'ouvre pas"), ILLISIBLE: tr("constats", "Ne s'ouvre pas"), SANS_SON: tr("constats", "Sans le son"),
+            SANS_IMAGE: tr("constats", "Sans image"), COUPE: tr("constats", "Arrêté avant la fin"), DOUBLE: tr("constats", "En double")}[code]
+
 
 # Un film qui s'arrête à moins de deux minutes de sa durée annoncée n'est pas coupé : les conteneurs arrondissent,
 # et certains génériques de fin sont comptés sans être là.
@@ -97,23 +100,21 @@ def doubles(fichiers: Iterable[tuple[str, int, float]]) -> dict[str, str]:
 
 def duree_lisible(secondes: float) -> str:
     """« 1 h 12 », « 47 min » : une durée comme on la dit."""
-    minutes = int(secondes // 60)
-    heures, reste = divmod(minutes, 60)
-    return f"{heures} h {reste:02d}" if heures else f"{minutes} min"
+    return temps.duree_dite(int(secondes // 60))
 
 
 def phrase(code: str, *, coupe_a: float = 0.0, duree: float = 0.0, autre_dossier: str = "") -> str:
     """Ce que la page dit du fichier, en une ligne."""
     if code == VIDE:
-        return "Fichier vide : 0 octet"
+        return tr("constats", "Fichier vide : 0 octet")
     if code == ILLISIBLE:
-        return "Mire n'a rien pu y lire"
+        return tr("constats", "Mire n'a rien pu y lire")
     if code == SANS_SON:
-        return "Aucune piste son dans le fichier"
+        return tr("constats", "Aucune piste son dans le fichier")
     if code == SANS_IMAGE:
-        return "Une piste son, aucune piste image"
+        return tr("constats", "Une piste son, aucune piste image")
     if code == COUPE:
-        return f"S'est arrêté à {duree_lisible(coupe_a)} sur {duree_lisible(duree)} annoncées"
+        return tr("constats", "S'est arrêté à {atteint} sur {annonce} annoncées").format(atteint=duree_lisible(coupe_a), annonce=duree_lisible(duree))
     if code == DOUBLE:
-        return f"Le même fichier est aussi dans {autre_dossier}"
+        return tr("constats", "Le même fichier est aussi dans {}").format(autre_dossier)
     return ""

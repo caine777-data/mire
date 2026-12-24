@@ -213,7 +213,7 @@ Item {
         anchors.fill: parent
         readonly property var suivant: hote.infosEpisodePropose
         readonly property var fini: hote.enCours
-        function nomEpisode(infos) { return infos.saison > 0 && infos.episode > 0 ? Jetons.phrase(qsTr("Saison %1 · Épisode %2"), infos.saison, infos.episode) : (infos.titre || "") }
+        function nomEpisode(infos) { return infos.saison > 0 && infos.episode > 0 ? Jetons.nomEpisode(infos.saison, infos.episode) : (infos.titre || "") }
         // Le titre de l'épisode seulement s'il en a un : sans titre, la vue le nomme déjà « Saison 1 · Épisode 2 ».
         function titreEpisode(infos) { return infos.titre && infos.titre !== nomEpisode(infos) ? infos.titre : "" }
         readonly property real vignetteL: parent.width * hote.partVignette

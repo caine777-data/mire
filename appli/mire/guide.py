@@ -18,9 +18,9 @@ import random
 
 from . import stations
 from .constantes import RAYON_ATTENTE, RAYON_MUSIQUE
+from .langue import tr
 
 NUMERO_GUIDE = 0
-NOM_GUIDE = "Le Guide"
 
 # La grille commence à la demi-heure qui précède, comme celle de la page Chaînes : le repère de l'heure
 # reste près du bord gauche. Deux heures et demie couvrent une soirée sans rendre les blocs illisibles.
@@ -83,11 +83,11 @@ def _bloc(groupe: list[dict]) -> dict:
     premier = groupe[0]
     bloc = {**premier, "fin": groupe[-1]["fin"], "nombre": len(groupe)}
     if premier.get("clips", 0) > 1:
-        bloc |= {"detail": f"{premier['clips']} clips"}
+        bloc |= {"detail": tr("guide", "%n clip(s)", "", premier["clips"])}
     elif len(groupe) > 1:
         # Une playlist peut mêler des morceaux aux vidéos.
-        quoi = "titres courts" if any(p["rayon"] == RAYON_MUSIQUE for p in groupe) else "vidéos courtes"
-        bloc |= {"titre": f"{len(groupe)} {quoi}"}
+        meles = any(p["rayon"] == RAYON_MUSIQUE for p in groupe)
+        bloc |= {"titre": tr("guide", "%n titre(s) court(s)", "", len(groupe)) if meles else tr("guide", "%n vidéo(s) courte(s)", "", len(groupe))}
     return bloc
 
 
@@ -149,7 +149,7 @@ def _bloc_reuni(groupe: list[dict]) -> dict:
 
 def titre_du_bloc(rayons: list[str]) -> str:
     """« 6 vidéos », ou « 6 titres » si une playlist y mêle des morceaux. rayons : celui de chaque titre réuni."""
-    return f"{len(rayons)} {'titres' if RAYON_MUSIQUE in rayons else 'vidéos'}"
+    return tr("guide", "%n titre(s)", "", len(rayons)) if RAYON_MUSIQUE in rayons else tr("guide", "%n vidéo(s)", "", len(rayons))
 
 
 def rangees(lignes: list[dict], maintenant_min: float) -> list[dict]:
@@ -181,7 +181,7 @@ def a_presenter(en_cours: list[dict], maintenant_min: float) -> list[dict]:
         if programme["numero"] == NUMERO_GUIDE:
             continue
         if programme.get("clips", 0) > 1:
-            programme = {**programme, "precision": f"Clip {programme['rang']} sur {programme['clips']}"}
+            programme = {**programme, "precision": tr("guide", "Clip {rang} sur {total}").format(rang=programme["rang"], total=programme["clips"])}
         duree = max(programme["fin"] - programme["debut"], 1e-6)
         part = min(1.0, max(0.0, (maintenant_min - programme["debut"]) / duree))
         presentees.append({**programme, "part": part, "reste": max(0.0, programme["fin"] - maintenant_min)})

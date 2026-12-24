@@ -202,7 +202,7 @@ def main() -> int:
         if biblio.cheminsPlaylist() != chemins_episodes[:2]:
             echecs.append(f"Restauration : playlist relue {biblio.cheminsPlaylist()}")
         message = biblio.importerPlaylist(QUrl.fromLocalFile(str(liste)))
-        if "2 titre(s) sur 2" not in message:
+        if "2 titres sur 2" not in message:
             echecs.append(f"Import de la liste : {message}")
         # Le chemin est rendu tel que la bibliothèque l'a rangé, comme le fera la page Réglages.
         biblio.retirerDossier(next(s["chemin"] for s in sources if s["rayon"] == "Films"))

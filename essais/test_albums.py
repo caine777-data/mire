@@ -40,7 +40,7 @@ def main() -> int:
         ("nom : l'album le plus cité", "Les Grands Boulevards" in par_nom, True),
         ("sans étiquette d'album : le nom du dossier", "Concert de juin" in par_nom, True),
         ("un seul artiste : son nom", boulevards.get("sous_titre"), "Claire Aubrac"),
-        ("plusieurs artistes : artistes variés", par_nom.get("Été 82", {}).get("sous_titre"), albums.ARTISTES_VARIES),
+        ("plusieurs artistes : artistes variés", par_nom.get("Été 82", {}).get("sous_titre"), "Artistes variés"),
         ("année : la plus ancienne", boulevards.get("annee"), 1974),
         ("image : la première dans l'ordre des pistes qui en a une", boulevards.get("vignette"), "p2.jpg"),
         ("durée : la somme", boulevards.get("duree"), 600.0),

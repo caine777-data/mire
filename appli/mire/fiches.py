@@ -34,6 +34,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, Signal, Slot
 
 from . import genres as noms_de_genres
+from .langue import tr
 from .noms import normaliser  # noqa: F401  (déplacée dans noms.py : sagas.py s'en sert sans dépendre d'ici)
 from .bibliotheque import FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE, PREFIXE_SERIE, Bibliotheque
 from .cadence import Cadence
@@ -86,12 +87,6 @@ MOTS_FIN_ILLISIBLES = 2                 # « Ph x » pour « Phénix » : un mot
 MOTS_DEBUT_MIN = 4                      # mots : en dessous, « commence par » rapproche des films sans rapport
 PROPOSITIONS_MAX = 8                    # au-delà, la liste ne tient plus sur une page et le bon film n'y est presque jamais
 RESUME_COURT = 160                      # caractères du résumé montrés dans une proposition
-MESSAGE_ARRET = "TMDB ne répond pas. La recherche reprendra au prochain lancement, ou avec « Relancer »."
-MESSAGE_SANS_RESEAU = "TMDB ne répond pas. Réessayez plus tard."
-# Texte provisoire, à revoir avec la maquette du champ de saisie de la clé.
-MESSAGE_CLE_REFUSEE = "TMDB refuse la clé de Mire : la recherche des fiches est arrêtée."
-MESSAGE_CLE_PERSO_REFUSEE = "TMDB refuse la clé que vous avez saisie : la recherche des fiches est arrêtée."
-MESSAGE_FORME_CLE = "Ce texte n'a pas la forme d'une clé TMDB (« API Read Access Token »)."
 # Dans la file de recherche, cette cible demande seulement le réalisateur d'un film qui a déjà sa fiche.
 PREFIXE_REALISATEUR = "realisateur:"
 # Et celle-ci, sa saga et sa date de sortie (les fiches rangées avant que Mire ne garde les sagas).
@@ -354,9 +349,26 @@ def realisateur_de(identifiant: int, cle: str, appel=demander) -> str:
     return realisateurs_dans(appel(f"/movie/{identifiant}/credits", {"language": LANGUE}, cle))
 
 
+def message_arret() -> str:
+    return tr("fiches", "TMDB ne répond pas. La recherche reprendra au prochain lancement, ou avec « Relancer ».")
+
+
+# Textes provisoires, à revoir avec la maquette du champ de saisie de la clé.
+def message_cle_refusee() -> str:
+    return tr("fiches", "TMDB refuse la clé de Mire : la recherche des fiches est arrêtée.")
+
+
+def message_cle_perso_refusee() -> str:
+    return tr("fiches", "TMDB refuse la clé que vous avez saisie : la recherche des fiches est arrêtée.")
+
+
+def message_forme_cle() -> str:
+    return tr("fiches", "Ce texte n'a pas la forme d'une clé TMDB (« API Read Access Token »).")
+
+
 def _message_d_echec(erreur: ErreurReseau) -> str:
     """Le message d'un échec d'une recherche à la main : clé refusée, ou réseau."""
-    return MESSAGE_CLE_REFUSEE if isinstance(erreur, ErreurCleRefusee) else MESSAGE_SANS_RESEAU
+    return message_cle_refusee() if isinstance(erreur, ErreurCleRefusee) else tr("fiches", "TMDB ne répond pas. Réessayez plus tard.")
 
 
 class Fiches(QObject):
@@ -426,7 +438,7 @@ class Fiches(QObject):
         """
         cle = "".join(texte.split())         # un copier-coller emporte souvent un retour à la ligne
         if not FORME_CLE.fullmatch(cle):
-            return MESSAGE_FORME_CLE
+            return message_forme_cle()
         fichier = self._dossier_donnees / FICHIER_CLE_PERSO
         provisoire = fichier.with_suffix(".tmp")
         provisoire.write_text(cle, encoding="utf-8")
@@ -511,9 +523,9 @@ class Fiches(QObject):
         self._detail_echec = detail         # gardé pour les essais et le débogage ; l'utilisateur lit le message
         self._cle_refusee = cle_refusee
         if not cle_refusee:
-            self._message = MESSAGE_ARRET
+            self._message = message_arret()
         else:
-            self._message = MESSAGE_CLE_PERSO_REFUSEE if self.aUneClePerso() else MESSAGE_CLE_REFUSEE
+            self._message = message_cle_perso_refusee() if self.aUneClePerso() else message_cle_refusee()
         self.avance.emit()
 
     def _noms_des_genres(self, est_une_serie: bool) -> dict[int, str]:
@@ -644,7 +656,8 @@ class Fiches(QObject):
                 return
             liste = [{"identifiant": r["id"], "titre": r.get(cle_titre) or "", "annee": (r.get(cle_date) or "")[:4],
                       "resume": (r.get("overview") or "")[:RESUME_COURT]} for r in resultats[:PROPOSITIONS_MAX]]
-            self.propositions.emit(chemin, liste, "" if liste else f"Aucun{'e série' if est_une_serie else ' film'} ne porte ce titre sur TMDB.")
+            self.propositions.emit(chemin, liste, "" if liste else tr("fiches", "Aucune série ne porte ce titre sur TMDB.") if est_une_serie
+                                   else tr("fiches", "Aucun film ne porte ce titre sur TMDB."))
 
         threading.Thread(target=chercher_tout, daemon=True).start()
 

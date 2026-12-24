@@ -75,8 +75,14 @@ QtObject {
 
     // Un chemin écrit comme le système l'écrit : des barres obliques inversées sous Windows, partout dans l'appli.
     // « Saison 1 · Épisode 2 » : le chiffre ne se détache jamais de son mot au passage à la ligne. À l'affichage
-    // seulement : en base, une espace insécable ferait échouer la recherche.
-    function sansOrphelin(titre) { return titre.replace(/(Saison|Épisode) (\d)/g, "$1\u00a0$2") }
+    // seulement : en base, une espace insécable ferait échouer la recherche. Les deux mots se lisent dans la phrase traduite ;
+    // une langue qui colle le chiffre à son mot n'en donne aucun, et rien n'est à retenir.
+    readonly property var motsAvantUnNumero: qsTr("Saison %1 · Épisode %2").match(/[^\s·,%]+(?= %\d)/g) || []
+    function sansOrphelin(titre) { return titre.replace(/([^\s·,]+) (?=\d)/g, (tout, mot) => motsAvantUnNumero.includes(mot) ? mot + "\u00a0" : tout) }
+    // Le nom d'un épisode sans titre. La vue « lisibles » (series.modele_du_titre_par_defaut) l'écrit avec cette même phrase.
+    function nomEpisode(saison, episode) { return phrase(qsTr("Saison %1 · Épisode %2"), saison, episode) }
+    // « 0,75 » : un nombre à virgule dans un texte. sagas.poids prend le même signe.
+    function decimal(nombre) { return String(nombre).replace(".", qsTr(",", "séparateur décimal")) }
     function cheminNatif(chemin) { return Qt.platform.os === "windows" ? String(chemin || "").replace(/\//g, "\\") : String(chemin || "") }
     // Remplit les trous d'une phrase : phrase(qsTr("Chaîne %1 · %2"), numero, nom). La phrase reste entière dans qsTr, car
     // l'ordre des mots change d'une langue à l'autre. D'un seul passage, et non par .arg().arg() : un titre peut contenir

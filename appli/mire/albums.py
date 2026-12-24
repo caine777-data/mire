@@ -7,8 +7,9 @@ morceaux, sinon le nom du dossier. Règles pures, sans base ni interface : bibli
 from collections import Counter
 from pathlib import PureWindowsPath
 
+from mire.langue import tr
+
 PREFIXE = "album:"              # chemin d'une carte d'album : « album:<dossier> »
-ARTISTES_VARIES = "Artistes variés"
 PISTE_INCONNUE = 10_000         # un morceau sans numéro de piste passe après les autres
 
 
@@ -51,17 +52,22 @@ def regrouper(morceaux: list[dict]) -> list[dict]:
     par_dossier: dict[str, list[dict]] = {}
     for morceau in morceaux:
         par_dossier.setdefault(dossier_de(morceau["chemin"]), []).append(morceau)
-    cartes = []
+    # Chaque carte avec son rang : les albums à plusieurs artistes, ou sans artiste, ferment la marche.
+    classees = []
     for dossier, pistes in par_dossier.items():
         pistes.sort(key=ordre_des_pistes)
         illustre = next((p for p in pistes if p.get("vignette")), None)
         noms = Counter(p["album"] for p in pistes if p.get("album"))
         artistes = {p["artiste"].strip() for p in pistes if (p.get("artiste") or "").strip()}
-        artiste = artistes.pop() if len(artistes) == 1 else ARTISTES_VARIES if artistes else ""
+        seul_artiste = len(artistes) == 1
+        varies = tr("albums", "Artistes variés")
+        artiste = artistes.pop() if seul_artiste else varies if artistes else ""
         annees = [p["annee"] for p in pistes if p.get("annee")]
-        cartes.append({
+        titre = noms.most_common(1)[0][0] if noms else PureWindowsPath(dossier).name
+        rang = (not seul_artiste or artiste == varies, artiste.casefold(), titre.casefold())
+        classees.append((rang, {
             "chemin": PREFIXE + dossier,
-            "titre": noms.most_common(1)[0][0] if noms else PureWindowsPath(dossier).name,
+            "titre": titre,
             "sous_titre": artiste,
             "rayon": pistes[0].get("rayon", "Musique"), "genre": "album",
             "duree": sum(p.get("duree") or 0.0 for p in pistes), "position": 0.0,
@@ -70,6 +76,6 @@ def regrouper(morceaux: list[dict]) -> list[dict]:
             "image_de": illustre["chemin"] if illustre else "",
             "annee": min(annees) if annees else 0,
             "nombre": len(pistes),
-        })
-    cartes.sort(key=lambda c: (c["sous_titre"] in ("", ARTISTES_VARIES), c["sous_titre"].casefold(), c["titre"].casefold()))
-    return cartes
+        }))
+    classees.sort(key=lambda classee: classee[0])
+    return [carte for _rang, carte in classees]

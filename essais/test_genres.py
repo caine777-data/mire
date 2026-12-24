@@ -46,7 +46,7 @@ def main() -> int:
 
     # Ce que lisent les chaînes et les onglets doit exister dans la table, sinon une chaîne reste vide sans rien dire.
     connus = set(genres.NOMS.values())
-    compares = {genre for _nom, voulus in chaines.FAMILLES for genre in voulus} | set(familles.GENRES_D_EMISSION)
+    compares = {genre for voulus in chaines.FAMILLES for genre in voulus} | set(familles.GENRES_D_EMISSION)
     compares |= set(chaines.GENRES_JEUNESSE) | set(chaines.GENRES_PAS_JEUNESSE) | set(chaines.GENRES_MINUIT)
     controler("les genres des chaînes et des onglets sont dans la table", sorted(compares - connus), [])
     print(f"{sum(RESULTATS)} contrôles réussis sur {len(RESULTATS)}.")

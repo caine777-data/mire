@@ -9,6 +9,7 @@ base ; ce module décide seulement qui va avec qui, dans quel ordre, et comment 
 
 from pathlib import Path
 
+from mire.langue import tr
 from mire.noms import analyser, definition_de, edition_de, est_une_partie, normaliser
 
 PREFIXE = "saga:"             # « chemin » d'une carte qui représente une saga entière
@@ -105,9 +106,9 @@ def poids(taille: int) -> str:
     if taille <= 0:
         return ""
     if taille < OCTETS_PAR_GO:
-        return f"{round(taille / OCTETS_PAR_MO)} Mo"
+        return tr("sagas", "{} Mo").format(round(taille / OCTETS_PAR_MO))
     go = taille / OCTETS_PAR_GO
-    return (f"{go:.0f}" if go >= 10 else f"{go:.1f}".replace(".", ",")) + " Go"
+    return tr("sagas", "{} Go").format(f"{go:.0f}" if go >= 10 else f"{go:.1f}".replace(".", tr("Jetons", ",", "séparateur décimal")))
 
 
 def decrire_version(chemin: str, taille: int) -> dict:

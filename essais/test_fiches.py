@@ -219,7 +219,7 @@ def main() -> int:
     controler("au lancement, la fiche manquante est comptée", service.restant() == 1)
     feu.set()
     attendre(lambda: service.etat() != "")
-    controler("sans réseau : un message clair, plus rien en attente", service.etat() == fiches.MESSAGE_ARRET and service.restant() == 0)
+    controler("sans réseau : un message clair, plus rien en attente", service.etat() == fiches.message_arret() and service.restant() == 0)
     controler("sans réseau : le film n'est pas marqué introuvable", ligne("f/Neuf.mkv")["fiche_etat"] == fiches.A_CHERCHER)
     fiches.chercher = lambda *arguments, **options: None        # le réseau revient ; TMDB ne connaît pas ce titre
     service.relancer()
@@ -265,9 +265,9 @@ def main() -> int:
     biblio.base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, serie, affiche, vignette) VALUES ('f/Autre.mkv', 'Autre', '', 'Films', 'video', 0, '', 0, '')")
     service.relancer()
     attendre(lambda: service.etat() != "")
-    controler("clé refusée : message à part, signalé comme tel", service.etat() == fiches.MESSAGE_CLE_REFUSEE and service.cleRefusee())
+    controler("clé refusée : message à part, signalé comme tel", service.etat() == fiches.message_cle_refusee() and service.cleRefusee())
     del os.environ[fiches.VARIABLE_CLE]         # la variable passe avant la clé saisie : on la retire pour la suite
-    controler("une clé mal formée n'est pas gardée", service.poserClePerso("pas une clé") == fiches.MESSAGE_FORME_CLE and not service.aUneClePerso())
+    controler("une clé mal formée n'est pas gardée", service.poserClePerso("pas une clé") == fiches.message_forme_cle() and not service.aUneClePerso())
     feu.clear()
     cle_perso = "eyJhbGciOiJIUzI1NiJ9.essai-de-cle-saisie.signature_42"
     controler("une clé bien formée est gardée, recherche relancée", service.poserClePerso(f"  {cle_perso}\n") == "" and service.aUneClePerso()
@@ -277,7 +277,7 @@ def main() -> int:
     controler("elle n'est pas dans les réglages", cle_perso not in (donnees / "reglages.json").read_text(encoding="utf-8")
               if (donnees / "reglages.json").exists() else True)
     attendre(lambda: service.etat() != "")
-    controler("clé saisie refusée à son tour : message propre à elle", service.etat() == fiches.MESSAGE_CLE_PERSO_REFUSEE)
+    controler("clé saisie refusée à son tour : message propre à elle", service.etat() == fiches.message_cle_perso_refusee())
     service.oublierClePerso()
     controler("l'oublier efface le fichier et rend la clé de Mire", not service.aUneClePerso()
               and not (donnees / fiches.FICHIER_CLE_PERSO).exists() and service._cle == fiches.lire_cle())

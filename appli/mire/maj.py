@@ -36,6 +36,7 @@ from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
 from mire.fichiers import remplacer_texte
+from mire.langue import tr
 from mire.reseau_tls import contexte_tls
 
 journal = logging.getLogger(__name__)
@@ -176,18 +177,18 @@ def telecharger_installeur(adresse: str, empreinte: str, destination: Path, avan
             while bloc := reponse.read(TAILLE_BLOC_OCTETS):
                 recu += len(bloc)
                 if recu > TAILLE_MAX_OCTETS:
-                    raise ErreurInstallation("Le fichier reçu est trop gros pour être l'installeur de Mire.")
+                    raise ErreurInstallation(tr("maj", "Le fichier reçu est trop gros pour être l'installeur de Mire."))
                 calcul.update(bloc)
                 fichier.write(bloc)
                 if attendu:
                     avancer(min(1.0, recu / attendu))
         if calcul.hexdigest() != empreinte:
-            raise ErreurInstallation("Le fichier téléchargé n'est pas celui qui a été publié. Rien n'a été installé.")
+            raise ErreurInstallation(tr("maj", "Le fichier téléchargé n'est pas celui qui a été publié. Rien n'a été installé."))
         provisoire.replace(destination)
     except (urllib.error.URLError, OSError, ValueError) as erreur:
         provisoire.unlink(missing_ok=True)
         journal.warning("Téléchargement de la mise à jour impossible : %s", erreur)
-        raise ErreurInstallation("Le téléchargement n'a pas abouti. Vérifiez la connexion, puis réessayez.") from erreur
+        raise ErreurInstallation(tr("maj", "Le téléchargement n'a pas abouti. Vérifiez la connexion, puis réessayez.")) from erreur
     except ErreurInstallation:
         provisoire.unlink(missing_ok=True)
         raise
@@ -342,7 +343,7 @@ class Veille(QObject):
             lancer_installeur(resultat)
         except OSError as erreur:
             journal.warning("L'installeur n'a pas démarré : %s", erreur)
-            self._etat_installation, self._erreur_installation = ETAT_ERREUR, "L'installeur n'a pas pu démarrer. Utilisez la page de téléchargement."
+            self._etat_installation, self._erreur_installation = ETAT_ERREUR, tr("maj", "L'installeur n'a pas pu démarrer. Utilisez la page de téléchargement.")
             self.installationChange.emit()
             return
         self._etat_installation = ETAT_LANCEMENT

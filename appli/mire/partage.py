@@ -16,7 +16,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from mire import albums, categories, familles, sagas
+from mire import albums, categories, familles, sagas, temps
+from mire.langue import tr
 
 ENCRE_PAR_DEFAUT = "gris"
 RAYON_SERIES = "Séries"
@@ -39,16 +40,13 @@ def cle_de(chemin: str) -> str:
 
 
 def _minutes_dites(secondes: float) -> str:
-    minutes = round(secondes / 60)
-    if minutes < 60:
-        return f"{max(1, minutes)} min"
-    return f"{minutes // 60} h {minutes % 60:02d}"
+    return temps.duree_dite(max(1, round(secondes / 60)))
 
 
 def _ligne(e: sqlite3.Row, encres: dict[str, str]) -> dict:
     """Un titre tel que la page le montre dans une liste. « encres » : celle de chaque rayon (categories.encres)."""
     if e["serie"]:
-        precision = f"Saison {e['saison']} · épisode {e['episode']}" if e["episode"] else e["sous_titre"]
+        precision = tr("partage", "Saison {saison} · épisode {episode}").format(saison=e["saison"], episode=e["episode"]) if e["episode"] else e["sous_titre"]
     else:
         # Le sous-titre d'un film est souvent son année : on ne la dit pas deux fois.
         annee = str(e["annee"]) if e["annee"] and e["genre"] == "video" and str(e["annee"]) not in e["sous_titre"] else ""
@@ -80,10 +78,6 @@ def titres_du_rayon(base: sqlite3.Connection, rayon: str) -> list[dict]:
     return [_ligne(e, encres) for e in lignes]
 
 
-def _nombre_dit(nombre: int, singulier: str, pluriel: str) -> str:
-    return f"{nombre} {singulier if nombre == 1 else pluriel}"
-
-
 def lire_albums(base: sqlite3.Connection) -> list[dict]:
     """Les cartes d'albums lues dans la base : le repli d'un service qui n'a pas la liste gardée par la bibliothèque."""
     return albums.regrouper([dict(e) for e in base.execute(
@@ -100,7 +94,7 @@ def lignes_d_albums(cartes: list[dict]) -> list[dict]:
     lignes = []
     for carte in cartes[:LIGNES_MAX]:
         image = carte["image_de"]
-        precision = " · ".join(p for p in (carte["sous_titre"], _nombre_dit(carte["nombre"], "morceau", "morceaux")) if p)
+        precision = " · ".join(p for p in (carte["sous_titre"], tr("partage", "%n morceau(x)", "", carte["nombre"])) if p)
         lignes.append({"album": carte["chemin"][len(albums.PREFIXE):], "titre": carte["titre"], "precision": precision,
                        "cle": cle_de(image) if image else "", "image": bool(image)})
     return lignes
@@ -131,7 +125,7 @@ def _titres_avec_sagas(base: sqlite3.Connection, rayon: str, famille: str) -> li
     sortie = [_ligne(e, encres) for e in lignes if e["saga_id"] not in montrees]
     for saga_id, films in montrees.items():
         premier = next((f for f in films if f["vignette"]), films[0])
-        sortie.append({"saga": str(saga_id), "titre": sagas.nom_propre(films[0]["saga"]), "precision": f"Saga · {len(films)} films",
+        sortie.append({"saga": str(saga_id), "titre": sagas.nom_propre(films[0]["saga"]), "precision": tr("partage", "Saga · %n film(s)", "", len(films)),
                        "cle": cle_de(premier["chemin"]), "image": bool(premier["vignette"]), "encre": encres.get(rayon, ENCRE_PAR_DEFAUT)})
     sortie.sort(key=lambda ligne: ligne["titre"].casefold())
     return sortie[:LIGNES_MAX]
@@ -147,7 +141,7 @@ def films_de_la_saga(base: sqlite3.Connection, saga: str) -> list[dict]:
     lignes = []
     for rang, e in enumerate(films, 1):
         ligne = _ligne(e, encres)
-        ligne["precision"] = " · ".join(p for p in (f"{rang} sur {len(films)}", ligne["precision"]) if p)
+        ligne["precision"] = " · ".join(p for p in (tr("partage", "{rang} sur {total}").format(rang=rang, total=len(films)), ligne["precision"]) if p)
         lignes.append(ligne)
     return lignes
 

@@ -18,6 +18,7 @@ import urllib.request
 
 from PySide6.QtCore import QObject, Signal, Slot
 
+from mire.langue import tr
 from mire.reseau_tls import contexte_tls
 from mire.version import VERSION
 
@@ -35,7 +36,6 @@ GENRE_MAX = 24               # caractères : la ligne tient sous le nom, dans un
 # Étiquettes de l'annuaire qui décrivent le tuyau et non la radio (relevé sur des réponses réelles, 2026-12-15).
 ETIQUETTES_TECHNIQUES = frozenset({"hls", "m3u8", "aac", "aac+", "mp3", "ogg", "opus", "flac", "icecast", "shoutcast", "stream", "live", "radio", "hd"})
 NOM_MAX = 80                 # caractères : certains noms de l'annuaire sont des slogans entiers
-MESSAGE_SANS_RESEAU = "L'annuaire des radios ne répond pas. Réessayez plus tard, ou collez l'adresse du flux."
 
 
 class ErreurAnnuaire(Exception):
@@ -81,7 +81,7 @@ def stations_lues(reponse: list) -> list[dict]:
         debit = brute.get("bitrate") or 0
         codec = str(brute.get("codec") or "")
         # « UNKNOWN » est ce que l'annuaire écrit quand il n'a pas su lire le flux : ce n'est pas une information.
-        precision = [str(brute.get("country") or ""), "" if codec.upper() == CODEC_INCONNU else codec, f"{debit} kb/s" if debit else ""]
+        precision = [str(brute.get("country") or ""), "" if codec.upper() == CODEC_INCONNU else codec, tr("radios", "{} kb/s").format(debit) if debit else ""]
         stations.append({"nom": nom, "adresse": adresse, "precision": " · ".join(p for p in precision if p),
                          "genre": genre_lu(str(brute.get("tags") or ""), str(brute.get("country") or ""))})
     return stations
@@ -128,7 +128,7 @@ class Radios(QObject):
         try:
             self.resultats.emit(texte, chercher(texte), "")
         except ErreurAnnuaire:
-            self.resultats.emit(texte, [], MESSAGE_SANS_RESEAU)
+            self.resultats.emit(texte, [], tr("radios", "L'annuaire des radios ne répond pas. Réessayez plus tard, ou collez l'adresse du flux."))
 
     @Slot(str, str, str, result=bool)
     def ajouter(self, nom: str, adresse: str, genre: str = "") -> bool:

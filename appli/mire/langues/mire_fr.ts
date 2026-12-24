@@ -1241,10 +1241,6 @@
         <source>Passer le générique</source>
         <translation type="unfinished" />
     </message>
-    <message>
-        <source>Saison %1 · Épisode %2</source>
-        <translation type="unfinished" />
-    </message>
     <message numerus="yes">
         <source>Épisode suivant dans %n seconde(s) : %1 %2</source>
         <translation>
@@ -1442,6 +1438,15 @@
     </message>
     <message>
         <source>Recherche</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Saison %1 · Épisode %2</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>,</source>
+        <comment>séparateur décimal</comment>
         <translation type="unfinished" />
     </message>
     <message>
@@ -4394,6 +4399,1361 @@
     </message>
 </context>
 <context>
+    <name>albums</name>
+    <message>
+        <source>Artistes variés</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>bibliotheque</name>
+    <message>
+        <source>Cette bibliothèque a été ouverte par une version plus récente de Mire. Installez la dernière version pour la retrouver : rien n'a été modifié.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>« {} » est marqué comme vu</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>« {} » est à voir</source>
+        <translation type="unfinished" />
+    </message>
+    <message numerus="yes">
+        <source>%n épisode(s) marqué(s) comme vu(s)</source>
+        <translation>
+            <numerusform>%n épisode marqué comme vu</numerusform>
+            <numerusform>%n épisodes marqués comme vus</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n épisode(s) à voir</source>
+        <translation>
+            <numerusform>%n épisode à voir</numerusform>
+            <numerusform>%n épisodes à voir</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n film(s) marqué(s) comme vu(s)</source>
+        <translation>
+            <numerusform>%n film marqué comme vu</numerusform>
+            <numerusform>%n films marqués comme vus</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n film(s) à voir</source>
+        <translation>
+            <numerusform>%n film à voir</numerusform>
+            <numerusform>%n films à voir</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Du même réalisateur</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Dans le même dossier</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Lecture des dossiers</source>
+        <translation type="unfinished" />
+    </message>
+    <message numerus="yes">
+        <source>Images et durées : encore %n fichier(s)</source>
+        <translation>
+            <numerusform>Images et durées : encore %n fichier</numerusform>
+            <numerusform>Images et durées : encore %n fichiers</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Écoute des génériques : encore %n épisode(s)</source>
+        <translation>
+            <numerusform>Écoute des génériques : encore %n épisode</numerusform>
+            <numerusform>Écoute des génériques : encore %n épisodes</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Recherche des génériques</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>bonus</name>
+    <message>
+        <source>Bande-annonce</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Coulisses</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Scène coupée</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Bonus</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Entretien</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Scène</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Court métrage</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>categories</name>
+    <message>
+        <source>Donnez un nom à la catégorie.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce nom est trop long : {} caractères au plus.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>« {} » existe déjà.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>« {} » n'est pas une catégorie.</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>chaines</name>
+    <message>
+        <source>Série, saison {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Vidéo perso, {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Film, {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Film</source>
+        <translation type="unfinished" />
+    </message>
+    <message numerus="yes">
+        <source>Souvenirs, %n clip(s)</source>
+        <translation>
+            <numerusform>Souvenirs, %n clip</numerusform>
+            <numerusform>Souvenirs, %n clips</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Album, %n morceau(x)</source>
+        <translation>
+            <numerusform>Album, %n morceau</numerusform>
+            <numerusform>Album, %n morceaux</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Action et aventure</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Comédie</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Drame</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Policier et thriller</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Science-fiction et fantastique</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Western et guerre</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Documentaire</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ciné du soir</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Films de plus de 1 h 20, jamais vus d'abord</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Jamais vus</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce que vous n'avez jamais ouvert</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Séries en continu</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Vos séries, épisode après épisode</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Formats courts</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Tout ce qui dure moins de 30 minutes</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Souvenirs</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Vos vidéos perso</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Musique</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Vos albums, en entier</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce jour-là</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Vos vidéos perso de ces jours-ci, les années passées</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Le fond du tiroir</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ajoutés depuis plus d'un an, jamais ouverts</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Marathon</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Le week-end : une saison ou une saga d'affilée</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Reprend samedi</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Soir de semaine</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Du lundi au jeudi : films de moins de 1 h 30</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Reprend lundi</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Cycle</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Cette semaine : les films de {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Jeunesse</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Films et séries pour les enfants</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Séance de minuit</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Horreur, thriller, mystère, fantastique</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Vos films : {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Morceau, {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Votre playlist « {} »</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Le film du soir commence à {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Fin des programmes, reprise à {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>En ce moment sur la {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Commencé à {debut} · fin à {fin}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce soir sur la {numero} · {heure}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>{film} · {duree} · dans {attente}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>de {}</source>
+        <comment>réalisateur</comment>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>constats</name>
+    <message>
+        <source>Ne s'ouvre pas</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Sans le son</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Sans image</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Arrêté avant la fin</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>En double</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Fichier vide : 0 octet</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Mire n'a rien pu y lire</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Aucune piste son dans le fichier</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Une piste son, aucune piste image</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>S'est arrêté à {atteint} sur {annonce} annoncées</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Le même fichier est aussi dans {}</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>dates</name>
+    <message>
+        <source>{date}, {heure}</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>familles</name>
+    <message>
+        <source>Animation</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Dramas asiatiques</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Documentaires</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Émissions</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Tout</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>À ranger</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>fiches</name>
+    <message>
+        <source>TMDB ne répond pas. La recherche reprendra au prochain lancement, ou avec « Relancer ».</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>TMDB refuse la clé de Mire : la recherche des fiches est arrêtée.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>TMDB refuse la clé que vous avez saisie : la recherche des fiches est arrêtée.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce texte n'a pas la forme d'une clé TMDB (« API Read Access Token »).</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>TMDB ne répond pas. Réessayez plus tard.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Aucune série ne porte ce titre sur TMDB.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Aucun film ne porte ce titre sur TMDB.</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>genres</name>
+    <message>
+        <source>Animation</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Drame</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Comédie</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Western</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Crime</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Documentaire</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Mystère</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Familial</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Aventure</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Fantastique</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Horreur</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Action</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Histoire</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Thriller</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Science-Fiction</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Musique</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Romance</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Guerre</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Téléfilm</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Action &amp; Adventure</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Kids</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>News</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Reality</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Science-Fiction &amp; Fantastique</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Soap</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Talk</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>War &amp; Politics</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>guide</name>
+    <message numerus="yes">
+        <source>%n clip(s)</source>
+        <translation>
+            <numerusform>%n clip</numerusform>
+            <numerusform>%n clips</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n titre(s) court(s)</source>
+        <translation>
+            <numerusform>%n titre court</numerusform>
+            <numerusform>%n titres courts</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n vidéo(s) courte(s)</source>
+        <translation>
+            <numerusform>%n vidéo courte</numerusform>
+            <numerusform>%n vidéos courtes</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n titre(s)</source>
+        <translation>
+            <numerusform>%n titre</numerusform>
+            <numerusform>%n titres</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n vidéo(s)</source>
+        <translation>
+            <numerusform>%n vidéo</numerusform>
+            <numerusform>%n vidéos</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Clip {rang} sur {total}</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>lecteur</name>
+    <message>
+        <source>français</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>anglais</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>allemand</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>espagnol</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>italien</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>portugais</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>japonais</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>néerlandais</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>russe</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>chinois</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>coréen</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>arabe</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>mono</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>stéréo</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>piste {rang} sur {total}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Celle du système</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>inconnu</source>
+        <comment>format</comment>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>L'image de ce fichier n'a pas pu être décodée (format {}). Le son continue.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Le son de ce fichier n'a pas pu être décodé (format {}).</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>lignee</name>
+    <message>
+        <source>Rien de proche dans ce rayon</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ni artiste ni genre dans ce fichier</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>années {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>même artiste</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>maj</name>
+    <message>
+        <source>Le fichier reçu est trop gros pour être l'installeur de Mire.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Le fichier téléchargé n'est pas celui qui a été publié. Rien n'a été installé.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Le téléchargement n'a pas abouti. Vérifiez la connexion, puis réessayez.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>L'installeur n'a pas pu démarrer. Utilisez la page de téléchargement.</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>moments</name>
+    <message>
+        <source>Sans date</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce jour-là, il y a un an</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce jour-là, il y a {} ans</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>musique</name>
+    <message numerus="yes">
+        <source>Station · %n morceau(x)</source>
+        <translation>
+            <numerusform>Station · %n morceau</numerusform>
+            <numerusform>Station · %n morceaux</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n morceau(x)</source>
+        <translation>
+            <numerusform>%n morceau</numerusform>
+            <numerusform>%n morceaux</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>noms</name>
+    <message>
+        <source>Director's Cut</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Final Cut</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ultimate Cut</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Version longue</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Version courte</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Version cinéma</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Version intégrale</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Version restaurée</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Version d'origine</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Version non censurée</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>ouvrir_fichier</name>
+    <message>
+        <source>« {} » est un dossier. Pour le voir dans Mire, ajoutez-le dans les Réglages, section Sources.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Mire ne sait pas lire « {} ».</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>« {} » est introuvable.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>{} fichiers n'ont pas pu être ouverts.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Mire ne lit pas les adresses d'un site : enregistrez d'abord le fichier.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Pour ajouter un dossier à Mire, déposez-le seul.</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>partage</name>
+    <message>
+        <source>Saison {saison} · épisode {episode}</source>
+        <translation type="unfinished" />
+    </message>
+    <message numerus="yes">
+        <source>%n morceau(x)</source>
+        <translation>
+            <numerusform>%n morceau</numerusform>
+            <numerusform>%n morceaux</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Saga · %n film(s)</source>
+        <translation>
+            <numerusform>Saga · %n film</numerusform>
+            <numerusform>Saga · %n films</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>{rang} sur {total}</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>playlists</name>
+    <message>
+        <source>Donnez un nom à cette playlist.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Une playlist porte déjà ce nom.</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>profils</name>
+    <message>
+        <source>Donnez un prénom à ce profil.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce prénom est trop long ({} caractères au plus).</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Un profil porte déjà ce prénom.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Mire garde {} profils au plus.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce profil est en cours d'utilisation : changez de profil avant de le retirer.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce profil n'existe plus.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Le code fait {} chiffres.</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>radios</name>
+    <message>
+        <source>{} kb/s</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>L'annuaire des radios ne répond pas. Réessayez plus tard, ou collez l'adresse du flux.</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>rangement</name>
+    <message>
+        <source>Série</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Film, {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Film</source>
+        <translation type="unfinished" />
+    </message>
+    <message numerus="yes">
+        <source>%n vidéo(s) rangée(s) : bonus de {serie}</source>
+        <translation>
+            <numerusform>%n vidéo rangée : bonus de {serie}</numerusform>
+            <numerusform>%n vidéos rangées : bonus de {serie}</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>« {titre} » est rangé : bonus de {serie}</source>
+        <translation type="unfinished" />
+    </message>
+    <message numerus="yes">
+        <source>%n vidéo(s) rangée(s) : épisodes de {serie}</source>
+        <translation>
+            <numerusform>%n vidéo rangée : épisodes de {serie}</numerusform>
+            <numerusform>%n vidéos rangées : épisodes de {serie}</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>« {titre} » est rangé : épisodes de {serie}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>« {titre} » est rangé : épisode de {serie}</source>
+        <translation type="unfinished" />
+    </message>
+    <message numerus="yes">
+        <source>%n vidéo(s) rangée(s) dans {rayon}</source>
+        <translation>
+            <numerusform>%n vidéo rangée dans {rayon}</numerusform>
+            <numerusform>%n vidéos rangées dans {rayon}</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>« {titre} » est rangé dans {rayon}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Le dossier s'appelle « {} »</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Plus d'une heure</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Même durée que les épisodes de {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Vidéos courtes, rangées à côté d'une série</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Un film</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Des films</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Un bonus de {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Des bonus de {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Dans les dossiers de {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Dans le dossier {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message numerus="yes">
+        <source>%n vidéo(s)</source>
+        <translation>
+            <numerusform>%n vidéo</numerusform>
+            <numerusform>%n vidéos</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Vidéo courte, rangée à côté d'une série</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>recherche</name>
+    <message numerus="yes">
+        <source>%n titre(s)</source>
+        <translation>
+            <numerusform>%n titre</numerusform>
+            <numerusform>%n titres</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n saga(s)</source>
+        <translation>
+            <numerusform>%n saga</numerusform>
+            <numerusform>%n sagas</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n série(s)</source>
+        <translation>
+            <numerusform>%n série</numerusform>
+            <numerusform>%n séries</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n album(s)</source>
+        <translation>
+            <numerusform>%n album</numerusform>
+            <numerusform>%n albums</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n morceau(x)</source>
+        <translation>
+            <numerusform>%n morceau</numerusform>
+            <numerusform>%n morceaux</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n vidéo(s)</source>
+        <translation>
+            <numerusform>%n vidéo</numerusform>
+            <numerusform>%n vidéos</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>regles</name>
+    <message>
+        <source>toute la bibliothèque</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>les films</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>les séries</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>les vidéos perso</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>la musique</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>vu ou non</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>non vu</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>commencé</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>déjà vu</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>de n'importe quelle année</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>d'avant 1970</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>des années 70</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>des années 80</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>des années 90</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>des années 2000</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>des années 2010</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>de 2020 ou après</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>n'importe quelle durée</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>moins de 10 min</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>moins de 30 min</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>moins de 1 h 30</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>plus de 1 h 30</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>n'importe quand</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>depuis moins de 30 jours</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>depuis moins d'un an</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>les derniers ajoutés d'abord</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>par ordre alphabétique</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>les plus anciens d'abord</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>les plus courts d'abord</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>au hasard, un tirage par jour</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>n'importe quel genre</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>n'importe quelle série</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>n'importe quelle étiquette</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>aucune étiquette</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>le genre {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>la série {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>l'étiquette {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Dans {rayon} tout ce qui est {vu} a {genre} vient de {serie} date {annee} dure {duree} a été ajouté {ajoute} et porte {etiquette} en rangeant {ordre}</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>reseau</name>
+    <message>
+        <source>Montez d'abord ce partage dans votre gestionnaire de fichiers, puis ajoutez-le avec « Choisir un dossier ».</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce partage n'a pas pu être monté. Montez-le dans le Finder (Aller &gt; Se connecter au serveur), puis ajoutez-le avec « Choisir un dossier ».</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>sagas</name>
+    <message>
+        <source>{} Mo</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>{} Go</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>sauvegarde</name>
+    <message>
+        <source>Ce fichier ne s'ouvre pas.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce fichier n'est pas une base lisible : il est peut-être incomplet.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Cette sauvegarde est abîmée.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce fichier n'est pas une bibliothèque de Mire.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Cette sauvegarde vient d'une version plus récente de Mire : installez-la pour la restaurer.</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>sauvegarde_base</name>
+    <message>
+        <source>La sauvegarde a échoué : {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Sauvegarde faite dans {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce dossier ne contient pas de sauvegarde de Mire.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>moment d'avant la dernière restauration</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Cette sauvegarde n'existe plus.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>{} Rien n'a été changé.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>La bibliothèque en cours n'a pas pu être mise de côté (disque plein ?). Rien n'a été changé.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>La restauration a échoué : {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>La sauvegarde a été recopiée mais n'a pas pu être mise à niveau ({}). Revenez au moment d'avant la restauration, dans Réglages, Bibliothèque.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Sauvegarde restaurée.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Sauvegarde restaurée, sauf les réglages : leur fichier n'a pas pu être repris. Ceux de ce poste sont gardés.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>L'export a échoué : {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message numerus="yes">
+        <source>%n playlist(s) écrite(s) dans {}</source>
+        <translation>
+            <numerusform>%n playlist écrite dans {}</numerusform>
+            <numerusform>%n playlists écrites dans {}</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Ce fichier n'a pas pu être lu : {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Aucun titre de cette liste n'est dans votre bibliothèque.</source>
+        <translation type="unfinished" />
+    </message>
+    <message numerus="yes">
+        <source>Playlist « {nom} » créée : %n titre(s) sur {total}.</source>
+        <translation>
+            <numerusform>Playlist « {nom} » créée : %n titre sur {total}.</numerusform>
+            <numerusform>Playlist « {nom} » créée : %n titres sur {total}.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>seances_perso</name>
+    <message>
+        <source>Hiver {debut}-{fin}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Printemps {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Été {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Automne {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Année {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Souvenirs mêlés</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
     <name>series</name>
     <message>
         <source>Reprendre</source>
@@ -4447,10 +5807,6 @@
         </translation>
     </message>
     <message>
-        <source>Saison {saison} · Épisode {episode}</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
         <source>Hors saison</source>
         <translation type="unfinished" />
     </message>
@@ -4460,10 +5816,304 @@
     </message>
 </context>
 <context>
+    <name>stations</name>
+    <message>
+        <source>Jazz</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Blues</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Métal</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Rock</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Hip-hop</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Électro</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Soul et funk</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Reggae</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Classique</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Chanson française</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Folk et country</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Musiques du monde</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Bandes originales</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Pop</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Sport</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Détente</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Concentration</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Fête</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>De quoi tenir la cadence</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Pour ralentir</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Peu de paroles, pour travailler</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Pour pousser les meubles</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Jamais entendus</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce que vous n'avez pas encore écouté</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Perdus de vue</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Pas écoutés depuis un an</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Les usés</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Vos morceaux les plus joués</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Par genre</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Années {}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Par décennie</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>synchro</name>
+    <message>
+        <source>Synchronisation en cours…</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Le dossier de synchronisation ne répond pas. Mire réessaiera à la prochaine ouverture.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Synchronisé à {}. Aucun autre poste n'a encore déposé son état dans ce dossier.</source>
+        <translation type="unfinished" />
+    </message>
+    <message numerus="yes">
+        <source>Synchronisé à {heure} avec {postes} : %n changement(s) repris.</source>
+        <translation>
+            <numerusform>Synchronisé à {heure} avec {postes} : %n changement repris.</numerusform>
+            <numerusform>Synchronisé à {heure} avec {postes} : %n changements repris.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>telecommande</name>
+    <message>
+        <source>Film</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Série</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Vidéo perso</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>{titre}, {heure}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Pas d'émission à cette heure.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce poste n'est relié à aucun réseau.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Aucun port libre pour la télécommande.</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>temps</name>
+    <message>
+        <source>janvier</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>février</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>mars</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>avril</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>mai</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>juin</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>juillet</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>août</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>septembre</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>octobre</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>novembre</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>décembre</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>lundi</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>mardi</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>mercredi</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>jeudi</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>vendredi</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>samedi</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>dimanche</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>1er</source>
+        <comment>premier jour du mois</comment>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>{jour} {mois}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>{jour} {mois} {annee}</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>{semaine} {jour} {mois}</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
     <name>versions</name>
     <message>
         <source>{versions} versions</source>
         <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Saga · {rang} sur {films}</source>
+        <translation type="unfinished" />
+    </message>
+    <message numerus="yes">
+        <source>%n film(s)</source>
+        <translation>
+            <numerusform>%n film</numerusform>
+            <numerusform>%n films</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n vu(s)</source>
+        <translation>
+            <numerusform>%n vu</numerusform>
+            <numerusform>%n vus</numerusform>
+        </translation>
     </message>
 </context>
 </TS>

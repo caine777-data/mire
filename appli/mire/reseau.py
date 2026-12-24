@@ -25,6 +25,8 @@ from urllib.parse import quote, unquote
 
 from PySide6.QtCore import QObject, QUrl, Signal, Slot
 
+from mire.langue import tr
+
 PORT_PARTAGE = 445            # SMB, le partage de fichiers de Windows, des NAS et de Samba
 DELAI_PORTE_S = 0.4           # sur un réseau local, une porte ouverte répond en quelques millisecondes
 DELAI_COMMANDE_S = 12
@@ -45,10 +47,6 @@ _MAC = re.compile(r"(?:[0-9a-f]{1,2}[:-]){5}[0-9a-f]{1,2}", re.I)
 _CHEMIN_RESEAU = re.compile(r"^(?://|\\\\)([^/\\]+)")
 # Ligne de « mount » sur Mac : « //compte@poste/partage on /Volumes/partage (smbfs, …) ».
 _MONTAGE_SMB = re.compile(r"^//(?:([^@/]*)@)?([^/]+)/(.+?) on (/.+?) \(smbfs\b", re.M)
-MESSAGE_MONTAGE_ECHOUE = ("Ce partage n'a pas pu être monté. Montez-le dans le Finder (Aller > Se connecter au serveur), "
-                          "puis ajoutez-le avec « Choisir un dossier ».")
-MESSAGE_MONTAGE_A_FAIRE = ("Montez d'abord ce partage dans votre gestionnaire de fichiers, "
-                           "puis ajoutez-le avec « Choisir un dossier ».")
 
 
 def _executer(*arguments: str, delai_s: float = DELAI_COMMANDE_S) -> tuple[bool, str, str]:
@@ -232,12 +230,15 @@ def ouvrir_partage(poste: str, partage: str) -> tuple[str, str]:
         return "file://" + poste + "/" + quote(partage), ""
     if sys.platform != "darwin":
         # Sous Linux, le montage dépend du bureau (GNOME, KDE…) : on ne le tente pas.
-        return "", MESSAGE_MONTAGE_A_FAIRE
+        return "", tr("reseau", "Montez d'abord ce partage dans votre gestionnaire de fichiers, puis ajoutez-le avec « Choisir un dossier ».")
     point = point_de_montage(montages_smb(_commande("mount")), poste, partage)
     if not point:
         monter("smb://" + poste + "/" + quote(partage))
         point = point_de_montage(montages_smb(_commande("mount")), poste, partage)
-    return (QUrl.fromLocalFile(point).toString(), "") if point else ("", MESSAGE_MONTAGE_ECHOUE)
+    if point:
+        return QUrl.fromLocalFile(point).toString(), ""
+    return "", tr("reseau", "Ce partage n'a pas pu être monté. Montez-le dans le Finder (Aller > Se connecter au serveur), "
+                            "puis ajoutez-le avec « Choisir un dossier ».")
 
 
 def hote_de(chemin: str) -> str:

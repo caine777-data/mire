@@ -10,7 +10,7 @@ Column {
     property bool perso: false                // une catégorie personnelle : elle seule se renomme et se retire
     property color encre: Jetons.crete
     property color surEncre: Jetons.fond
-    property var possibles: ({ genres: [], decennies: [] })
+    property var possibles: ({ genres: [], genresDits: [], decennies: [] })
     property string genre: ""
     property int decennie: 0
     property bool nonVus: false
@@ -124,7 +124,7 @@ Column {
         Texte { width: barre.largeurLibelle; text: qsTr("Genre"); color: Jetons.texte2; topPadding: 0.7 * Jetons.u }
         Choix {
             width: barre.width - barre.largeurLibelle - Jetons.u
-            options: [{ v: "", t: qsTr("Tous") }].concat(barre.possibles.genres.map(g => ({ v: g, t: g })))
+            options: [{ v: "", t: qsTr("Tous") }].concat(barre.possibles.genres.map((g, rang) => ({ v: g, t: barre.possibles.genresDits[rang] })))
             valeur: barre.genre
             onChoisi: v => { barre.genre = v; barre.appliquer() }
         }

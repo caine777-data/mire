@@ -10,7 +10,7 @@ Rectangle {
     property string serie               // nom de la série de l'épisode en cours ; vide pour un film
     property bool enChaine: false       // sur une chaîne, l'heure fait foi : pas de vitesse
     property string onglet: "image"     // « image » ou « pistes »
-    readonly property var vitesses: [{ v: 0.75, t: "0,75" }, { v: 1, t: "1" }, { v: 1.25, t: "1,25" }, { v: 1.5, t: "1,5" }, { v: 2, t: "2" }]
+    readonly property var vitesses: [0.75, 1, 1.25, 1.5, 2].map(v => ({ v: v, t: Jetons.decimal(v) }))
     // Les pistes de sous-titres, précédées de « Aucun » (numéro 0 : mpv numérote les pistes à partir de 1).
     readonly property var choixSousTitres: [{ v: 0, t: qsTr("Aucun") }].concat(lecteur.sousTitres.map(p => ({ v: p.id, t: volet.nomDePiste(p.libelle) })))
     // Dans une phrase de la barre, une piste s'écrit « anglais, 5.1 » ; seule sur un bouton, « Anglais 5.1 ».

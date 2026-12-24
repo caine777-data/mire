@@ -13,6 +13,8 @@ genres, annee, vu, lectures, lu_le), ce qui le rend testable seul. bibliotheque.
 import functools
 import random
 
+from mire.langue import tr
+
 JOUR_S = 24 * 3600
 PREFIXE = "station:"            # « chemin » de la carte d'une station dans le rayon Musique
 MORCEAUX_MIN = 5                # en dessous, ce n'est pas une station : la même poignée de titres tournerait en rond
@@ -39,13 +41,31 @@ GENRES = (
     ("Bandes originales", ("soundtrack", "bande originale", "score", "ost", "film", "game")),
     ("Pop", ("pop",)),
 )
-# Ambiances : des familles de genres réunies par l'usage qu'on en fait.
+# Ambiances : des familles de genres réunies par l'usage qu'on en fait. Leurs noms et ceux des genres sont des clés
+# (« ambiance:Détente », que le Guide demande) : l'écran les dit par _nom_affiche.
 AMBIANCES = (
-    ("Sport", "De quoi tenir la cadence", ("Rock", "Métal", "Électro", "Hip-hop")),
-    ("Détente", "Pour ralentir", ("Jazz", "Blues", "Classique", "Folk et country", "Reggae")),
-    ("Concentration", "Peu de paroles, pour travailler", ("Classique", "Bandes originales", "Jazz")),
-    ("Fête", "Pour pousser les meubles", ("Soul et funk", "Pop", "Électro", "Musiques du monde")),
+    ("Sport", ("Rock", "Métal", "Électro", "Hip-hop")),
+    ("Détente", ("Jazz", "Blues", "Classique", "Folk et country", "Reggae")),
+    ("Concentration", ("Classique", "Bandes originales", "Jazz")),
+    ("Fête", ("Soul et funk", "Pop", "Électro", "Musiques du monde")),
 )
+
+
+def _nom_affiche(cle: str) -> str:
+    return {
+        "Jazz": tr("stations", "Jazz"), "Blues": tr("stations", "Blues"), "Métal": tr("stations", "Métal"), "Rock": tr("stations", "Rock"),
+        "Hip-hop": tr("stations", "Hip-hop"), "Électro": tr("stations", "Électro"), "Soul et funk": tr("stations", "Soul et funk"),
+        "Reggae": tr("stations", "Reggae"), "Classique": tr("stations", "Classique"), "Chanson française": tr("stations", "Chanson française"),
+        "Folk et country": tr("stations", "Folk et country"), "Musiques du monde": tr("stations", "Musiques du monde"),
+        "Bandes originales": tr("stations", "Bandes originales"), "Pop": tr("stations", "Pop"),
+        "Sport": tr("stations", "Sport"), "Détente": tr("stations", "Détente"), "Concentration": tr("stations", "Concentration"),
+        "Fête": tr("stations", "Fête"),
+    }[cle]
+
+
+def _detail_de(ambiance: str) -> str:
+    return {"Sport": tr("stations", "De quoi tenir la cadence"), "Détente": tr("stations", "Pour ralentir"),
+            "Concentration": tr("stations", "Peu de paroles, pour travailler"), "Fête": tr("stations", "Pour pousser les meubles")}[ambiance]
 
 
 @functools.lru_cache(maxsize=4096)
@@ -91,23 +111,23 @@ def _toutes(morceaux: list[dict], maintenant: float) -> list[tuple[str, str, str
 
 def _composer_toutes(morceaux: list[dict], maintenant: float) -> list[tuple[str, str, str, list[dict]]]:
     stations = [
-        ("jamais", "Jamais entendus", "Ce que vous n'avez pas encore écouté", [m for m in morceaux if not _a_ete_joue(m)]),
-        ("perdus", "Perdus de vue", "Pas écoutés depuis un an",
+        ("jamais", tr("stations", "Jamais entendus"), tr("stations", "Ce que vous n'avez pas encore écouté"), [m for m in morceaux if not _a_ete_joue(m)]),
+        ("perdus", tr("stations", "Perdus de vue"), tr("stations", "Pas écoutés depuis un an"),
          [m for m in morceaux if _a_ete_joue(m) and 0 < (m.get("lu_le") or 0) < maintenant - PERDU_DE_VUE_APRES_S]),
-        ("uses", "Les usés", "Vos morceaux les plus joués",
+        ("uses", tr("stations", "Les usés"), tr("stations", "Vos morceaux les plus joués"),
          sorted((m for m in morceaux if (m.get("lectures") or 0) >= LECTURES_MIN_USE), key=lambda m: -m["lectures"])[:USES_MAX]),
     ]
     par_famille: dict[str, list[dict]] = {}
     for morceau in morceaux:
         par_famille.setdefault(famille_de(morceau.get("genres") or ""), []).append(morceau)
-    stations += [("genre:" + nom, nom, "Par genre", par_famille.get(nom, [])) for nom, _mots in GENRES]
-    stations += [("ambiance:" + nom, nom, detail, [m for famille in familles for m in par_famille.get(famille, [])])
-                 for nom, detail, familles in AMBIANCES]
+    stations += [("genre:" + nom, _nom_affiche(nom), tr("stations", "Par genre"), par_famille.get(nom, [])) for nom, _mots in GENRES]
+    stations += [("ambiance:" + nom, _nom_affiche(nom), _detail_de(nom), [m for famille in familles for m in par_famille.get(famille, [])])
+                 for nom, familles in AMBIANCES]
     # Un seul passage pour toutes les décennies (avant : un passage par décennie sur tous les morceaux).
     par_decennie: dict[int, list[dict]] = {}
     for morceau in morceaux:
         par_decennie.setdefault(_decennie(morceau), []).append(morceau)
-    stations += [(f"decennie:{d}", f"Années {d}", "Par décennie", par_decennie[d]) for d in sorted(par_decennie.keys() - {0})]
+    stations += [(f"decennie:{d}", tr("stations", "Années {}").format(d), tr("stations", "Par décennie"), par_decennie[d]) for d in sorted(par_decennie.keys() - {0})]
     return stations
 
 

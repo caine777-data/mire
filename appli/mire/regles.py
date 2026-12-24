@@ -10,7 +10,11 @@ phrase. La bibliothèque l'appelle à chaque ouverture de la playlist, ce qui su
 
 import json
 import random
+import re
 from datetime import date
+
+from mire import genres
+from mire.langue import tr
 
 JOUR_S = 24 * 3600
 MINUTE_S = 60
@@ -19,34 +23,55 @@ SEPARATEUR_LISTE = ", "     # entre deux genres dans la base (écrit ainsi par f
 # Valeur spéciale du critère « etiquette » ; toute autre valeur est le nom d'une étiquette.
 SANS_ETIQUETTE = "\x00sans"
 
-# Critères à choix fixes : (code gardé en base, mots affichés), dans l'ordre du menu.
+# Critères à choix fixes : les codes gardés en base, dans l'ordre du menu (voir _mots pour ce que l'écran en dit).
 # Le premier choix de chaque critère est « peu importe » : une règle neuve prend tout.
-CHOIX: dict[str, list[tuple[str, str]]] = {
-    "rayon": [("", "toute la bibliothèque"), ("Films", "les films"), ("Séries", "les séries"),
-              ("Vidéos perso", "les vidéos perso"), ("Musique", "la musique")],
-    "vu": [("", "vu ou non"), ("non_vu", "non vu"), ("commence", "commencé"), ("vu", "déjà vu")],
-    "annee": [("", "de n'importe quelle année"), ("avant_1970", "d'avant 1970"), ("1970", "des années 70"), ("1980", "des années 80"),
-              ("1990", "des années 90"), ("2000", "des années 2000"), ("2010", "des années 2010"), ("2020", "de 2020 ou après")],
-    "duree": [("", "n'importe quelle durée"), ("moins_10", "moins de 10 min"), ("moins_30", "moins de 30 min"),
-              ("moins_90", "moins de 1 h 30"), ("plus_90", "plus de 1 h 30")],
-    "ajoute": [("", "n'importe quand"), ("30_jours", "depuis moins de 30 jours"), ("un_an", "depuis moins d'un an")],
-    "ordre": [("", "les derniers ajoutés d'abord"), ("titre", "par ordre alphabétique"), ("annee", "les plus anciens d'abord"),
-              ("duree", "les plus courts d'abord"), ("hasard", "au hasard, un tirage par jour")],
+CHOIX: dict[str, tuple[str, ...]] = {
+    "rayon": ("", "Films", "Séries", "Vidéos perso", "Musique"),
+    "vu": ("", "non_vu", "commence", "vu"),
+    "annee": ("", "avant_1970", "1970", "1980", "1990", "2000", "2010", "2020"),
+    "duree": ("", "moins_10", "moins_30", "moins_90", "plus_90"),
+    "ajoute": ("", "30_jours", "un_an"),
+    "ordre": ("", "titre", "annee", "duree", "hasard"),
 }
-# Critères dont les choix viennent de la bibliothèque : (mots pour « peu importe », mots devant un nom).
-LIBRES: dict[str, tuple[str, str]] = {
-    "genre": ("n'importe quel genre", "le genre "),
-    "serie": ("n'importe quelle série", "la série "),
-    "etiquette": ("n'importe quelle étiquette", "l'étiquette "),
-}
-# Les mots fixes de la phrase, devant chaque partie variable, dans l'ordre où elle se lit.
-PHRASE = (("rayon", "Dans"), ("vu", "tout ce qui est"), ("genre", "a"), ("serie", "vient de"), ("annee", "date"),
-          ("duree", "dure"), ("ajoute", "a été ajouté"), ("etiquette", "et porte"), ("ordre", "en rangeant"))
+# Critères dont les choix viennent de la bibliothèque : ses genres, ses séries, ses étiquettes.
+LIBRES = ("genre", "serie", "etiquette")
+# La phrase d'une playlist : un trou par critère. Entière, parce que l'ordre des critères et les mots qui les relient
+# changent d'une langue à l'autre. Chaque trou est une case de l'écran, précédée des mots qui la séparent de la précédente.
+_TROU = re.compile(r"\{(\w+)\}")
 
 _DUREES_MAX_S = {"moins_10": 10 * MINUTE_S, "moins_30": 30 * MINUTE_S, "moins_90": 90 * MINUTE_S}
 _DUREE_LONGUE_S = 90 * MINUTE_S
 _ANCIENNETES_MAX_S = {"30_jours": 30 * JOUR_S, "un_an": 365 * JOUR_S}
 _PREMIERE_DECENNIE, _DERNIERE_DECENNIE, _DECENNIE = 1970, 2020, 10
+
+
+def _mots(critere: str) -> dict[str, str]:
+    """Ce que l'écran dit de chaque choix fixe d'un critère : { code: mots }."""
+    return {
+        "rayon": {"": tr("regles", "toute la bibliothèque"), "Films": tr("regles", "les films"), "Séries": tr("regles", "les séries"),
+                  "Vidéos perso": tr("regles", "les vidéos perso"), "Musique": tr("regles", "la musique")},
+        "vu": {"": tr("regles", "vu ou non"), "non_vu": tr("regles", "non vu"), "commence": tr("regles", "commencé"), "vu": tr("regles", "déjà vu")},
+        "annee": {"": tr("regles", "de n'importe quelle année"), "avant_1970": tr("regles", "d'avant 1970"), "1970": tr("regles", "des années 70"),
+                  "1980": tr("regles", "des années 80"), "1990": tr("regles", "des années 90"), "2000": tr("regles", "des années 2000"),
+                  "2010": tr("regles", "des années 2010"), "2020": tr("regles", "de 2020 ou après")},
+        "duree": {"": tr("regles", "n'importe quelle durée"), "moins_10": tr("regles", "moins de 10 min"), "moins_30": tr("regles", "moins de 30 min"),
+                  "moins_90": tr("regles", "moins de 1 h 30"), "plus_90": tr("regles", "plus de 1 h 30")},
+        "ajoute": {"": tr("regles", "n'importe quand"), "30_jours": tr("regles", "depuis moins de 30 jours"),
+                   "un_an": tr("regles", "depuis moins d'un an")},
+        "ordre": {"": tr("regles", "les derniers ajoutés d'abord"), "titre": tr("regles", "par ordre alphabétique"),
+                  "annee": tr("regles", "les plus anciens d'abord"), "duree": tr("regles", "les plus courts d'abord"),
+                  "hasard": tr("regles", "au hasard, un tirage par jour")},
+        "genre": {"": tr("regles", "n'importe quel genre")},
+        "serie": {"": tr("regles", "n'importe quelle série")},
+        "etiquette": {"": tr("regles", "n'importe quelle étiquette"), SANS_ETIQUETTE: tr("regles", "aucune étiquette")},
+    }[critere]
+
+
+def _nom_dit(critere: str, nom: str) -> str:
+    """« le genre Drame », « la série Hautes Terres » : un nom pris dans la bibliothèque, à sa place dans la phrase."""
+    if critere == "genre":
+        return tr("regles", "le genre {}").format(genres.nom_affiche(nom))
+    return (tr("regles", "la série {}") if critere == "serie" else tr("regles", "l'étiquette {}")).format(nom)
 
 
 def lire(texte: str) -> dict[str, str]:
@@ -57,7 +82,7 @@ def lire(texte: str) -> dict[str, str]:
         brute = {}
     if not isinstance(brute, dict):
         brute = {}
-    regle = {critere: (brute.get(critere) if brute.get(critere) in dict(choix) else "") for critere, choix in CHOIX.items()}
+    regle = {critere: (brute.get(critere) if brute.get(critere) in codes else "") for critere, codes in CHOIX.items()}
     for critere in LIBRES:
         regle[critere] = brute.get(critere) if isinstance(brute.get(critere), str) else ""
     return regle
@@ -70,31 +95,35 @@ def ecrire(regle: dict[str, str]) -> str:
 
 def listes_de(medias: list[dict], etiquettes: list[str]) -> dict[str, list[str]]:
     """Les choix que la bibliothèque offre aux critères libres : ses genres, ses séries, ses étiquettes."""
-    genres = {genre for m in medias for genre in (m.get("genres") or "").split(SEPARATEUR_LISTE) if genre}
+    trouves = {genre for m in medias for genre in (m.get("genres") or "").split(SEPARATEUR_LISTE) if genre}
     series = {m["serie"] for m in medias if m.get("serie")}
-    return {"genre": sorted(genres, key=str.casefold), "serie": sorted(series, key=str.casefold), "etiquette": list(etiquettes)}
+    return {"genre": sorted(trouves, key=lambda g: genres.nom_affiche(g).casefold()), "serie": sorted(series, key=str.casefold), "etiquette": list(etiquettes)}
 
 
 def choix(critere: str, regle: dict[str, str], listes: dict[str, list[str]]) -> list[tuple[str, str]]:
     """Les choix d'un critère, pour son menu : [(code, mots)]. Liste vide si le critère n'existe pas."""
     if critere in CHOIX:
-        return CHOIX[critere]
+        return [(code, _mots(critere)[code]) for code in CHOIX[critere]]
     if critere not in LIBRES:
         return []
-    peu_importe, devant = LIBRES[critere]
     noms = list(listes.get(critere, []))
     actuel = regle.get(critere, "")
     # Le nom de la règle reste proposé même si la bibliothèque ne le connaît plus : sinon la phrase mentirait.
     if actuel and actuel != SANS_ETIQUETTE and actuel not in noms:
         noms.append(actuel)
-    fin = [(SANS_ETIQUETTE, "aucune étiquette")] if critere == "etiquette" else []
-    return [("", peu_importe)] + [(nom, devant + nom) for nom in noms] + fin
+    mots = _mots(critere)
+    fin = [(SANS_ETIQUETTE, mots[SANS_ETIQUETTE])] if critere == "etiquette" else []
+    return [("", mots[""])] + [(nom, _nom_dit(critere, nom)) for nom in noms] + fin
 
 
 def phrase(regle: dict[str, str], listes: dict[str, list[str]]) -> list[dict]:
     """La phrase, morceau par morceau : [{"avant": mots fixes, "critere", "mots": partie variable}]."""
-    return [{"avant": avant, "critere": critere, "mots": dict(choix(critere, regle, listes)).get(regle[critere], "")}
-            for critere, avant in PHRASE]
+    modele = tr("regles", "Dans {rayon} tout ce qui est {vu} a {genre} vient de {serie} date {annee} dure {duree} a été ajouté {ajoute} "
+                          "et porte {etiquette} en rangeant {ordre}")
+    # Découpé sur ses trous : mots, critère, mots, critère... et ce qui suit le dernier trou.
+    morceaux = _TROU.split(modele)
+    return [{"avant": avant.strip(), "critere": critere, "mots": dict(choix(critere, regle, listes)).get(regle[critere], "")}
+            for avant, critere in zip(morceaux[::2], morceaux[1::2], strict=False)]
 
 
 def regler(regle: dict[str, str], critere: str, code: str, listes: dict[str, list[str]]) -> dict[str, str]:

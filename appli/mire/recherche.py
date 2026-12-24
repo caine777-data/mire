@@ -10,8 +10,9 @@ Les fonctions prennent la bibliothèque en premier paramètre, comme accueil.py 
 import heapq
 from typing import TYPE_CHECKING
 
-from mire import accueil, tri, versions
+from mire import accueil, series, tri, versions
 from mire.constantes import COLONNES, RAYON_PERSO, RAYON_SERIES
+from mire.langue import tr
 
 if TYPE_CHECKING:
     from mire.bibliotheque import Bibliotheque
@@ -41,10 +42,6 @@ def _contient(texte: str, cherche: str) -> bool:
     return cherche.casefold() in (texte or "").casefold()
 
 
-def _compte(nombre: int, singulier: str, pluriel: str) -> str:
-    return f"{nombre} {singulier if nombre == 1 else pluriel}"
-
-
 def _premiers(lignes: list, nombre: int) -> list:
     """Les « nombre » premiers titres dans l'ordre du rayon (tri.cle_titre), sans trier tout le reste."""
     return heapq.nsmallest(max(0, nombre), lignes, key=lambda ligne: tri.cle_titre(ligne["titre"]))
@@ -69,12 +66,13 @@ def _films(biblio: "Bibliotheque", lignes: list) -> tuple[list, str]:
         # Chaque film dit sa place, « Saga · 2 sur 4 » (comme versions.avec_rang_de_saga, qui relit toute la table
         # à chaque appel : 137 sagas touchées par « film » coûtaient 0,4 s).
         films = versions.films_de_saga(biblio, saga_id)
-        cartes += [{**dict(film), "sous_titre": f"Saga · {rang} sur {len(films)}"}
+        cartes += [{**dict(film), "sous_titre": versions.place_dans_la_saga(rang, len(films))}
                    for rang, film in enumerate(films, start=1) if film["chemin"] in trouves]
         places |= trouves
     autres = _premiers([ligne for ligne in lignes if ligne["chemin"] not in places], RANGEE_MAX - len(cartes))
     films = len(lignes)
-    detail = _compte(films, "titre", "titres") + (f" · {_compte(len(sagas_touchees), 'saga', 'sagas')}" if sagas_touchees else "")
+    detail = " · ".join(filter(None, [tr("recherche", "%n titre(s)", "", films),
+                                      tr("recherche", "%n saga(s)", "", len(sagas_touchees)) if sagas_touchees else ""]))
     return cartes + autres, detail
 
 
@@ -86,8 +84,8 @@ def _series(biblio: "Bibliotheque", lignes: list, cherche: str) -> tuple[list, s
     noms = sorted({ligne["serie"] for ligne in lignes if ligne["serie"] and _contient(ligne["serie"], cherche)}, key=tri.cle_titre)
     cartes_series = [carte for carte in biblio._series() if carte["titre"] in noms] if noms else []
     autres = [ligne for ligne in lignes if not (ligne["serie"] and ligne["serie"] in noms)]
-    detail = " · ".join(filter(None, [_compte(len(cartes_series), "série", "séries") if cartes_series else "",
-                                      _compte(len(autres), "épisode", "épisodes") if autres else ""]))
+    detail = " · ".join(filter(None, [tr("recherche", "%n série(s)", "", len(cartes_series)) if cartes_series else "",
+                                      series.nombre_d_episodes(len(autres)) if autres else ""]))
     return cartes_series + _premiers(autres, RANGEE_MAX - len(cartes_series)), detail
 
 
@@ -114,8 +112,8 @@ def _musique(biblio: "Bibliotheque", lignes: list, cherche: str) -> tuple[list, 
     # album (carte_d_album), le compte peut donc dépasser d'autant le nombre réel d'albums.
     albums_trouves = len(cartes_albums) if len(cartes_albums) < RANGEE_MAX else len(dossiers_vus)
     morceaux = [ligne for ligne in lignes if not cartes_albums or plie in ligne["titre"].casefold()]
-    detail = " · ".join(filter(None, [_compte(albums_trouves, "album", "albums") if cartes_albums else "",
-                                      _compte(len(morceaux), "morceau", "morceaux") if morceaux else ""]))
+    detail = " · ".join(filter(None, [tr("recherche", "%n album(s)", "", albums_trouves) if cartes_albums else "",
+                                      tr("recherche", "%n morceau(x)", "", len(morceaux)) if morceaux else ""]))
     return cartes_albums + _premiers(morceaux, RANGEE_MAX - len(cartes_albums)), detail
 
 
@@ -137,7 +135,7 @@ def par_rayon(biblio: "Bibliotheque", lignes: list, cherche: str) -> list[dict]:
             cartes, detail = _musique(biblio, titres, cherche)
         elif rayon == RAYON_PERSO:
             cartes = _premiers(titres, RANGEE_MAX)
-            detail = _compte(len(titres), "vidéo", "vidéos")
+            detail = tr("recherche", "%n vidéo(s)", "", len(titres))
         else:
             cartes, detail = _films(biblio, titres)
         if cartes:

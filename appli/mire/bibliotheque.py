@@ -24,7 +24,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
-from mire import albums, bonus, categories, constats, ecoute_fond, episodes, etiquettes, generiques, morceaux, profils, sagas, sauvegarde, series, sonde, stations, vus
+from mire import albums, bonus, categories, constats, ecoute_fond, episodes, etiquettes, generiques, genres, morceaux, profils, sagas, sauvegarde, series, sonde, stations, vus
 from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
@@ -34,6 +34,7 @@ from mire.cadence import Cadence
 from mire.constantes import (
     A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_TROUVEE, FIN_DE_PREFIXE,
     GENRE_RADIO, PREFIXE_SAISON, PREFIXE_SERIE, RAYON_FILMS, RAYON_MUSIQUE, RAYON_PERSO, RAYON_SERIES, SEPARATEUR_NOMS, SEUIL_REPRISE_S, SOUS_DOSSIER)
+from mire.langue import tr
 from mire.modeles import ModeleMedias, ModelePlaylists
 from mire.schema import REVISION_COURANTE, BaseTropRecente
 # Noms sortis de ce module au découpage (0.65.2) et encore importés depuis lui par lancer.py ou les essais.
@@ -86,7 +87,7 @@ PART_VU = 0.95                # au-delà de 95 %, le titre est tenu pour vu (le 
 # y repassent une fois.
 SONDE_FAITE = 1
 SONDE_MORCEAU_LU = 3
-SOUS_TITRE_RADIO = "Radio"
+SOUS_TITRE_RADIO = "Radio"     # valeur rangée en base et comparée : elle ne se traduit pas
 EXTRAIT_MIN_S = 1             # en dessous, c'est un double appui sur le bouton, pas un extrait
 
 # Les titres dont le fichier est là : c'est ce que montrent les rayons, la recherche, les chaînes et les playlists.
@@ -191,8 +192,8 @@ class Bibliotheque(QObject):
         revision = self._base.execute("PRAGMA user_version").fetchone()[0]
         if revision > REVISION_COURANTE:
             self._base.close()
-            raise BaseTropRecente("Cette bibliothèque a été ouverte par une version plus récente de Mire. "
-                                  "Installez la dernière version pour la retrouver : rien n'a été modifié.")
+            raise BaseTropRecente(tr("bibliotheque", "Cette bibliothèque a été ouverte par une version plus récente de Mire. "
+                                                     "Installez la dernière version pour la retrouver : rien n'a été modifié."))
         self._garde_code = profils.GardeDuCode()
         self._hasard = random.Random()      # l'ordre des lignées ; les essais lui donnent une graine
         self._base.row_factory = sqlite3.Row
@@ -615,7 +616,7 @@ class Bibliotheque(QObject):
                 autre = str(Path(en_double[chemin]).parent) if code == constats.DOUBLE else ""
                 trouves.append({
                     "chemin": chemin, "nom": Path(chemin).name, "dossier": str(Path(chemin).parent), "code": code,
-                    "groupe": constats.GROUPES[code],
+                    "groupe": constats.groupe(code),
                     "phrase": constats.phrase(code, coupe_a=ligne["coupe_a"], duree=ligne["duree"], autre_dossier=autre),
                 })
         return sorted(trouves, key=lambda f: (constats.ORDRE.index(f["code"]), f["chemin"].lower()))
@@ -926,7 +927,7 @@ class Bibliotheque(QObject):
             return {}
         return {"chemin": chemin, "titre": e["titre"], "sousTitre": e["sous_titre"], "annee": e["annee"], "duree": e["duree"],
                 "rayon": e["rayon"], "genre": e["genre"], "vignette": QUrl.fromLocalFile(e["vignette"]).toString() if e["vignette"] else "",
-                "resume": e["resume"], "genres": e["genres"], "ficheEtat": e["fiche_etat"], "vu": bool(e["vu"]),
+                "resume": e["resume"], "genres": genres.liste_affichee(e["genres"]), "ficheEtat": e["fiche_etat"], "vu": bool(e["vu"]),
                 "reprise": e["position"] if e["position"] > SEUIL_REPRISE_S else 0.0,
                 "avance": e["position"] / e["duree"] if e["duree"] > 0 else 0.0, "dossier": str(Path(chemin).parent)}
 
@@ -1014,12 +1015,17 @@ class Bibliotheque(QObject):
         self._avant_marquage = vus.marquer(self._base, vus.versions_comprises(self._base, titres), vu)
         self._base.commit()
         if len(titres) == 1:
-            nom = f"« {self.infos(titres[0]).get('titre', '')} »"
-            self._dit_du_marquage = f"{nom} est marqué comme vu" if vu else f"{nom} est à voir"
+            titre = self.infos(titres[0]).get("titre", "")
+            self._dit_du_marquage = (tr("bibliotheque", "« {} » est marqué comme vu") if vu else tr("bibliotheque", "« {} » est à voir")).format(titre)
         else:
             # Le mot suit ce que l'on a marqué : « 4 films », « 12 épisodes ».
-            mot = "épisodes" if cible.startswith((PREFIXE_SERIE, PREFIXE_SAISON)) else "films"
-            self._dit_du_marquage = f"{len(titres)} {mot} marqués comme vus" if vu else f"{len(titres)} {mot} à voir"
+            nombre = len(titres)
+            if cible.startswith((PREFIXE_SERIE, PREFIXE_SAISON)):
+                self._dit_du_marquage = (tr("bibliotheque", "%n épisode(s) marqué(s) comme vu(s)", "", nombre) if vu
+                                         else tr("bibliotheque", "%n épisode(s) à voir", "", nombre))
+            else:
+                self._dit_du_marquage = (tr("bibliotheque", "%n film(s) marqué(s) comme vu(s)", "", nombre) if vu
+                                         else tr("bibliotheque", "%n film(s) à voir", "", nombre))
         self._montrer_marquage()
 
     @Slot(result=str)
@@ -1111,11 +1117,11 @@ class Bibliotheque(QObject):
         realisateurs = set((film["realisateur"] or "").split(SEPARATEUR_NOMS)) - {""}
         du_meme = [a for a in autres if realisateurs & set((a["realisateur"] or "").split(SEPARATEUR_NOMS))]
         if du_meme:
-            return {"titre": "Du même réalisateur", "cartes": du_meme[:LIES_MAX]}
+            return {"titre": tr("bibliotheque", "Du même réalisateur"), "cartes": du_meme[:LIES_MAX]}
         dossier = Path(chemin).parent
         voisins = [a for a in autres if Path(a["chemin"]).parent == dossier]
         if 0 < len(voisins) <= DOSSIER_PARLANT_MAX:
-            return {"titre": "Dans le même dossier", "cartes": voisins[:LIES_MAX]}
+            return {"titre": tr("bibliotheque", "Dans le même dossier"), "cartes": voisins[:LIES_MAX]}
         return {"titre": "", "cartes": []}
 
     @Slot(str, result="QVariantMap")
@@ -1250,13 +1256,14 @@ class Bibliotheque(QObject):
     def activite(self) -> str:
         """Ce que Mire fait en fond, en une ligne ("" si elle ne fait rien). Le premier travail en cours l'emporte."""
         if self._parcours_en_cours:
-            return "Lecture des dossiers"
+            return tr("bibliotheque", "Lecture des dossiers")
         a_sonder = self._file_sondes.qsize() + (1 if self._sonde_occupee else 0)
         if a_sonder:
-            return f"Images et durées : encore {a_sonder} fichier{'s' if a_sonder > 1 else ''}"
+            return tr("bibliotheque", "Images et durées : encore %n fichier(s)", "", a_sonder)
         if self._ecoute_en_cours:
             reste = self.episodesAEcouter()
-            return f"Écoute des génériques : encore {reste} épisode{'s' if reste > 1 else ''}" if reste else "Recherche des génériques"
+            return (tr("bibliotheque", "Écoute des génériques : encore %n épisode(s)", "", reste) if reste
+                    else tr("bibliotheque", "Recherche des génériques"))
         return ""
 
     @Slot(result=bool)
@@ -1360,12 +1367,15 @@ class Bibliotheque(QObject):
 
     @Slot(str, result="QVariantMap")
     def filtresPossibles(self, rayon: str) -> dict:
-        """Les genres et les décennies qu'on trouve vraiment dans ce rayon : on ne propose pas un filtre vide."""
+        """Les genres et les décennies qu'on trouve vraiment dans ce rayon : on ne propose pas un filtre vide.
+
+        « genres » : les valeurs de la base, que filtrer attend ; « genresDits » : leurs noms à l'écran, dans le même ordre.
+        """
         famille_ouverte, valeurs = familles.condition(rayon, self._onglet) if rayon == self._rayon_affiche else ("", [])
         lignes = self._base.execute(f"SELECT genres, annee FROM presents WHERE rayon = ? AND genre != '{GENRE_RADIO}'{famille_ouverte}", (rayon, *valeurs)).fetchall()
-        genres = sorted({g for l in lignes for g in l["genres"].split(SEPARATEUR_NOMS) if g}, key=str.casefold)
+        trouves = sorted({g for l in lignes for g in l["genres"].split(SEPARATEUR_NOMS) if g}, key=lambda g: genres.nom_affiche(g).casefold())
         decennies = sorted({l["annee"] // ANNEES_PAR_DECENNIE * ANNEES_PAR_DECENNIE for l in lignes if l["annee"]}, reverse=True)
-        return {"genres": genres, "decennies": decennies}
+        return {"genres": trouves, "genresDits": [genres.nom_affiche(g) for g in trouves], "decennies": decennies}
 
     @Slot(str, int, bool)
     def filtrer(self, genre: str, decennie: int, non_vus: bool) -> None:
@@ -1488,7 +1498,7 @@ class Bibliotheque(QObject):
         ).fetchone()
         image = self._image_de_serie(serie)
         # Tous les épisodes portent la même fiche ; un épisode ajouté depuis attend encore la sienne, d'où le MAX.
-        return {"episodes": e["episodes"], "saisons": e["saisons"], "resume": e["resume"] or "", "genres": e["genres"] or "",
+        return {"episodes": e["episodes"], "saisons": e["saisons"], "resume": e["resume"] or "", "genres": genres.liste_affichee(e["genres"] or ""),
                 "vignette": QUrl.fromLocalFile(image).toString() if image else "", "ficheEtat": e["etat"] or FICHE_A_CHERCHER}
 
     @Slot(str, result="QVariantMap")
@@ -1525,7 +1535,7 @@ class Bibliotheque(QObject):
             genre += " AND annee BETWEEN ? AND ?"
             valeurs += [self._filtres["decennie"], self._filtres["decennie"] + ANNEES_PAR_DECENNIE - 1]
         gardees = ["SUM(vu) < COUNT(*)"] if self._filtres["non_vus"] else []
-        if self._onglet in familles.NOMS or self._onglet == familles.COURANTE:
+        if self._onglet in familles.NOMMEES or self._onglet == familles.COURANTE:
             gardees.append(f"{familles.FAMILLE_D_UNE_SERIE} = ?")
             valeurs.append(self._onglet)
         condition_du_groupe = f" HAVING {' AND '.join(gardees)}" if gardees else ""

@@ -17,6 +17,9 @@ import sqlite3
 from datetime import date, datetime
 from pathlib import Path
 
+from mire import temps
+from mire.langue import tr
+
 DOSSIER = "sauvegardes"
 PREFIXE = "mire-"
 SUFFIXE = ".sqlite"
@@ -31,7 +34,6 @@ NOM_COPIE_ABIMEE = "copie-abimee.sqlite"
 # Son nom n'a pas de date : la liste des sauvegardes du jour ne la compte pas et ne l'efface pas.
 NOM_AVANT_RESTAURATION = "avant-restauration.sqlite"
 TABLES_ATTENDUES = frozenset({"medias", "playlists", "dossiers"})    # sans elles, ce n'est pas une base de Mire
-MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
 
 
 def liste(dossier: Path) -> list[dict]:
@@ -123,24 +125,24 @@ def defaut_de(fichier: Path, revision_max: int | None = None) -> str:
     try:
         source = sqlite3.connect(f"{fichier.resolve().as_uri()}?mode=ro", uri=True)
     except sqlite3.Error:
-        return "Ce fichier ne s'ouvre pas."
+        return tr("sauvegarde", "Ce fichier ne s'ouvre pas.")
     try:
         etat = source.execute("PRAGMA quick_check").fetchone()
         tables = {ligne[0] for ligne in source.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         revision = source.execute("PRAGMA user_version").fetchone()[0]
     except sqlite3.Error:
-        return "Ce fichier n'est pas une base lisible : il est peut-être incomplet."
+        return tr("sauvegarde", "Ce fichier n'est pas une base lisible : il est peut-être incomplet.")
     finally:
         source.close()
     if etat is None or etat[0] != "ok":
-        return "Cette sauvegarde est abîmée."
+        return tr("sauvegarde", "Cette sauvegarde est abîmée.")
     if not TABLES_ATTENDUES <= tables:
-        return "Ce fichier n'est pas une bibliothèque de Mire."
+        return tr("sauvegarde", "Ce fichier n'est pas une bibliothèque de Mire.")
     if revision_max is not None and revision > revision_max:
-        return "Cette sauvegarde vient d'une version plus récente de Mire : installez-la pour la restaurer."
+        return tr("sauvegarde", "Cette sauvegarde vient d'une version plus récente de Mire : installez-la pour la restaurer.")
     return ""
 
 
 def jour_en_clair(jour: date) -> str:
     """« 12 décembre 2026 » : la date telle qu'on la lit dans les Réglages."""
-    return f"{jour.day} {MOIS[jour.month - 1]} {jour.year}"
+    return temps.date_dite(jour)

@@ -131,11 +131,15 @@ def films_de_saga(biblio: "Bibliotheque", saga_id: int) -> list[sqlite3.Row]:
     return sorted(films, key=sagas.cle_de_sortie)
 
 
+def place_dans_la_saga(rang: int, films: int) -> str:
+    return tr("versions", "Saga · {rang} sur {films}").format(rang=rang, films=films)
+
+
 def carte_de_saga(biblio: "Bibliotheque", saga_id: int) -> dict:
     """La carte d'une saga dans le rayon : son nom, le compte de ses films, l'affiche du premier."""
     films = films_de_saga(biblio, saga_id)
     vus = sum(1 for film in films if film["vu"])
-    detail = f"{len(films)} films" + (f" · {vus} vu{'s' if vus > 1 else ''}" if vus else "")
+    detail = " · ".join(filter(None, (tr("versions", "%n film(s)", "", len(films)), tr("versions", "%n vu(s)", "", vus) if vus else "")))
     return {"chemin": f"{sagas.PREFIXE}{saga_id}", "titre": sagas.nom_propre(films[0]["saga"]), "sous_titre": detail,
             "rayon": films[0]["rayon"], "genre": "saga", "duree": 0.0, "position": 0.0, "vu": vus == len(films),
             "vignette": films[0]["vignette"]}
@@ -185,7 +189,7 @@ def avec_rang_de_saga(biblio: "Bibliotheque", lignes: list) -> list:
             continue
         films = ordres.setdefault(saga_id, films_de_saga(biblio, saga_id))
         rang = next((i for i, film in enumerate(films, start=1) if film["chemin"] == ligne["chemin"]), 0)
-        place = f"Saga · {rang} sur {len(films)}"
+        place = place_dans_la_saga(rang, len(films))
         resultat.append({**{colonne: ligne[colonne] for colonne in COLONNES}, "sous_titre": place})
     return resultat
 

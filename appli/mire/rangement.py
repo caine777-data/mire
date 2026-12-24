@@ -22,11 +22,13 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QUrl
 
-from mire import bonus, episodes, familles, fiches_base, profils, vus
+from mire import bonus, categories, episodes, familles, fiches_base, profils, vus
 from mire.constantes import (
     A_FICHES_DE_FILM, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FIN_DE_PREFIXE, PREFIXE_SERIE,
     RAYON_FILMS, RAYON_PERSO, RAYON_SERIES, SOUS_DOSSIER)
+from mire.langue import tr
 from mire.noms import Identite, normaliser, titre_depuis_fichier, titre_et_annee
+from mire.series import nombre_d_episodes, nombre_de_saisons
 
 if TYPE_CHECKING:
     from mire.bibliotheque import Bibliotheque
@@ -317,10 +319,6 @@ def reporter(biblio: "Bibliotheque", ancienne: dict, nouveau: str) -> None:
 
 # --- Le panneau « Corriger » ---
 
-def _pluriel(nombre: int, mot: str) -> str:
-    return f"{nombre} {mot}" + ("s" if nombre > 1 else "")
-
-
 def _image(chemin: str) -> str:
     return QUrl.fromLocalFile(chemin).toString() if chemin else ""
 
@@ -356,7 +354,7 @@ def decrire(biblio: "Bibliotheque", cible: str) -> dict:
         return {}
     if est_une_serie:
         forme, rayon, image = SERIE, RAYON_SERIES, biblio._image_de_serie(ligne["titre"])
-        detail = f"{_pluriel(ligne['saisons'], 'saison')} · {_pluriel(ligne['nombre'], 'épisode')}"
+        detail = f"{nombre_de_saisons(ligne['saisons'])} · {nombre_d_episodes(ligne['nombre'])}"
     else:
         forme = BONUS if ligne["bonus_de"] else EPISODE if ligne["serie"] else FILM if ligne["rayon"] != RAYON_SERIES else ""
         rayon, image, detail = ligne["rayon"], ligne["vignette"], ligne["serie"] or ligne["sous_titre"]
@@ -394,11 +392,11 @@ def cibles(biblio: "Bibliotheque", texte: str, series_seulement: bool) -> list[d
     texte = texte.strip()
     if not texte:
         return []
-    trouves = [{"cible": PREFIXE_SERIE + s["serie"], "titre": s["serie"], "detail": "Série", "estUneSerie": True} for s in biblio._base.execute(
+    trouves = [{"cible": PREFIXE_SERIE + s["serie"], "titre": s["serie"], "detail": tr("rangement", "Série"), "estUneSerie": True} for s in biblio._base.execute(
         "SELECT serie FROM presents WHERE rayon = ? AND serie LIKE ? GROUP BY serie COLLATE NOCASE ORDER BY serie LIKE ? DESC, length(serie) LIMIT ?",
         (RAYON_SERIES, f"%{texte}%", f"{texte}%", CIBLES_MAX))]
     if not series_seulement:
-        trouves += [{"cible": f["chemin"], "titre": f["titre"], "detail": f"Film, {f['annee']}" if f["annee"] else "Film", "estUneSerie": False} for f in biblio._base.execute(
+        trouves += [{"cible": f["chemin"], "titre": f["titre"], "detail": tr("rangement", "Film, {}").format(f["annee"]) if f["annee"] else tr("rangement", "Film"), "estUneSerie": False} for f in biblio._base.execute(
             f"SELECT chemin, titre, annee FROM presents WHERE {A_FICHES_DE_FILM} AND genre = 'video' AND titre LIKE ? ORDER BY titre LIKE ? DESC, length(titre) LIMIT ?",
             (f"%{texte}%", f"{texte}%", CIBLES_MAX))]
     return trouves[:CIBLES_MAX]
@@ -524,15 +522,26 @@ def _poser_fiche(biblio: "Bibliotheque", cible: str, identifiant: int) -> None:
 
 
 def _phrase(biblio: "Bibliotheque", chemins: list[str], actuel: dict, forme: str, rattache: str, cible: str) -> str:
-    qui = f"{len(chemins)} vidéos rangées" if len(chemins) > 1 and not (actuel and cible) else f"« {actuel.get('titre') or _nom_de_cible(biblio, chemins[0])} » est rangé"
-    if forme in (EPISODE, BONUS):
-        mot = BONUS if forme == BONUS else "épisodes" if len(chemins) > 1 else "épisode"
-        return f"{qui} : {mot} de {_nom_de_cible(biblio, rattache)}"
-    if not cible or not actuel:
-        return f"{qui} dans {RAYON_FILMS}"
-    nouveau = decrire(biblio, cible)
-    famille = familles.NOMS.get(nouveau.get("famille", ""), "")
-    return f"{qui} dans {nouveau.get('rayon', RAYON_FILMS)}" + (f", {famille}" if famille else "")
+    """Ce que l'écran dit du rangement qui vient d'être fait. Des phrases entières : leur ordre change d'une langue à l'autre."""
+    nombre = len(chemins)
+    en_nombre = nombre > 1 and not (actuel and cible)
+    titre = "" if en_nombre else actuel.get("titre") or _nom_de_cible(biblio, chemins[0])
+    if forme == BONUS:
+        phrase = (tr("rangement", "%n vidéo(s) rangée(s) : bonus de {serie}", "", nombre) if en_nombre
+                  else tr("rangement", "« {titre} » est rangé : bonus de {serie}"))
+        return phrase.format(titre=titre, serie=_nom_de_cible(biblio, rattache))
+    if forme == EPISODE:
+        phrase = (tr("rangement", "%n vidéo(s) rangée(s) : épisodes de {serie}", "", nombre) if en_nombre
+                  else tr("rangement", "« {titre} » est rangé : épisodes de {serie}") if nombre > 1
+                  else tr("rangement", "« {titre} » est rangé : épisode de {serie}"))
+        return phrase.format(titre=titre, serie=_nom_de_cible(biblio, rattache))
+    rayon, famille = RAYON_FILMS, ""
+    if cible and actuel:
+        nouveau = decrire(biblio, cible)
+        rayon, famille = nouveau.get("rayon", RAYON_FILMS), nouveau.get("famille", "")
+    ou = categories.nom_affiche(rayon) + (f", {familles.nom_de(famille, rayon)}" if famille in familles.NOMMEES else "")
+    phrase = tr("rangement", "%n vidéo(s) rangée(s) dans {rayon}", "", nombre) if en_nombre else tr("rangement", "« {titre} » est rangé dans {rayon}")
+    return phrase.format(titre=titre, rayon=ou)
 
 
 def _photographier(biblio: "Bibliotheque", chemins: list[str]) -> dict:
@@ -632,18 +641,19 @@ def _proposition(video: sqlite3.Row, voisine: str, duree_habituelle: float) -> t
     """Ce que cette vidéo est sans doute (film, bonus, ou vide) et pourquoi, à dire tel quel."""
     dossier = _nom(_dossier_de(video["chemin"]))
     if voisine and dossier.casefold() in bonus.DOSSIERS_DE_BONUS:
-        return BONUS, f"Le dossier s'appelle « {dossier} »"
+        return BONUS, tr("rangement", "Le dossier s'appelle « {} »").format(dossier)
     if video["duree"] >= DUREE_D_UN_FILM_S and abs(video["duree"] - duree_habituelle) > ECART_DE_DUREE * duree_habituelle:
-        return FILM, "Plus d'une heure"
+        return FILM, tr("rangement", "Plus d'une heure")
     if voisine and duree_habituelle and abs(video["duree"] - duree_habituelle) <= ECART_DE_DUREE * duree_habituelle:
-        return "", f"Même durée que les épisodes de {voisine}"
+        return "", tr("rangement", "Même durée que les épisodes de {}").format(voisine)
     if voisine and 0 < video["duree"] < duree_habituelle:
-        return BONUS, RAISON_COURTES
+        return BONUS, _raison_courtes()
     return "", ""
 
 
-# Au pluriel, car un groupe en réunit d'ordinaire plusieurs ; _groupe l'accorde quand la vidéo est seule.
-RAISON_COURTES, RAISON_COURTE = "Vidéos courtes, rangées à côté d'une série", "Vidéo courte, rangée à côté d'une série"
+def _raison_courtes() -> str:
+    """Au pluriel, car un groupe en réunit d'ordinaire plusieurs ; _groupe l'accorde quand la vidéo est seule."""
+    return tr("rangement", "Vidéos courtes, rangées à côté d'une série")
 
 
 def a_ranger(biblio: "Bibliotheque") -> list[dict]:
@@ -664,19 +674,29 @@ def a_ranger(biblio: "Bibliotheque") -> list[dict]:
     return sorted((_groupe(*cle[:3], videos) for cle, videos in groupes.items()), key=lambda g: (-len(g["chemins"]), g["nom"].casefold()))
 
 
+def _bouton(proposition: str, un: bool, voisine: str) -> str:
+    """Le bouton qui accepte la proposition ; "" quand Mire n'en a pas."""
+    if proposition == FILM:
+        return tr("rangement", "Un film") if un else tr("rangement", "Des films")
+    if proposition == BONUS:
+        return (tr("rangement", "Un bonus de {}") if un else tr("rangement", "Des bonus de {}")).format(voisine)
+    return ""
+
+
 def _groupe(proposition: str, raison: str, voisine: str, videos: list[sqlite3.Row]) -> dict:
     dossiers = list(dict.fromkeys(_dossier_de(v["chemin"]) for v in videos))
     noms = list(dict.fromkeys(_nom_lisible(d) for d in dossiers))
     # Un dossier « Bonus » ou « Saison 3 » ne dit rien seul : celui qui le contient le situe, ou la série reconnue à côté.
     au_dessus = {_au_dessus(d) for d in dossiers}
     parent = voisine or (_nom_lisible(au_dessus.pop()) if len(au_dessus) == 1 else "")
-    ou = f"Dans {'les dossiers de' if voisine else 'le dossier'} {parent} · " if PureWindowsPath(parent).name else ""
+    ou = ""
+    if PureWindowsPath(parent).name:
+        ou = (tr("rangement", "Dans les dossiers de {}") if voisine else tr("rangement", "Dans le dossier {}")).format(parent) + " · "
     un = len(videos) == 1
     return {"nom": ", ".join(noms[:NOMS_MONTRES]) + ("…" if len(noms) > NOMS_MONTRES else ""),
-            "detail": ou + _pluriel(len(videos), "vidéo"),
+            "detail": ou + tr("rangement", "%n vidéo(s)", "", len(videos)),
             "chemins": [v["chemin"] for v in videos], "proposition": proposition, "voisine": voisine,
-            "raison": RAISON_COURTE if un and raison == RAISON_COURTES else raison,
+            "raison": tr("rangement", "Vidéo courte, rangée à côté d'une série") if un and raison == _raison_courtes() else raison,
             "cible": PREFIXE_SERIE + voisine if proposition == BONUS else "",
-            "bouton": ("Un film" if un else "Des films") if proposition == FILM
-                      else f"{'Un' if un else 'Des'} bonus de {voisine}" if proposition == BONUS else "",
+            "bouton": _bouton(proposition, un, voisine),
             "videos": [{"chemin": v["chemin"], "nom": Path(v["chemin"]).name, "vignette": _image(v["vignette"])} for v in videos[:VIDEOS_MONTREES]]}

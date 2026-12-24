@@ -12,6 +12,8 @@ genres (liste de textes), annee (entier, 0 si inconnue). bibliotheque.py lui pas
 import functools
 import random
 
+from mire.langue import tr
+
 TAILLE = 25                        # morceaux ajoutés d'un coup à « À suivre »
 # Sur une fournée, pas plus de morceaux du même artiste : sans ce plafond, la lignée d'un artiste dont on a dix
 # albums ne serait que lui, ce que « lire l'artiste » fait déjà.
@@ -19,8 +21,11 @@ PART_ARTISTE = 8
 ARTISTE, EPOQUE, GENRE = "artiste", "epoque", "genre"
 ANNEES_PAR_DECENNIE = 10
 DEBUT_DEUX_CHIFFRES, FIN_DEUX_CHIFFRES = 1910, 2000    # entre les deux, une décennie se dit en deux chiffres : « années 70 »
-REFUS_SANS_ETIQUETTE = "Ni artiste ni genre dans ce fichier"
-REFUS_SANS_PROCHE = "Rien de proche dans ce rayon"
+
+
+def refus(origine: dict) -> str:
+    """Pourquoi aucune lignée ne part de ce morceau, à montrer tel quel."""
+    return tr("lignee", "Rien de proche dans ce rayon") if peut_partir(origine) else tr("lignee", "Ni artiste ni genre dans ce fichier")
 
 
 @functools.lru_cache(maxsize=8192)
@@ -65,14 +70,15 @@ def cercle(origine: dict, candidat: dict) -> str:
 def nom_decennie(annee: int) -> str:
     """1974 : « années 70 » ; 2008 : « années 2000 » et 1905 : « années 1900 » (« années 00 » ne se dit pas)."""
     decennie = _decennie(annee)
-    return f"années {decennie % 100:02d}" if DEBUT_DEUX_CHIFFRES <= decennie < FIN_DEUX_CHIFFRES else f"années {decennie}"
+    dite = f"{decennie % 100:02d}" if DEBUT_DEUX_CHIFFRES <= decennie < FIN_DEUX_CHIFFRES else str(decennie)
+    return tr("lignee", "années {}").format(dite)
 
 
 def raison(origine: dict, candidat: dict) -> str:
     """Pourquoi ce candidat est dans la lignée, en clair : « même artiste », « chanson · années 70 », « chanson »."""
     rang = cercle(origine, candidat)
     if rang == ARTISTE:
-        return "même artiste"
+        return tr("lignee", "même artiste")
     genre = genre_commun(origine, candidat).lower()
     return f"{genre} · {nom_decennie(origine['annee'])}" if rang == EPOQUE else genre
 

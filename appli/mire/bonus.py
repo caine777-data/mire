@@ -12,12 +12,13 @@ bibliotheque.py applique le résultat (colonne `bonus_de`) et sort les bonus des
 
 from collections import defaultdict
 
+from mire.langue import tr
+
 # Noms de dossiers reconnus, en minuscules. « Other », « Scenes » et « Shorts », que Plex accepte aussi, sont laissés
 # de côté : ce sont des noms qu'on donne volontiers à un dossier de vrais films.
 DOSSIERS_DE_BONUS = frozenset({"extras", "featurettes", "behind the scenes", "deleted scenes", "interviews", "trailers", "bonus"})
-# Fin du nom de fichier (sans l'extension) → ce qu'on affiche à la place du nom, qui n'est alors que celui du film.
-SUFFIXES_DE_BONUS = {"-trailer": "Bande-annonce", "-behindthescenes": "Coulisses", "-deleted": "Scène coupée", "-featurette": "Bonus",
-                     "-interview": "Entretien", "-scene": "Scène", "-short": "Court métrage", "-other": "Bonus"}
+# Fin du nom de fichier (sans l'extension) qui annonce un bonus (voir nom_affiche pour ce qu'on en dit).
+SUFFIXES_DE_BONUS = ("-trailer", "-behindthescenes", "-deleted", "-featurette", "-interview", "-scene", "-short", "-other")
 
 
 def _decoupe(chemin: str) -> tuple[str, str]:
@@ -34,7 +35,9 @@ def suffixe_de(chemin: str) -> str:
 
 def nom_affiche(chemin: str, titre: str) -> str:
     """Le nom d'un bonus sur la page du film : son titre, ou « Bande-annonce » quand le fichier ne porte que le nom du film."""
-    return SUFFIXES_DE_BONUS.get(suffixe_de(chemin), titre)
+    return {"-trailer": tr("bonus", "Bande-annonce"), "-behindthescenes": tr("bonus", "Coulisses"), "-deleted": tr("bonus", "Scène coupée"),
+            "-featurette": tr("bonus", "Bonus"), "-interview": tr("bonus", "Entretien"), "-scene": tr("bonus", "Scène"),
+            "-short": tr("bonus", "Court métrage"), "-other": tr("bonus", "Bonus")}.get(suffixe_de(chemin), titre)
 
 
 def rattacher(chemins: list[str]) -> dict[str, str]:

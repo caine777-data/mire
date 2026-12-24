@@ -47,7 +47,7 @@ def main() -> int:
     controler("heures de début et de fin", (plage["debut"], plage["fin"]), ("10:42", "15:07"))
     controler("durée d'un moment", plage["duree"], 50)
     controler("nom d'un jour", plage["jour"], "12 août")
-    controler("minuit sépare deux moments", (moments[3]["jour"], moments[4]["jour"]), ("1 janvier", "31 décembre"))
+    controler("minuit sépare deux moments", (moments[3]["jour"], moments[4]["jour"]), ("1er janvier", "31 décembre"))
     controler("moment sans date", (moments[-1]["jour"], moments[-1]["clips"][0]["heure"]), ("Sans date", ""))
 
     frise = composer_frise(VIDEOS, date(2026, 12, 13))

@@ -14,6 +14,7 @@ from mire.constantes import (
     A_FICHES_DE_FILM, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE, PREFIXE_SERIE, RAYON_SERIES)
 from mire.familles import FAMILLE_D_UN_FILM
 from mire.noms import serie_du_dossier
+from mire.series import nombre_d_episodes
 
 if TYPE_CHECKING:
     from mire.bibliotheque import Bibliotheque
@@ -71,7 +72,7 @@ def titres_sans_fiche(biblio: "Bibliotheque", rayon: str = "") -> list[dict]:
                                 "GROUP BY serie ORDER BY serie COLLATE NOCASE", (RAYON_SERIES, FICHE_INTROUVABLE)) if rayon in ("", RAYON_SERIES) else []
     liste = [{"cible": f["chemin"], "titre": f["titre"], "annee": f["annee"], "serie": False, "fichier": Path(f["chemin"]).name} for f in films]
     return liste + [{"cible": PREFIXE_SERIE + s["serie"], "titre": s["serie"], "annee": 0, "serie": True,
-                     "fichier": f"{s['episodes']} épisode" + ("s" if s["episodes"] > 1 else "")} for s in series]
+                     "fichier": nombre_d_episodes(s["episodes"])} for s in series]
 
 
 def image_tiree(biblio: "Bibliotheque", chemin: str) -> str:

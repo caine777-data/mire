@@ -10,6 +10,9 @@ ou au-delà de demain est refusée : c'est une horloge d'appareil déréglée.
 import re
 from datetime import datetime, timedelta, timezone
 
+from mire import temps
+from mire.langue import tr
+
 ANNEE_MIN = 1990                    # avant, horloge d'appareil jamais réglée : 1904, 1970, 1980
 SECONDES_PAR_JOUR = 24 * 3600
 MARGE_FUTUR = SECONDES_PAR_JOUR     # un jour tolérable dans le futur (fuseaux, horloge légèrement avancée)
@@ -143,7 +146,6 @@ def date_de_tournage(metadonnees: dict, nom: str, date_fichier: float, maintenan
 # « WhatsApp Video 2023-12-25 at 14 30 12 », « WIN 20231225 14 30 12 Pro »… Un nom fait seulement de ces
 # mots et de chiffres ne dit rien à personne.
 MOTS_D_APPAREIL = frozenset({"vid", "img", "mov", "pxl", "dsc", "dscn", "dscf", "mvi", "gopr", "video", "whatsapp", "at", "clip", "win", "pro", "trim"})
-NOMS_MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
 
 
 def nom_d_appareil(titre: str) -> bool:
@@ -159,8 +161,11 @@ def titre_date(horodatage: float, origine: str) -> str:
     le jour reste en général le bon, l'heure beaucoup moins.
     """
     quand = datetime.fromtimestamp(horodatage)
-    jour = f"{'1er' if quand.day == 1 else quand.day} {NOMS_MOIS[quand.month - 1]} {quand.year}"
-    return jour if origine == ORIGINE_FICHIER else f"{jour}, {quand.hour} h {quand.minute:02d}"
+    jour = temps.date_dite(quand)
+    if origine == ORIGINE_FICHIER:
+        return jour
+    heure = temps.heure_dite(quand.hour * temps.MINUTES_PAR_HEURE + quand.minute, minutes_toujours=True)
+    return tr("dates", "{date}, {heure}").format(date=jour, heure=heure)
 
 
 def jour_local(horodatage: float) -> str:

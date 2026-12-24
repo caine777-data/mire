@@ -24,6 +24,7 @@ from PySide6.QtQuick import QQuickFramebufferObject
 
 from mire import constats, generiques, niveaux
 from mire.guide import FOND_MORCEAUX_MAX
+from mire.langue import tr
 from mire.radios import est_une_adresse
 from mire.reglages_mpv import a_besoin_d_ombrage, couper_ytdl, options_mpv, regard_effectif, texte_ombrage
 
@@ -100,16 +101,12 @@ class RenduMpv(QQuickFramebufferObject.Renderer):
         )
 
 
-# Codes de langue rencontrés dans les fichiers (ISO 639-1 et 639-2), écrits comme on les dit.
+# Codes de langue rencontrés dans les fichiers (ISO 639-1 et 639-2), ramenés à celui que _nom_de_langue sait dire.
 LANGUES = {
-    "fr": "français", "fre": "français", "fra": "français", "en": "anglais", "eng": "anglais",
-    "de": "allemand", "ger": "allemand", "deu": "allemand", "es": "espagnol", "spa": "espagnol",
-    "it": "italien", "ita": "italien", "pt": "portugais", "por": "portugais", "ja": "japonais", "jpn": "japonais",
-    "nl": "néerlandais", "dut": "néerlandais", "nld": "néerlandais", "ru": "russe", "rus": "russe",
-    "zh": "chinois", "chi": "chinois", "zho": "chinois", "ko": "coréen", "kor": "coréen", "ar": "arabe", "ara": "arabe",
+    "fr": "fr", "fre": "fr", "fra": "fr", "en": "en", "eng": "en", "de": "de", "ger": "de", "deu": "de", "es": "es", "spa": "es",
+    "it": "it", "ita": "it", "pt": "pt", "por": "pt", "ja": "ja", "jpn": "ja", "nl": "nl", "dut": "nl", "nld": "nl",
+    "ru": "ru", "rus": "ru", "zh": "zh", "chi": "zh", "zho": "zh", "ko": "ko", "kor": "ko", "ar": "ar", "ara": "ar",
 }
-# Nombre de canaux d'une piste son, dit comme sur une jaquette.
-CANAUX = {1: "mono", 2: "stéréo", 6: "5.1", 8: "7.1"}
 VITESSE_NORMALE = 1.0
 # Le fil du téléphone glissé jusqu'au bout s'arrête là, avant la fin : sur un petit écran, le doigt dépasse facilement
 # l'instant visé, et il reste le temps de revenir.
@@ -119,6 +116,18 @@ MARQUE_DE_RANG = "#"            # « #2 » : la deuxième piste, quand le fichie
 RANG_DU_SECOND = 1              # « main-selection » de mpv : 0 pour le sous-titre principal, 1 pour le deuxième
 
 
+def _nom_de_langue(code: str) -> str:
+    """Le nom d'une langue de LANGUES, comme on le dit dans une phrase."""
+    return {"fr": tr("lecteur", "français"), "en": tr("lecteur", "anglais"), "de": tr("lecteur", "allemand"), "es": tr("lecteur", "espagnol"),
+            "it": tr("lecteur", "italien"), "pt": tr("lecteur", "portugais"), "ja": tr("lecteur", "japonais"), "nl": tr("lecteur", "néerlandais"),
+            "ru": tr("lecteur", "russe"), "zh": tr("lecteur", "chinois"), "ko": tr("lecteur", "coréen"), "ar": tr("lecteur", "arabe")}[LANGUES[code]]
+
+
+def _canaux_dits(nombre: int | None) -> str:
+    """Les canaux d'une piste son, dits comme sur une jaquette ; "" pour un nombre inhabituel."""
+    return {1: tr("lecteur", "mono"), 2: tr("lecteur", "stéréo"), 6: "5.1", 8: "7.1"}.get(nombre, "")
+
+
 def libelle_de_piste(piste: dict, rang: int, total: int) -> str:
     """Ce que l'habillage écrit pour une piste son ou de sous-titres : sa langue, et pour le son ses canaux.
 
@@ -126,9 +135,9 @@ def libelle_de_piste(piste: dict, rang: int, total: int) -> str:
     il ne renseigne personne devant un film. Un code de langue inconnu de la table est écrit tel quel.
     """
     code = str(piste.get("lang") or "").lower()
-    langue = LANGUES.get(code, code if code not in ("", "und") else "")
-    parties = [langue or f"piste {rang} sur {total}"]
-    if piste.get("type") == "audio" and (canaux := CANAUX.get(piste.get("demux-channel-count"))):
+    langue = _nom_de_langue(code) if code in LANGUES else code if code != "und" else ""
+    parties = [langue or tr("lecteur", "piste {rang} sur {total}").format(rang=rang, total=total)]
+    if piste.get("type") == "audio" and (canaux := _canaux_dits(piste.get("demux-channel-count"))):
         parties.append(canaux)
     return ", ".join(parties)
 
@@ -537,7 +546,7 @@ class LecteurMpv(QQuickFramebufferObject):
         Seule lecture de mpv qui reste bloquante : l'interface attend la liste pour l'afficher. mpv interroge alors
         le système (70 à 110 ms mesurées) ; ne pas l'appeler pendant une lecture sans geste de l'utilisateur.
         """
-        sorties = [{"v": SORTIE_SON_SYSTEME, "t": "Celle du système"}]
+        sorties = [{"v": SORTIE_SON_SYSTEME, "t": tr("lecteur", "Celle du système")}]
         for appareil in self.mpv.audio_device_list or []:
             if "/" in appareil["name"]:
                 sorties.append({"v": appareil["name"], "t": appareil["description"]})
@@ -663,16 +672,16 @@ class LecteurMpv(QQuickFramebufferObject):
             self._image_etroite = etroite
             self.cheminChanged.emit()
         if a_de_l_image and not self._params_image:
-            codec = next((p.get("codec") for p in pistes if p["type"] == "video"), "inconnu")
-            self.alerte.emit(f"L'image de ce fichier n'a pas pu être décodée (format {codec}). Le son continue.")
+            codec = next((p.get("codec") for p in pistes if p["type"] == "video"), tr("lecteur", "inconnu", "format"))
+            self.alerte.emit(tr("lecteur", "L'image de ce fichier n'a pas pu être décodée (format {}). Le son continue.").format(codec))
         if a_du_son and not self._params_son:
             if self._pistes_son_a_essayer:
                 # Une piste illisible ne doit pas rendre le film muet : on passe à la suivante.
                 self._poser("aid", self._pistes_son_a_essayer.pop(0))
                 self._minuterie_verification.start()
                 return
-            codec = next((p.get("codec") for p in pistes if p["type"] == "audio"), "inconnu")
-            self.alerte.emit(f"Le son de ce fichier n'a pas pu être décodé (format {codec}).")
+            codec = next((p.get("codec") for p in pistes if p["type"] == "audio"), tr("lecteur", "inconnu", "format"))
+            self.alerte.emit(tr("lecteur", "Le son de ce fichier n'a pas pu être décodé (format {}).").format(codec))
 
     @Slot()
     def _signaler_echec(self) -> None:

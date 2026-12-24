@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from datetime import date
 from pathlib import Path
 
 ICI = Path(__file__).parent
@@ -21,7 +22,7 @@ import langues  # noqa: E402
 from PySide6.QtCore import QCoreApplication, QUrl  # noqa: E402
 from PySide6.QtQml import QQmlComponent, QQmlEngine  # noqa: E402
 
-from mire import langue, series  # noqa: E402
+from mire import albums, categories, familles, guide, langue, regles, series, stations, temps  # noqa: E402
 from mire.bibliotheque import Bibliotheque  # noqa: E402
 
 FAUSSE = "en"
@@ -36,7 +37,8 @@ def controler(quoi: str, obtenu, attendu) -> None:
 
 def deguiser(texte: str) -> str:
     # L'apostrophe : la vue « lisibles » écrit ces textes dans du SQL.
-    return "[l'" + texte.replace("Saison {saison} · Épisode {episode}", "Épisode {episode}, saison {saison}") + "]"
+    texte = texte.replace("Dans {rayon} tout ce qui est {vu}", "Tout ce qui est {vu} dans {rayon}")
+    return "[l'" + texte.replace("Saison %1 · Épisode %2", "Épisode %2, saison %1") + "]"
 
 
 def fabriquer_la_fausse_langue(dossier: Path) -> None:
@@ -115,6 +117,43 @@ def essais_de_la_fausse_langue(application: QCoreApplication, dossier: Path) -> 
     b.montrerRayon("Films")
     film = b.modele_rayon._lignes[0]
     controler("film à versions : reconnu à autre chose que son texte", (film["sousTitre"], film["aVersions"]), ("1982 · [l'3 versions]", True))
+
+
+    essais_des_modules(b)
+
+
+def essais_des_modules(b: Bibliotheque) -> None:
+    """Ce que Python écrit suit la langue ; ce que la base range, et ce que les modules comparent, n'en dépend pas."""
+    controler("durées et heures, par les textes de Jetons", (temps.duree_dite(112), temps.heure_dite(480), temps.heure_dite(1250)),
+              ("[l'1 h 52]", "[l'8 h]", "[l'20 h 50]"))
+    controler("dates", (temps.jour_et_mois(date(2023, 3, 1)), temps.date_dite(date(2023, 12, 25))), ("[l'[l'1er] [l'mars]]", "[l'25 [l'décembre] 2023]"))
+
+    regle = {**regles.lire(""), "genre": "Drame", "rayon": "Séries"}
+    phrase = regles.phrase(regle, {"genre": ["Drame"]})
+    controler("phrase d'une playlist : dans l'ordre de la langue, sans critère perdu",
+              ([m["critere"] for m in phrase][:3], sorted(m["critere"] for m in phrase)), (["vu", "rayon", "genre"], sorted([*regles.CHOIX, *regles.LIBRES])))
+    controler("le genre s'y dit traduit", phrase[2]["mots"], "[l'le genre [l'Drame]]")
+    controler("mais se règle et se range en français", (regles.regler(regle, "genre", "Drame", {"genre": ["Drame"]})["genre"],
+                                                        "Drame" in regles.ecrire(regle), regles.lire('{"rayon": "Séries"}')["rayon"]), ("Drame", True, "Séries"))
+
+    b.base.execute("UPDATE medias SET genres = 'Drame, Crime' WHERE rayon = 'Films'")
+    possibles = b.filtresPossibles("Films")
+    controler("filtre des genres : valeurs de la base, noms traduits", (possibles["genres"], possibles["genresDits"]),
+              (["Crime", "Drame"], ["[l'Crime]", "[l'Drame]"]))
+    b.montrerRayon("Films")
+    b.filtrer("Drame", 0, False)
+    controler("et le filtre trouve encore le film", [c["titre"] for c in b.modele_rayon._lignes], ["Marée"])
+
+    detente = [{"chemin": f"m{n}.mp3", "genres": "Jazz", "annee": 1959, "vu": False, "lectures": 0, "lu_le": 0} for n in range(6)]
+    station = next(s for s in stations.composer(detente, 1e9) if s["cle"] == "ambiance:Détente")
+    controler("station : la clé reste, le nom change", station["nom"], "[l'Détente]")
+    controler("le Guide trouve toujours son fond sonore", len(guide.chemins_du_fond(detente, 1e9)), 6)
+
+    morceaux = [{"chemin": f"{d}/{n}.mp3", "titre": str(n), "artiste": a, "album": d} for d, noms in (("Aube", "xy"), ("Zinc", "zz")) for n, a in enumerate(noms)]
+    controler("album à plusieurs artistes : nommé dans la langue, toujours rangé après les autres",
+              [(c["titre"], c["sous_titre"]) for c in albums.regrouper(morceaux)], [("Zinc", "z"), ("Aube", "[l'Artistes variés]")])
+    controler("rayon : sa clé ne change pas, son nom si ; une catégorie garde le sien",
+              (familles.nom_de(familles.COURANTE, "Films"), categories.nom_affiche("Concerts")), ("[l'Films]", "Concerts"))
 
 
 def main() -> int:

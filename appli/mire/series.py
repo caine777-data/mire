@@ -8,7 +8,7 @@ saisons. La saison 0 (épisodes spéciaux) se range après les autres, sous le n
 from collections.abc import Mapping, Sequence
 
 from mire.constantes import SEUIL_REPRISE_S
-from mire.langue import tr
+from mire.langue import phrase, tr
 
 HORS_SAISON = 0
 # Ce qu'on propose de faire d'une série. Le code se compare et circule jusqu'au QML ; le libellé ne fait que s'afficher.
@@ -47,7 +47,8 @@ def nouveaux_episodes_court(nombre: int) -> str:
 
 def modele_du_titre_par_defaut() -> str:
     """Avec les noms de colonnes de la base : la vue « lisibles » (schema.py) en tire le même texte en SQL."""
-    return tr("series", "Saison {saison} · Épisode {episode}")
+    # Contexte « Jetons » : l'écran de fin d'épisode compare ce titre au sien (Jetons.nomEpisode) pour ne pas le répéter.
+    return phrase(tr("Jetons", "Saison %1 · Épisode %2"), "{saison}", "{episode}")
 
 
 def titre_par_defaut(saison: int, episode: int) -> str:

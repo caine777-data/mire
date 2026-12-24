@@ -21,6 +21,7 @@ import sqlite3
 import time
 
 from mire import vus
+from mire.langue import tr
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS profils (
@@ -58,11 +59,11 @@ def _nom_propre(nom: str) -> str:
 
 def _controler_nom(base: sqlite3.Connection, nom: str, sauf: int = 0) -> None:
     if not nom:
-        raise ErreurProfil("Donnez un prénom à ce profil.")
+        raise ErreurProfil(tr("profils", "Donnez un prénom à ce profil."))
     if len(nom) > LONGUEUR_MAX:
-        raise ErreurProfil(f"Ce prénom est trop long ({LONGUEUR_MAX} caractères au plus).")
+        raise ErreurProfil(tr("profils", "Ce prénom est trop long ({} caractères au plus).").format(LONGUEUR_MAX))
     if base.execute("SELECT 1 FROM profils WHERE nom = ? COLLATE NOCASE AND id != ?", (nom, sauf)).fetchone():
-        raise ErreurProfil("Un profil porte déjà ce prénom.")
+        raise ErreurProfil(tr("profils", "Un profil porte déjà ce prénom."))
 
 
 def liste(base: sqlite3.Connection) -> list[dict]:
@@ -92,7 +93,7 @@ def creer(base: sqlite3.Connection, nom: str) -> int:
     _controler_nom(base, nom)
     nombre = base.execute("SELECT COUNT(*) FROM profils").fetchone()[0]
     if nombre >= PROFILS_MAX:
-        raise ErreurProfil(f"Mire garde {PROFILS_MAX} profils au plus.")
+        raise ErreurProfil(tr("profils", "Mire garde {} profils au plus.").format(PROFILS_MAX))
     identifiant = base.execute("INSERT INTO profils (nom, actif) VALUES (?, ?)", (nom, int(nombre == 0))).lastrowid
     if nombre == 0:
         vus.changer_de_profil(base, vus.SANS_PROFIL, identifiant)
@@ -119,7 +120,7 @@ def retirer(base: sqlite3.Connection, identifiant: int) -> None:
     if profil is None:
         return
     if profil["actif"] and base.execute("SELECT COUNT(*) FROM profils").fetchone()[0] > 1:
-        raise ErreurProfil("Ce profil est en cours d'utilisation : changez de profil avant de le retirer.")
+        raise ErreurProfil(tr("profils", "Ce profil est en cours d'utilisation : changez de profil avant de le retirer."))
     if profil["actif"]:
         vus.changer_de_profil(base, identifiant, vus.SANS_PROFIL)
     base.execute("DELETE FROM dates_vu WHERE profil = ?", (identifiant,))
@@ -137,7 +138,7 @@ def basculer(base: sqlite3.Connection, identifiant: int, seance_en_cours: dict) 
     ancien = actif(base)
     nouveau = base.execute("SELECT id, seance FROM profils WHERE id = ?", (identifiant,)).fetchone()
     if nouveau is None:
-        raise ErreurProfil("Ce profil n'existe plus.")
+        raise ErreurProfil(tr("profils", "Ce profil n'existe plus."))
     if ancien is not None and ancien["id"] == identifiant:
         return seance_en_cours
     with base:
@@ -215,7 +216,7 @@ def poser_code(base: sqlite3.Connection, code: str) -> None:
     base retrouverait le code par essais, ce n'est pas un secret au sens fort.
     """
     if code and not code_valable(code):
-        raise ErreurProfil(f"Le code fait {CHIFFRES_DU_CODE} chiffres.")
+        raise ErreurProfil(tr("profils", "Le code fait {} chiffres.").format(CHIFFRES_DU_CODE))
     base.execute("DELETE FROM code_parental")
     if code:
         sel = secrets.token_hex(8)

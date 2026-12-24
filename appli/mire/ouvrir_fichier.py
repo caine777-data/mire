@@ -28,6 +28,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
 from mire.constantes import EXTENSIONS_AUDIO
+from mire.langue import tr
 from mire.noms import titre_depuis_fichier
 from mire.suivi_fichiers import EXTENSIONS_VIDEO
 
@@ -77,11 +78,11 @@ def raison_du_refus(chemin: str) -> str:
     """Pourquoi ce chemin ne se lit pas, en une phrase à montrer telle quelle ; "" s'il se lit."""
     nom = os.path.basename(chemin.rstrip("\\/")) or chemin
     if os.path.isdir(chemin):
-        return f"« {nom} » est un dossier. Pour le voir dans Mire, ajoutez-le dans les Réglages, section Sources."
+        return tr("ouvrir_fichier", "« {} » est un dossier. Pour le voir dans Mire, ajoutez-le dans les Réglages, section Sources.").format(nom)
     if not extension_connue(chemin):
-        return f"Mire ne sait pas lire « {nom} »."
+        return tr("ouvrir_fichier", "Mire ne sait pas lire « {} ».").format(nom)
     if not os.path.isfile(chemin):
-        return f"« {nom} » est introuvable."
+        return tr("ouvrir_fichier", "« {} » est introuvable.").format(nom)
     return ""
 
 
@@ -107,7 +108,7 @@ def lire_arguments(arguments: list[str]) -> Demande:
 
 
 def dire_les_refus(refus: list[str]) -> str:
-    return refus[0] if len(refus) == 1 else f"{len(refus)} fichiers n'ont pas pu être ouverts." if refus else ""
+    return refus[0] if len(refus) == 1 else tr("ouvrir_fichier", "{} fichiers n'ont pas pu être ouverts.").format(len(refus)) if refus else ""
 
 
 def trier_le_depot(chemins: list[str]) -> Demande:
@@ -118,7 +119,7 @@ def trier_le_depot(chemins: list[str]) -> Demande:
     demande, refus = Demande(), []
     for chemin in chemins:
         if not chemin:
-            refus.append("Mire ne lit pas les adresses d'un site : enregistrez d'abord le fichier.")
+            refus.append(tr("ouvrir_fichier", "Mire ne lit pas les adresses d'un site : enregistrez d'abord le fichier."))
         elif os.path.isdir(chemin):
             demande.dossiers.append(chemin)
         elif raison := raison_du_refus(chemin):
@@ -128,7 +129,7 @@ def trier_le_depot(chemins: list[str]) -> Demande:
     demande.message = dire_les_refus(refus)
     if demande.chemins and demande.dossiers:
         demande.dossiers = []
-        demande.message = demande.message or "Pour ajouter un dossier à Mire, déposez-le seul."
+        demande.message = demande.message or tr("ouvrir_fichier", "Pour ajouter un dossier à Mire, déposez-le seul.")
     return demande
 
 

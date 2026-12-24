@@ -20,7 +20,7 @@ Rectangle {
         champ.selectAll()
     }
     function proposition() {
-        const jour = new Date().toLocaleDateString(Qt.locale("fr_FR"), "d MMMM")
+        const jour = chaines.jourEtMoisDits()
         let nom = Jetons.phrase(qsTr("Soirée du %1"), jour)
         for (let rang = 2; bibliotheque.refusDuNom(0, nom) !== ""; rang++) nom = Jetons.phrase(qsTr("Soirée du %1 (%2)"), jour, rang)
         return nom

@@ -11,12 +11,14 @@ Ses noms de genres sont ceux que TMDB rend en français (voir fiches.LANGUE), d�
 
 import sqlite3
 
+from mire import categories
 from mire.constantes import RAYON_FILMS, RAYON_SERIES
+from mire.langue import tr
 
 COURANTE, ANIMATION, DRAMA, DOCUMENTAIRE, EMISSION = "courant", "animation", "drama", "documentaire", "emission"
 TOUT, A_RANGER = "tout", "ranger"       # les deux onglets qui ne sont pas des familles
-# Dans l'ordre des onglets. La famille courante porte le nom du rayon : « Films » dans Films, « Séries » dans Séries.
-NOMS = {ANIMATION: "Animation", DRAMA: "Dramas asiatiques", DOCUMENTAIRE: "Documentaires", EMISSION: "Émissions"}
+NOMMEES = frozenset({ANIMATION, DRAMA, DOCUMENTAIRE, EMISSION})     # celles qui ont un nom à elles
+# Dans l'ordre des onglets.
 DU_RAYON = {RAYON_FILMS: (COURANTE, ANIMATION, DOCUMENTAIRE), RAYON_SERIES: (COURANTE, ANIMATION, DRAMA, DOCUMENTAIRE, EMISSION)}
 
 GENRES_D_EMISSION = ("Reality", "Talk", "News")
@@ -25,7 +27,9 @@ LANGUES_DES_DRAMAS = ("ko", "zh", "cn", "ja", "th")
 
 
 def nom_de(famille: str, rayon: str) -> str:
-    return NOMS.get(famille, rayon)
+    """Le nom d'une famille à l'écran. La famille courante porte celui du rayon : « Films » dans Films, « Séries » dans Séries."""
+    return {ANIMATION: tr("familles", "Animation"), DRAMA: tr("familles", "Dramas asiatiques"), DOCUMENTAIRE: tr("familles", "Documentaires"),
+            EMISSION: tr("familles", "Émissions")}.get(famille) or categories.nom_affiche(rayon)
 
 
 def _a_le_genre(genres: str, *noms: str) -> str:
@@ -77,9 +81,9 @@ def onglets(rayon: str, comptes: dict[str, int], a_ranger: int, sans_place: int 
     """
     trouves = [{"cle": f, "nom": nom_de(f, rayon), "nombre": comptes[f]} for f in DU_RAYON.get(rayon, ()) if comptes.get(f)]
     if len(trouves) > 1:
-        trouves.append({"cle": TOUT, "nom": "Tout", "nombre": sum(comptes.values()) + sans_place})
+        trouves.append({"cle": TOUT, "nom": tr("familles", "Tout"), "nombre": sum(comptes.values()) + sans_place})
     if a_ranger:
-        trouves.append({"cle": A_RANGER, "nom": "À ranger", "nombre": a_ranger})
+        trouves.append({"cle": A_RANGER, "nom": tr("familles", "À ranger"), "nombre": a_ranger})
     return trouves if len(trouves) > 1 or a_ranger else []
 
 

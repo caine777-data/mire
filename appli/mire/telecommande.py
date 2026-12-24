@@ -35,7 +35,8 @@ import segno
 from PySide6.QtCore import Property, QCoreApplication, QEvent, QObject, Qt, Signal, Slot
 from PySide6.QtGui import QKeyEvent
 
-from mire import categories
+from mire import categories, temps
+from mire.langue import tr
 
 PORTS = range(8765, 8775)           # le premier libre : un autre logiciel peut tenir le port habituel
 LONGUEUR_CODE = 6
@@ -114,20 +115,23 @@ def empreinte(jeton: str) -> str:
 FENETRE_CHAINES_MIN = 360           # assez loin pour connaître le programme suivant, même pendant un long film
 RESULTATS_MAX = 30
 LONGUEUR_MIN_RECHERCHE = 2
-UN_TITRE_DU_RAYON = {"Films": "Film", "Séries": "Série", "Vidéos perso": "Vidéo perso"}    # un résultat est un titre, pas un rayon
 MINUTES_PAR_HEURE = 60
+SECONDES_PAR_MINUTE = 60
 HEURES_PAR_JOUR = 24
 
 
+def _un_titre_du_rayon(rayon: str) -> str:
+    """Un résultat est un titre, pas un rayon : « Film », et non « Films »."""
+    return {"Films": tr("telecommande", "Film"), "Séries": tr("telecommande", "Série"),
+            "Vidéos perso": tr("telecommande", "Vidéo perso")}.get(rayon) or categories.nom_affiche(rayon)
+
+
 def _heure_dite(minute: float) -> str:
-    return f"{int(minute // MINUTES_PAR_HEURE) % HEURES_PAR_JOUR} h {int(minute % MINUTES_PAR_HEURE):02d}"
+    return temps.heure_dite(int(minute) % (HEURES_PAR_JOUR * MINUTES_PAR_HEURE), minutes_toujours=True)
 
 
 def _duree_dite(secondes: float) -> str:
-    minutes = round(secondes / MINUTES_PAR_HEURE)
-    if minutes < MINUTES_PAR_HEURE:
-        return f"{max(1, minutes)} min"
-    return f"{minutes // MINUTES_PAR_HEURE} h {minutes % MINUTES_PAR_HEURE:02d}"
+    return temps.duree_dite(max(1, round(secondes / SECONDES_PAR_MINUTE)))
 
 
 def chaines_pour_telephone(chaines) -> list[dict]:
@@ -142,9 +146,9 @@ def chaines_pour_telephone(chaines) -> list[dict]:
         lignes.append({
             "numero": chaine["numero"], "nom": chaine["nom"], "titre": en_cours["titre"] if en_cours else "",
             "part": round(100 * (maintenant - en_cours["debut"]) / duree) if duree > 0 else 0,
-            "ensuite": f"{suivant['titre']}, {_heure_dite(suivant['debut'])}" if suivant else "",
+            "ensuite": tr("telecommande", "{titre}, {heure}").format(titre=suivant["titre"], heure=_heure_dite(suivant["debut"])) if suivant else "",
             # Une chaîne sans programme à cette heure se dit en relâche, avec sa raison quand elle en donne une.
-            "relache": "" if en_cours else (chaine["relache"] or "Pas d'émission à cette heure."),
+            "relache": "" if en_cours else (chaine["relache"] or tr("telecommande", "Pas d'émission à cette heure.")),
         })
     return lignes
 
@@ -165,7 +169,7 @@ def suite_pour_telephone(bibliotheque, chemins: list[str]) -> list[dict]:
 
 def _ligne(titre: dict, encres: dict[str, str]) -> dict:
     """Un titre tel que la page le montre dans une liste. « encres » : celle de chaque rayon, catégories comprises."""
-    precisions = [UN_TITRE_DU_RAYON.get(titre["rayon"], titre["rayon"]), titre["sous_titre"]] + ([_duree_dite(titre["duree"])] if titre["duree"] else [])
+    precisions = [_un_titre_du_rayon(titre["rayon"]), titre["sous_titre"]] + ([_duree_dite(titre["duree"])] if titre["duree"] else [])
     return {"id": titre["chemin"], "titre": titre["titre"], "precision": " · ".join(p for p in precisions if p),
             "encre": encres.get(titre["rayon"], "gris")}
 
@@ -609,7 +613,7 @@ class Telecommande(QObject):
         self._adresse = ""
         hote = self._hote_impose or adresse_locale()
         if not hote:
-            self._erreur = "Ce poste n'est relié à aucun réseau."
+            self._erreur = tr("telecommande", "Ce poste n'est relié à aucun réseau.")
             return
         for port in PORTS:
             try:
@@ -624,7 +628,7 @@ class Telecommande(QObject):
                 self._nouveau_code()
             threading.Thread(target=serveur.serve_forever, name="Telecommande", daemon=True).start()
             return
-        self._erreur = "Aucun port libre pour la télécommande."
+        self._erreur = tr("telecommande", "Aucun port libre pour la télécommande.")
 
     def _arreter(self) -> None:
         if self._serveur is not None:

@@ -6,8 +6,8 @@ base factice, dans une fausse langue qui rallonge d'un tiers tout ce qui se trad
 taille et à la taille courante ; on relève tout texte traduit qui est coupé, qui sort de sa case ou de la fenêtre, ou qui
 passe sur son voisin.
 
-Limites : un écran absent de SCENES n'est pas vu ; une bulle d'aide non plus, elle ne paraît qu'au survol. Les textes qui
-viennent encore de Python en français ne sont pas rallongés.
+Limites : un écran absent de SCENES n'est pas vu ; une bulle d'aide non plus, elle ne paraît qu'au survol. Les textes
+de Python sont rallongés comme les autres ; ceux de la base (titres, noms d'albums) restent tels quels, ils ne se traduisent pas.
 
 Lancement : python test_debordements.py                  (code de sortie 1 s'il y a un débordement hors de TOLERES)
             python test_debordements.py --francais       le même relevé sans rallonge : ce qui déborde déjà
@@ -220,6 +220,13 @@ class Releve:
         return element.property("color").alphaF() > 0.1 or (QQmlProperty(element, "border.width").read() > 0
                                                             and QQmlProperty(element, "border.color").read().alphaF() > 0.1)
 
+    def part_montree(self, place, parents: tuple):
+        """Ce qu'on voit de cette place : une liste qui défile cache ce qui la dépasse, qui ne peut donc couvrir aucun voisin."""
+        for parent in parents:
+            if parent.inherits("QQuickFlickable") and parent.property("clip"):
+                place = place.intersected(self.dans_la_fenetre(parent, 0, 0, parent.width(), parent.height()))
+        return place
+
     def sorties(self, texte, parents: tuple) -> list[str]:
         """De quoi ce texte sort : sa case, la zone qui défile, la fenêtre."""
         ecrit, dehors = self.place_ecrite(texte), []
@@ -254,7 +261,7 @@ class Releve:
                 continue
             fond = next((p for p in parents if self.est_un_cadre(p) or type_de(p) in BLOCS), None)
             place = self.place_ecrite(element) if est_texte else self.dans_la_fenetre(element, 0, 0, element.width(), element.height())
-            blocs.append((element, contenu, fond, place, parents))
+            blocs.append((element, contenu, fond, self.part_montree(place, parents), parents))
             if not est_texte or TEMOIN not in contenu:
                 continue
             self.textes += 1

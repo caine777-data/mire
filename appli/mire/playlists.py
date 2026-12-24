@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from mire import etiquettes, regles
 from mire.constantes import COLONNES, GENRE_RADIO
+from mire.langue import tr
 
 if TYPE_CHECKING:
     from mire.bibliotheque import Bibliotheque
@@ -133,10 +134,10 @@ def refus_du_nom(biblio: "Bibliotheque", identifiant: int, nom: str) -> str:
     """Pourquoi cette playlist (0 : une nouvelle) ne peut pas porter ce nom ; "" si elle le peut."""
     nom = " ".join(nom.split())
     if not nom:
-        return "Donnez un nom à cette playlist."
+        return tr("playlists", "Donnez un nom à cette playlist.")
     # casefold plutôt que NOCASE : SQLite ne rapproche que les lettres sans accent.
     autres = biblio._base.execute("SELECT nom FROM playlists WHERE id != ?", (identifiant,))
-    return "Une playlist porte déjà ce nom." if any(autre["nom"].casefold() == nom.casefold() for autre in autres) else ""
+    return tr("playlists", "Une playlist porte déjà ce nom.") if any(autre["nom"].casefold() == nom.casefold() for autre in autres) else ""
 
 
 def renommer(biblio: "Bibliotheque", identifiant: int, nom: str) -> str:

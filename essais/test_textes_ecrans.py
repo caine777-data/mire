@@ -27,8 +27,8 @@ UNE_TOUCHE = re.compile(r"\bsequences?\s*:")
 VALEURS_DE_BASE = {"Films", "Séries", "Musique", "Vidéos perso"}        # des clés ; leur nom affiché vient de Jetons.nomDuRayon
 NOMS_PROPRES = {"Mire", "Mire ", "mpv (libmpv)", "FFmpeg", "libass, libplacebo, dav1d", "segno, certifi", "python-mpv", "TMDB", "Radio Browser",
                 "Unbounded, Schibsted Grotesk", "ISC, LGPL 2.1, BSD", "LGPL 3", "BSD, MPL 2.0"}
-# Écrit tel quel sur le clavier, exemple de nom de fichier, lettres de la réglette, gabarit de date.
-AUTRES = {"OK", "F11", "F1  ?", "M", "Abyss (1989).mkv", "Yellowstone / Saison 2 / Yellowstone S02E05.mkv", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "fr_FR", "d MMMM",
+# Écrit tel quel sur le clavier, exemple de nom de fichier, lettres de la réglette.
+AUTRES = {"OK", "F11", "F1  ?", "M", "Abyss (1989).mkv", "Yellowstone / Saison 2 / Yellowstone S02E05.mkv", "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
           "%1, %2", "%1"}
 # L'origine d'une séance est rangée dans le journal des lectures, en base : elle ne change pas avec la langue.
 RANGE_EN_BASE = {("Principal.qml", "Chaîne ")}

@@ -21,7 +21,7 @@ Item {
     property string filtre: ""          // "" : tout ; sinon un nom d'étiquette, ou la valeur « sans étiquette »
     property string sansEtiquette: ""   // la valeur de filtre « sans étiquette », donnée par la bibliothèque
     signal etiqueter(var chemins, string titre)
-    function titreDe(moment) { return (moment.cle ? moment.jour + " " + moment.annee : moment.jour) + " · " + nombreDit(moment.clips.length) }
+    function titreDe(moment) { return moment.date + " · " + nombreDit(moment.clips.length) }
     // Touche Menu (ou M) et clic droit : étiqueter ce qui est sous la main, y compris un moment d'une seule vidéo, qui ne s'ouvre pas.
     function toucheMenu(event, chemins, titre) {
         if (event.key !== Qt.Key_Menu && event.key !== Qt.Key_M) return
@@ -141,7 +141,7 @@ Item {
                     Texte { width: parent.width; text: bandeau.parent.moment.phrase || ""; graisse: 600 }
                     Texte {
                         width: parent.width; color: Jetons.texte2; taille: frise.petit
-                        text: bandeau.parent.present ? bandeau.parent.moment.jour + " " + bandeau.parent.moment.annee + " · " + frise.nombreDit(bandeau.parent.moment.clips.length)
+                        text: bandeau.parent.present ? bandeau.parent.moment.date + " · " + frise.nombreDit(bandeau.parent.moment.clips.length)
                                                        + " · " + Jetons.dureeDite(bandeau.parent.moment.duree) : ""
                     }
                 }
@@ -280,7 +280,7 @@ Item {
                                 height: boutonTraite.height
                                 Column {
                                     anchors { left: parent.left; right: boutonEtiquettes.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
-                                    Texte { width: parent.width; graisse: 600; text: detail.visible ? mois.momentOuvert.jour + " " + mois.momentOuvert.annee : "" }
+                                    Texte { width: parent.width; graisse: 600; text: detail.visible ? mois.momentOuvert.date : "" }
                                     Texte {
                                         width: parent.width; color: Jetons.texte2; taille: frise.petit
                                         text: detail.visible ? Jetons.phrase(qsTr("de %1 à %2"), mois.momentOuvert.debut, mois.momentOuvert.fin) + " · " + frise.nombreDit(mois.momentOuvert.clips.length)
@@ -323,7 +323,7 @@ Item {
                                         onActiveFocusChanged: if (activeFocus) frise.dernierFocus = unClip
                                         Keys.onReturnPressed: lancer()
                                         Keys.onEnterPressed: lancer()
-                                        readonly property string titreClip: mois.momentOuvert ? mois.momentOuvert.jour + " " + mois.momentOuvert.annee + (modelData.heure ? ", " + modelData.heure : "") : ""
+                                        readonly property string titreClip: mois.momentOuvert ? mois.momentOuvert.date + (modelData.heure ? ", " + modelData.heure : "") : ""
                                         Keys.onPressed: event => frise.toucheMenu(event, [modelData.chemin], titreClip)
                                         Vignette { id: imageClip; width: parent.width; height: width * 9 / 16; source: unClip.modelData.vignette }
                                         // Hors de la vignette, qui rogne ce qui dépasse d'elle.

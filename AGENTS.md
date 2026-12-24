@@ -2773,6 +2773,22 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Vérifié** (Windows) : suite entière, 94 essais ; 258 captures en français avant et après la traduction (sans les corrections), aucune différence autre que l'heure, les dates du jeu d'essai, le chemin du dossier temporaire et les animations. **NON vérifié** : appli compilée, Mac, Linux, machines de GitHub (durée de `test_debordements`, 45 s ici).
 - **Limites** : le contrôle ne voit ni les bulles d'aide (au survol), ni les états absents de `SCENES` ; les textes écrits par Python ne sont pas tous traduisibles, donc pas tous rallongés avant la livraison 3.
 
+## Multilingue, livraison 3 (2026-12-24, branche `langues`, version 0.90.2, à fusionner avec l'accord de Cédric)
+
+- **Contenu** : tout ce que Python donne à lire passe par `tr` (390 appels). Avec les écrans, `mire_fr.ts` porte 1 393 textes. Le français reste la seule langue.
+- **Plus aucun texte affiché dans une constante de module** : elle serait lue avant le choix de la langue. Ce sont des fonctions (`fiches.message_arret()`, `lignee.refus()`, `constats.groupe(code)`). Les constantes gardent des codes (`regles.CHOIX`, `stations.AMBIANCES`, `chaines.FAMILLES`).
+- **Dates, durées, heures** : `mire/temps.py`, seule porte (`duree_dite`, `heure_dite`, `jour_et_mois`, `date_dite`, `semaine_jour_et_mois`). L'arrondi reste à l'appelant.
+- **Un texte dit par Python et par un écran** (durée, heure, « Saison %1 · Épisode %2 », nom d'un rayon, virgule des nombres) est pris dans le contexte « Jetons » : une seule traduction. `langue.phrase` remplit `%1`, `%2` comme `Jetons.phrase`.
+- **Valeurs rangées en base, jamais traduites** : rayons, genres, familles, `SOUS_TITRE_RADIO`, clés de stations, codes de règles, « Sauvegarde Mire » (nom de dossier). Leur nom affiché passe par `categories.nom_affiche`, `genres.nom_affiche` ou `liste_affichee`, `familles.nom_de`. `filtresPossibles` rend « genres » (valeurs) et « genresDits » (noms), dans le même ordre.
+- **Phrase des playlists par règles** : un seul modèle à trous, un trou par critère, découpé pour l'écran. Une langue peut changer l'ordre des critères ; elle doit les garder tous et finir par un trou.
+- **Essais** : `test_textes_python.py` (texte hors de `tr`, `tr` au chargement d'un module, `%n` sans nombre ; exceptions justifiées dans `RIEN_A_TRADUIRE`) ; `test_langue.py` joue dates, playlists, genres, stations et albums dans la fausse langue.
+- **Écarts voulus en français** : « 1er mars » au lieu de « 1 mars » ; « 2 titres sur 2 » et « 3 changements repris » au lieu de « titre(s) », « changement(s) ».
+- **Livraison 4, à savoir** : heures « %H:%M » de `moments.py` et `synchro.py`, horloge de 12 h (`temps.heure_dite`, `Jetons.heureDite`), noms de rayons traduits à interdire pour une nouvelle catégorie, minuscule forcée de `PageChaines.qml` (l'allemand garde ses majuscules).
+- **Piège des captures** : le nom du morceau de fond du Guide paraît ou non selon l'instant ; ce n'est pas un écart.
+- **Débordements révélés** : allongés d'un tiers, les textes de Python débordent en 22 endroits (noms des chaînes, mois de la frise, blocs « Souvenirs mêlés »). `test_debordements.py` échoue donc sur ce commit. Correction prête et essayée (0 à revoir), en attente de l'accord de Cédric : `etudes/langues_debordements/livraison_3.patch` et `livraison_3.png` (hors git).
+- **Vérifié** (Windows) : suite entière, 94 essais sur 95 (seul `test_debordements` échoue) ; 258 captures en français avant et après, sans autre écart que la date proposée pour une playlist (elle suit maintenant l'horloge de Mire), le numéro de version et ce qui bouge seul. **NON vérifié** : appli compilée, Mac, Linux, vraie base, télécommande sur un vrai téléphone.
+- **Limites** : un mot seul, en minuscules et sans accent, échappe à `test_textes_python.py`. Repéré en passant, déjà là avant : en petite fenêtre avec une catégorie de plus, « … existe déjà. » s'affiche sous le bas de la colonne, il faut la molette pour le lire.
+
 ## Faire connaître Mire : ordre validé et marche à suivre
 
 État au 2026-12-24 : vidéo validée, maquette de l'Atelier validée, adresse choisie, **rien en ligne**. Chaque mise en ligne se redemande à Cédric.

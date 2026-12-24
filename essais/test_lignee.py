@@ -99,8 +99,8 @@ def essais_de_la_bibliotheque(dossier: Path) -> None:
     controler("lignée : chemin inconnu, rien", biblio.lignee("Z:\\nulle part.flac", []) == [])
 
     controler("refus : aucun pour un morceau qui a des proches", biblio.refusDeLignee(origine) == "")
-    controler("refus : morceau sans étiquette", biblio.refusDeLignee(chemin[fabrique.SANS_ETIQUETTE]) == lignee.REFUS_SANS_ETIQUETTE)
-    controler("refus : seul de son genre et de son artiste", biblio.refusDeLignee(chemin[fabrique.SEUL_DE_SON_GENRE]) == lignee.REFUS_SANS_PROCHE)
+    controler("refus : morceau sans étiquette", biblio.refusDeLignee(chemin[fabrique.SANS_ETIQUETTE]) == "Ni artiste ni genre dans ce fichier")
+    controler("refus : seul de son genre et de son artiste", biblio.refusDeLignee(chemin[fabrique.SEUL_DE_SON_GENRE]) == "Rien de proche dans ce rayon")
     # Les candidats de la lignée sont gardés en mémoire (Bibliotheque._candidats_de_lignee) : un changement de la base
     # doit se voir à la fournée suivante. Le morceau seul de son genre prend celui de l'origine.
     biblio.base.execute("UPDATE medias SET genres = (SELECT genres FROM medias WHERE chemin = ?) WHERE chemin = ?",

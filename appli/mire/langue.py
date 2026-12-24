@@ -27,6 +27,8 @@ SANS_NOMBRE = -1                    # la valeur par laquelle Qt reconnaît un te
 # « %n épisode(s) » : la marque du pluriel, entre parenthèses et collée à son mot, comme Qt la demande dans le texte d'origine.
 _MARQUE_DU_PLURIEL = re.compile(r"(?<=\w)\((\w+)\)")
 
+_TROU = re.compile(r"%([1-9])")
+
 _traduire: Callable[[str, str, str, int], str] | None = None
 
 
@@ -35,6 +37,15 @@ def en_francais(texte: str, nombre: int = SANS_NOMBRE) -> str:
     if nombre == SANS_NOMBRE:
         return texte
     return _MARQUE_DU_PLURIEL.sub(r"\1" if nombre > 1 else "", texte).replace("%n", str(nombre))
+
+
+def phrase(texte: str, *valeurs: object) -> str:
+    """Remplit « %1 », « %2 »... comme le fait Jetons.phrase.
+
+    Pour les textes que Python et un écran ont en commun : pris dans le contexte de l'écran, ils n'ont qu'une traduction.
+    D'un seul passage : une valeur (un titre) peut contenir « %2 ».
+    """
+    return _TROU.sub(lambda trou: str(valeurs[int(trou.group(1)) - 1]), texte)
 
 
 def tr(contexte: str, texte: str, precision: str = "", nombre: int = SANS_NOMBRE) -> str:

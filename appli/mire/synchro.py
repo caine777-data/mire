@@ -27,6 +27,7 @@ from pathlib import Path
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 
 from mire import etiquettes, profils, rangement, rangement_partage, vus
+from mire.langue import tr
 
 journal = logging.getLogger(__name__)
 
@@ -406,7 +407,7 @@ class Synchro(QObject):
         if dossier is None:
             return
         etat = self._a_deposer()    # la base ne se lit que depuis le fil d'interface
-        self._dire("Synchronisation en cours…")
+        self._dire(tr("synchro", "Synchronisation en cours…"))
 
         def echanger() -> None:
             # Dans un fil à part : un NAS endormi peut faire attendre plusieurs dizaines de secondes.
@@ -414,7 +415,7 @@ class Synchro(QObject):
                 ecrire_etat(dossier, self._poste, etat)
                 self._lus.emit(lire_etats(dossier, self._poste))
             except OSError:
-                self._echec.emit("Le dossier de synchronisation ne répond pas. Mire réessaiera à la prochaine ouverture.")
+                self._echec.emit(tr("synchro", "Le dossier de synchronisation ne répond pas. Mire réessaiera à la prochaine ouverture."))
 
         threading.Thread(target=echanger, daemon=True).start()
 
@@ -442,9 +443,9 @@ class Synchro(QObject):
         noms = ", ".join(sorted(_nom_du_poste(etat) for etat in self._etats))
         heure = time.strftime("%H:%M")
         if not self._etats:
-            self._dire(f"Synchronisé à {heure}. Aucun autre poste n'a encore déposé son état dans ce dossier.")
+            self._dire(tr("synchro", "Synchronisé à {}. Aucun autre poste n'a encore déposé son état dans ce dossier.").format(heure))
         else:
-            self._dire(f"Synchronisé à {heure} avec {noms} : {changements} changement(s) repris.")
+            self._dire(tr("synchro", "Synchronisé à {heure} avec {postes} : %n changement(s) repris.", "", changements).format(heure=heure, postes=noms))
 
     @Slot(str)
     def _dire(self, message: str) -> None:

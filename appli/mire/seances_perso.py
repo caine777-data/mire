@@ -9,14 +9,15 @@ Calcul seul, à partir de lignes déjà lues en base : essayé par essais/test_s
 from dataclasses import dataclass
 from datetime import datetime
 
+from mire.langue import tr
+
 MINUTE_S = 60
 SEANCE_MIN_S = 15 * MINUTE_S        # en dessous, le nom de la séance ne tient pas dans son bloc
 SEANCE_MAX_S = 45 * MINUTE_S        # au-delà, un grand été occuperait la chaîne toute la soirée
-NOM_MELE = "Souvenirs mêlés"
 
 # Mois (1 à 12) vers saison. Décembre ouvre l'hiver qui finit l'année suivante.
-SAISONS = ("Hiver", "Hiver", "Printemps", "Printemps", "Printemps", "Été", "Été", "Été", "Automne", "Automne", "Automne", "Hiver")
-MOIS_D_HIVER = (12, 1, 2)
+HIVER, PRINTEMPS, ETE, AUTOMNE = "hiver", "printemps", "ete", "automne"
+SAISONS = (HIVER, HIVER, PRINTEMPS, PRINTEMPS, PRINTEMPS, ETE, ETE, ETE, AUTOMNE, AUTOMNE, AUTOMNE, HIVER)
 
 
 @dataclass(frozen=True)
@@ -33,11 +34,12 @@ def _quand(video: dict) -> float:
 def _saison(video: dict) -> tuple[int, str]:
     """(année, nom) ; l'hiver porte ses deux années, « Hiver 2024-25 »."""
     jour = datetime.fromtimestamp(_quand(video))
-    nom = SAISONS[jour.month - 1]
-    if jour.month not in MOIS_D_HIVER:
-        return jour.year, f"{nom} {jour.year}"
-    debut = jour.year if jour.month == 12 else jour.year - 1
-    return debut, f"Hiver {debut}-{(debut + 1) % 100:02d}"
+    saison = SAISONS[jour.month - 1]
+    if saison == HIVER:
+        debut = jour.year if jour.month == 12 else jour.year - 1
+        return debut, tr("seances_perso", "Hiver {debut}-{fin}").format(debut=debut, fin=f"{(debut + 1) % 100:02d}")
+    noms = {PRINTEMPS: tr("seances_perso", "Printemps {}"), ETE: tr("seances_perso", "Été {}"), AUTOMNE: tr("seances_perso", "Automne {}")}
+    return jour.year, noms[saison].format(jour.year)
 
 
 def _duree(videos: list[dict]) -> float:
@@ -75,7 +77,7 @@ def decouper(videos: list[dict]) -> list[Seance]:
             restes.setdefault(annee, []).extend(clips)
     for annee, clips in restes.items():
         if _duree(clips) >= SEANCE_MIN_S:
-            seances += _en_parts(f"Année {annee}", clips)
+            seances += _en_parts(tr("seances_perso", "Année {}").format(annee), clips)
         else:
             meles += clips
-    return seances + (_en_parts(NOM_MELE, meles) if meles else [])
+    return seances + (_en_parts(tr("seances_perso", "Souvenirs mêlés"), meles) if meles else [])

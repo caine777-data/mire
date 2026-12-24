@@ -8,6 +8,8 @@ ne connaît que la base SQLite : il se teste sans Qt (voir essais/test_categorie
 
 import sqlite3
 
+from mire.langue import tr
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS categories (nom TEXT PRIMARY KEY, encre INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS rail (cle TEXT PRIMARY KEY, rang INTEGER NOT NULL);
@@ -33,6 +35,15 @@ class ErreurCategorie(ValueError):
     """Nom refusé ; le message est écrit pour être montré tel quel."""
 
 
+def nom_affiche(cle: str) -> str:
+    """Le nom d'un rayon à l'écran, comme Jetons.nomDuRayon ; une catégorie personnelle garde celui qu'on lui a donné.
+
+    Contexte « Jetons » : la même traduction sert à la colonne de gauche et aux phrases de Python.
+    """
+    return {"Films": tr("Jetons", "Films"), "Séries": tr("Jetons", "Séries"), "Vidéos perso": tr("Jetons", "Vidéos perso"),
+            "Musique": tr("Jetons", "Musique")}.get(cle, cle)
+
+
 def _nom_propre(nom: str) -> str:
     return " ".join(str(nom).split())
 
@@ -40,13 +51,13 @@ def _nom_propre(nom: str) -> str:
 def _controler(base: sqlite3.Connection, nom: str, sauf: str = "") -> None:
     """Lève ErreurCategorie si ce nom ne peut pas servir. « sauf » : la catégorie qu'on renomme."""
     if not nom:
-        raise ErreurCategorie("Donnez un nom à la catégorie.")
+        raise ErreurCategorie(tr("categories", "Donnez un nom à la catégorie."))
     if len(nom) > LONGUEUR_MAX:
-        raise ErreurCategorie(f"Ce nom est trop long : {LONGUEUR_MAX} caractères au plus.")
+        raise ErreurCategorie(tr("categories", "Ce nom est trop long : {} caractères au plus.").format(LONGUEUR_MAX))
     pris = {n.casefold() for n in (*CLES_FIXES, *NOMS_RESERVES)} | {c["nom"].casefold() for c in liste(base)}
     pris.discard(sauf.casefold())
     if nom.casefold() in pris:
-        raise ErreurCategorie(f"« {nom} » existe déjà.")
+        raise ErreurCategorie(tr("categories", "« {} » existe déjà.").format(nom))
 
 
 def liste(base: sqlite3.Connection) -> list[dict]:
@@ -74,7 +85,7 @@ def renommer(base: sqlite3.Connection, ancien: str, nouveau: str) -> str:
     """Renomme une catégorie partout où son nom sert de clé. Rend le nouveau nom."""
     nouveau = _nom_propre(nouveau)
     if ancien not in noms(base):
-        raise ErreurCategorie(f"« {ancien} » n'est pas une catégorie.")
+        raise ErreurCategorie(tr("categories", "« {} » n'est pas une catégorie.").format(ancien))
     _controler(base, nouveau, sauf=ancien)
     base.execute("UPDATE categories SET nom = ? WHERE nom = ?", (nouveau, ancien))
     base.execute("UPDATE dossiers SET rayon = ? WHERE rayon = ?", (nouveau, ancien))
