@@ -2715,7 +2715,7 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - Multilingue : plan dans `etudes/PLAN_LANGUES.md`, en attente de ses choix.
 
 
-## Page publique : maquette (2026-12-24), en attente de l'accord de Cédric
+## Page publique : maquette (2026-12-24)
 
 - **Où** : `etudes/site_mire/` (hors git) : `index.html`, `images/`, `polices/`, `demo/` (affiches et plans fabriqués), `page_mire.html` (la page en un seul fichier), aperçus. **Rien n'est en ligne.**
 - **Principe** : les captures sont celles de Mire, sur une bibliothèque de films, séries et souvenirs **inventés**, images faites en local (Klein, gratuit). Aucune affiche sous droits.
@@ -2723,4 +2723,6 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Piège** : la vidéo ne se dessine pas en `offscreen` ; les chaînes se capturent avec une vraie fenêtre placée hors de l'écran, sans prise du clavier. La barre de lecture donne l'heure du poste, pas `MIRE_HEURE` : les images de chaînes sont coupées au-dessus.
 - **Vérifié** : ordinateur (1440) et téléphone (390), zapping seul, au clic et aux flèches, liens de téléchargement (200), affirmations sur TMDB, GitHub et Radio Browser relues dans le code.
 - **NON vérifié** : Safari, vrai téléphone, étapes d'installation sur un vrai Mac.
-- **Avant la mise en ligne** : le lien « Licences et code source de ces bibliothèques » est vide (sources FFmpeg et mpv à établir) ; hébergement à choisir (GitHub Pages du dépôt public envisagé).
+- **Maquette validée par Cédric le 2026-12-24.** Page `licences.html` écrite ensuite (versions relevées dans `LICENCES.txt` de la libmpv et dans les workflows).
+- **Prêt à publier** : `etudes/site_mire/a_publier/` : `docs/` (le site, pour GitHub Pages, branche `main`, dossier `/docs` de `mire-releases`) et `sources/` (archives FFmpeg et mpv, à joindre à une publication `sources-libmpv`, **jamais marquée « latest »** : les liens de téléchargement passent par la dernière version). Attend le feu vert de Cédric.
+- À chaque changement de version de FFmpeg ou de mpv : refaire `licences.html` et les archives.
