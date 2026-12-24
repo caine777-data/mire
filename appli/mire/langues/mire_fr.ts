@@ -2136,10 +2136,6 @@
         </translation>
     </message>
     <message>
-        <source>Nom d'une nouvelle playlist</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
         <source>Créer la playlist</source>
         <translation type="unfinished" />
     </message>

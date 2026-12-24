@@ -189,7 +189,7 @@ Item {
             id: nomPlaylist
             width: parent.width
             height: 2.9 * Jetons.u
-            placeholderText: qsTr("Nom d'une nouvelle playlist")
+            placeholderText: qsTr("Nouvelle playlist")
             font.family: Jetons.policeTexte
             font.pixelSize: Jetons.u
             color: Jetons.texte
@@ -202,7 +202,7 @@ Item {
             texte: qsTr("Créer la playlist")
             onClique: vuePlaylists.creer(false)
         }
-        Bouton { texte: qsTr("Créer une playlist par règles"); onClique: vuePlaylists.creer(true) }
+        Bouton { texte: qsTr("Créer une playlist par règles"); largeurMax: colonnePlaylists.width; surDeuxLignes: true; onClique: vuePlaylists.creer(true) }
     }
 
     Item {

@@ -20,6 +20,8 @@ Rectangle {
     property color encre: Jetons.crete
     property color surEncre: Jetons.fond
     property real largeurMax: 0     // au-delà, le libellé est coupé par des points de suspension ; 0 : pas de limite
+    property bool surDeuxLignes: false      // avec « largeurMax » : un libellé trop long passe à la ligne au lieu d'être coupé
+    readonly property bool passeALaLigne: surDeuxLignes && largeurMax > 0 && largeurLibelle + 2 * Jetons.u > largeurMax
     signal clique()
 
     // La largeur naturelle du libellé est mesurée à part : la lire sur le texte lui-même, dont la largeur
@@ -27,7 +29,7 @@ Rectangle {
     TextMetrics { id: mesure; font: libelle.font; text: bouton.texte }
     readonly property real largeurLibelle: Math.ceil(mesure.advanceWidth)
     implicitWidth: largeurMax > 0 ? Math.min(largeurLibelle + 2 * Jetons.u, largeurMax) : largeurLibelle + 2 * Jetons.u
-    implicitHeight: 2.9 * Jetons.u
+    implicitHeight: (passeALaLigne ? 4.2 : 2.9) * Jetons.u
     activeFocusOnTab: true
     color: plein ? encre : retenu || survol.hovered ? (clair ? "#22000000" : Jetons.surface2) : "transparent"
     border.width: plein ? 0 : 1
@@ -40,6 +42,8 @@ Rectangle {
         anchors.centerIn: parent
         width: Math.min(bouton.largeurLibelle, bouton.width - 2 * Jetons.u)
         text: bouton.texte
+        wrapMode: bouton.passeALaLigne ? Text.WordWrap : Text.NoWrap
+        maximumLineCount: bouton.passeALaLigne ? 2 : 1
         graisse: bouton.retenu ? 700 : 600
         color: bouton.plein ? bouton.surEncre : bouton.clair ? Jetons.fond : bouton.cede || bouton.retenu ? Jetons.crete : Jetons.texte
     }

@@ -2757,7 +2757,7 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **La porte** : `mire/langue.py`. En Python, `tr("module", "Texte")` ; en QML, `qsTr("Texte")`. Trous remplis après l'appel (`tr(…).format(…)`), pluriels écrits « %n épisode(s) ». Sans Qt, `tr` rend le français : les modules purs restent essayables seuls. Chargée avant la bibliothèque, dont les vues SQL écrivent des textes (`schema.refaire_vues`).
 - **Après tout texte passé à `tr` ou `qsTr`** : `python outils/langues.py`, et commiter les `.ts` et `.qm` de `appli/mire/langues`. `test_langue.py` échoue si on l'oublie.
 - **Règle** : ne jamais rien décider d'après un texte affiché (`texte !== "Plus tard"`). `test_libelles.py` le contrôle ; il ne voit pas un mot seul en minuscules ni une constante.
-- **Réglage** `langue` (« fr »), propre au poste, sans page pour l'instant ; `MIRE_LANGUE=fr` l'impose, pour les essais.
+- **Réglage** `langue`, propre au poste (sa page et ses valeurs : livraison 4) ; `MIRE_LANGUE=fr` l'impose, pour les essais.
 - **Genres TMDB rangés par numéro** (`genres.py`) : le nom français est une valeur de base, lue par les onglets, les chaînes et les playlists par règles. Mire ne demande plus la liste des genres à TMDB, sauf pour un numéro inconnu.
 - **Restent à traiter en livraison 3** : `SOUS_TITRE_RADIO` (« Radio », rangé en base et comparé), `ARTISTES_VARIES` (sert au tri des albums), les noms de saisons et de séances de `seances_perso.py`, `Jetons.sansOrphelin` (cherche « Saison » et « Épisode »).
 - **Essais** : `test_langue.py` (dont une fausse langue, entre crochets et dans un autre ordre de mots), `test_genres.py`, `test_libelles.py`.
@@ -2795,7 +2795,7 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Vérifié** (Windows) : suite entière, 95 essais sur 95 ; 258 captures en français avant et après, sans autre écart que la date proposée pour une playlist (elle suit maintenant l'horloge de Mire), le numéro de version et ce qui bouge seul. **NON vérifié** : appli compilée, Mac, Linux, vraie base, télécommande sur un vrai téléphone.
 - **Limites** : un mot seul, en minuscules et sans accent, échappe à `test_textes_python.py`. Repéré en passant, déjà là avant : en petite fenêtre avec une catégorie de plus, « … existe déjà. » s'affiche sous le bas de la colonne, il faut la molette pour le lire.
 
-## Multilingue, livraison 4 : l'anglais (2026-12-24, branche `langues`, fusion en attente de l'accord de Cédric ; version 0.91.0)
+## Multilingue, livraison 4 : l'anglais (2026-12-24, fusionnée dans `main` avec l'accord de Cédric, non publiée ; version 0.91.0)
 
 - **Contenu** : `mire_en.ts` traduit en entier (1 400 textes), entrée « Langue » en tête des Réglages, choix à la première étape du réglage de départ, changement sans relancer.
 - **Mots de Mire** (validés par Cédric, ne pas retraduire) : The Guide, Movie Night, Midnight Movie, Bottom of the Drawer, On This Day, Kids, Weeknight, Nonstop Shows, Short Takes, On Repeat, Now Playing, On air, To Sort, test card, Couch / Desktop. « Mire » reste « Mire ».
@@ -2806,9 +2806,9 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Noms réservés** : une catégorie ne peut porter le nom d'un rayon dans aucune langue livrée.
 - **Ajouter ou changer un texte** : écrire le français dans le code, `python outils/langues.py`, traduire dans `mire_en.ts`, relancer l'outil. Il rend 1 tant qu'un texte manque ou perd un trou ; `test_langue.py` aussi.
 - **Essais** : `test_choix_langue.py` (lancement, région, restauration, deux postes en deux langues) ; `test_langue_a_chaud.py` (une Mire passée du français à l'anglais montre les mêmes textes qu'une Mire lancée en anglais, écran par écran) ; `test_debordements.py --langue en`. `tout.py` impose le français, les machines de la CI étant en anglais.
-- **En attente de Cédric** : page Playlists avec une playlist ouverte, jamais regardée jusque-là (scène « Playlists, par règles ») : allongés d'un tiers, « Nom d'une nouvelle playlist » est coupé et le bouton « Créer une playlist par règles » sort de sa colonne en Canapé. Le français et l'anglais y tiennent.
+- **Page Playlists avec une playlist ouverte** (scène « Playlists, par règles », accord de Cédric du 2026-12-24) : le champ dit « Nouvelle playlist », et le bouton « Créer une playlist par règles » passe sur deux lignes quand sa colonne est trop étroite (`Bouton.surDeuxLignes`, à poser avec `largeurMax`). Le français et l'anglais y tiennent sur une ligne.
 - **Canapé** : douze entrées dépassent dans les Réglages, « À propos » passe sous le bas de la liste (maquette validée) ; `test_places_ecran.py` contrôle que la télécommande y mène et la montre en entier.
-- **Vérifié** (Windows, écran factice) : 96 essais sur 97, le 97e étant le point en attente ci-dessus ; aucun débordement en anglais (12 710 textes) ; captures en français inchangées hors de la ligne « Langue ». **NON vérifié** : appli compilée, Mac, Linux, vraie bibliothèque, lecteur d'écran, relecture par un anglophone.
+- **Vérifié** (Windows, écran factice) : 97 essais sur 97 ; aucun débordement en anglais (12 710 textes) ; captures en français inchangées hors de la ligne « Langue ». **NON vérifié** : appli compilée, Mac, Linux, vraie bibliothèque, lecteur d'écran, relecture par un anglophone.
 - **Limites** : « Langue du son » et sous-titres ne proposent encore que « Français d'abord », même en anglais ; la page du téléphone garde ses propres mots en français (livraison 6) ; les fiches TMDB restent en français (livraison 5) ; Windows donne ses noms de sorties audio dans sa langue.
 
 ## Faire connaître Mire : ordre validé et marche à suivre
