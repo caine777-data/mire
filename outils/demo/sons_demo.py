@@ -17,6 +17,13 @@ REFUS = "vocals, singing, speech, low quality, distorted, silence, fade out"
 # nom : (demande, durée en secondes, graine)
 PISTES = {
     "musique_generique": ("Upbeat 1970s television theme, funky disco groove, slap bass, wah guitar, bright brass stabs, tight drums, catchy hook, energetic, 118 BPM, high quality", 34, 11),
+    # Deuxième passe : la première version a été jugée mauvaise, l'idée du générique funk gardée. Consignes plus courtes, un seul style chacune.
+    "funk_cuivres": ("Format: Band | Genre: Funk | Subgenre: 1970s TV show theme | Instruments: tight drum kit, electric bass, clavinet, horn section playing short riffs | Moods: confident, playful | BPM: 112", 34, 31),
+    "funk_wah": ("Instrumental funk groove, wah wah guitar riff, round electric bass line, crisp breakbeat drums, vintage analog recording, 108 BPM", 34, 32),
+    "funk_orgue": ("Instrumental soul jazz funk, Hammond organ melody, walking electric bass, congas, dry drums, 1970s library music, 110 BPM", 34, 33),
+    "funk_detective": ("1970s detective series opening theme, instrumental, driving hi-hat, bass guitar ostinato, wah guitar, bold trumpet and trombone melody, 116 BPM", 34, 34),
+    "funk_disco": ("Instrumental disco funk, octave bass, muted rhythm guitar, string stabs, four on the floor kick, studio recording, 116 BPM", 34, 35),
+    "funk_basse": ("Solo slap bass and drums funk groove, tight pocket, dry studio sound, instrumental, 110 BPM", 34, 36),
     "musique_electro": ("Catchy modern electro pop instrumental for a tech commercial, punchy kick, plucky synth hook, warm analog bass, claps, playful, 120 BPM, high quality", 34, 12),
     "musique_chic": ("French touch filtered house loop, funky bass guitar, disco strings, filtered chords, four on the floor drums, feel good, 122 BPM, high quality", 34, 13),
     "train": ("Interior of an old train running on rails, rhythmic wheel clacks, low rumble, field recording", 8, 21),
@@ -34,7 +41,7 @@ def graphe(demande: str, secondes: int, graine: int, nom: str) -> dict:
         "4": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": REFUS}},
         "5": {"class_type": "ConditioningStableAudio", "inputs": {"positive": ["3", 0], "negative": ["4", 0], "seconds_start": 0, "seconds_total": secondes}},
         "6": {"class_type": "EmptyLatentAudio", "inputs": {"seconds": secondes, "batch_size": 1}},
-        "7": {"class_type": "KSampler", "inputs": {"model": ["1", 0], "positive": ["5", 0], "negative": ["5", 1], "latent_image": ["6", 0], "seed": graine, "steps": 60, "cfg": 6,
+        "7": {"class_type": "KSampler", "inputs": {"model": ["1", 0], "positive": ["5", 0], "negative": ["5", 1], "latent_image": ["6", 0], "seed": graine, "steps": 120, "cfg": 7,
                                                    "sampler_name": "dpmpp_3m_sde_gpu", "scheduler": "exponential", "denoise": 1}},
         "8": {"class_type": "VAEDecodeAudio", "inputs": {"samples": ["7", 0], "vae": ["1", 2]}},
         "9": {"class_type": "SaveAudio", "inputs": {"audio": ["8", 0], "filename_prefix": f"mire_demo/{nom}"}},

@@ -3,7 +3,8 @@ Trois accroches animées pour la vidéo de démonstration de Mire : image, sons 
 
 Chaque accroche est une fonction « image à l'instant t » et une liste de sons. Le premier zap tombe sur un premier temps de la
 musique, les suivants sur les temps d'après. Python du système (Pillow, numpy, scipy) et ffmpeg.
-Lancement : python outils/demo/accroches.py <dossier video_mire> <dossier demo des images> <a|b|c>
+Lancement : python outils/demo/accroches.py <dossier video_mire> <dossier demo des images> <a|b|c> [musique bpm]
+Avec une musique (nom du fichier de sons/, sans .flac) et son tempo mesuré, l'accroche A est montée sur elle.
 """
 
 import functools
@@ -18,6 +19,7 @@ from scipy.io import wavfile
 from scipy.signal import butter, sosfilt, stft
 
 VIDEO, DEMO, LETTRE = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+MUSIQUE, TEMPO = (sys.argv[4], float(sys.argv[5])) if len(sys.argv) > 5 else ("musique_generique", 118)
 RACINE = Path(__file__).resolve().parents[2]
 POLICES = RACINE / "appli" / "mire" / "polices"
 L, H, IPS, ECH = 1280, 720, 30, 44100
@@ -182,7 +184,7 @@ def enchainer(t: float, coupes: list[tuple[float, object]]) -> Image.Image:
 
 def accroche_a():
     """« Vous cherchez encore » : le temps perdu à choisir."""
-    musique, bpm = lire("musique_generique"), 118
+    musique, bpm = lire(MUSIQUE), TEMPO
     temps = 60 / bpm
     zap = 4.3
 
@@ -269,9 +271,10 @@ def accroche_c():
 
 def main() -> int:
     coupes, duree, sons = {"a": accroche_a, "b": accroche_b, "c": accroche_c}[LETTRE]()
-    son = VIDEO / f"accroche_{LETTRE}.wav"
+    nom = f"accroche_{LETTRE}" + (f"_{MUSIQUE}" if len(sys.argv) > 5 else "")
+    son = VIDEO / f"{nom}.wav"
     wavfile.write(son, ECH, (monter(duree, sons) * 32767).astype(np.int16))
-    sortie = VIDEO / f"accroche_{LETTRE}.mp4"
+    sortie = VIDEO / f"{nom}.mp4"
     encodeur = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{L}x{H}", "-r", str(IPS), "-i", "-", "-i", str(son), "-af", "loudnorm=I=-15:TP=-1.5:LRA=11",
                                  "-ar", "48000", "-c:v", "libx264", "-crf", "19", "-preset", "fast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(sortie)],
                                 stdin=subprocess.PIPE)
