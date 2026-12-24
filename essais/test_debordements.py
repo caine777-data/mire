@@ -129,6 +129,11 @@ TOLERES: dict[tuple[str, str], str] = {
     ("TuileAntenne", "Série 0000"): _TITRE,
     ("LeGuide", "Série 0000"): _TITRE,
     ("PageChaines", "Série 0000"): _TITRE,
+    # Une séance de souvenirs et une suite de vidéos courtes sont des programmes comme les autres, nommés par Mire.
+    ("TuileAntenne", "Souvenirs mêlés"): _TITRE,
+    ("LeGuide", "Souvenirs mêlés"): _TITRE,
+    ("PageChaines", "Souvenirs mêlés"): _TITRE,
+    ("LeGuide", "vidéos courtes"): _TITRE,
 }
 
 

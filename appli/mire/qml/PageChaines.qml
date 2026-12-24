@@ -490,10 +490,10 @@ Item {
                         width: 0.7 * Jetons.u; height: width; color: Jetons.rayon(ligne.modelData.encre).encre }
                     Column {
                         id: nomChaine
-                        anchors { left: encreChaine.right; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 0.7 * Jetons.u; rightMargin: 0.6 * Jetons.u }
-                        // En Canapé, deux lignes : à trois mètres, un nom coupé se lit comme une faute.
+                        anchors { left: encreChaine.right; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 0.7 * Jetons.u; rightMargin: 0.2 * Jetons.u }
+                        // Deux lignes : un nom coupé se lit comme une faute, et ceux de Mire s'allongent d'une langue à l'autre.
                         Texte { width: parent.width; text: ligne.modelData.nom
-                            wrapMode: Jetons.canape ? Text.WordWrap : Text.NoWrap; maximumLineCount: Jetons.canape ? 2 : 1 }
+                            wrapMode: Text.WordWrap; maximumLineCount: 2 }
                         // En canapé la colonne se resserre : l'origine de la chaîne se lit dans le panneau.
                         Texte { width: parent.width; visible: !Jetons.canape; color: Jetons.texte2; taille: 0.8 * Jetons.u
                             wrapMode: Text.WordWrap; elide: Text.ElideNone; text: ligne.modelData.origine }

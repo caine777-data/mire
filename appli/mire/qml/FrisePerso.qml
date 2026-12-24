@@ -185,7 +185,7 @@ Item {
                 height: contenu.height + 2 * Jetons.u
                 readonly property var moments: ligne.estAnnee ? [] : ligne.modelData.moments
                 readonly property var momentOuvert: moments.find(m => m.cle === frise.ouvert && frise.ouvert !== "") || null
-                Titre { width: frise.largeurMois - Jetons.u; text: ligne.estAnnee ? "" : ligne.modelData.nom; taille: 0.78 * Jetons.u; graisse: 600; topPadding: 0.1 * Jetons.u }
+                Titre { width: frise.largeurMois - Jetons.u; text: ligne.estAnnee ? "" : ligne.modelData.nom; taille: 0.78 * Jetons.u; graisse: 600; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 0.55 * Jetons.u; topPadding: 0.1 * Jetons.u }
                 Rectangle { id: filet; x: frise.largeurMois; width: 1; height: parent.height; color: Jetons.trait }
                 // Le carré à l'encre du rayon marque le mois sur le filet.
                 Rectangle { x: filet.x - width / 2; y: 0.3 * Jetons.u; width: 0.62 * Jetons.u; height: width; color: frise.encre }
