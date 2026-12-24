@@ -23,7 +23,7 @@ MARGE = 96
 ZAP = 4.3                       # premier zap, départ de la musique
 BATTEMENT = 60 / 114.1          # tempo mesuré du morceau
 PREMIER = 0.348                 # premier battement, après la levée
-ADRESSE = "caine777-data.github.io/mire-releases"
+ADRESSE = "icareetdedale.fr/mire"
 PLANS = {1: "bergen", 3: "boreale", 5: "jardin", 11: "horn", 12: "pepin", 13: "phare"}
 CADRES = {"jardin": (70, 40, 1274, 717), "noel": (72, 72, 1270, 680)}      # sans le bord de diapositive
 TOUCHE_HAUT = (415, 712, 755, 924)                                         # la flèche haute, dans la capture du téléphone
@@ -193,9 +193,9 @@ def fin(t):
         dessin.rectangle((L / 2 - 330 + rang * 660 / 7, 492, L / 2 - 330 + (rang + 1) * 660 / 7 - 1, 509), fill=encre)
     dessin.text((L / 2, 610), "Vos vidéos deviennent des chaînes de télé.", font=fonte(46, 600), fill=CRETE, anchor="mm")
     dessin.text((L / 2, 700), "Gratuit, pour Windows et Mac", font=fonte(44, 500, "SchibstedGrotesk"), fill=GRIS, anchor="mm")
-    demi = dessin.textlength(ADRESSE, font=fonte(46, 700, "SchibstedGrotesk")) / 2 + 48
+    demi = dessin.textlength(ADRESSE, font=fonte(58, 700, "SchibstedGrotesk")) / 2 + 48
     dessin.rectangle((L / 2 - demi, 800, L / 2 + demi, 912), fill=CRETE)
-    dessin.text((L / 2, 856), ADRESSE, font=fonte(46, 700, "SchibstedGrotesk"), fill=NOIR, anchor="mm")
+    dessin.text((L / 2, 856), ADRESSE, font=fonte(58, 700, "SchibstedGrotesk"), fill=NOIR, anchor="mm")
     for rang, encre in enumerate(ENCRES):
         dessin.rectangle((rang * L / 7, 0, (rang + 1) * L / 7, bas), fill=encre)
     return image
