@@ -102,7 +102,7 @@ Item {
                 id: titreCartouche
                 width: parent.width
                 text: mire.etat === "panne" ? mire.motDePanne : mire.titre
-                color: Jetons.crete; taille: 1.5 * Jetons.u
+                color: Jetons.crete; taille: 1.5 * Jetons.u; wrapMode: Text.WordWrap
             }
             Texte { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: mire.phrase }
             Flow {

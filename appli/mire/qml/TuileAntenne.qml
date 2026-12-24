@@ -64,7 +64,7 @@ Item {
                 spacing: 0.25 * Jetons.u
                 Titre { Accessible.ignored: true; width: parent.width; text: qsTr("Chaîne 0"); taille: 0.75 * Jetons.u; graisse: 600; color: Jetons.texte2; font.capitalization: Font.AllUppercase }
                 Titre { Accessible.ignored: true; width: parent.width; text: qsTr("Le Guide"); taille: 1.5 * Jetons.u; color: Jetons.crete }
-                Texte { Accessible.ignored: true; width: parent.width; text: tuile.phraseDuGuide(); color: Jetons.texte2; taille: 0.9 * Jetons.u }
+                Texte { Accessible.ignored: true; width: parent.width; text: tuile.phraseDuGuide(); color: Jetons.texte2; taille: 0.9 * Jetons.u; wrapMode: Text.WordWrap; maximumLineCount: 2 }
             }
         }
         Rectangle {

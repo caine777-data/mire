@@ -149,6 +149,8 @@ Item {
         // La bande de la phrase est une corde du cercle, plus courte que son diamètre.
         width: 0.74 * mire.diametre
         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+        // Une seule ligne tient dans la bande : une phrase plus longue s'y écrit un peu plus petit.
+        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 0.3 * mire.pas
         color: Jetons.crete; taille: 0.44 * mire.pas
         text: mire.phrase
     }

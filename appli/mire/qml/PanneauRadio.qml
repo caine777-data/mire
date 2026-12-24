@@ -97,7 +97,7 @@ Rectangle {
                 id: champ
                 width: contenuRadio.width - boutonValider.width - boutonFermer.width - 2 * parent.spacing
                 height: 2.9 * Jetons.u
-                placeholderText: qsTr("Le nom d'une station, ou l'adresse de son flux")
+                placeholderText: qsTr("Nom d'une station ou adresse du flux")
                 font.family: Jetons.policeTexte
                 font.pixelSize: Jetons.u
                 color: Jetons.texte

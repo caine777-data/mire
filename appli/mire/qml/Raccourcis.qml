@@ -43,10 +43,10 @@ Item {
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: !hote.aideOuverte && !hote.panneLecture && (hote.videoOuverte && Jetons.canape); onActivated: hote.retourLecteur() }
     Shortcut { sequence: "Left"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !voletImage.visible; onActivated: hote.focusBarre(-1) }
     Shortcut { sequence: "Right"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !voletImage.visible; onActivated: hote.focusBarre(1) }
-    Shortcut { sequence: "Up"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !voletImage.visible; onActivated: hote.prendreBarre(lecteurHabille.retour) }
-    Shortcut { sequence: "Down"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !voletImage.visible; onActivated: hote.prendreBarre(null) }
+    Shortcut { sequence: "Up"; enabled: !hote.aideOuverte && !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !voletImage.visible; onActivated: hote.prendreBarre(lecteurHabille.retour) }
+    Shortcut { sequence: "Down"; enabled: !hote.aideOuverte && !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !voletImage.visible; onActivated: hote.prendreBarre(null) }
     // Barre rangée, hors chaîne (où haut et bas zappent) : haut ou bas l'appellent, Entrée met en pause ou relance.
-    Shortcut { sequences: ["Up", "Down"]; enabled: !hote.panneLecture && hote.videoOuverte && Jetons.canape && !hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !hote.enChaine && !voletImage.visible; onActivated: hote.prendreBarre(null) }
+    Shortcut { sequences: ["Up", "Down"]; enabled: !hote.aideOuverte && !hote.panneLecture && hote.videoOuverte && Jetons.canape && !hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !hote.enChaine && !voletImage.visible; onActivated: hote.prendreBarre(null) }
     Shortcut { sequences: ["Return", "Enter"]; enabled: !hote.panneLecture && hote.videoOuverte && Jetons.canape && !hote.telecommandeSurBarre && !hote.dansGenerique && !voletImage.visible && hote.episodePropose === ""
         onActivated: { lecteur.basculerPause(); lecteurHabille.montrer() } }
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: hote.suiteSurPage && !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !champRecherche.activeFocus
@@ -79,12 +79,12 @@ Item {
     Shortcut { sequence: "Escape"; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture && !hote.suiteSurPage && !Jetons.canape && !hote.videoOuverte && hote.albumOuvert !== ""
                    && !champRecherche.activeFocus && !etiquettesVolet.visible; onActivated: hote.fermerAlbum() }
     // Volet ouvert, les flèches gardent leur rôle habituel : on doit pouvoir parcourir ses réglages.
-    Shortcut { sequence: "Up"; enabled: hote.videoOuverte && hote.enChaine && !voletImage.visible && !hote.telecommandeSurBarre; onActivated: hote.zapper(1) }
+    Shortcut { sequence: "Up"; enabled: !hote.aideOuverte && hote.videoOuverte && hote.enChaine && !voletImage.visible && !hote.telecommandeSurBarre; onActivated: hote.zapper(1) }
     // Page précédente et page suivante : les touches « chaîne + / − » des télécommandes. Elles valent aussi pour la
     // chaîne Musique, qui joue pendant qu'on parcourt la bibliothèque : là, haut et bas servent à se déplacer.
-    Shortcut { sequence: "PgUp"; enabled: hote.enChaine && !voletImage.visible; onActivated: hote.zapper(1) }
-    Shortcut { sequence: "PgDown"; enabled: hote.enChaine && !voletImage.visible; onActivated: hote.zapper(-1) }
-    Shortcut { sequence: "Down"; enabled: hote.videoOuverte && hote.enChaine && !voletImage.visible && !hote.telecommandeSurBarre; onActivated: hote.zapper(-1) }
+    Shortcut { sequence: "PgUp"; enabled: !hote.aideOuverte && hote.enChaine && !voletImage.visible; onActivated: hote.zapper(1) }
+    Shortcut { sequence: "PgDown"; enabled: !hote.aideOuverte && hote.enChaine && !voletImage.visible; onActivated: hote.zapper(-1) }
+    Shortcut { sequence: "Down"; enabled: !hote.aideOuverte && hote.videoOuverte && hote.enChaine && !voletImage.visible && !hote.telecommandeSurBarre; onActivated: hote.zapper(-1) }
     // Entrée (OK de la télécommande) passe le générique tant que le bouton est à l'écran.
     Shortcut { sequences: ["Return", "Enter"]; enabled: hote.dansGenerique && !voletImage.visible && !hote.telecommandeSurBarre; onActivated: hote.passerGenerique() }
     // Volume. Dans la colonne de gauche, Ctrl+Haut et Ctrl+Bas gardent leur rôle : déplacer l'entrée (voir Rail.qml).

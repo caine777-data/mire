@@ -192,13 +192,13 @@ Item {
                     Accessible.name: modelData.nom
                     Accessible.selected: actif
                     // Un peu plus basse en Canapé : à 2,9 u, les onze entrées dépassaient du bas de l'écran.
-                    width: sommaire.width; height: (Jetons.canape ? 2.8 : 2.9) * Jetons.u
+                    width: sommaire.width; height: Math.max((Jetons.canape ? 2.8 : 2.9) * Jetons.u, nomEntree.height + 1.2 * Jetons.u)
                     activeFocusOnTab: true
                     color: actif || survolEntree.hovered ? Jetons.surface2 : "transparent"
                     border.width: activeFocus ? 0.2 * Jetons.u : 0
                     border.color: Jetons.crete
-                    Texte { Accessible.ignored: true; anchors { left: parent.left; leftMargin: 0.9 * Jetons.u; verticalCenter: parent.verticalCenter }
-                        text: entree.modelData.nom; graisse: entree.actif ? 700 : 500; color: entree.actif ? Jetons.texte : Jetons.texte2 }
+                    Texte { id: nomEntree; Accessible.ignored: true; anchors { left: parent.left; leftMargin: 0.9 * Jetons.u; right: parent.right; rightMargin: 0.4 * Jetons.u; verticalCenter: parent.verticalCenter }
+                        wrapMode: Text.WordWrap; text: entree.modelData.nom; graisse: entree.actif ? 700 : 500; color: entree.actif ? Jetons.texte : Jetons.texte2 }
                     HoverHandler { id: survolEntree; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: page.section = entree.modelData.cle }
                     Keys.onReturnPressed: page.section = modelData.cle
@@ -338,7 +338,8 @@ Item {
                 }
 
                 Rubrique { text: qsTr("NAS ou autre poste") }
-                Row {
+                Flow {
+                    width: parent.width
                     spacing: 0.6 * Jetons.u
                     TextField {
                         id: nomPoste
@@ -378,10 +379,11 @@ Item {
                 Note { width: parent.width; text: qsTr("Si un partage demande un identifiant, c'est le système qui le garde dans son trousseau, jamais Mire. Le réveil d'un poste endormi demande que le « réveil par le réseau » soit activé sur ce poste.") }
 
                 Rubrique { text: qsTr("Nouveaux fichiers") }
-                Row {
+                Flow {
+                    width: parent.width
                     spacing: Jetons.u
-                    Bouton { texte: qsTr("Chercher maintenant"); onClique: bibliotheque.relireDossiers() }
-                    Texte { anchors.verticalCenter: parent.verticalCenter; color: Jetons.texte2; text: qsTr("Mire le fait aussi à chaque ouverture.") }
+                    Bouton { id: chercherMaintenant; texte: qsTr("Chercher maintenant"); onClique: bibliotheque.relireDossiers() }
+                    Texte { height: chercherMaintenant.height; verticalAlignment: Text.AlignVCenter; color: Jetons.texte2; text: qsTr("Mire le fait aussi à chaque ouverture.") }
                 }
             }
 
@@ -582,8 +584,9 @@ Item {
                 Rubrique { text: qsTr("Réglages particuliers") }
                 Item {
                     readonly property var compte: { reglages.version; return reglages.particuliers() }
-                    width: corps.width; height: 3.9 * Jetons.u
-                    Texte { anchors { left: parent.left; right: remettre.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
+                    width: corps.width; height: Math.max(3.9 * Jetons.u, compteParticuliers.height + 1.2 * Jetons.u)
+                    Texte { id: compteParticuliers; anchors { left: parent.left; right: remettre.visible ? remettre.left : parent.right; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
+                        wrapMode: Text.WordWrap
                         text: parent.compte.titres + parent.compte.dossiers === 0 ? qsTr("Aucun titre ni dossier n'a de réglage à lui.")
                             : Jetons.phrase(qsTr("%1 et %2 ont leurs propres réglages."), qsTr("%n titre(s)", "", parent.compte.titres), qsTr("%n dossier(s)", "", parent.compte.dossiers)) }
                     Bouton { id: remettre; visible: parent.compte.titres + parent.compte.dossiers > 0; anchors { right: parent.right; verticalCenter: parent.verticalCenter }

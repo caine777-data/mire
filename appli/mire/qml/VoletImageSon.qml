@@ -105,12 +105,12 @@ Rectangle {
             Rectangle {
                 id: comparer
                 visible: volet.onglet === "image"
-                width: parent.width; height: 2.9 * Jetons.u
+                width: parent.width; height: Math.max(2.9 * Jetons.u, motsComparer.height + 1.2 * Jetons.u)
                 activeFocusOnTab: true
                 color: tenir.pressed ? Jetons.surface2 : "transparent"
                 border.width: activeFocus ? 0.2 * Jetons.u : 1
                 border.color: tenir.pressed || activeFocus ? Jetons.crete : Jetons.trait
-                Texte { anchors.centerIn: parent; graisse: 600; text: tenir.pressed ? qsTr("Réglée à gauche · d'origine à droite") : qsTr("Maintenir pour comparer avec l'origine") }
+                Texte { id: motsComparer; anchors.centerIn: parent; width: parent.width - 1.2 * Jetons.u; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; graisse: 600; text: tenir.pressed ? qsTr("Réglée à gauche · d'origine à droite") : qsTr("Maintenir pour comparer avec l'origine") }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 TapHandler { id: tenir; gesturePolicy: TapHandler.WithinBounds; onPressedChanged: volet.comparer(pressed) }
                 Keys.onSpacePressed: volet.comparer(true)

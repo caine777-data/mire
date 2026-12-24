@@ -26,7 +26,7 @@ PAS_MS = 500                # les appels différés de QML ont posé le focus
 VARIABLE_FILS = "ESSAI_PAGE_FILS"       # posée : ce processus est Mire
 MARQUE = "RELEVE "
 RECHERCHE = "Rechercher un titre ou un dossier"      # le nom que lit un lecteur d'écran sur le champ
-CHAMP_RADIO = "Le nom d'une station, ou l'adresse de son flux"
+CHAMP_RADIO = "Nom d'une station ou adresse du flux"
 
 # Pour chaque scénario : le mode Canapé, la page de départ, puis les gestes. « lire » : le téléphone lance le premier film.
 # Un geste suivi d'un dictionnaire est contrôlé : chaque clé est comparée à ce que montre la fenêtre.

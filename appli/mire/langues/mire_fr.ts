@@ -3555,7 +3555,7 @@
         <translation type="unfinished" />
     </message>
     <message>
-        <source>Le nom d'une station, ou l'adresse de son flux</source>
+        <source>Nom d'une station ou adresse du flux</source>
         <translation type="unfinished" />
     </message>
     <message>

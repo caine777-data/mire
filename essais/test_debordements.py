@@ -125,30 +125,10 @@ EN_CANAPE_SEULEMENT = {
 }
 # Vus et gardés tels quels, par type d'élément et texte français (avec ses trous). Une raison par ligne.
 _TITRE = "le titre d'un programme, coupé par la durée de sa case comme dans tout journal de télévision"
-# Les écrans changent sur l'accord de Cédric : ces cas attendent sa décision (AGENTS.md, « Multilingue, livraison 2 »).
-_A_DECIDER = "en attente de décision"
 TOLERES: dict[tuple[str, str], str] = {
     ("TuileAntenne", "Série 0000"): _TITRE,
     ("LeGuide", "Série 0000"): _TITRE,
     ("PageChaines", "Série 0000"): _TITRE,
-    ("PageChaines", "Chaîne %1 · %2 · %3"): _A_DECIDER,
-    ("PageChaines", "En cours depuis %1 · reste %2 · fin à %3"): _A_DECIDER,
-    ("PageChaines", "Le Guide"): _A_DECIDER,
-    ("TuileAntenne", "Toutes les chaînes, ce soir"): _A_DECIDER,
-    ("PanneauRadio", "Le nom d'une station, ou l'adresse de son flux"): _A_DECIDER,
-    ("MireRonde", "L'écran s'éteint dans %n secondes. Bonne nuit."): _A_DECIDER,
-    ("HabillageLecteur", "Fin des programmes"): _A_DECIDER,
-    ("VoletImageSon", "Maintenir pour comparer avec l'origine"): _A_DECIDER,
-    ("PagePlaylists", "Votre première playlist"): _A_DECIDER,
-    ("PageReglages", "Sauvegarde et postes"): _A_DECIDER,
-    ("PageReglages", "Aucun titre ni dossier n'a de réglage à lui."): _A_DECIDER,
-    ("PageReglages", "Voir ses partages"): _A_DECIDER,
-    ("PageReglages", "Mire le fait aussi à chaque ouverture."): _A_DECIDER,
-    ("Carte", "%n épisodes"): _A_DECIDER,
-    ("Carte", "%n ép."): _A_DECIDER,
-    ("Cartouche", "Marquer la saga comme vue"): _A_DECIDER,
-    ("Cartouche", "Marquer la série comme vue"): _A_DECIDER,
-    ("FicheRaccourcis", ""): _A_DECIDER,        # la fiche entière : plus haute que la plus petite fenêtre, même en français
 }
 
 

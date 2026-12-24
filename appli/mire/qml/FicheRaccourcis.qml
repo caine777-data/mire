@@ -43,40 +43,59 @@ Rectangle {
     // Avale la molette et le survol : ce qui est dessous ne doit pas réagir pendant qu'on lit.
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.NoButton; hoverEnabled: true; onWheel: wheel => wheel.accepted = true }
 
-    Column {
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 6 * Jetons.u, 70 * Jetons.u)
-        spacing: 1.6 * Jetons.u
-        Titre { text: qsTr("Raccourcis"); taille: 2.6 * Jetons.u }
-        Grid {
-            id: deuxColonnes
-            width: parent.width
-            columns: 2
-            columnSpacing: 3 * Jetons.u
-            rowSpacing: 2 * Jetons.u
-            Repeater {
-                model: fiche.groupes
-                Column {
-                    id: groupe
-                    required property var modelData
-                    width: (deuxColonnes.width - deuxColonnes.columnSpacing) / 2
-                    spacing: 0.5 * Jetons.u
-                    Titre { text: groupe.modelData.titre }
-                    Rectangle { width: parent.width; height: 1; color: Jetons.trait }
-                    Repeater {
-                        model: groupe.modelData.lignes
-                        Row {
-                            id: ligne
-                            required property var modelData
-                            width: groupe.width
-                            spacing: Jetons.u
-                            Texte { width: 11 * Jetons.u; graisse: 600; text: ligne.modelData[0]; Accessible.name: text }
-                            Texte { width: parent.width - 12 * Jetons.u; color: Jetons.texte2; wrapMode: Text.WordWrap; text: ligne.modelData[1]; Accessible.name: text }
+    // Centrée quand elle tient ; sinon elle défile au lieu de sortir par le haut et par le bas.
+    Flickable {
+        id: defilement
+        readonly property bool deborde: contentHeight > height
+        anchors { fill: parent; topMargin: 1.4 * Jetons.u; bottomMargin: 1.4 * Jetons.u }
+        contentHeight: toute.height
+        // Inerte quand tout tient : la fiche redevient une image fixe.
+        interactive: deborde
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        onVisibleChanged: contentY = 0
+        // La zone qui défile garde l'appui pour elle : le clic qui referme se redit ici.
+        TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: fiche.fermer() }
+        function avancer(sens) { contentY = Math.max(0, Math.min(contentHeight - height, contentY + sens * 6 * Jetons.u)) }
+        Column {
+            id: toute
+            x: Math.round((parent.width - width) / 2); y: Math.max(0, Math.round((defilement.height - height) / 2))      // au pixel, comme anchors.centerIn
+            width: Math.min(defilement.width - 6 * Jetons.u, 70 * Jetons.u)
+            spacing: 1.6 * Jetons.u
+            Titre { text: qsTr("Raccourcis"); taille: 2.6 * Jetons.u }
+            Grid {
+                id: deuxColonnes
+                width: parent.width
+                columns: 2
+                columnSpacing: 3 * Jetons.u
+                rowSpacing: 2 * Jetons.u
+                Repeater {
+                    model: fiche.groupes
+                    Column {
+                        id: groupe
+                        required property var modelData
+                        width: (deuxColonnes.width - deuxColonnes.columnSpacing) / 2
+                        spacing: 0.5 * Jetons.u
+                        Titre { text: groupe.modelData.titre }
+                        Rectangle { width: parent.width; height: 1; color: Jetons.trait }
+                        Repeater {
+                            model: groupe.modelData.lignes
+                            Row {
+                                id: ligne
+                                required property var modelData
+                                width: groupe.width
+                                spacing: Jetons.u
+                                Texte { width: 11 * Jetons.u; graisse: 600; wrapMode: Text.WordWrap; text: ligne.modelData[0]; Accessible.name: text }
+                                Texte { width: parent.width - 12 * Jetons.u; color: Jetons.texte2; wrapMode: Text.WordWrap; text: ligne.modelData[1]; Accessible.name: text }
+                            }
                         }
                     }
                 }
             }
+            Texte { color: Jetons.texte2; text: qsTr("Échap, F1 ou un clic pour revenir.") }
         }
-        Texte { color: Jetons.texte2; text: qsTr("Échap, F1 ou un clic pour revenir.") }
     }
+    Shortcut { sequences: ["Down", "PgDown"]; enabled: fiche.ouverte && defilement.deborde; onActivated: defilement.avancer(1) }
+    Shortcut { sequences: ["Up", "PgUp"]; enabled: fiche.ouverte && defilement.deborde; onActivated: defilement.avancer(-1) }
+    FondusVerticaux { defilant: defilement }
 }

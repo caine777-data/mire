@@ -401,7 +401,9 @@ Item {
                     id: panneauFin
                     visible: hote.choixFinOuvert
                     anchors { right: parent.right; bottom: parent.top; bottomMargin: 0.6 * Jetons.u }
-                    width: 15 * Jetons.u
+                    // Au moins 15 u ; le titre et les lignes l'élargissent s'ils sont plus longs.
+                    width: Math.max(15 * Jetons.u, titreFin.implicitWidth + 1.7 * Jetons.u, mesureFin.width + 3.6 * Jetons.u)
+                    TextMetrics { id: mesureFin; text: qsTr("Après %n épisode(s)", "", 3); font.family: Jetons.policeTexte; font.pixelSize: Jetons.u; font.weight: 700 }
                     height: lignesFin.height + 1.2 * Jetons.u
                     color: Jetons.surface
                     border.width: 1
@@ -410,7 +412,7 @@ Item {
                         id: lignesFin
                         x: 0.6 * Jetons.u; y: 0.6 * Jetons.u
                         width: parent.width - 1.2 * Jetons.u
-                        Titre { text: qsTr("Fin des programmes"); taille: 0.9 * Jetons.u; bottomPadding: 0.4 * Jetons.u; leftPadding: 0.5 * Jetons.u }
+                        Titre { id: titreFin; text: qsTr("Fin des programmes"); taille: 0.9 * Jetons.u; bottomPadding: 0.4 * Jetons.u; leftPadding: 0.5 * Jetons.u }
                         Repeater {
                             id: repetiteurFin
                             model: hote.choixDeFin

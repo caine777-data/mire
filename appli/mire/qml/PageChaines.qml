@@ -262,7 +262,7 @@ Item {
             visible: page.programmeChoisi !== null
             width: parent.width
             // En Canapé les boutons passent sous le texte : à côté, ils ne lui laissaient qu'une colonne où tout était coupé.
-            readonly property bool empile: Jetons.canape
+            readonly property bool empile: Jetons.canape || width < actions.width + 32 * Jetons.u      // ou petite fenêtre
             height: empile ? description.height + actions.height + 2.4 * Jetons.u : Math.max(7.2 * Jetons.u, description.height + 1.8 * Jetons.u)
             color: Jetons.surface
             border.width: 1
@@ -290,6 +290,7 @@ Item {
                     Texte {
                         width: parent.width - 1.3 * Jetons.u
                         color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.88) * Jetons.u
+                        wrapMode: Text.WordWrap; maximumLineCount: 3
                         text: Jetons.phrase(panneau.ligne.origine ? qsTr("Chaîne %1 · %2 · %3 : %4") : qsTr("Chaîne %1 · %2 · %3"), panneau.ligne.numero, panneau.ligne.nom,
                                             panneau.ligne.perso ? qsTr("chaîne perso") : qsTr("thème automatique"), page.minuscule(panneau.ligne.origine || ""))
                     }
@@ -300,7 +301,7 @@ Item {
                 // Un bloc réuni donne ses titres, après l'horaire : s'il y en a trop, ce sont les derniers qui manquent.
                 Texte { width: parent.width; color: Jetons.texte2
                     text: panneau.p.titres ? panneau.annonce + " · " + panneau.p.titres.join(" · ") : panneau.p.precision + " · " + panneau.annonce
-                    wrapMode: Jetons.canape ? Text.WordWrap : Text.NoWrap; maximumLineCount: Jetons.canape ? 2 : 1 }
+                    wrapMode: Text.WordWrap; maximumLineCount: Jetons.canape ? 2 : 3 }
             }
             Row {
                 id: actions
@@ -427,7 +428,7 @@ Item {
                 Rectangle { id: carreGuide; anchors { left: numeroGuide.right; leftMargin: 0.5 * Jetons.u; verticalCenter: parent.verticalCenter }
                     width: 0.7 * Jetons.u; height: width; color: Jetons.crete }
                 Texte { Accessible.ignored: true; anchors { left: carreGuide.right; leftMargin: 0.7 * Jetons.u; verticalCenter: parent.verticalCenter }
-                    width: page.colonne - x - 0.6 * Jetons.u; graisse: 700; color: Jetons.crete; text: qsTr("Le Guide") }
+                    width: page.colonne - x - 0.6 * Jetons.u; graisse: 700; color: Jetons.crete; text: qsTr("Le Guide"); fontSizeMode: Text.HorizontalFit; minimumPixelSize: 0.8 * Jetons.u }
                 Texte { Accessible.ignored: true; x: page.colonne + 0.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - Jetons.u
                     color: Jetons.texte2; taille: 0.9 * Jetons.u; text: qsTr("Toute la soirée, chaîne par chaîne") }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }

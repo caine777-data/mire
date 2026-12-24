@@ -321,7 +321,7 @@ Item {
         property bool coche: false
         property bool cochee: false
         signal choisie()
-        width: colonne.width; height: (Jetons.canape ? 2.9 : 2.7) * Jetons.u
+        width: colonne.width; height: Math.max((Jetons.canape ? 2.9 : 2.7) * Jetons.u, motsLigne.height + 1.2 * Jetons.u)
         activeFocusOnTab: true
         color: activeFocus ? Jetons.crete : survol.hovered ? Jetons.surface2 : "transparent"
         Accessible.role: coche ? Accessible.CheckBox : Accessible.Button
@@ -339,7 +339,9 @@ Item {
             color: ligne.cochee ? trace : "transparent"; border.width: 1; border.color: trace
         }
         Texte {
+            id: motsLigne
             Accessible.ignored: true
+            wrapMode: Text.WordWrap
             anchors { left: parent.left; leftMargin: (ligne.coche ? 2.7 : 0.9) * Jetons.u; right: suite.left; rightMargin: 0.6 * Jetons.u; verticalCenter: parent.verticalCenter }
             text: ligne.mots; graisse: ligne.activeFocus ? 700 : 500; color: ligne.activeFocus ? Jetons.fond : Jetons.texte
         }

@@ -178,6 +178,10 @@ Item {
         }
         Texte {
             objectName: "legendePrecision"
+            id: lignePrecise
+            fontSizeMode: carte.genre === "serie" ? Text.HorizontalFit : Text.FixedSize; minimumPixelSize: 0.85 * taille
+            // « 53 épisodes » s'abrège aussi quand la ligne entière ne tient pas sous la carte.
+            TextMetrics { id: ligneEntiere; font: lignePrecise.font; text: carte.sousTitre }
             Accessible.ignored: true
             width: parent.width
             color: Jetons.texte2
@@ -187,7 +191,7 @@ Item {
                 // Un film à versions dit « 3 versions » sans durée : chaque version a la sienne, et la ligne se coupait.
                 // Un album dit son artiste ; sa durée, en plus, faisait couper les deux. En Canapé, « 53 épisodes » s'abrège pour la même raison.
                 : carte.genre === "album" ? carte.sousTitre
-                : carte.genre === "serie" && Jetons.canape ? carte.sousTitreCourt
+                : carte.genre === "serie" && (Jetons.canape || ligneEntiere.advanceWidth > width) ? carte.sousTitreCourt
                 : carte.duree > 0 && !carte.aVersions ? [carte.precision, Jetons.dureeDite(carte.duree)].filter(Boolean).join(" · ")
                 : carte.precision
         }
