@@ -18,7 +18,8 @@ from PIL import Image, ImageDraw, ImageFont
 from scipy.io import wavfile
 from scipy.signal import butter, sosfilt, stft
 
-VIDEO, DEMO, LETTRE = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+VIDEO, DEMO = Path(sys.argv[1]), Path(sys.argv[2])
+LETTRE = sys.argv[3] if len(sys.argv) > 3 else "a"         # film.py reprend ce module sans choisir d'accroche
 MUSIQUE, TEMPO = (sys.argv[4], float(sys.argv[5])) if len(sys.argv) > 5 else ("musique_generique", 118)
 RACINE = Path(__file__).resolve().parents[2]
 POLICES = RACINE / "appli" / "mire" / "polices"

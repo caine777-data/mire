@@ -2,7 +2,7 @@
 Sert la vraie page de télécommande avec un état inventé, pour la photographier sans lancer Mire ni ouvrir de port au réseau.
 
 Rien n'est appairé : la page reçoit d'avance un faux jeton, et le serveur n'écoute que ce poste (127.0.0.1).
-Lancement : python outils/demo/telephone_demo.py [port]      puis ouvrir http://127.0.0.1:<port>/
+Lancement : python outils/demo/telephone_demo.py [port] [titre sous-titre]      puis ouvrir http://127.0.0.1:<port>/
 """
 
 import json
@@ -38,4 +38,6 @@ class Requete(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 3:
+        ETAT.update(titre=sys.argv[2], sousTitre=sys.argv[3])
     HTTPServer(("127.0.0.1", int(sys.argv[1]) if len(sys.argv) > 1 else 8792), Requete).serve_forever()
