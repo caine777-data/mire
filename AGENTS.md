@@ -2728,3 +2728,9 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - Sources FFmpeg et mpv : publication `sources-libmpv` du même dépôt, **jamais « latest »** (les liens de téléchargement passent par la dernière version, restée la 0.90.0).
 - Toute modification du site se redemande à Cédric, comme une publication. Suite du plan : vidéo courte, puis Korben et nas-forum.com ; README public encore à refaire (sans images, sans Mac, sans lien vers la page).
 - À chaque changement de version de FFmpeg ou de mpv : refaire `licences.html` et les archives.
+
+## Vidéo de démonstration, 30 s : scénario proposé (2026-12-24)
+
+- Choix de Cédric : démo à l'écran de 30 s (pas « Elle zappe » pour l'instant). Scénario en huit plans : `etudes/video_mire/scenario.png` et `.html` (hors git), **en attente de son accord** ; le montage ne commence qu'après.
+- Parti pris : 16/9, ni voix ni musique, textes courts dans le cartouche de Mire, sons de télé fabriqués en local. Rien de payant.
+- Écran du téléphone : `outils/demo/telephone_demo.py` sert la vraie page de télécommande avec un état inventé, sur ce poste seulement.
