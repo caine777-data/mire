@@ -2732,7 +2732,11 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 ## Vidéo de démonstration, 30 s : scénario proposé (2026-12-24)
 
 - Choix de Cédric : démo à l'écran de 30 s (pas « Elle zappe » pour l'instant). Scénario en huit plans : `etudes/video_mire/scenario.png` et `.html` (hors git), **en attente de son accord** ; le montage ne commence qu'après.
-- Parti pris : 16/9, ni voix ni musique, textes courts dans le cartouche de Mire, sons de télé fabriqués en local. Rien de payant.
+- **Retour de Cédric (2026-12-24)** : travailler l'accroche comme une publicité, garder les sons de Mire, **ajouter une musique de fond**. Trois accroches animées envoyées (`accroche_a` temps perdu à choisir, `accroche_b` vidéo de 31 ans, `accroche_c` décompte) et trois musiques.
+- **Choix de Cédric (2026-12-24)** : **accroche A retenue** ; **accroche B mise de côté pour un Reel** (ne pas la perdre : `etudes/video_mire/accroche_b.mp4`) ; l'idée « générique télé funk » est très bonne, mais la première musique est mauvaise. Quatre nouvelles versions montées sous l'accroche A (`A1_cuivres` à `A4_basse`), la 3 et la 4 « commencent à être sympa ». Deux morceaux Lyria demandés avec son accord (0,08 $, notés au journal) : `sons/lyria_wah.mp3` (108) et `sons/lyria_slap.mp3` (114,5), écrits pour partir au premier zap. **Musique retenue par Cédric : `lyria_slap`.**
+- **Montage complet** : `outils/demo/film.py` (30 s de calcul) écrit `etudes/video_mire/MIRE_demo.mp4`, 1920 x 1080, 33 s, coupes sur les temps forts (114,1 à la minute, premier battement à 0,348 s). Envoyé à Cédric, accord attendu ; rien de publié. Outil : `outils/demo/musique_lyria.py` (PAYANT, demander à chaque fois).
+- `outils/demo/sons_demo.py` : musiques et ambiances avec Stable Audio Open 1.0 en local (ComfyUI, gratuit, 83 s pour sept pistes). `outils/demo/accroches.py` : images Pillow, sons et zaps calés sur les temps, 9 s pour les trois.
+- Premier parti pris (dépassé pour la musique) : 16/9, ni voix ni musique, textes courts dans le cartouche de Mire, sons de télé fabriqués en local. Rien de payant.
 - Écran du téléphone : `outils/demo/telephone_demo.py` sert la vraie page de télécommande avec un état inventé, sur ce poste seulement.
 
 ## Multilingue, livraison 1 (2026-12-24, fusionnée dans `main` le même jour avec l'accord de Cédric, non publiée ; version laissée à 0.90.0, rien ne se voit)
