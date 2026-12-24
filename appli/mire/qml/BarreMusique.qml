@@ -54,7 +54,7 @@ Rectangle {
             Texte { width: parent.width; text: hote.enCours.titre || ""; color: Jetons.fond; graisse: 600 }
             // Sur une chaîne (la chaîne Musique passe ici, sans image) : son numéro et son nom d'abord, comme sur le bandeau vidéo.
             Texte { width: parent.width; color: Jetons.fond; opacity: 0.72; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u
-                text: (hote.enChaine ? "Chaîne " + hote.chaineSuivie.numero + " · " + hote.chaineSuivie.nom + " · " : "") + (hote.enCours.sousTitre || "") }
+                text: [hote.enChaine ? Jetons.phrase(qsTr("Chaîne %1 · %2"), hote.chaineSuivie.numero, hote.chaineSuivie.nom) : "", hote.enCours.sousTitre].filter(Boolean).join(" · ") }
         }
         Row {
             id: boutonsPied
@@ -68,26 +68,26 @@ Rectangle {
             spacing: 0.4 * Jetons.u
             Keys.onPressed: event => hote.touchePied(event)
             // Une chaîne se prend en route : on n'y saute pas de morceau, on change de chaîne.
-            Bouton { clair: true; texte: "Chaîne −"; visible: hote.enChaine; onClique: hote.zapper(-1) }
-            Bouton { clair: true; texte: "Précédent"; visible: !hote.enChaine && hote.file.length > 1; onClique: hote.precedent() }
-            Bouton { id: boutonPausePied; clair: true; principal: true; encre: Jetons.fond; surEncre: Jetons.crete; texte: lecteur.enPause ? "Lecture" : "Pause"; onClique: lecteur.basculerPause() }
-            Bouton { clair: true; texte: "Suivant"; visible: !hote.enChaine && hote.file.length > 1; onClique: hote.suivant() }
-            Bouton { clair: true; texte: "Chaîne +"; visible: hote.enChaine; onClique: hote.zapper(1) }
-            Bouton { clair: true; texte: "Arrêter"; onClique: hote.arreterLecture() }
+            Bouton { clair: true; texte: qsTr("Chaîne −"); visible: hote.enChaine; onClique: hote.zapper(-1) }
+            Bouton { clair: true; texte: qsTr("Précédent"); visible: !hote.enChaine && hote.file.length > 1; onClique: hote.precedent() }
+            Bouton { id: boutonPausePied; clair: true; principal: true; encre: Jetons.fond; surEncre: Jetons.crete; texte: lecteur.enPause ? qsTr("Lecture") : qsTr("Pause"); onClique: lecteur.basculerPause() }
+            Bouton { clair: true; texte: qsTr("Suivant"); visible: !hote.enChaine && hote.file.length > 1; onClique: hote.suivant() }
+            Bouton { clair: true; texte: qsTr("Chaîne +"); visible: hote.enChaine; onClique: hote.zapper(1) }
+            Bouton { clair: true; texte: qsTr("Arrêter"); onClique: hote.arreterLecture() }
             // La lignée part d'un morceau : pas d'une radio, ni d'une chaîne (on n'y choisit pas ce qui passe), ni d'un extrait.
             Bouton {
                 clair: true
                 visible: hote.enCours.genre === "audio" && !hote.enChaine && hote.extraitsLus.length === 0
                 // Estompé quand rien ne peut partir de ce morceau ; un clic dit alors pourquoi.
                 opacity: hote.refusDeLignee !== "" ? 0.45 : 1
-                texte: hote.refusMontre ? hote.refusDeLignee : "Dans la lignée"
+                texte: hote.refusMontre ? hote.refusDeLignee : qsTr("Dans la lignée")
                 onClique: hote.lancerLignee()
             }
             // Sans image, la file n'avait pas de volet : elle en a un ici, comme dans le lecteur vidéo.
             Bouton {
                 clair: true
                 visible: !hote.videoOuverte && hote.aSuivre.length > 0
-                texte: "À suivre (" + hote.aSuivre.length + ")"
+                texte: Jetons.phrase(qsTr("À suivre (%1)"), hote.aSuivre.length)
                 onClique: volet.ouvert = !volet.ouvert
             }
         }
@@ -104,7 +104,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 nom: lecteur.muet ? "muet" : "son"; width: 1.5 * Jetons.u; couleur: Jetons.fond
                 Accessible.role: Accessible.Button
-                Accessible.name: lecteur.muet ? "Remettre le son" : "Couper le son"
+                Accessible.name: lecteur.muet ? qsTr("Remettre le son") : qsTr("Couper le son")
                 Accessible.onPressAction: lecteur.basculerMuet()
                 MouseArea { anchors { fill: parent; margins: -0.5 * Jetons.u } cursorShape: Qt.PointingHandCursor; onClicked: lecteur.basculerMuet() }
             }
@@ -115,8 +115,8 @@ Rectangle {
                 opacity: lecteur.muet ? 0.45 : 1
                 part: lecteur.volume / 100
                 tirable: true
-                Accessible.name: "Volume"
-                Accessible.description: lecteur.volume + " pour cent"
+                Accessible.name: qsTr("Volume")
+                Accessible.description: Jetons.phrase(qsTr("%1 pour cent"), lecteur.volume)
                 onChercher: part => { if (lecteur.muet) lecteur.basculerMuet(); lecteur.reglerVolume(Math.round(part * 100)) }
                 WheelHandler { onWheel: molette => lecteur.changerVolume(molette.angleDelta.y > 0 ? hote.pasVolume : -hote.pasVolume) }
             }
@@ -127,7 +127,7 @@ Rectangle {
             y: (piedContenu.hauteurLigne - height) / 2
             color: Jetons.fond
             font.features: ({ "tnum": 1 })
-            text: hote.enCours.genre === "radio" ? "En direct" : Jetons.minutage(lecteur.position, lecteur.duree) + " / " + Jetons.minutage(lecteur.duree, lecteur.duree) + " · fin à " + hote.heureDeFin()
+            text: hote.enCours.genre === "radio" ? qsTr("En direct") : Jetons.minutage(lecteur.position, lecteur.duree) + " / " + Jetons.minutage(lecteur.duree, lecteur.duree) + " · " + Jetons.finDite(hote.heureDeFin())
         }
     }
 }

@@ -29,25 +29,25 @@ Item {
     property var sortiesSon: []       // [{ v, t }] : les sorties audio du poste, relues à l'ouverture de « Image et son »
 
     readonly property var sections: [
-        { cle: "sources", nom: "Sources" }, { cle: "lecture", nom: "Lecture" }, { cle: "antenne", nom: "Antenne" }, { cle: "soustitres", nom: "Sous-titres" },
-        { cle: "image-son", nom: "Image et son" }, { cle: "telecommande", nom: "Télécommande" }, { cle: "famille", nom: "Famille" }, { cle: "bibliotheque", nom: "Bibliothèque" },
-        { cle: "sauvegarde", nom: "Sauvegarde et postes" }, { cle: "vie-privee", nom: "Vie privée" },
-        { cle: "apropos", nom: "À propos" }
+        { cle: "sources", nom: qsTr("Sources") }, { cle: "lecture", nom: qsTr("Lecture") }, { cle: "antenne", nom: qsTr("Antenne") }, { cle: "soustitres", nom: qsTr("Sous-titres") },
+        { cle: "image-son", nom: qsTr("Image et son") }, { cle: "telecommande", nom: qsTr("Télécommande") }, { cle: "famille", nom: qsTr("Famille") }, { cle: "bibliotheque", nom: qsTr("Bibliothèque") },
+        { cle: "sauvegarde", nom: qsTr("Sauvegarde et postes") }, { cle: "vie-privee", nom: qsTr("Vie privée") },
+        { cle: "apropos", nom: qsTr("À propos") }
     ]
     // Ce que Mire embarque ou interroge, avec la licence de chacun (section « À propos »).
     readonly property var composants: [
-        { nom: "mpv (libmpv)", role: "Lecture de tous les formats", licence: "LGPL 2.1 ou ultérieure", site: "mpv.io" },
-        { nom: "FFmpeg", role: "Décodage de l'image et du son", licence: "LGPL 2.1 ou ultérieure", site: "ffmpeg.org" },
-        { nom: "libass, libplacebo, dav1d", role: "Sous-titres, rendu de l'image, AV1", licence: "ISC, LGPL 2.1, BSD", site: "" },
-        { nom: "Qt 6 et PySide6", role: "Interface", licence: "LGPL 3", site: "qt.io" },
-        { nom: "python-mpv", role: "Lien entre Mire et mpv", licence: "LGPL 2.1 ou ultérieure", site: "github.com/jaseg/python-mpv" },
-        { nom: "segno, certifi", role: "QR code de la télécommande, certificats", licence: "BSD, MPL 2.0", site: "" },
-        { nom: "Unbounded, Schibsted Grotesk", role: "Polices", licence: "SIL Open Font License 1.1", site: "" },
-        { nom: "TMDB", role: "Jaquettes, résumés et genres", licence: "Service en ligne, données de TMDB", site: "themoviedb.org" },
-        { nom: "Radio Browser", role: "Annuaire des radios", licence: "Service en ligne, annuaire libre", site: "radio-browser.info" }
+        { nom: "mpv (libmpv)", role: qsTr("Lecture de tous les formats"), licence: qsTr("LGPL 2.1 ou ultérieure"), site: "mpv.io" },
+        { nom: "FFmpeg", role: qsTr("Décodage de l'image et du son"), licence: qsTr("LGPL 2.1 ou ultérieure"), site: "ffmpeg.org" },
+        { nom: "libass, libplacebo, dav1d", role: qsTr("Sous-titres, rendu de l'image, AV1"), licence: "ISC, LGPL 2.1, BSD", site: "" },
+        { nom: qsTr("Qt 6 et PySide6"), role: qsTr("Interface"), licence: "LGPL 3", site: "qt.io" },
+        { nom: "python-mpv", role: qsTr("Lien entre Mire et mpv"), licence: qsTr("LGPL 2.1 ou ultérieure"), site: "github.com/jaseg/python-mpv" },
+        { nom: "segno, certifi", role: qsTr("QR code de la télécommande, certificats"), licence: "BSD, MPL 2.0", site: "" },
+        { nom: "Unbounded, Schibsted Grotesk", role: qsTr("Polices"), licence: qsTr("SIL Open Font License 1.1"), site: "" },
+        { nom: "TMDB", role: qsTr("Jaquettes, résumés et genres"), licence: qsTr("Service en ligne, données de TMDB"), site: "themoviedb.org" },
+        { nom: "Radio Browser", role: qsTr("Annuaire des radios"), licence: qsTr("Service en ligne, annuaire libre"), site: "radio-browser.info" }
     ]
-    readonly property var rayonsDeFichiers: ["Films", "Séries", "Vidéos perso", "Musique"].concat(Jetons.personnels.map(c => c.nom))
-    readonly property var regards: [{ v: "naturelle", t: "Naturelle" }, { v: "cinema", t: "Cinéma" }, { v: "vive", t: "Vive" }, { v: "vieux", t: "Vieux film" }]
+    readonly property var rayonsDeFichiers: Jetons.rayonsDeFichiers.concat(Jetons.personnels.map(c => c.nom))
+    readonly property var regards: [{ v: "naturelle", t: qsTr("Naturelle") }, { v: "cinema", t: qsTr("Cinéma") }, { v: "vive", t: qsTr("Vive") }, { v: "vieux", t: qsTr("Vieux film") }]
 
     property var etats: ({})              // chemin d'une source -> { joignable, hote, mac }, rempli en fil de fond
     property string messageBibliotheque: ""   // export et import des playlists : écrit sous leurs boutons
@@ -65,15 +65,15 @@ Item {
     // Ce que Mire lit chez son éditeur au démarrage. Sous Linux, aucune version n'est publiée : elle ne lit que
     // l'interrupteur (voir maj.versions_annoncees), et la note ne doit pas dire le contraire.
     readonly property string fichiersLusAuDemarrage: veille.annonceLesVersions
-        ? "Mire lit deux petits fichiers publics de son éditeur : le numéro de la dernière version, et un interrupteur qui permet à l'éditeur de suspendre Mire sur tous les postes, en cas de défaut grave. Les lire n'envoie rien vous concernant."
-        : "Mire lit un petit fichier public de son éditeur : un interrupteur qui permet à l'éditeur de suspendre Mire sur tous les postes, en cas de défaut grave. Le lire n'envoie rien vous concernant."
+        ? qsTr("Mire lit deux petits fichiers publics de son éditeur : le numéro de la dernière version, et un interrupteur qui permet à l'éditeur de suspendre Mire sur tous les postes, en cas de défaut grave. Les lire n'envoie rien vous concernant.")
+        : qsTr("Mire lit un petit fichier public de son éditeur : un interrupteur qui permet à l'éditeur de suspendre Mire sur tous les postes, en cas de défaut grave. Le lire n'envoie rien vous concernant.")
     // « Vie privée », un point par ligne : d'un seul bloc, ces sept lignes ne se lisaient pas (audit expert, I8).
     readonly property var pointsViePrivee: [
-        { nom: "Radios", texte: "Le nom que vous tapez pour chercher une radio part à l'annuaire libre Radio Browser." },
-        { nom: "Au démarrage", texte: fichiersLusAuDemarrage },
-        { nom: "Interrupteur", texte: "S'il est actionné, Mire le dit au lancement et reste suspendue, même hors ligne, jusqu'à ce qu'il soit relâché." },
-        { nom: "Vos images", texte: "Une image posée près de vos fichiers (poster.jpg, folder.jpg) passe toujours avant celle trouvée en ligne ; à défaut des deux, l'image est tirée de la vidéo." },
-        { nom: "Le reste", texte: "Mire n'envoie rien d'autre." }
+        { nom: qsTr("Radios"), texte: qsTr("Le nom que vous tapez pour chercher une radio part à l'annuaire libre Radio Browser.") },
+        { nom: qsTr("Au démarrage"), texte: fichiersLusAuDemarrage },
+        { nom: qsTr("Interrupteur"), texte: qsTr("S'il est actionné, Mire le dit au lancement et reste suspendue, même hors ligne, jusqu'à ce qu'il soit relâché.") },
+        { nom: qsTr("Vos images"), texte: qsTr("Une image posée près de vos fichiers (poster.jpg, folder.jpg) passe toujours avant celle trouvée en ligne ; à défaut des deux, l'image est tirée de la vidéo.") },
+        { nom: qsTr("Le reste"), texte: qsTr("Mire n'envoie rien d'autre.") }
     ]
     property bool clePerso: fiches.aUneClePerso()
     property string refusCle: ""            // pourquoi la clé saisie n'a pas été gardée (forme), "" sinon
@@ -117,20 +117,22 @@ Item {
     // Où en est l'écoute des génériques : relu quand elle avance, et quand le réglage change.
     property int ecouteRelue: 0
     Connections { target: bibliotheque; function onEcouteChanged() { page.ecouteRelue++ } }
+    // Les choix d'un saut, et des heures d'antenne (en minutes depuis minuit).
+    function enSecondes(s) { return { v: s, t: Jetons.phrase(qsTr("%1 s"), s) } }
+    function plageDite(debut, fin) { return Jetons.phrase(qsTr("%1 à %2", "heures"), Jetons.heureDite(debut), Jetons.heureDite(fin)) }
     readonly property string etatEcoute: {
         ecouteRelue; reglages.version
         // Sans saison d'au moins deux épisodes, il n'y a rien à écouter : on ne dit rien.
         if (reglages.valeur("generiques_auto") !== "oui" || bibliotheque.episodesDeSaisons() === 0) return ""
         const reste = bibliotheque.episodesAEcouter()
-        const episodes = reste > 1 ? reste + " épisodes" : "1 épisode"
-        if (bibliotheque.ecouteEnCours()) return reste > 0 ? " Écoute en cours : encore " + episodes + "." : " Écoute en cours."
-        return reste > 0 ? " Encore " + episodes + " à écouter, à la prochaine actualisation." : " Tous les épisodes ont été écoutés."
+        if (bibliotheque.ecouteEnCours()) return reste > 0 ? qsTr("Écoute en cours : encore %n épisode(s).", "", reste) : qsTr("Écoute en cours.")
+        return reste > 0 ? qsTr("Encore %n épisode(s) à écouter, à la prochaine actualisation.", "", reste) : qsTr("Tous les épisodes ont été écoutés.")
     }
     Connections {
         target: reseau
         function onPostesTrouves(trouves) {
             page.postes = trouves
-            page.etatReseau = trouves.length ? "" : "Aucun poste du réseau ne partage de fichiers en ce moment. S'il est éteint, saisissez son nom ou son adresse ci-dessous."
+            page.etatReseau = trouves.length ? "" : qsTr("Aucun poste du réseau ne partage de fichiers en ce moment. S'il est éteint, saisissez son nom ou son adresse ci-dessous.")
         }
         function onEtatsTrouves(etats) {
             page.etats = etats
@@ -149,20 +151,20 @@ Item {
             if (depart) page.demanderDossier(page.rayonCible, depart)
         }
         function onRemontageFini(reussi) {
-            page.etatReseau = reussi ? "" : "Le partage n'a pas pu être monté. Vérifiez que le poste est allumé."
+            page.etatReseau = reussi ? "" : qsTr("Le partage n'a pas pu être monté. Vérifiez que le poste est allumé.")
             page.verifierSources()
         }
         function onPartagesTrouves(poste, noms) {
             page.posteVu = poste
             page.partages = noms
-            page.etatReseau = noms.length ? "" : "Aucun partage visible sur « " + poste + " ». Vérifiez le nom, ou ouvrez-le une fois dans l'Explorateur pour vous y identifier."
+            page.etatReseau = noms.length ? "" : Jetons.phrase(qsTr("Aucun partage visible sur « %1 ». Vérifiez le nom, ou ouvrez-le une fois dans l'Explorateur pour vous y identifier."), poste)
         }
     }
 
     component Rubrique: Titre { taille: 0.95 * Jetons.u; graisse: 600; topPadding: 2 * Jetons.u; bottomPadding: 0.5 * Jetons.u }
     component Note: Texte { color: Jetons.texte2; taille: 0.9 * Jetons.u; wrapMode: Text.WordWrap; elide: Text.ElideNone; topPadding: 0.8 * Jetons.u }
 
-    Titre { id: titre; text: "Réglages"; taille: 2.6 * Jetons.u; visible: !page.aVerifierOuvert }
+    Titre { id: titre; text: qsTr("Réglages"); taille: 2.6 * Jetons.u; visible: !page.aVerifierOuvert }
     PageAVerifier { anchors.fill: parent; visible: page.aVerifierOuvert; marge: page.marge; onFermer: page.aVerifierOuvert = false }
 
     // --- Sommaire ---
@@ -226,8 +228,8 @@ Item {
             Column {
                 visible: page.section === "sources"
                 width: parent.width
-                Titre { text: "Où sont vos fichiers"; bottomPadding: 0.6 * Jetons.u }
-                Note { visible: page.sources.length === 0; width: parent.width; text: "Aucun dossier pour l'instant. Ajoutez-en un ci-dessous : Mire le parcourt et range ses titres dans le rayon choisi." }
+                Titre { text: qsTr("Où sont vos fichiers"); bottomPadding: 0.6 * Jetons.u }
+                Note { visible: page.sources.length === 0; width: parent.width; text: qsTr("Aucun dossier pour l'instant. Ajoutez-en un ci-dessous : Mire le parcourt et range ses titres dans le rayon choisi.") }
                 Repeater {
                     model: page.sources
                     Item {
@@ -240,15 +242,15 @@ Item {
                         // Plus de la moitié des titres manquent d'un coup : Mire ne masque rien sans confirmation (voir suivi_fichiers.suivre_fichiers).
                         readonly property int introuvables: modelData.introuvables || 0
                         readonly property bool injoignable: etatConnu !== undefined && !enLigne && !mac && !partage
-                        readonly property string libelle: etatConnu === undefined ? "Vérification…" : enLigne ? "En ligne" : mac ? "Endormi ou éteint" : partage ? "Non monté" : "Injoignable"
+                        readonly property string libelle: etatConnu === undefined ? qsTr("Vérification…") : enLigne ? qsTr("En ligne") : mac ? qsTr("Endormi ou éteint") : partage ? qsTr("Non monté") : qsTr("Injoignable")
                         width: corps.width; height: 3.9 * Jetons.u
                         Rectangle { id: encre; width: 0.7 * Jetons.u; height: width; anchors.verticalCenter: parent.verticalCenter; color: Jetons.rayon(source.modelData.rayon).encre }
                         Column {
                             anchors { left: encre.right; leftMargin: 0.7 * Jetons.u; right: etat.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
                             Texte { width: parent.width; text: Jetons.cheminNatif(source.modelData.chemin); elide: Text.ElideMiddle }
                             Texte { width: parent.width; color: source.introuvables > 0 ? Jetons.texte : Jetons.texte2; graisse: source.introuvables > 0 ? 700 : 400; taille: 0.87 * Jetons.u
-                                text: "Rayon " + source.modelData.rayon + " · " + source.modelData.nombre + (source.modelData.nombre > 1 ? " titres" : " titre")
-                                    + (source.introuvables > 0 ? " · " + source.introuvables + " introuvables : vérifiez le dossier" : "") }
+                                text: Jetons.phrase(qsTr("Rayon %1 · %n titre(s)", "", source.modelData.nombre), Jetons.nomDuRayon(source.modelData.rayon))
+                                    + (source.introuvables > 0 ? " · " + qsTr("%n introuvable(s) : vérifiez le dossier", "", source.introuvables) : "") }
                         }
                         // L'état se lit dans le libellé ; le carré ne fait que le rappeler.
                         Row {
@@ -275,18 +277,18 @@ Item {
                             id: actions
                             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                             spacing: 0.5 * Jetons.u
-                            Bouton { visible: source.mac !== ""; texte: "Réveiller"
-                                onClique: { page.etatReseau = reseau.reveiller(source.mac) ? "Réveil envoyé. Nouvelle vérification dans vingt secondes." : "Le réveil n'a pas pu être envoyé."; recontrole.restart() } }
-                            Bouton { visible: source.partage !== ""; texte: "Reconnecter"
-                                onClique: { page.etatReseau = "Montage du partage…"; reseau.remonter(source.partage) } }
-                            Bouton { visible: source.etatConnu !== undefined && !source.enLigne && source.mac === "" && source.partage === ""; texte: "Réessayer"; onClique: page.verifierSources() }
-                            Bouton { visible: source.introuvables > 0; texte: "Masquer ces titres"; onClique: bibliotheque.confirmerRetrait(source.modelData.chemin) }
+                            Bouton { visible: source.mac !== ""; texte: qsTr("Réveiller")
+                                onClique: { page.etatReseau = reseau.reveiller(source.mac) ? qsTr("Réveil envoyé. Nouvelle vérification dans vingt secondes.") : qsTr("Le réveil n'a pas pu être envoyé."); recontrole.restart() } }
+                            Bouton { visible: source.partage !== ""; texte: qsTr("Reconnecter")
+                                onClique: { page.etatReseau = qsTr("Montage du partage…"); reseau.remonter(source.partage) } }
+                            Bouton { visible: source.etatConnu !== undefined && !source.enLigne && source.mac === "" && source.partage === ""; texte: qsTr("Réessayer"); onClique: page.verifierSources() }
+                            Bouton { visible: source.introuvables > 0; texte: qsTr("Masquer ces titres"); onClique: bibliotheque.confirmerRetrait(source.modelData.chemin) }
                             Bouton {
                                 // Retrait en deux temps : un appui de trop, à la télécommande surtout, ne retire pas une source.
                                 // La demande retombe seule au bout de quelques secondes ou dès que le focus part ailleurs.
                                 id: boutonRetirer
                                 property bool aConfirmer: false
-                                texte: aConfirmer ? "Confirmer" : "Retirer"
+                                texte: aConfirmer ? qsTr("Confirmer") : qsTr("Retirer")
                                 principal: aConfirmer
                                 onClique: {
                                     if (!aConfirmer) { aConfirmer = true; oubli.restart(); return }
@@ -300,55 +302,55 @@ Item {
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                     }
                 }
-                Note { visible: page.sources.length > 0; width: parent.width; text: "Retirer une source l'enlève de Mire, avec les positions de lecture de ses titres. Les fichiers ne sont pas touchés. Un titre dont le fichier a disparu est masqué, puis oublié au bout de 30 jours s'il ne revient pas ; un fichier déplacé ou renommé garde son historique." }
+                Note { visible: page.sources.length > 0; width: parent.width; text: qsTr("Retirer une source l'enlève de Mire, avec les positions de lecture de ses titres. Les fichiers ne sont pas touchés. Un titre dont le fichier a disparu est masqué, puis oublié au bout de 30 jours s'il ne revient pas ; un fichier déplacé ou renommé garde son historique.") }
 
                 // Les fichiers qui clochent : le compte ici, le détail dans sa page.
                 Item {
                     visible: page.sources.length > 0
                     width: corps.width; height: 3.9 * Jetons.u
-                    Texte { id: nomAVerifier; anchors.verticalCenter: parent.verticalCenter; text: "Fichiers à vérifier"; graisse: 600 }
+                    Texte { id: nomAVerifier; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Fichiers à vérifier"); graisse: 600 }
                     Texte {
                         anchors { left: nomAVerifier.right; leftMargin: 1.4 * Jetons.u; right: voirAVerifier.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
                         color: page.fichiersAVerifier > 0 ? Jetons.texte : Jetons.texte2
-                        text: page.fichiersAVerifier === 0 ? "Rien à signaler"
-                            : page.fichiersAVerifier + (page.fichiersAVerifier > 1 ? " fichiers sur " : " fichier sur ") + page.fichiersSuivis
+                        text: page.fichiersAVerifier === 0 ? qsTr("Rien à signaler")
+                            : Jetons.phrase(qsTr("%n fichier(s) sur %1", "", page.fichiersAVerifier), page.fichiersSuivis)
                     }
                     Bouton { id: voirAVerifier; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                        visible: page.fichiersAVerifier > 0; texte: "Voir"; onClique: page.aVerifierOuvert = true }
+                        visible: page.fichiersAVerifier > 0; texte: qsTr("Voir"); onClique: page.aVerifierOuvert = true }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                 }
 
-                Rubrique { text: "Ajouter une source" }
+                Rubrique { text: qsTr("Ajouter une source") }
                 // Le choix a une largeur : il passe à la ligne au lieu de sortir de la colonne en Canapé (audit designer 0.61, I10).
                 Row {
                     width: parent.width
                     spacing: Jetons.u
-                    Texte { id: rangerDans; text: "Ranger dans"; y: 0.6 * Jetons.u }
+                    Texte { id: rangerDans; text: qsTr("Ranger dans"); y: 0.6 * Jetons.u }
                     Choix { width: parent.width - rangerDans.width - Jetons.u
                         options: page.rayonsDeFichiers.map(r => ({ v: r, t: r })); valeur: page.rayonCible; onChoisi: v => page.rayonCible = v }
                 }
                 Item { width: 1; height: 0.8 * Jetons.u }
                 Row {
                     spacing: 0.6 * Jetons.u
-                    Bouton { texte: "Choisir un dossier"; principal: true; encre: Jetons.rayon(page.rayonCible).encre; surEncre: Jetons.rayon(page.rayonCible).surEncre
+                    Bouton { texte: qsTr("Choisir un dossier"); principal: true; encre: Jetons.rayon(page.rayonCible).encre; surEncre: Jetons.rayon(page.rayonCible).surEncre
                         onClique: page.demanderDossier(page.rayonCible, "") }
-                    Bouton { texte: "Chercher sur le réseau"; onClique: { page.etatReseau = "Recherche en cours…"; reseau.chercherPostes() } }
+                    Bouton { texte: qsTr("Chercher sur le réseau"); onClique: { page.etatReseau = qsTr("Recherche en cours…"); reseau.chercherPostes() } }
                 }
 
-                Rubrique { text: "NAS ou autre poste" }
+                Rubrique { text: qsTr("NAS ou autre poste") }
                 Row {
                     spacing: 0.6 * Jetons.u
                     TextField {
                         id: nomPoste
                         width: 22 * Jetons.u; height: 2.9 * Jetons.u
-                        placeholderText: "NAS-SALON ou 192.168.1.20"
+                        placeholderText: qsTr("NAS-SALON ou 192.168.1.20")
                         font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
                         color: Jetons.texte; leftPadding: 0.9 * Jetons.u
                         background: Rectangle { color: Jetons.surface; border.width: nomPoste.activeFocus ? 0.2 * Jetons.u : 1; border.color: nomPoste.activeFocus ? Jetons.crete : Jetons.traitChamp }
                         onAccepted: voirPartages.clique()
                     }
-                    Bouton { id: voirPartages; texte: "Voir ses partages"
-                        onClique: if (nomPoste.text.trim()) { page.etatReseau = "Recherche en cours…"; page.partages = []; reseau.chercherPartages(nomPoste.text) } }
+                    Bouton { id: voirPartages; texte: qsTr("Voir ses partages")
+                        onClique: if (nomPoste.text.trim()) { page.etatReseau = qsTr("Recherche en cours…"); page.partages = []; reseau.chercherPartages(nomPoste.text) } }
                 }
                 Note { visible: page.etatReseau !== ""; width: parent.width; text: page.etatReseau }
                 Flow {
@@ -357,7 +359,7 @@ Item {
                     Repeater {
                         model: page.postes
                         Bouton { required property var modelData; texte: modelData.nom || modelData.adresse
-                            onClique: { nomPoste.text = texte; page.etatReseau = "Recherche en cours…"; page.partages = []; reseau.chercherPartages(texte) } }
+                            onClique: { nomPoste.text = texte; page.etatReseau = qsTr("Recherche en cours…"); page.partages = []; reseau.chercherPartages(texte) } }
                     }
                 }
                 Repeater {
@@ -369,17 +371,17 @@ Item {
                         Texte { anchors { left: parent.left; right: ouvrir.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
                             text: "\\\\" + page.posteVu + "\\" + partage.modelData }
                         Bouton { id: ouvrir; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            texte: "Y choisir un dossier"; onClique: { page.etatReseau = Qt.platform.os === "osx" ? "Montage du partage…" : ""; page.partageDemande = { poste: page.posteVu, partage: partage.modelData }; reseau.ouvrirPartage(page.posteVu, partage.modelData) } }
+                            texte: qsTr("Y choisir un dossier"); onClique: { page.etatReseau = Qt.platform.os === "osx" ? qsTr("Montage du partage…") : ""; page.partageDemande = { poste: page.posteVu, partage: partage.modelData }; reseau.ouvrirPartage(page.posteVu, partage.modelData) } }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                     }
                 }
-                Note { width: parent.width; text: "Si un partage demande un identifiant, c'est le système qui le garde dans son trousseau, jamais Mire. Le réveil d'un poste endormi demande que le « réveil par le réseau » soit activé sur ce poste." }
+                Note { width: parent.width; text: qsTr("Si un partage demande un identifiant, c'est le système qui le garde dans son trousseau, jamais Mire. Le réveil d'un poste endormi demande que le « réveil par le réseau » soit activé sur ce poste.") }
 
-                Rubrique { text: "Nouveaux fichiers" }
+                Rubrique { text: qsTr("Nouveaux fichiers") }
                 Row {
                     spacing: Jetons.u
-                    Bouton { texte: "Chercher maintenant"; onClique: bibliotheque.relireDossiers() }
-                    Texte { anchors.verticalCenter: parent.verticalCenter; color: Jetons.texte2; text: "Mire le fait aussi à chaque ouverture." }
+                    Bouton { texte: qsTr("Chercher maintenant"); onClique: bibliotheque.relireDossiers() }
+                    Texte { anchors.verticalCenter: parent.verticalCenter; color: Jetons.texte2; text: qsTr("Mire le fait aussi à chaque ouverture.") }
                 }
             }
 
@@ -387,18 +389,18 @@ Item {
             Column {
                 visible: page.section === "lecture"
                 width: parent.width
-                Titre { text: "Lecture"; bottomPadding: 0.6 * Jetons.u }
-                LigneReglage { titre: "Un titre déjà commencé"; cle: "reprise"; options: [{ v: "reprendre", t: "Reprend où j'en étais" }, { v: "debut", t: "Repart du début" }] }
-                LigneReglage { titre: "Un titre compte comme vu"; cle: "part_vu"; options: [{ v: 0.9, t: "À 90 %" }, { v: 0.95, t: "À 95 %" }, { v: 0.99, t: "À la fin" }] }
-                LigneReglage { titre: "Enchaîner le titre suivant"; aide: "La musique s'enchaîne toujours. « Proposer » : en fin d'épisode, le suivant est annoncé et part au bout de dix secondes, sauf si vous l'arrêtez."; cle: "enchainer"
-                    options: [{ v: "non", t: "Non" }, { v: "proposer", t: "Proposer" }, { v: "series", t: "Séries" }, { v: "toujours", t: "Toujours" }] }
-                LigneReglage { titre: "Chercher les génériques"; aide: "Mire écoute le début des épisodes d'une saison et repère le son qu'ils partagent. Quelques secondes par épisode, en tâche de fond." + page.etatEcoute; cle: "generiques_auto"
-                    options: [{ v: "oui", t: "Oui" }, { v: "non", t: "Non" }] }
-                LigneReglage { titre: "Saut en arrière"; cle: "saut_arriere"; options: [{ v: 5, t: "5 s" }, { v: 10, t: "10 s" }, { v: 30, t: "30 s" }] }
-                LigneReglage { titre: "Saut en avant"; cle: "saut_avant"; options: [{ v: 15, t: "15 s" }, { v: 30, t: "30 s" }, { v: 60, t: "60 s" }] }
-                LigneReglage { titre: "Langue du son"; aide: "Quand le fichier a plusieurs pistes."; cle: "langue_son"; options: [{ v: "fr", t: "Français d'abord" }, { v: "fichier", t: "Celle du fichier" }] }
-                LigneReglage { titre: "Décodage"; aide: "La carte graphique soulage le processeur. Si une image s'affiche mal, passez au processeur."; cle: "decodage"
-                    options: [{ v: "auto", t: "Automatique" }, { v: "processeur", t: "Processeur" }] }
+                Titre { text: qsTr("Lecture"); bottomPadding: 0.6 * Jetons.u }
+                LigneReglage { titre: qsTr("Un titre déjà commencé"); cle: "reprise"; options: [{ v: "reprendre", t: qsTr("Reprend où j'en étais") }, { v: "debut", t: qsTr("Repart du début") }] }
+                LigneReglage { titre: qsTr("Un titre compte comme vu"); cle: "part_vu"; options: [{ v: 0.9, t: Jetons.phrase(qsTr("À %1 %"), 90) }, { v: 0.95, t: Jetons.phrase(qsTr("À %1 %"), 95) }, { v: 0.99, t: qsTr("À la fin") }] }
+                LigneReglage { titre: qsTr("Enchaîner le titre suivant"); aide: qsTr("La musique s'enchaîne toujours. « Proposer » : en fin d'épisode, le suivant est annoncé et part au bout de dix secondes, sauf si vous l'arrêtez."); cle: "enchainer"
+                    options: [{ v: "non", t: qsTr("Non") }, { v: "proposer", t: qsTr("Proposer") }, { v: "series", t: qsTr("Séries") }, { v: "toujours", t: qsTr("Toujours") }] }
+                LigneReglage { titre: qsTr("Chercher les génériques"); aide: qsTr("Mire écoute le début des épisodes d'une saison et repère le son qu'ils partagent. Quelques secondes par épisode, en tâche de fond.") + (page.etatEcoute ? " " + page.etatEcoute : ""); cle: "generiques_auto"
+                    options: [{ v: "oui", t: qsTr("Oui") }, { v: "non", t: qsTr("Non") }] }
+                LigneReglage { titre: qsTr("Saut en arrière"); cle: "saut_arriere"; options: [5, 10, 30].map(page.enSecondes) }
+                LigneReglage { titre: qsTr("Saut en avant"); cle: "saut_avant"; options: [15, 30, 60].map(page.enSecondes) }
+                LigneReglage { titre: qsTr("Langue du son"); aide: qsTr("Quand le fichier a plusieurs pistes."); cle: "langue_son"; options: [{ v: "fr", t: qsTr("Français d'abord") }, { v: "fichier", t: qsTr("Celle du fichier") }] }
+                LigneReglage { titre: qsTr("Décodage"); aide: qsTr("La carte graphique soulage le processeur. Si une image s'affiche mal, passez au processeur."); cle: "decodage"
+                    options: [{ v: "auto", t: qsTr("Automatique") }, { v: "processeur", t: qsTr("Processeur") }] }
                 // Windows ne laisse pas une appli se choisir elle-même : Mire ouvre la page où l'utilisateur le fait.
                 // Elle s'y trouve parce que l'installeur l'a déclarée (voir outils/associations.py).
                 Item {
@@ -409,12 +411,12 @@ Item {
                         id: texteParDefaut
                         anchors { left: parent.left; right: choisirParDefaut.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
                         spacing: 0.15 * Jetons.u
-                        Texte { width: parent.width; text: "Ouvrir vos fichiers avec Mire"; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                        Texte { width: parent.width; text: qsTr("Ouvrir vos fichiers avec Mire"); wrapMode: Text.WordWrap; elide: Text.ElideNone }
                         Texte { width: parent.width; color: Jetons.texte2; taille: 0.87 * Jetons.u; wrapMode: Text.WordWrap; elide: Text.ElideNone
-                            text: "D'un double-clic, sans passer par la bibliothèque. Les formats se choisissent dans une page de Windows, que ce bouton ouvre." }
+                            text: qsTr("D'un double-clic, sans passer par la bibliothèque. Les formats se choisissent dans une page de Windows, que ce bouton ouvre.") }
                     }
                     Bouton { id: choisirParDefaut; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                        texte: "Choisir dans Windows"; onClique: Qt.openUrlExternally("ms-settings:defaultapps?registeredAppUser=Mire") }
+                        texte: qsTr("Choisir dans Windows"); onClique: Qt.openUrlExternally("ms-settings:defaultapps?registeredAppUser=Mire") }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                 }
             }
@@ -424,15 +426,15 @@ Item {
             Column {
                 visible: page.section === "antenne"
                 width: parent.width
-                Titre { text: "Antenne"; bottomPadding: 0.6 * Jetons.u }
-                LigneReglage { titre: "Rendez-vous du soir"; aide: "Sur la chaîne Ciné du soir, un film que vous n'avez pas vu commence à cette heure. L'accueil l'annonce à partir de 18\u00a0h."; cle: "rendez_vous"
-                    options: [{ v: "20:50", t: "20 h 50" }, { v: "21:10", t: "21 h 10" }, { v: "", t: "Aucun" }] }
-                LigneReglage { titre: "Heures d'antenne de la chaîne Jeunesse"; aide: "En dehors, la chaîne annonce la fin des programmes. Ce n'est pas un verrou : les films restent dans la bibliothèque."; cle: "antenne_jeunesse"
-                    options: [{ v: "", t: "Toute la journée" }, { v: "07:00-19:00", t: "7 h à 19 h" }, { v: "08:00-19:30", t: "8 h à 19 h 30" }, { v: "08:00-20:30", t: "8 h à 20 h 30" }] }
-                LigneReglage { titre: "Neige au zapping"; aide: "En changeant de chaîne, l'image décroche dans la neige et son souffle, comme sur un poste à tube."; cle: "neige_zapping"
-                    options: [{ v: "oui", t: "Oui" }, { v: "non", t: "Non" }] }
-                LigneReglage { titre: "Animation d'ouverture"; aide: "Les barres de la mire qui se replient au lancement. Vaut à partir du prochain lancement."; cle: "ouverture"
-                    options: [{ v: "complete", t: "Complète" }, { v: "reduite", t: "Logo fixe" }, { v: "aucune", t: "Aucune" }] }
+                Titre { text: qsTr("Antenne"); bottomPadding: 0.6 * Jetons.u }
+                LigneReglage { titre: qsTr("Rendez-vous du soir"); aide: qsTr("Sur la chaîne Ciné du soir, un film que vous n'avez pas vu commence à cette heure. L'accueil l'annonce à partir de 18\u00a0h."); cle: "rendez_vous"
+                    options: [{ v: "20:50", t: Jetons.heureDite(20 * 60 + 50) }, { v: "21:10", t: Jetons.heureDite(21 * 60 + 10) }, { v: "", t: qsTr("Aucun") }] }
+                LigneReglage { titre: qsTr("Heures d'antenne de la chaîne Jeunesse"); aide: qsTr("En dehors, la chaîne annonce la fin des programmes. Ce n'est pas un verrou : les films restent dans la bibliothèque."); cle: "antenne_jeunesse"
+                    options: [{ v: "", t: qsTr("Toute la journée") }, { v: "07:00-19:00", t: page.plageDite(7 * 60, 19 * 60) }, { v: "08:00-19:30", t: page.plageDite(8 * 60, 19 * 60 + 30) }, { v: "08:00-20:30", t: page.plageDite(8 * 60, 20 * 60 + 30) }] }
+                LigneReglage { titre: qsTr("Neige au zapping"); aide: qsTr("En changeant de chaîne, l'image décroche dans la neige et son souffle, comme sur un poste à tube."); cle: "neige_zapping"
+                    options: [{ v: "oui", t: qsTr("Oui") }, { v: "non", t: qsTr("Non") }] }
+                LigneReglage { titre: qsTr("Animation d'ouverture"); aide: qsTr("Les barres de la mire qui se replient au lancement. Vaut à partir du prochain lancement."); cle: "ouverture"
+                    options: [{ v: "complete", t: qsTr("Complète") }, { v: "reduite", t: qsTr("Logo fixe") }, { v: "aucune", t: qsTr("Aucune") }] }
             }
 
             // ---------- Télécommande sur téléphone ----------
@@ -440,7 +442,7 @@ Item {
                 visible: page.section === "telecommande"
                 width: parent.width
                 spacing: 1.2 * Jetons.u
-                Titre { text: "Télécommande" }
+                Titre { text: qsTr("Télécommande") }
                 Item {
                     width: parent.width
                     height: Math.max(texteTelecommande.height, choixTelecommande.height) + 1.4 * Jetons.u
@@ -448,25 +450,24 @@ Item {
                         id: texteTelecommande
                         anchors { left: parent.left; right: choixTelecommande.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
                         spacing: 0.15 * Jetons.u
-                        Texte { width: parent.width; text: "Piloter Mire depuis un téléphone"; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                        Texte { width: parent.width; text: qsTr("Piloter Mire depuis un téléphone"); wrapMode: Text.WordWrap; elide: Text.ElideNone }
                         Texte {
                             width: parent.width; color: Jetons.texte2; taille: 0.87 * Jetons.u; wrapMode: Text.WordWrap; elide: Text.ElideNone
-                            text: "Le téléphone ouvre une page servie par ce poste, sur votre réseau seulement. Ni compte ni application à installer. "
-                                  + "Au premier usage, Windows peut demander d'autoriser Mire sur le réseau privé."
+                            text: qsTr("Le téléphone ouvre une page servie par ce poste, sur votre réseau seulement. Ni compte ni application à installer. Au premier usage, Windows peut demander d'autoriser Mire sur le réseau privé.")
                         }
                     }
                     Choix {
                         id: choixTelecommande
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                        options: [{ v: true, t: "Oui" }, { v: false, t: "Non" }]
+                        options: [{ v: true, t: qsTr("Oui") }, { v: false, t: qsTr("Non") }]
                         valeur: telecommande.actif
                         onChoisi: v => telecommande.activer(v)
                     }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                 }
-                LigneReglage { visible: telecommande.actif; titre: "Regarder sur le téléphone ou la tablette"
-                    aide: "L'onglet « Bibliothèque » de la page montre vos rayons et lit les fichiers dans le navigateur de l'appareil, tels quels, sans conversion : un format qu'il ne connaît pas ne se lira que sur le poste. Seuls les appareils reliés par le code y ont accès."
-                    cle: "partage"; options: [{ v: "oui", t: "Oui" }, { v: "non", t: "Non" }] }
+                LigneReglage { visible: telecommande.actif; titre: qsTr("Regarder sur le téléphone ou la tablette")
+                    aide: qsTr("L'onglet « Bibliothèque » de la page montre vos rayons et lit les fichiers dans le navigateur de l'appareil, tels quels, sans conversion : un format qu'il ne connaît pas ne se lira que sur le poste. Seuls les appareils reliés par le code y ont accès.")
+                    cle: "partage"; options: [{ v: "oui", t: qsTr("Oui") }, { v: "non", t: qsTr("Non") }] }
                 Texte { visible: telecommande.erreur !== ""; width: parent.width; text: telecommande.erreur; wrapMode: Text.WordWrap; elide: Text.ElideNone }
                 // Pour relier un téléphone : le QR code suffit ; sinon l'adresse, puis le code.
                 Row {
@@ -480,22 +481,22 @@ Item {
                     Column {
                         width: Math.max(0, parent.parent.width - page.coteQr - 1.6 * Jetons.u)
                         spacing: 0.5 * Jetons.u
-                        Texte { width: parent.width; color: Jetons.texte2; text: "Visez ce carré avec l'appareil photo du téléphone, relié au même Wi-Fi."; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-                        Texte { width: parent.width; color: Jetons.texte2; topPadding: 0.6 * Jetons.u; text: "Ou ouvrez cette adresse dans son navigateur :" }
+                        Texte { width: parent.width; color: Jetons.texte2; text: qsTr("Visez ce carré avec l'appareil photo du téléphone, relié au même Wi-Fi."); wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                        Texte { width: parent.width; color: Jetons.texte2; topPadding: 0.6 * Jetons.u; text: qsTr("Ou ouvrez cette adresse dans son navigateur :") }
                         Titre { width: parent.width; text: telecommande.adresse.replace("http://", ""); taille: 1.1 * Jetons.u }
-                        Texte { width: parent.width; color: Jetons.texte2; topPadding: 0.6 * Jetons.u; text: "puis donnez ce code :" }
+                        Texte { width: parent.width; color: Jetons.texte2; topPadding: 0.6 * Jetons.u; text: qsTr("puis donnez ce code :") }
                         Titre { text: telecommande.code.replace(/(\d{3})(\d{3})/, "$1 $2"); taille: 1.9 * Jetons.u; font.letterSpacing: 0.1 * Jetons.u }
-                        Texte { width: parent.width; color: Jetons.texte2; taille: 0.87 * Jetons.u; text: "Le code change après chaque téléphone relié."; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                        Texte { width: parent.width; color: Jetons.texte2; taille: 0.87 * Jetons.u; text: qsTr("Le code change après chaque téléphone relié."); wrapMode: Text.WordWrap; elide: Text.ElideNone }
                     }
                 }
                 Row {
                     visible: telecommande.actif
                     spacing: 0.8 * Jetons.u
-                    Bouton { texte: "Changer le code"; onClique: telecommande.changerCode() }
-                    Bouton { visible: telecommande.appareils > 0; texte: "Oublier les téléphones reliés"; onClique: telecommande.oublierAppareils() }
+                    Bouton { texte: qsTr("Changer le code"); onClique: telecommande.changerCode() }
+                    Bouton { visible: telecommande.appareils > 0; texte: qsTr("Oublier les téléphones reliés"); onClique: telecommande.oublierAppareils() }
                     Texte {
                         anchors.verticalCenter: parent.verticalCenter; color: Jetons.texte2
-                        text: telecommande.appareils === 0 ? "Aucun téléphone relié." : telecommande.appareils === 1 ? "Un téléphone relié." : telecommande.appareils + " téléphones reliés."
+                        text: telecommande.appareils === 0 ? qsTr("Aucun téléphone relié.") : telecommande.appareils === 1 ? qsTr("Un téléphone relié.") : qsTr("%n téléphone(s) relié(s).", "", telecommande.appareils)
                     }
                 }
             }
@@ -504,7 +505,7 @@ Item {
             Column {
                 visible: page.section === "soustitres"
                 width: parent.width
-                Titre { text: "Sous-titres"; bottomPadding: 0.6 * Jetons.u }
+                Titre { text: qsTr("Sous-titres"); bottomPadding: 0.6 * Jetons.u }
                 // Aperçu : une fausse image et sa bande noire, pour juger taille, style et position avant de lancer un film.
                 Rectangle {
                     id: apercu
@@ -527,7 +528,7 @@ Item {
                         id: phrase
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: apercu.dansLaBande ? parent.height - apercu.hauteurBande + (apercu.hauteurBande - height) / 2 : parent.height - apercu.hauteurBande - height - 0.8 * Jetons.u
-                        text: "On se retrouve à la gare."
+                        text: qsTr("On se retrouve à la gare.")
                         // Dans la bande noire, la place est comptée : la taille y est plafonnée, comme le fera le lecteur.
                         taille: Math.min(apercu.dansLaBande ? 1.3 * Jetons.u : 99 * Jetons.u, ({ petite: 0.95, moyenne: 1.25, grande: 1.6, tres_grande: 2.0 })[apercu.taille] * Jetons.u)
                         graisse: 600
@@ -537,12 +538,12 @@ Item {
                     }
                 }
                 Item { width: 1; height: 0.6 * Jetons.u }
-                LigneReglage { titre: "Les afficher"; cle: "st_afficher"; options: [{ v: "toujours", t: "Toujours" }, { v: "si_etranger", t: "Si le son n'est pas en français" }, { v: "jamais", t: "Jamais" }] }
-                LigneReglage { titre: "Langue"; cle: "st_langue"; options: [{ v: "fr", t: "Français" }, { v: "en", t: "Anglais" }] }
-                LigneReglage { titre: "Taille"; cle: "st_taille"; options: [{ v: "petite", t: "Petite" }, { v: "moyenne", t: "Moyenne" }, { v: "grande", t: "Grande" }, { v: "tres_grande", t: "Très grande" }] }
-                LigneReglage { titre: "Style"; cle: "st_style"; options: [{ v: "blanc", t: "Blanc bordé" }, { v: "jaune", t: "Jaune" }, { v: "bandeau", t: "Sur bandeau noir" }] }
-                LigneReglage { titre: "Position"; cle: "st_position"; options: [{ v: "image", t: "En bas de l'image" }, { v: "bande", t: "Dans la bande noire" }] }
-                Note { width: parent.width; text: "La taille et le style valent pour les sous-titres en texte. Ceux qui sont dessinés dans le fichier (DVD, Blu-ray) gardent leur aspect. Le décalage se règle pendant le film et reste attaché au fichier." }
+                LigneReglage { titre: qsTr("Les afficher"); cle: "st_afficher"; options: [{ v: "toujours", t: qsTr("Toujours") }, { v: "si_etranger", t: qsTr("Si le son n'est pas en français") }, { v: "jamais", t: qsTr("Jamais") }] }
+                LigneReglage { titre: qsTr("Langue"); cle: "st_langue"; options: [{ v: "fr", t: qsTr("Français") }, { v: "en", t: qsTr("Anglais") }] }
+                LigneReglage { titre: qsTr("Taille"); cle: "st_taille"; options: [{ v: "petite", t: qsTr("Petite") }, { v: "moyenne", t: qsTr("Moyenne") }, { v: "grande", t: qsTr("Grande") }, { v: "tres_grande", t: qsTr("Très grande") }] }
+                LigneReglage { titre: qsTr("Style"); cle: "st_style"; options: [{ v: "blanc", t: qsTr("Blanc bordé") }, { v: "jaune", t: qsTr("Jaune") }, { v: "bandeau", t: qsTr("Sur bandeau noir") }] }
+                LigneReglage { titre: qsTr("Position"); cle: "st_position"; options: [{ v: "image", t: qsTr("En bas de l'image") }, { v: "bande", t: qsTr("Dans la bande noire") }] }
+                Note { width: parent.width; text: qsTr("La taille et le style valent pour les sous-titres en texte. Ceux qui sont dessinés dans le fichier (DVD, Blu-ray) gardent leur aspect. Le décalage se règle pendant le film et reste attaché au fichier.") }
             }
 
             // ---------- Image et son ----------
@@ -551,20 +552,20 @@ Item {
                 // Relue à chaque ouverture : un casque branché depuis le lancement doit s'y trouver.
                 onVisibleChanged: if (visible) page.sortiesSon = lecteur.sortiesSon()
                 width: parent.width
-                Titre { text: "Image et son"; bottomPadding: 0.2 * Jetons.u }
-                Note { width: parent.width; text: "Un réglage vaut pour tout, pour un dossier, ou pour un seul titre. Le plus précis l'emporte, et le lecteur dit toujours d'où vient la valeur." }
-                Rubrique { text: "Regard par défaut" }
-                LigneReglage { titre: "Films"; encre: Jetons.rayon("Films").encre; cle: "image@Films"; options: page.regards }
-                LigneReglage { titre: "Séries"; encre: Jetons.rayon("Séries").encre; cle: "image@Séries"; options: page.regards }
-                LigneReglage { titre: "Vidéos perso"; encre: Jetons.rayon("Vidéos perso").encre; cle: "image@Vidéos perso"; options: page.regards }
-                Rubrique { text: "Mire propose, vous décidez" }
-                LigneReglage { titre: "Vidéo entrelacée (vieux caméscope, TNT)"; aide: "Supprime l'effet de peigne sur les mouvements."; cle: "desentrelacer"
-                    options: [{ v: "seule", t: "Corriger seule" }, { v: "non", t: "Ne rien faire" }] }
-                LigneReglage { titre: "Image plus étroite que l'écran (4/3)"; cle: "proposer_format"; options: [{ v: "proposer", t: "Proposer de remplir" }, { v: "non", t: "Ne rien faire" }] }
-                Rubrique { text: "Son" }
+                Titre { text: qsTr("Image et son"); bottomPadding: 0.2 * Jetons.u }
+                Note { width: parent.width; text: qsTr("Un réglage vaut pour tout, pour un dossier, ou pour un seul titre. Le plus précis l'emporte, et le lecteur dit toujours d'où vient la valeur.") }
+                Rubrique { text: qsTr("Regard par défaut") }
+                LigneReglage { titre: Jetons.nomDuRayon("Films"); encre: Jetons.rayon("Films").encre; cle: "image@Films"; options: page.regards }
+                LigneReglage { titre: Jetons.nomDuRayon("Séries"); encre: Jetons.rayon("Séries").encre; cle: "image@Séries"; options: page.regards }
+                LigneReglage { titre: Jetons.nomDuRayon("Vidéos perso"); encre: Jetons.rayon("Vidéos perso").encre; cle: "image@Vidéos perso"; options: page.regards }
+                Rubrique { text: qsTr("Mire propose, vous décidez") }
+                LigneReglage { titre: qsTr("Vidéo entrelacée (vieux caméscope, TNT)"); aide: qsTr("Supprime l'effet de peigne sur les mouvements."); cle: "desentrelacer"
+                    options: [{ v: "seule", t: qsTr("Corriger seule") }, { v: "non", t: qsTr("Ne rien faire") }] }
+                LigneReglage { titre: qsTr("Image plus étroite que l'écran (4/3)"); cle: "proposer_format"; options: [{ v: "proposer", t: qsTr("Proposer de remplir") }, { v: "non", t: qsTr("Ne rien faire") }] }
+                Rubrique { text: qsTr("Son") }
                 // Hors de LigneReglage : les noms d'appareils sont longs, le choix prend toute la largeur.
-                Texte { text: "Sortie du son" }
-                Note { width: parent.width; topPadding: 0.15 * Jetons.u; bottomPadding: 0.7 * Jetons.u; text: "Le volume est gardé pour chaque sortie." }
+                Texte { text: qsTr("Sortie du son") }
+                Note { width: parent.width; topPadding: 0.15 * Jetons.u; bottomPadding: 0.7 * Jetons.u; text: qsTr("Le volume est gardé pour chaque sortie.") }
                 Row {
                     width: parent.width
                     spacing: Jetons.u
@@ -574,19 +575,19 @@ Item {
                         valeur: { reglages.version; return reglages.valeur("sortie_son") }
                         onChoisi: v => reglages.regler("sortie_son", v)
                     }
-                    Bouton { id: essayerSon; texte: "Essayer"; onClique: lecteur.essayerSon() }
+                    Bouton { id: essayerSon; texte: qsTr("Essayer"); onClique: lecteur.essayerSon() }
                 }
                 Item { width: 1; height: 0.6 * Jetons.u }
-                LigneReglage { titre: "Même volume d'un fichier à l'autre"; cle: "volume_egal"; options: [{ v: true, t: "Oui" }, { v: false, t: "Non" }] }
-                Rubrique { text: "Réglages particuliers" }
+                LigneReglage { titre: qsTr("Même volume d'un fichier à l'autre"); cle: "volume_egal"; options: [{ v: true, t: qsTr("Oui") }, { v: false, t: qsTr("Non") }] }
+                Rubrique { text: qsTr("Réglages particuliers") }
                 Item {
                     readonly property var compte: { reglages.version; return reglages.particuliers() }
                     width: corps.width; height: 3.9 * Jetons.u
                     Texte { anchors { left: parent.left; right: remettre.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
-                        text: parent.compte.titres + parent.compte.dossiers === 0 ? "Aucun titre ni dossier n'a de réglage à lui."
-                            : parent.compte.titres + " titre(s) et " + parent.compte.dossiers + " dossier(s) ont leurs propres réglages." }
+                        text: parent.compte.titres + parent.compte.dossiers === 0 ? qsTr("Aucun titre ni dossier n'a de réglage à lui.")
+                            : Jetons.phrase(qsTr("%1 et %2 ont leurs propres réglages."), qsTr("%n titre(s)", "", parent.compte.titres), qsTr("%n dossier(s)", "", parent.compte.dossiers)) }
                     Bouton { id: remettre; visible: parent.compte.titres + parent.compte.dossiers > 0; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                        texte: "Tout remettre au général"; onClique: reglages.toutRemettreAuGeneral() }
+                        texte: qsTr("Tout remettre au général"); onClique: reglages.toutRemettreAuGeneral() }
                 }
             }
 
@@ -601,10 +602,10 @@ Item {
                 // qui l'a demandé, qui ne peut donc plus rien écrire après son appel.
                 function appliquer(identifiant, nom, enfant, rayons) { refus = bibliotheque.reglerProfil(identifiant, nom, enfant, rayons) }
                 function retirer(identifiant) { refus = bibliotheque.retirerProfil(identifiant) }
-                Titre { text: "Famille"; bottomPadding: 0.2 * Jetons.u }
-                Note { width: parent.width; text: "À chaque profil ses reprises de lecture, ses « vus » et sa file. La bibliothèque, les playlists et les réglages restent communs. Dès qu'il y a deux profils, Mire demande au lancement qui regarde." }
-                Rubrique { text: "Profils" }
-                Note { visible: page.profils.length === 0; width: parent.width; topPadding: 0; text: "Aucun profil : tout le monde partage les mêmes reprises. Le premier profil créé garde l'historique de ce poste." }
+                Titre { text: qsTr("Famille"); bottomPadding: 0.2 * Jetons.u }
+                Note { width: parent.width; text: qsTr("À chaque profil ses reprises de lecture, ses « vus » et sa file. La bibliothèque, les playlists et les réglages restent communs. Dès qu'il y a deux profils, Mire demande au lancement qui regarde.") }
+                Rubrique { text: qsTr("Profils") }
+                Note { visible: page.profils.length === 0; width: parent.width; topPadding: 0; text: qsTr("Aucun profil : tout le monde partage les mêmes reprises. Le premier profil créé garde l'historique de ce poste.") }
                 Repeater {
                     model: page.profils
                     Column {
@@ -626,12 +627,12 @@ Item {
                                 width: parent.width - genre.width - renommer.width - retirer.width - 3 * parent.spacing
                                 height: 2.9 * Jetons.u
                                 Texte { visible: !ligneProfil.enRenommage; width: parent.width; anchors.verticalCenter: parent.verticalCenter
-                                    text: ligneProfil.modelData.nom + (ligneProfil.modelData.actif ? "  ·  en cours" : ""); graisse: 600 }
+                                    text: ligneProfil.modelData.nom + (ligneProfil.modelData.actif ? "  ·  " + qsTr("en cours", "profil") : ""); graisse: 600 }
                                 TextField {
                                     id: nouveauNom
                                     visible: ligneProfil.enRenommage
                                     width: Math.min(parent.width, 16 * Jetons.u); height: parent.height
-                                    Accessible.name: "Nouveau prénom de " + ligneProfil.modelData.nom
+                                    Accessible.name: Jetons.phrase(qsTr("Nouveau prénom de %1"), ligneProfil.modelData.nom)
                                     font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
                                     color: Jetons.texte; leftPadding: 0.9 * Jetons.u
                                     background: Rectangle { color: Jetons.surface; border.width: nouveauNom.activeFocus ? 0.2 * Jetons.u : 1; border.color: nouveauNom.activeFocus ? Jetons.crete : Jetons.traitChamp }
@@ -641,13 +642,13 @@ Item {
                             }
                             Choix {
                                 id: genre
-                                options: [{ v: false, t: "Adulte" }, { v: true, t: "Enfant" }]
+                                options: [{ v: false, t: qsTr("Adulte") }, { v: true, t: qsTr("Enfant") }]
                                 valeur: ligneProfil.modelData.enfant
                                 onChoisi: v => ligneProfil.regler(v, ligneProfil.modelData.rayons)
                             }
                             Bouton {
                                 id: renommer
-                                texte: ligneProfil.enRenommage ? "Valider" : "Renommer"
+                                texte: ligneProfil.enRenommage ? qsTr("Valider") : qsTr("Renommer")
                                 onClique: {
                                     if (ligneProfil.enRenommage) { ligneProfil.renommer(); return }
                                     nouveauNom.text = ligneProfil.modelData.nom
@@ -656,20 +657,20 @@ Item {
                                     nouveauNom.selectAll()
                                 }
                             }
-                            Bouton { id: retirer; texte: "Retirer"; onClique: famille.retirer(ligneProfil.modelData.id) }
+                            Bouton { id: retirer; texte: qsTr("Retirer"); onClique: famille.retirer(ligneProfil.modelData.id) }
                         }
                         // Profil enfant : les rayons qu'il voit. Rien de coché, il ne voit rien.
                         Flow {
                             visible: ligneProfil.modelData.enfant
                             width: parent.width
                             spacing: 0.5 * Jetons.u
-                            Texte { height: 2.9 * Jetons.u; verticalAlignment: Text.AlignVCenter; color: Jetons.texte2; text: "Il voit" }
+                            Texte { height: 2.9 * Jetons.u; verticalAlignment: Text.AlignVCenter; color: Jetons.texte2; text: qsTr("Il voit") }
                             Repeater {
                                 model: page.rayonsDeFichiers
                                 Bouton {
                                     required property string modelData
                                     readonly property bool coche: ligneProfil.modelData.rayons.includes(modelData)
-                                    texte: modelData
+                                    texte: Jetons.nomDuRayon(modelData)
                                     retenu: coche
                                     Accessible.role: Accessible.CheckBox
                                     Accessible.checkable: true
@@ -688,32 +689,32 @@ Item {
                     TextField {
                         id: prenom
                         width: 16 * Jetons.u; height: 2.9 * Jetons.u
-                        placeholderText: "Prénom"
-                        Accessible.name: "Prénom du nouveau profil"
+                        placeholderText: qsTr("Prénom")
+                        Accessible.name: qsTr("Prénom du nouveau profil")
                         font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
                         color: Jetons.texte; leftPadding: 0.9 * Jetons.u
                         background: Rectangle { color: Jetons.surface; border.width: prenom.activeFocus ? 0.2 * Jetons.u : 1; border.color: prenom.activeFocus ? Jetons.crete : Jetons.traitChamp }
                         onAccepted: ajouterProfil.clique()
                     }
-                    Bouton { id: ajouterProfil; texte: "Ajouter ce profil"
+                    Bouton { id: ajouterProfil; texte: qsTr("Ajouter ce profil")
                         onClique: { famille.refus = bibliotheque.creerProfil(prenom.text); if (famille.refus === "") prenom.text = "" } }
                 }
                 Item { width: 1; height: famille.refus !== "" ? 0.8 * Jetons.u : 0 }
                 Refus { width: parent.width; text: famille.refus }
-                Rubrique { text: "Code parental" }
-                Note { width: parent.width; topPadding: 0; text: page.aUnCode ? "Un code de quatre chiffres est demandé pour quitter un profil enfant."
-                    : "Sans code, un enfant peut passer sur le profil d'un adulte. Avec un code, quitter un profil enfant le demande." }
+                Rubrique { text: qsTr("Code parental") }
+                Note { width: parent.width; topPadding: 0; text: page.aUnCode ? qsTr("Un code de quatre chiffres est demandé pour quitter un profil enfant.")
+                    : qsTr("Sans code, un enfant peut passer sur le profil d'un adulte. Avec un code, quitter un profil enfant le demande.") }
                 Item { width: 1; height: 0.8 * Jetons.u }
                 Row {
                     visible: !famille.pavePose
                     spacing: 0.6 * Jetons.u
-                    Bouton { texte: page.aUnCode ? "Changer le code" : "Définir un code"; onClique: { paveReglages.vider(); famille.pavePose = true; Qt.callLater(paveReglages.prendreFocus) } }
-                    Bouton { visible: page.aUnCode; texte: "Retirer le code"; onClique: famille.refus = bibliotheque.poserCodeParental("") }
+                    Bouton { texte: page.aUnCode ? qsTr("Changer le code") : qsTr("Définir un code"); onClique: { paveReglages.vider(); famille.pavePose = true; Qt.callLater(paveReglages.prendreFocus) } }
+                    Bouton { visible: page.aUnCode; texte: qsTr("Retirer le code"); onClique: famille.refus = bibliotheque.poserCodeParental("") }
                 }
                 PaveCode {
                     id: paveReglages
                     visible: famille.pavePose
-                    invite: "Nouveau code, quatre chiffres"
+                    invite: qsTr("Nouveau code, quatre chiffres")
                     onComplet: code => { famille.refus = bibliotheque.poserCodeParental(code); famille.pavePose = false }
                     onAbandon: famille.pavePose = false
                 }
@@ -723,32 +724,32 @@ Item {
             Column {
                 visible: page.section === "bibliotheque"
                 width: parent.width
-                Titre { text: "Bibliothèque"; bottomPadding: 0.6 * Jetons.u }
-                Texte { text: "Emplacement sur ce poste" }
+                Titre { text: qsTr("Bibliothèque"); bottomPadding: 0.6 * Jetons.u }
+                Texte { text: qsTr("Emplacement sur ce poste") }
                 Texte { width: parent.width; color: Jetons.texte2; text: Jetons.cheminNatif(application.dossierDonnees); elide: Text.ElideMiddle }
-                Rubrique { text: "Ce que Mire montre" }
-                LigneReglage { titre: "Épisodes pas encore vus"; aide: "Flouter leur image garde la surprise. Le titre reste lisible."; cle: "episodes_flous"
-                    options: [{ v: "non", t: "Image nette" }, { v: "oui", t: "Image floutée" }] }
-                LigneReglage { titre: "Accueil : cacher ce qui est déjà vu"; aide: "Dans « Ajoutés récemment » et « Vidéos perso ». La rangée « Films » le fait déjà."; cle: "accueil_sans_vus"
-                    options: [{ v: "non", t: "Tout montrer" }, { v: "oui", t: "Cacher le vu" }] }
+                Rubrique { text: qsTr("Ce que Mire montre") }
+                LigneReglage { titre: qsTr("Épisodes pas encore vus"); aide: qsTr("Flouter leur image garde la surprise. Le titre reste lisible."); cle: "episodes_flous"
+                    options: [{ v: "non", t: qsTr("Image nette") }, { v: "oui", t: qsTr("Image floutée") }] }
+                LigneReglage { titre: qsTr("Accueil : cacher ce qui est déjà vu"); aide: qsTr("Dans « Ajoutés récemment » et « Vidéos perso ». La rangée « Films » le fait déjà."); cle: "accueil_sans_vus"
+                    options: [{ v: "non", t: qsTr("Tout montrer") }, { v: "oui", t: qsTr("Cacher le vu") }] }
             }
 
             // ---------- Sauvegarde et postes ----------
             Column {
                 visible: page.section === "sauvegarde"
                 width: parent.width
-                Titre { text: "Sauvegarde et postes"; bottomPadding: 0.2 * Jetons.u }
-                Rubrique { text: "Sauvegarde"; topPadding: 0.8 * Jetons.u }
-                Note { width: parent.width; text: "Positions de lecture, playlists et réglages, copiés dans un dossier « Sauvegarde Mire » à l'endroit choisi (votre NAS, par exemple). Vos fichiers ne sont pas copiés." }
+                Titre { text: qsTr("Sauvegarde et postes"); bottomPadding: 0.2 * Jetons.u }
+                Rubrique { text: qsTr("Sauvegarde"); topPadding: 0.8 * Jetons.u }
+                Note { width: parent.width; text: qsTr("Positions de lecture, playlists et réglages, copiés dans un dossier « Sauvegarde Mire » à l'endroit choisi (votre NAS, par exemple). Vos fichiers ne sont pas copiés.") }
                 Item { width: 1; height: 0.8 * Jetons.u }
                 Row {
                     spacing: 0.6 * Jetons.u
-                    Bouton { texte: "Sauvegarder"; onClique: { choixDossierBibliotheque.action = "sauvegarder"; choixDossierBibliotheque.open() } }
-                    Bouton { texte: "Restaurer"; onClique: { choixDossierBibliotheque.action = "restaurer"; choixDossierBibliotheque.open() } }
+                    Bouton { texte: qsTr("Sauvegarder"); onClique: { choixDossierBibliotheque.action = "sauvegarder"; choixDossierBibliotheque.open() } }
+                    Bouton { texte: qsTr("Restaurer"); onClique: { choixDossierBibliotheque.action = "restaurer"; choixDossierBibliotheque.open() } }
                 }
                 // Sauvegardes automatiques : une par jour de lancement, sur ce poste (voir sauvegarde.py).
                 Note { visible: page.sauvegardesAuto.length > 0; width: parent.width; topPadding: 0.8 * Jetons.u
-                       text: "Mire garde aussi une copie de sa bibliothèque à chaque jour d'utilisation, sur ce poste. Les cinq dernières :" }
+                       text: qsTr("Mire garde aussi une copie de sa bibliothèque à chaque jour d'utilisation, sur ce poste. Les cinq dernières :") }
                 Repeater {
                     model: page.sauvegardesAuto
                     Row {
@@ -759,42 +760,42 @@ Item {
                         spacing: 0.6 * Jetons.u
                         topPadding: 0.4 * Jetons.u
                         Bouton {
-                            texte: ligneSauvegarde.aConfirmer ? "Confirmer le retour au " + ligneSauvegarde.modelData.jour : "Revenir au " + ligneSauvegarde.modelData.jour
+                            texte: Jetons.phrase(ligneSauvegarde.aConfirmer ? qsTr("Confirmer le retour au %1") : qsTr("Revenir au %1"), ligneSauvegarde.modelData.jour)
                             onClique: {
                                 if (!ligneSauvegarde.aConfirmer) { ligneSauvegarde.aConfirmer = true; return }
                                 page.messageSauvegarde = bibliotheque.revenirASauvegarde(ligneSauvegarde.modelData.fichier)
                                 ligneSauvegarde.aConfirmer = false
                             }
                         }
-                        Bouton { visible: ligneSauvegarde.aConfirmer; texte: "Annuler"; onClique: ligneSauvegarde.aConfirmer = false }
+                        Bouton { visible: ligneSauvegarde.aConfirmer; texte: qsTr("Annuler"); onClique: ligneSauvegarde.aConfirmer = false }
                     }
                 }
                 Note { visible: page.messageSauvegarde !== ""; width: parent.width; color: Jetons.texte; text: page.messageSauvegarde; topPadding: 0.6 * Jetons.u }
-                Rubrique { text: "Plusieurs postes" }
-                Note { width: parent.width; text: "Choisissez un dossier commun (sur votre NAS, par exemple), le même sur chaque poste. Mire y dépose ses positions de lecture, ses playlists et vos corrections à l'ouverture et à la fermeture, et reprend celles des autres postes : un film commencé au salon se reprend au bureau, une série rangée ici l'est aussi là-bas. Chaque poste garde sa propre bibliothèque." }
+                Rubrique { text: qsTr("Plusieurs postes") }
+                Note { width: parent.width; text: qsTr("Choisissez un dossier commun (sur votre NAS, par exemple), le même sur chaque poste. Mire y dépose ses positions de lecture, ses playlists et vos corrections à l'ouverture et à la fermeture, et reprend celles des autres postes : un film commencé au salon se reprend au bureau, une série rangée ici l'est aussi là-bas. Chaque poste garde sa propre bibliothèque.") }
                 Texte { visible: synchro.dossier !== ""; width: parent.width; color: Jetons.texte2; text: Jetons.cheminNatif(synchro.dossier); elide: Text.ElideMiddle; topPadding: 0.6 * Jetons.u }
                 Item { width: 1; height: 0.8 * Jetons.u }
                 Row {
                     spacing: 0.6 * Jetons.u
-                    Bouton { texte: synchro.dossier === "" ? "Choisir le dossier commun" : "Changer de dossier"; onClique: choixDossierSynchro.open() }
-                    Bouton { visible: synchro.dossier !== ""; texte: "Synchroniser maintenant"; onClique: synchro.synchroniser() }
-                    Bouton { visible: synchro.dossier !== ""; texte: "Arrêter"; onClique: synchro.arreter() }
+                    Bouton { texte: synchro.dossier === "" ? qsTr("Choisir le dossier commun") : qsTr("Changer de dossier"); onClique: choixDossierSynchro.open() }
+                    Bouton { visible: synchro.dossier !== ""; texte: qsTr("Synchroniser maintenant"); onClique: synchro.synchroniser() }
+                    Bouton { visible: synchro.dossier !== ""; texte: qsTr("Arrêter"); onClique: synchro.arreter() }
                 }
                 Note { visible: synchro.message !== ""; width: parent.width; color: Jetons.texte; text: synchro.message }
-                FolderDialog { id: choixDossierSynchro; title: "Dossier commun à vos postes"; onAccepted: synchro.choisirDossier(selectedFolder) }
-                Rubrique { text: "Playlists en fichiers" }
-                Note { width: parent.width; text: "Une liste .m3u8 par playlist, lisible aussi par VLC ou Kodi." }
+                FolderDialog { id: choixDossierSynchro; title: qsTr("Dossier commun à vos postes"); onAccepted: synchro.choisirDossier(selectedFolder) }
+                Rubrique { text: qsTr("Playlists en fichiers") }
+                Note { width: parent.width; text: qsTr("Une liste .m3u8 par playlist, lisible aussi par VLC ou Kodi.") }
                 Item { width: 1; height: 0.8 * Jetons.u }
                 Row {
                     spacing: 0.6 * Jetons.u
-                    Bouton { texte: "Exporter"; onClique: { choixDossierBibliotheque.action = "exporter"; choixDossierBibliotheque.open() } }
-                    Bouton { texte: "Importer une liste"; onClique: choixListe.open() }
+                    Bouton { texte: qsTr("Exporter"); onClique: { choixDossierBibliotheque.action = "exporter"; choixDossierBibliotheque.open() } }
+                    Bouton { texte: qsTr("Importer une liste"); onClique: choixListe.open() }
                 }
                 Note { visible: page.messageBibliotheque !== ""; width: parent.width; color: Jetons.texte; text: page.messageBibliotheque }
                 FolderDialog {
                     id: choixDossierBibliotheque
                     property string action
-                    title: action === "restaurer" ? "Dossier où se trouve la sauvegarde" : action === "exporter" ? "Dossier où écrire les listes" : "Dossier où ranger la sauvegarde"
+                    title: action === "restaurer" ? qsTr("Dossier où se trouve la sauvegarde") : action === "exporter" ? qsTr("Dossier où écrire les listes") : qsTr("Dossier où ranger la sauvegarde")
                     onAccepted: {
                         if (action === "exporter") page.messageBibliotheque = bibliotheque.exporterPlaylists(selectedFolder)
                         else page.messageSauvegarde = action === "sauvegarder" ? bibliotheque.sauvegarder(selectedFolder) : bibliotheque.restaurer(selectedFolder)
@@ -802,8 +803,8 @@ Item {
                 }
                 FileDialog {
                     id: choixListe
-                    title: "Liste de lecture à importer"
-                    nameFilters: ["Listes de lecture (*.m3u *.m3u8)"]
+                    title: qsTr("Liste de lecture à importer")
+                    nameFilters: [qsTr("Listes de lecture (*.m3u *.m3u8)")]
                     onAccepted: page.messageBibliotheque = bibliotheque.importerPlaylist(selectedFile)
                 }
             }
@@ -812,9 +813,9 @@ Item {
             Column {
                 visible: page.section === "vie-privee"
                 width: parent.width
-                Titre { text: "Vie privée"; bottomPadding: 0.6 * Jetons.u }
-                LigneReglage { visible: fiches.aUneCle(); titre: "Jaquettes et résumés en ligne"; aide: "Mire envoie à TMDB le titre et l'année de vos films et séries. Jamais vos vidéos perso ni votre musique."; cle: "fiches_en_ligne"
-                    options: [{ v: true, t: "Oui" }, { v: false, t: "Non" }]
+                Titre { text: qsTr("Vie privée"); bottomPadding: 0.6 * Jetons.u }
+                LigneReglage { visible: fiches.aUneCle(); titre: qsTr("Jaquettes et résumés en ligne"); aide: qsTr("Mire envoie à TMDB le titre et l'année de vos films et séries. Jamais vos vidéos perso ni votre musique."); cle: "fiches_en_ligne"
+                    options: [{ v: true, t: qsTr("Oui") }, { v: false, t: qsTr("Non") }]
                     // Sur « Non », le bouton de la clé gardée est loin à droite : la règle de voisinage lui préférait le sommaire.
                     Keys.onDownPressed: event => { if (boutonRevenir.visible && !page.fichesActives) boutonRevenir.forceActiveFocus(); else event.accepted = false } }
                 // Où en est la recherche, et de quoi la relancer (après une coupure du réseau, par exemple).
@@ -823,7 +824,7 @@ Item {
                     spacing: 0.9 * Jetons.u
                     topPadding: 0.6 * Jetons.u
                     bottomPadding: 0.6 * Jetons.u
-                    Bouton { id: boutonRelancer; texte: "Relancer la recherche"; onClique: fiches.relancer()
+                    Bouton { id: boutonRelancer; texte: qsTr("Relancer la recherche"); onClique: fiches.relancer()
                         // Le texte d'aide de la clé sépare ce bouton du champ : sans ce lien, la télécommande irait au sommaire.
                         KeyNavigation.down: votreCle.visible ? (page.cleRefusee ? champCle : boutonRevenir) : null }
                     // Une clé refusée se dit comme un refus (filet blanc, gras) ; « pas de réseau » reste une phrase ordinaire.
@@ -836,9 +837,9 @@ Item {
                     Texte {
                         visible: !(page.cleRefusee && page.etatFiches !== "")
                         anchors.verticalCenter: boutonRelancer.verticalCenter
-                        text: page.fichesRestantes > 1 ? "Recherche en cours : " + page.fichesRestantes + " fiches restantes."
-                            : page.fichesRestantes === 1 ? "Recherche en cours : une fiche restante."
-                            : page.etatFiches !== "" ? page.etatFiches : "Toutes les fiches sont à jour."
+                        text: page.fichesRestantes > 1 ? qsTr("Recherche en cours : %n fiche(s) restante(s).", "", page.fichesRestantes)
+                            : page.fichesRestantes === 1 ? qsTr("Recherche en cours : une fiche restante.")
+                            : page.etatFiches !== "" ? page.etatFiches : qsTr("Toutes les fiches sont à jour.")
                     }
                 }
                 Connections {
@@ -867,20 +868,20 @@ Item {
                             id: texteCle
                             anchors { left: parent.left; right: boutonRevenir.visible ? boutonRevenir.left : parent.right; rightMargin: Jetons.u }
                             topPadding: 0.6 * Jetons.u
-                            Texte { text: "Votre clé TMDB"; graisse: 600; color: Jetons.crete }
+                            Texte { text: qsTr("Votre clé TMDB"); graisse: 600; color: Jetons.crete }
                             Note {
                                 width: parent.width; topPadding: 0.2 * Jetons.u
-                                text: !page.fichesActives ? "Gardée sur ce poste, sans emploi tant que la recherche est sur « Non »."
+                                text: !page.fichesActives ? qsTr("Gardée sur ce poste, sans emploi tant que la recherche est sur « Non ».")
                                     : page.clePerso && !page.cleRefusee
-                                    ? "Mire emploie la clé que vous avez saisie."
-                                    : "Créez un compte gratuit sur themoviedb.org, puis copiez votre « API Read Access Token » (paramètres du compte, rubrique API). Mire la garde sur ce poste seulement, ne l'envoie qu'à TMDB et ne l'affiche jamais."
+                                    ? qsTr("Mire emploie la clé que vous avez saisie.")
+                                    : qsTr("Créez un compte gratuit sur themoviedb.org, puis copiez votre « API Read Access Token » (paramètres du compte, rubrique API). Mire la garde sur ce poste seulement, ne l'envoie qu'à TMDB et ne l'affiche jamais.")
                             }
                         }
                         Bouton {
                             id: boutonRevenir
                             visible: page.clePerso
                             anchors { right: parent.right; top: parent.top; topMargin: 0.6 * Jetons.u }
-                            texte: "Revenir à la clé de Mire"
+                            texte: qsTr("Revenir à la clé de Mire")
                             onClique: {
                                 // Ce bouton s'efface en servant : le focus passe à l'élément d'avant, sinon la télécommande n'a plus rien en main.
                                 if (activeFocus) nextItemInFocusChain(false).forceActiveFocus()
@@ -903,11 +904,11 @@ Item {
                             passwordCharacter: "•"
                             // Ni correction, ni suggestion, ni mémoire du clavier : c'est un secret.
                             inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-                            placeholderText: "Collez votre clé ici"
+                            placeholderText: qsTr("Collez votre clé ici")
                             placeholderTextColor: Jetons.texte2
                             font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
                             color: Jetons.texte; leftPadding: 0.9 * Jetons.u
-                            Accessible.name: "Votre clé TMDB, masquée"
+                            Accessible.name: qsTr("Votre clé TMDB, masquée")
                             background: Rectangle { color: Jetons.fond; border.width: champCle.activeFocus ? 0.2 * Jetons.u : 1; border.color: champCle.activeFocus ? Jetons.crete : Jetons.traitChamp }
                             onAccepted: boutonUtiliser.clique()
                             KeyNavigation.up: boutonRelancer
@@ -915,7 +916,7 @@ Item {
                         }
                         Bouton {
                             id: boutonUtiliser
-                            texte: "Utiliser cette clé"
+                            texte: qsTr("Utiliser cette clé")
                             principal: champCle.text.trim() !== ""      // le blanc plein attend qu'il y ait une clé à utiliser
                             onClique: {
                                 if (!champCle.text.trim()) return
@@ -926,7 +927,7 @@ Item {
                     }
                     Refus { width: parent.width; text: page.fichesActives ? page.refusCle : "" }
                 }
-                Rubrique { text: "Ce qui sort du poste, et ce qui n'en sort pas" }
+                Rubrique { text: qsTr("Ce qui sort du poste, et ce qui n'en sort pas") }
                 Repeater {
                     model: page.pointsViePrivee
                     delegate: Item {
@@ -962,7 +963,7 @@ Item {
                         // Dessiné plus grand que l'affichage : le logo reste net en canapé et sur un écran dense.
                         sourceSize.height: 96
                     }
-                    Note { id: mentionTmdb; topPadding: 0; width: parent.width - logoTmdb.width - parent.spacing; text: "This product uses the TMDB API but is not endorsed or certified by TMDB." }
+                    Note { id: mentionTmdb; topPadding: 0; width: parent.width - logoTmdb.width - parent.spacing; text: qsTr("This product uses the TMDB API but is not endorsed or certified by TMDB.") }
                 }
             }
 
@@ -970,7 +971,7 @@ Item {
             Column {
                 visible: page.section === "apropos"
                 width: parent.width
-                Titre { text: "À propos"; bottomPadding: 0.6 * Jetons.u }
+                Titre { text: qsTr("À propos"); bottomPadding: 0.6 * Jetons.u }
                 // En-tête : le logo de l'éditeur à gauche, la version et la présentation à droite.
                 Row {
                     width: parent.width
@@ -991,21 +992,21 @@ Item {
                         width: parent.width - logoEditeur.width - parent.spacing
                         anchors.verticalCenter: logoEditeur.verticalCenter
                         Texte { width: parent.width; text: "Mire " + application.version }
-                        Note { width: parent.width; topPadding: 0.2 * Jetons.u; text: "Un lecteur de bureau et de salon pour vos films, vos séries, vos vidéos et votre musique." }
-                        Note { width: parent.width; topPadding: 0.2 * Jetons.u; text: "Édité par Icare & Dédale" }
+                        Note { width: parent.width; topPadding: 0.2 * Jetons.u; text: qsTr("Un lecteur de bureau et de salon pour vos films, vos séries, vos vidéos et votre musique.") }
+                        Note { width: parent.width; topPadding: 0.2 * Jetons.u; text: qsTr("Édité par Icare & Dédale") }
                     }
                 }
                 Item { width: 1; height: 0.8 * Jetons.u }
                 Row {
                     spacing: 0.6 * Jetons.u
-                    Bouton { texte: "Refaire les réglages de départ"; onClique: { page.oublierPartage(); page.demanderDepart() } }
-                    Bouton { texte: "Revoir la visite"; onClique: { page.oublierPartage(); page.demanderVisite() } }
+                    Bouton { texte: qsTr("Refaire les réglages de départ"); onClique: { page.oublierPartage(); page.demanderDepart() } }
+                    Bouton { texte: qsTr("Revoir la visite"); onClique: { page.oublierPartage(); page.demanderVisite() } }
                 }
-                Rubrique { text: "En cas de problème" }
-                Note { width: parent.width; topPadding: 0; text: "Mire note ses erreurs dans un journal, sur ce poste. Il n'est jamais envoyé nulle part. Il peut contenir des noms de vos fichiers : relisez-le avant de le transmettre à quelqu'un." }
+                Rubrique { text: qsTr("En cas de problème") }
+                Note { width: parent.width; topPadding: 0; text: qsTr("Mire note ses erreurs dans un journal, sur ce poste. Il n'est jamais envoyé nulle part. Il peut contenir des noms de vos fichiers : relisez-le avant de le transmettre à quelqu'un.") }
                 Item { width: 1; height: 0.8 * Jetons.u }
-                Bouton { texte: "Ouvrir le dossier du journal"; onClique: Qt.openUrlExternally(application.dossierJournal) }
-                Rubrique { text: "Ce que Mire utilise" }
+                Bouton { texte: qsTr("Ouvrir le dossier du journal"); onClique: Qt.openUrlExternally(application.dossierJournal) }
+                Rubrique { text: qsTr("Ce que Mire utilise") }
                 Repeater {
                     model: page.composants
                     delegate: Item {
@@ -1022,8 +1023,8 @@ Item {
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                     }
                 }
-                Note { width: parent.width; text: "mpv, FFmpeg et Qt sont des logiciels libres sous licence LGPL. Ils sont livrés en fichiers séparés dans le dossier de Mire : vous pouvez les remplacer par vos propres versions. Leur code source se trouve sur les sites indiqués ; le fichier LICENCES.txt du dossier de Mire donne la version et la licence de chaque bibliothèque." }
-                Note { width: parent.width; text: "This product uses the TMDB API but is not endorsed or certified by TMDB." }
+                Note { width: parent.width; text: qsTr("mpv, FFmpeg et Qt sont des logiciels libres sous licence LGPL. Ils sont livrés en fichiers séparés dans le dossier de Mire : vous pouvez les remplacer par vos propres versions. Leur code source se trouve sur les sites indiqués ; le fichier LICENCES.txt du dossier de Mire donne la version et la licence de chaque bibliothèque.") }
+                Note { width: parent.width; text: qsTr("This product uses the TMDB API but is not endorsed or certified by TMDB.") }
             }
         }
     }

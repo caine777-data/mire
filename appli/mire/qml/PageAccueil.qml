@@ -45,7 +45,7 @@ Flickable {
         const prete = chaines.antennePrete()
         const enCours = prete ? chaines.enCeMoment() : []
         if (!prete) enCeMoment = Array.from({ length: tuilesEnAttente }, () => ({ vide: true, numero: -1, nom: "", titre: "", debut: 0, fin: 0, encre: "accueil", chemin: "" }))
-        else enCeMoment = enCours.length > 0 ? [{ guide: true, numero: 0, nom: "Le Guide", titre: "", debut: 0, fin: 0, encre: "accueil", chemin: "" }].concat(enCours) : []
+        else enCeMoment = enCours.length > 0 ? [{ guide: true, numero: 0, nom: qsTr("Le Guide"), titre: "", debut: 0, fin: 0, encre: "accueil", chemin: "" }].concat(enCours) : []
         // Le rendez-vous du soir suit la même horloge. S'il s'efface (film fini) alors qu'il tenait le focus,
         // la télécommande retombe sur la première rangée : sans cela plus aucune flèche ne répondrait.
         const tenaitFocus = annonceSoir.activeFocus
@@ -173,7 +173,7 @@ Flickable {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 0.3 * Jetons.u
             Accessible.role: Accessible.Heading
-            Accessible.name: "Il est " + Math.floor(pageAccueil.minute / 60) + " heures " + Math.floor(pageAccueil.minute % 60) + ", " + chaines.jourDit()
+            Accessible.name: Jetons.phrase(qsTr("Il est %1 heures %2, %3"), Math.floor(pageAccueil.minute / 60), Math.floor(pageAccueil.minute % 60), chaines.jourDit())
             Row {
                 readonly property real taille: (Jetons.canape ? 3 : 3.4) * Jetons.u
                 id: horloge
@@ -242,11 +242,12 @@ Flickable {
             topPadding: 0.4 * Jetons.u
             Texte {
                 anchors.verticalCenter: boutonReprendreFile.verticalCenter
-                text: "Votre file de la dernière séance : " + hote.fileDHier.length + (hote.fileDHier.length > 1 ? " titres" : " titre") + (hote.soireeDHier ? ", en mode Soirée" : "")
+                text: hote.soireeDHier ? qsTr("Votre file de la dernière séance : %n titre(s), en mode Soirée", "", hote.fileDHier.length)
+                                       : qsTr("Votre file de la dernière séance : %n titre(s)", "", hote.fileDHier.length)
             }
             Bouton {
                 id: boutonReprendreFile
-                principal: true; texte: "Reprendre la file"
+                principal: true; texte: qsTr("Reprendre la file")
                 onClique: hote.reprendreFileDHier()
                 Keys.onRightPressed: boutonOublierFile.forceActiveFocus()
                 Keys.onLeftPressed: event => { if (Jetons.canape) hote.focusRail(); else event.accepted = false }
@@ -255,7 +256,7 @@ Flickable {
             }
             Bouton {
                 id: boutonOublierFile
-                texte: "L'oublier"
+                texte: qsTr("L'oublier")
                 // Le bandeau disparaît avec la file : le focus retombe sur la rangée du dessous.
                 onClique: { hote.oublierFileDHier(); hote.focusSousBandeau() }
                 Keys.onLeftPressed: boutonReprendreFile.forceActiveFocus()
@@ -265,7 +266,7 @@ Flickable {
         }
 
         // Ce que chaque chaîne diffuse à cet instant. Entrée ou clic : on prend le programme en cours de route.
-        EnTete { visible: listeAntenne.visible; text: "En ce moment" }
+        EnTete { visible: listeAntenne.visible; text: qsTr("En ce moment") }
         ListView {
             id: listeAntenne
             // Les chaînes sont fermées à un profil enfant (rail, télécommande du téléphone) : l'accueil ne les rouvre pas.
@@ -299,20 +300,20 @@ Flickable {
             FonduDroit { liste: listeAntenne }
         }
 
-        EnTete { visible: listeReprendre.count > 0; text: "Reprendre" }
-        Rangee { id: listeReprendre; nom: "Reprendre"; paysage: true; model: modeleReprendre; onOuverte: chemin => hote.lire([chemin], 0) }
+        EnTete { visible: listeReprendre.count > 0; text: qsTr("Reprendre") }
+        Rangee { id: listeReprendre; nom: qsTr("Reprendre"); paysage: true; model: modeleReprendre; onOuverte: chemin => hote.lire([chemin], 0) }
 
-        EnTete { visible: listeRecents.count > 0; text: "Ajoutés récemment" }
-        Rangee { id: listeRecents; nom: "Ajoutés récemment"; melee: true; model: modeleRecents; onOuverte: chemin => hote.ouvrirRecent(chemin) }
+        EnTete { visible: listeRecents.count > 0; text: qsTr("Ajoutés récemment") }
+        Rangee { id: listeRecents; nom: qsTr("Ajoutés récemment"); melee: true; model: modeleRecents; onOuverte: chemin => hote.ouvrirRecent(chemin) }
 
-        EnTete { visible: listeFilms.count > 0; text: "Films" }
-        Rangee { id: listeFilms; nom: "Films"; model: modeleFilms; onOuverte: chemin => hote.ouvrirRecent(chemin) }
+        EnTete { visible: listeFilms.count > 0; text: Jetons.nomDuRayon("Films") }
+        Rangee { id: listeFilms; nom: Jetons.nomDuRayon("Films"); model: modeleFilms; onOuverte: chemin => hote.ouvrirRecent(chemin) }
 
-        EnTete { visible: listeSeries.count > 0; text: "Séries" }
-        Rangee { id: listeSeries; nom: "Séries"; model: modeleSeries; onOuverte: chemin => hote.ouvrirRecent(chemin) }
+        EnTete { visible: listeSeries.count > 0; text: Jetons.nomDuRayon("Séries") }
+        Rangee { id: listeSeries; nom: Jetons.nomDuRayon("Séries"); model: modeleSeries; onOuverte: chemin => hote.ouvrirRecent(chemin) }
 
-        EnTete { visible: listePerso.count > 0; text: "Vidéos perso" }
-        Rangee { id: listePerso; nom: "Vidéos perso"; paysage: true; model: modelePerso; onOuverte: chemin => hote.ouvrirRecent(chemin) }
+        EnTete { visible: listePerso.count > 0; text: Jetons.nomDuRayon("Vidéos perso") }
+        Rangee { id: listePerso; nom: Jetons.nomDuRayon("Vidéos perso"); paysage: true; model: modelePerso; onOuverte: chemin => hote.ouvrirRecent(chemin) }
 
         // Bibliothèque vide : la mire de service dit quoi faire.
         MireService {
@@ -322,10 +323,10 @@ Flickable {
             width: parent.width - hote.marge
             height: zoneContenu.height - 18 * Jetons.u
             titre: "Mire"
-            phrase: hote.profilEnfant ? "Il n'y a encore rien à regarder ici." : "Votre bibliothèque est vide. Montrez à Mire un dossier de films, sur votre disque ou votre NAS ; les autres rayons s'ajoutent de la même façon, chacun depuis sa page."
+            phrase: hote.profilEnfant ? qsTr("Il n'y a encore rien à regarder ici.") : qsTr("Votre bibliothèque est vide. Montrez à Mire un dossier de films, sur votre disque ou votre NAS ; les autres rayons s'ajoutent de la même façon, chacun depuis sa page.")
             // Ajouter des dossiers n'est pas l'affaire d'un profil enfant. Le dossier se choisit d'ici : passer par le rayon était un détour.
-            Bouton { visible: !hote.profilEnfant; texte: "Ajouter un dossier de films"; principal: true; onClique: hote.choisirDossier("Films", "") }
-            Bouton { visible: !hote.profilEnfant; texte: "Réglages de départ"; onClique: hote.departOuvert = true }
+            Bouton { visible: !hote.profilEnfant; texte: qsTr("Ajouter un dossier de films"); principal: true; onClique: hote.choisirDossier("Films", "") }
+            Bouton { visible: !hote.profilEnfant; texte: qsTr("Réglages de départ"); onClique: hote.departOuvert = true }
         }
     }
 }

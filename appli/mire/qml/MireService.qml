@@ -18,7 +18,7 @@ Item {
     // Part de leur éclat que gardent les barres et l'échelle de gris : la mire de fin des programmes les baisse.
     property real eclat: 1
 
-    readonly property string motDePanne: "Pas de signal"
+    readonly property string motDePanne: qsTr("Pas de signal")
     readonly property int paliersDeGris: 11
     readonly property real opaciteCanape: 0.7       // à trois mètres, le soir, des barres pleines éblouissent
     readonly property real opaciteAvantReglage: 0.3 // la barre du rayon, avant le passage du balayage

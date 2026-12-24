@@ -51,7 +51,7 @@ Rectangle {
     }
     // genre : la ligne montrée sous le nom dans la page Chaînes ; l'annuaire la donne, une adresse collée n'en a pas.
     function ajouter(nom, adresse, genre) {
-        message = radios.ajouter(nom, adresse, genre) ? "« " + nom + " » est rangée avec vos radios, dans la page Chaînes." : "« " + nom + " » y est déjà."
+        message = radios.ajouter(nom, adresse, genre) ? Jetons.phrase(qsTr("« %1 » est rangée avec vos radios, dans la page Chaînes."), nom) : Jetons.phrase(qsTr("« %1 » y est déjà."), nom)
     }
 
     visible: false
@@ -82,7 +82,7 @@ Rectangle {
             if (texte !== champ.text || !panneau.visible) return
             panneau.attente = false
             panneau.stations = liste
-            panneau.message = message !== "" ? message : liste.length === 0 ? "Aucune station de ce nom dans l'annuaire. Vous pouvez coller l'adresse de son flux." : ""
+            panneau.message = message !== "" ? message : liste.length === 0 ? qsTr("Aucune station de ce nom dans l'annuaire. Vous pouvez coller l'adresse de son flux.") : ""
         }
     }
 
@@ -90,14 +90,14 @@ Rectangle {
         id: contenuRadio
         anchors { fill: parent; margins: 1.2 * Jetons.u }
         spacing: 0.6 * Jetons.u
-        Titre { text: "Ajouter une radio" }
+        Titre { text: qsTr("Ajouter une radio") }
         Row {
             spacing: 0.6 * Jetons.u
             TextField {
                 id: champ
                 width: contenuRadio.width - boutonValider.width - boutonFermer.width - 2 * parent.spacing
                 height: 2.9 * Jetons.u
-                placeholderText: "Le nom d'une station, ou l'adresse de son flux"
+                placeholderText: qsTr("Le nom d'une station, ou l'adresse de son flux")
                 font.family: Jetons.policeTexte
                 font.pixelSize: Jetons.u
                 color: Jetons.texte
@@ -106,8 +106,8 @@ Rectangle {
                 onAccepted: panneau.valider()
                 Keys.onPressed: event => panneau.retourDansChamp(event, champ)
             }
-            Bouton { id: boutonValider; principal: true; texte: panneau.adresseSaisie ? "Ajouter" : "Chercher"; onClique: panneau.valider() }
-            Bouton { id: boutonFermer; texte: "Fermer"; onClique: panneau.fermer() }
+            Bouton { id: boutonValider; principal: true; texte: panneau.adresseSaisie ? qsTr("Ajouter") : qsTr("Chercher"); onClique: panneau.valider() }
+            Bouton { id: boutonFermer; texte: qsTr("Fermer"); onClique: panneau.fermer() }
         }
         // Une adresse collée ne dit pas le nom de la radio : on le demande, sinon la carte porterait l'adresse.
         TextField {
@@ -115,7 +115,7 @@ Rectangle {
             visible: panneau.adresseSaisie
             width: champ.width
             height: 2.9 * Jetons.u
-            placeholderText: "Le nom à donner à cette radio"
+            placeholderText: qsTr("Le nom à donner à cette radio")
             font.family: Jetons.policeTexte
             font.pixelSize: Jetons.u
             color: Jetons.texte
@@ -129,7 +129,7 @@ Rectangle {
             width: parent.width
             wrapMode: Text.WordWrap; elide: Text.ElideNone
             color: Jetons.texte2
-            text: panneau.attente ? "Recherche en cours." : panneau.message
+            text: panneau.attente ? qsTr("Recherche en cours.") : panneau.message
         }
         ListView {
             id: listeStations
@@ -153,7 +153,7 @@ Rectangle {
                 Texte { anchors { left: parent.left; leftMargin: 0.6 * Jetons.u; right: boutonAjouter.left; rightMargin: Jetons.u }
                     y: 1.8 * Jetons.u; color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u; text: station.modelData.precision }
                 Bouton { id: boutonAjouter; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    texte: "Ajouter"; implicitHeight: 2.4 * Jetons.u; onClique: panneau.ajouter(station.modelData.nom, station.modelData.adresse, station.modelData.genre) }
+                    texte: qsTr("Ajouter"); implicitHeight: 2.4 * Jetons.u; onClique: panneau.ajouter(station.modelData.nom, station.modelData.adresse, station.modelData.genre) }
                 HoverHandler { id: survolStation }
             }
         }

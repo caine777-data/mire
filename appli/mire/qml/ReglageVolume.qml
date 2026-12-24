@@ -7,7 +7,7 @@ BoutonPicto {
     id: volume
     property bool ouvert: false
     readonly property int pas: 5
-    readonly property string etat: lecteur.muet ? "Son coupé" : "Volume : " + lecteur.volume
+    readonly property string etat: lecteur.muet ? qsTr("Son coupé") : Jetons.phrase(qsTr("Volume : %1"), lecteur.volume)
     signal touche()     // le volume vient de changer : le lecteur garde sa barre à l'écran
 
     picto: lecteur.muet ? "muet" : "son"

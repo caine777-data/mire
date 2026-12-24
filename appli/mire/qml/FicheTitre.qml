@@ -39,7 +39,7 @@ Item {
     readonly property var rayon: Jetons.rayon(f.rayon || "Films")
     readonly property bool aUneFiche: f.ficheEtat === etatTrouvee || f.ficheEtat === etatChoisie
     readonly property string meta: [f.annee > 0 ? String(f.annee) : "", f.duree > 0 ? Jetons.dureeDite(f.duree) : "", f.genres || "",
-                                    f.reprise > 0 ? "Vu à " + Math.round(f.avance * 100) + " %" : f.vu ? "Vu" : ""].filter(Boolean).join(" · ")
+                                    f.reprise > 0 ? Jetons.phrase(qsTr("Vu à %1 %"), Math.round(f.avance * 100)) : f.vu ? qsTr("Vu") : ""].filter(Boolean).join(" · ")
 
     function reprendreFocus() { boutonLire.forceActiveFocus() }     // après une lecture lancée d'ici
     function relire() {
@@ -85,7 +85,7 @@ Item {
 
             // Retour au rayon : un lien discret, pas un bouton. Échap et Retour arrière restent les vrais chemins,
             // et le haut de la page revient au titre.
-            LienRetour { id: lienRetour; vers: page.retour; dit: "Retour au rayon " + page.rayon.nom; onClique: page.fermer() }
+            LienRetour { id: lienRetour; vers: page.retour; dit: Jetons.phrase(qsTr("Retour au rayon %1"), page.rayon.nom); onClique: page.fermer() }
 
             Row {
                 width: parent.width
@@ -138,17 +138,17 @@ Item {
                             id: boutonLire
                             principal: true
                             encre: page.rayon.encre; surEncre: page.rayon.surEncre
-                            texte: page.f.reprise > 0 ? "Reprendre à " + Jetons.minutage(page.f.reprise, page.f.duree) : page.f.vu ? "Revoir" : "Lire"
+                            texte: page.f.reprise > 0 ? Jetons.phrase(qsTr("Reprendre à %1"), Jetons.minutage(page.f.reprise, page.f.duree)) : page.f.vu ? qsTr("Revoir") : qsTr("Lire")
                             onClique: page.lire(undefined)
                         }
-                        Bouton { objectName: "depuisLeDebut"; visible: page.f.reprise > 0; texte: "Depuis le début"; onClique: page.lire(0) }
-                        Bouton { id: boutonPlaylists; visible: !Jetons.lectureSeule; texte: "Ajouter à une playlist"; onClique: page.menu(boutonPlaylists) }
+                        Bouton { objectName: "depuisLeDebut"; visible: page.f.reprise > 0; texte: qsTr("Depuis le début"); onClique: page.lire(0) }
+                        Bouton { id: boutonPlaylists; visible: !Jetons.lectureSeule; texte: qsTr("Ajouter à une playlist"); onClique: page.menu(boutonPlaylists) }
                         Bouton {
                             visible: page.etatVu.nombre > 0
-                            texte: page.etatVu.vus > 0 ? "Remettre à voir" : "Marquer comme vu"
+                            texte: page.etatVu.vus > 0 ? qsTr("Remettre à voir") : qsTr("Marquer comme vu")
                             onClique: page.marquer(page.etatVu.vus === 0)
                         }
-                        Bouton { visible: !Jetons.lectureSeule; texte: "Corriger"; onClique: page.corriger() }
+                        Bouton { visible: !Jetons.lectureSeule; texte: qsTr("Corriger"); onClique: page.corriger() }
                     }
 
                     Grid {
@@ -157,7 +157,7 @@ Item {
                         rowSpacing: 0.7 * Jetons.u
                         width: parent.width
                         // --- Versions du film : celle qui est lue, et de quoi en retenir une autre ---
-                        Texte { visible: page.versions.length > 0; color: Jetons.texte2; text: "Version"; height: 2.9 * Jetons.u; verticalAlignment: Text.AlignVCenter }
+                        Texte { visible: page.versions.length > 0; color: Jetons.texte2; text: qsTr("Version"); height: 2.9 * Jetons.u; verticalAlignment: Text.AlignVCenter }
                         Flow {
                             id: listeVersions
                             visible: page.versions.length > 0
@@ -171,7 +171,7 @@ Item {
                                     id: caseVersion
                                     required property var modelData
                                     readonly property bool lue: modelData.choisie
-                                    readonly property string ligne1: (modelData.edition || modelData.fichier) + (lue ? " · lue" : "")
+                                    readonly property string ligne1: (modelData.edition || modelData.fichier) + (lue ? " · " + qsTr("lue", "version") : "")
                                     readonly property string ligne2: [modelData.duree > 0 ? Jetons.dureeDite(modelData.duree) : "",
                                                                       modelData.definition, modelData.poids].filter(Boolean).join(" · ")
                                     // En séparation, la version lue n'est pas à désigner : c'est elle, ce film.
@@ -183,7 +183,7 @@ Item {
                                     border.width: 1
                                     border.color: activeFocus || lue ? Jetons.crete : page.separation && actionnable ? Jetons.texte2 : Jetons.trait
                                     Accessible.role: Accessible.Button
-                                    Accessible.name: ligne1 + ", " + ligne2 + (page.separation && actionnable ? ", n'est pas ce film" : "")
+                                    Accessible.name: Jetons.phrase(page.separation && actionnable ? qsTr("%1, %2, n'est pas ce film") : "%1, %2", ligne1, ligne2)
                                     Accessible.onPressAction: caseVersion.activer()
                                     function activer() {
                                         if (!actionnable) return
@@ -240,31 +240,31 @@ Item {
                                 height: 2.9 * Jetons.u
                                 verticalAlignment: Text.AlignVCenter
                                 color: Jetons.texte2
-                                text: "Choisissez le fichier qui n'est pas ce film."
+                                text: qsTr("Choisissez le fichier qui n'est pas ce film.")
                             }
                             Bouton {
-                                texte: page.separation ? "Annuler" : "Ce n'est pas le même film"
+                                texte: page.separation ? qsTr("Annuler") : qsTr("Ce n'est pas le même film")
                                 onClique: page.separation = !page.separation
                             }
                         }
-                        Texte { color: Jetons.texte2; text: "Emplacement" }
+                        Texte { color: Jetons.texte2; text: qsTr("Emplacement") }
                         // Le nom du dossier suffit à s'y retrouver ; le chemin entier, coupé au milieu, ne se lisait pas.
                         Texte {
                             width: parent.width - 11 * Jetons.u
                             text: Jetons.cheminNatif(page.f.dossier).split(/[\\/]/).filter(Boolean).pop() || ""
                             elide: Text.ElideRight
-                            Accessible.name: "Emplacement : " + Jetons.cheminNatif(page.f.dossier)
+                            Accessible.name: Jetons.phrase(qsTr("Emplacement : %1"), Jetons.cheminNatif(page.f.dossier))
                             HoverHandler { id: survolEmplacement }
                             ToolTip.visible: survolEmplacement.hovered
                             ToolTip.delay: 400
                             ToolTip.text: Jetons.cheminNatif(page.f.dossier)
                         }
-                        Texte { visible: page.enLigne; color: Jetons.texte2; text: "Fiche en ligne" }
+                        Texte { visible: page.enLigne; color: Jetons.texte2; text: qsTr("Fiche en ligne") }
                         Texte {
                             visible: page.enLigne
                             width: Math.min(implicitWidth, parent.width - 11 * Jetons.u)
-                            text: page.aUneFiche ? "Fournie par TMDB."
-                                : page.f.ficheEtat === page.etatACherche ? "Recherche en cours." : "Aucune fiche pour ce film."
+                            text: page.aUneFiche ? qsTr("Fournie par TMDB.")
+                                : page.f.ficheEtat === page.etatACherche ? qsTr("Recherche en cours.") : qsTr("Aucune fiche pour ce film.")
                         }
                     }
                 }

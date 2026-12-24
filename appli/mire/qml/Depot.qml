@@ -11,8 +11,8 @@ Item {
     property var rendre: null           // l'élément à qui rendre le focus
 
     function demander(deposes) {
-        if (hote.profilEnfant) { hote.dire("Le profil « " + hote.profil.nom + " » ne peut pas ajouter de dossier."); return }
-        if (hote.videoOuverte) { hote.dire("Arrêtez la lecture, puis déposez le dossier pour l'ajouter à Mire."); return }
+        if (hote.profilEnfant) { hote.dire(Jetons.phrase(qsTr("Le profil « %1 » ne peut pas ajouter de dossier."), hote.profil.nom)); return }
+        if (hote.videoOuverte) { hote.dire(qsTr("Arrêtez la lecture, puis déposez le dossier pour l'ajouter à Mire.")); return }
         if (hote.visiteOuverte) hote.quitterVisite()
         if (!ouverte) rendre = hote.activeFocusItem
         dossiers = deposes
@@ -22,7 +22,8 @@ Item {
     }
     function ranger(rayon) {
         for (const d of dossiers) bibliotheque.ajouterDossier(d.adresse, rayon)
-        hote.dire((dossiers.length > 1 ? dossiers.length + " dossiers ajoutés" : "« " + dossiers[0].nom + " » ajouté") + " au rayon " + rayon + ". Les titres arrivent.")
+        hote.dire(dossiers.length > 1 ? Jetons.phrase(qsTr("%n dossier(s) ajouté(s) au rayon %1. Les titres arrivent.", "", dossiers.length), Jetons.nomDuRayon(rayon))
+                                      : Jetons.phrase(qsTr("« %1 » ajouté au rayon %2. Les titres arrivent."), dossiers[0].nom, Jetons.nomDuRayon(rayon)))
         fermer()
     }
     function fermer() {
@@ -57,13 +58,13 @@ Item {
             anchors.centerIn: parent
             width: annonce.implicitWidth + 3.6 * Jetons.u; height: annonce.implicitHeight + 2 * Jetons.u
             color: Jetons.fond; border.width: 1; border.color: Jetons.crete
-            Titre { id: annonce; anchors.centerIn: parent; text: zone.aLire ? "Déposez pour lire" : "Déposez dans Mire"; color: Jetons.crete; taille: 1.5 * Jetons.u }
+            Titre { id: annonce; anchors.centerIn: parent; text: zone.aLire ? qsTr("Déposez pour lire") : qsTr("Déposez dans Mire"); color: Jetons.crete; taille: 1.5 * Jetons.u }
         }
     }
 
     // --- Un dossier : dans quel rayon ? ---
     Accessible.role: Accessible.Dialog
-    Accessible.name: "Ajouter un dossier"
+    Accessible.name: qsTr("Ajouter un dossier")
     Accessible.ignored: !ouverte
     Keys.onPressed: event => {
         if (!ouverte) return
@@ -90,19 +91,19 @@ Item {
                 spacing: Jetons.u
                 Titre {
                     width: parent.width; taille: 1.3 * Jetons.u
-                    text: depot.dossiers.length > 1 ? "Ajouter " + depot.dossiers.length + " dossiers" : "Ajouter « " + (depot.dossiers[0]?.nom || "") + " »"
+                    text: depot.dossiers.length > 1 ? qsTr("Ajouter %n dossier(s)", "", depot.dossiers.length) : Jetons.phrase(qsTr("Ajouter « %1 »"), depot.dossiers[0]?.nom)
                 }
-                Texte { width: parent.width; color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Dans quel rayon ? Vos fichiers restent où ils sont." }
+                Texte { width: parent.width; color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: qsTr("Dans quel rayon ? Vos fichiers restent où ils sont.") }
                 Flow {
                     width: parent.width
                     spacing: 0.6 * Jetons.u
                     Repeater {
                         id: rayons
-                        model: ["Films", "Séries", "Vidéos perso", "Musique"].concat(Jetons.personnels.map(c => c.nom))
-                        Bouton { required property string modelData; largeurMax: contenu.width; texte: modelData; onClique: depot.ranger(modelData) }
+                        model: Jetons.rayonsDeFichiers.concat(Jetons.personnels.map(c => c.nom))
+                        Bouton { required property string modelData; largeurMax: contenu.width; texte: Jetons.nomDuRayon(modelData); onClique: depot.ranger(modelData) }
                     }
                 }
-                Bouton { texte: "Annuler"; onClique: depot.fermer() }
+                Bouton { texte: qsTr("Annuler"); onClique: depot.fermer() }
             }
         }
     }

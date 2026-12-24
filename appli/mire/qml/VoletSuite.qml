@@ -35,17 +35,17 @@ Rectangle {
         spacing: 0.5 * Jetons.u
         Item {
             width: contenuSuite.width; height: Math.max(titreSuite.height, fermerSuite.height)
-            Titre { id: titreSuite; anchors.verticalCenter: parent.verticalCenter; text: "À suivre"; bottomPadding: 0.2 * Jetons.u }
+            Titre { id: titreSuite; anchors.verticalCenter: parent.verticalCenter; text: qsTr("À suivre"); bottomPadding: 0.2 * Jetons.u }
             // Sur la page, rien d'autre ne referme le volet que ce bouton, Échap ou un second appui sur « À suivre ».
             Bouton { id: fermerSuite; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                     texte: "Fermer"
+                     texte: qsTr("Fermer")
                      onClique: hote.videoOuverte ? voletSuite.ouvert = false : hote.fermerSuiteSurPage() }
         }
         Row {
             visible: hote.ligneeEnRoute
             spacing: 0.5 * Jetons.u
             Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 0.25 * Jetons.u; height: Jetons.u; color: Jetons.rayon(hote.ligneeRayon).encre }
-            Texte { width: contenuSuite.width - 0.75 * Jetons.u; elide: Text.ElideRight; graisse: 700; text: "Dans la lignée de " + hote.ligneeTitre }
+            Texte { width: contenuSuite.width - 0.75 * Jetons.u; elide: Text.ElideRight; graisse: 700; text: Jetons.phrase(qsTr("Dans la lignée de %1"), hote.ligneeTitre) }
         }
         // La file défile (audit designer 0.65, I12) : une lignée en apporte vingt-cinq d'un coup, plus que la hauteur
         // de l'écran ; avant, le volet s'arrêtait à huit titres et disait « et 17 autres », sans moyen de les voir.
@@ -98,6 +98,6 @@ Rectangle {
                 }
             }
         }
-        Bouton { id: arreterLignee; visible: hote.ligneeEnRoute; texte: "Arrêter la lignée"; onClique: hote.arreterLignee() }
+        Bouton { id: arreterLignee; visible: hote.ligneeEnRoute; texte: qsTr("Arrêter la lignée"); onClique: hote.arreterLignee() }
     }
 }

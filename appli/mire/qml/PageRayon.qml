@@ -57,7 +57,7 @@ Item {
     LienRetour {
         id: lienRayon
         visible: pageRayon.sousPage
-        vers: hote.nomDuRetour; dit: "Retour au rayon " + hote.nomDuRetour
+        vers: hote.nomDuRetour; dit: Jetons.phrase(qsTr("Retour au rayon %1"), hote.nomDuRetour)
         onClique: hote.serieOuverte ? hote.aller("Séries") : hote.sagaOuverte ? hote.fermerSaga() : hote.fermerAlbum()
         Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, haut: boutonCanape, bas: [hote.boutonSerie(), hote.enTeteMusiqueVisible(), hote.entrerContenu] })
     }
@@ -65,7 +65,7 @@ Item {
         id: titreRayon
         y: pageRayon.sousPage ? lienRayon.height + 0.5 * Jetons.u : 0
         width: Math.min(implicitWidth, (boutonNonReconnus.visible ? boutonNonReconnus.x : boutonFrise.visible ? boutonFrise.x : boutonAjouter.visible ? boutonAjouter.x : parent.width) - 1.2 * Jetons.u)
-        text: hote.vue === "recherche" ? (champRecherche.text.trim() ? "« " + champRecherche.text + " »" : "Recherche") : hote.serieOuverte || (hote.sagaOuverte ? hote.sagaDecrite.nom || "" : hote.albumOuvert ? hote.albumDecrit.nom || "" : hote.rayonCourant.nom)
+        text: hote.vue === "recherche" ? (champRecherche.text.trim() ? Jetons.phrase(qsTr("« %1 »"), champRecherche.text) : qsTr("Recherche")) : hote.serieOuverte || (hote.sagaOuverte ? hote.sagaDecrite.nom || "" : hote.albumOuvert ? hote.albumDecrit.nom || "" : hote.rayonCourant.nom)
         taille: 2.6 * Jetons.u
         // En mode canapé les boutons de droite grossissent : le titre rétrécit plutôt que d'être coupé.
         fontSizeMode: Text.HorizontalFit
@@ -76,7 +76,7 @@ Item {
         visible: hote.fichesRestantes > 0 && (Jetons.aFiches(hote.vue) || hote.vue === "Séries")
         anchors { left: titreRayon.right; leftMargin: 1.2 * Jetons.u; baseline: titreRayon.baseline }
         color: Jetons.texte2
-        text: hote.fichesRestantes > 1 ? "Recherche des fiches : " + hote.fichesRestantes + " restantes" : "Recherche des fiches : une restante"
+        text: hote.fichesRestantes > 1 ? qsTr("Recherche des fiches : %n restante(s)", "", hote.fichesRestantes) : qsTr("Recherche des fiches : une restante")
     }
     Connections {
         target: fiches
@@ -90,7 +90,7 @@ Item {
         Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, droite: boutonAjouter, haut: boutonCanape, bas: pageRayon.descendreDesBoutons })
         visible: hote.nombreSansFiche > 0 && !hote.serieOuverte && !hote.sagaOuverte && (Jetons.aFiches(hote.vue) || hote.vue === "Séries")
         anchors { right: boutonAjouter.left; rightMargin: 0.6 * Jetons.u; verticalCenter: titreRayon.verticalCenter }
-        texte: hote.nombreSansFiche + " sans fiche"
+        texte: Jetons.phrase(qsTr("%1 sans fiche"), hote.nombreSansFiche)
         onClique: hote.sansFicheOuverte = true
     }
     Bouton {
@@ -100,7 +100,7 @@ Item {
         // « Ajouter un dossier » n'est pas proposé à un profil enfant. Une série, une saga ou un album ouverts : le retour est le lien au-dessus du titre.
         visible: hote.vueRayon && (grilleTitres.count > 0 || pageRayon.enRangement) && !pageRayon.sousPage && !hote.profilEnfant
         anchors { right: parent.right; rightMargin: hote.marge; verticalCenter: titreRayon.verticalCenter }
-        texte: "Ajouter un dossier"
+        texte: qsTr("Ajouter un dossier")
         onClique: hote.choisirDossier(hote.vue, "")
     }
     // Vidéos perso : les deux affichages du rayon, côte à côte comme un seul sélecteur.
@@ -108,7 +108,7 @@ Item {
         id: boutonGrille
         visible: boutonFrise.visible
         anchors { right: boutonAjouter.left; rightMargin: 0.6 * Jetons.u; verticalCenter: titreRayon.verticalCenter }
-        texte: "Grille"
+        texte: qsTr("Grille")
         retenu: hote.affichagePerso === "grille"; z: retenu ? 1 : 0
         onClique: hote.afficherPerso("grille")
         Keys.onPressed: event => hote.toucheVoisins(event, { gauche: boutonFrise, droite: boutonAjouter, haut: boutonCanape, bas: pageRayon.descendreAuContenu })
@@ -117,7 +117,7 @@ Item {
         id: boutonFrise
         visible: hote.vue === "Vidéos perso" && grilleTitres.count > 0
         anchors { right: boutonGrille.left; rightMargin: -1; verticalCenter: titreRayon.verticalCenter }
-        texte: "Frise"
+        texte: qsTr("Frise")
         retenu: hote.affichagePerso === "frise"; z: retenu ? 1 : 0
         onClique: hote.afficherPerso("frise")
         Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, droite: boutonGrille, haut: boutonCanape, bas: pageRayon.descendreAuContenu })
@@ -254,9 +254,9 @@ Item {
                     width: parent.width
                     color: Jetons.texte2
                     wrapMode: Text.WordWrap; elide: Text.ElideNone
-                    text: enTete.enSaga ? ["Saga", enTete.saga.films + " films",
-                        enTete.saga.debut > 0 ? (enTete.saga.fin > enTete.saga.debut ? enTete.saga.debut + " à " + enTete.saga.fin : String(enTete.saga.debut)) : "",
-                        enTete.saga.vus > 1 ? enTete.saga.vus + " vus" : enTete.saga.vus === 1 ? "1 vu" : ""].filter(Boolean).join(" · ") : ""
+                    text: enTete.enSaga ? [qsTr("Saga"), qsTr("%n film(s)", "", enTete.saga.films),
+                        enTete.saga.debut > 0 ? (enTete.saga.fin > enTete.saga.debut ? Jetons.phrase(qsTr("%1 à %2", "années"), enTete.saga.debut, enTete.saga.fin) : String(enTete.saga.debut)) : "",
+                        enTete.saga.vus > 0 ? qsTr("%n vu(s)", "", enTete.saga.vus) : ""].filter(Boolean).join(" · ") : ""
                 }
                 Row {
                 spacing: 0.6 * Jetons.u
@@ -267,14 +267,14 @@ Item {
                     encre: hote.rayonCourant.encre; surEncre: hote.rayonCourant.surEncre
                     largeurMax: enTeteSaga.width - boutonVuSaga.width - 0.6 * Jetons.u
                     // Tout vu : on repart du premier. Sinon le premier film pas encore vu.
-                    texte: !enTete.enSaga ? "" : (enTete.saga.vus === enTete.saga.films ? "Revoir · " : enTete.saga.commencee ? "Lire la suite · " : "Lire · ") + enTete.saga.titreSuivant
+                    texte: !enTete.enSaga ? "" : Jetons.phrase(enTete.saga.vus === enTete.saga.films ? qsTr("Revoir · %1") : enTete.saga.commencee ? qsTr("Lire la suite · %1") : qsTr("Lire · %1"), enTete.saga.titreSuivant)
                     onClique: hote.lireSaga()
                 }
                 Bouton {
                     id: boutonVuSaga
                     readonly property bool toutVu: enTete.enSaga && enTete.saga.vus === enTete.saga.films
                     Keys.onPressed: event => hote.toucheVoisins(event, { gauche: boutonLireSaga, haut: pageRayon.hautDePage, bas: hote.entrerContenu })
-                    texte: toutVu ? "Tout remettre à voir" : "Tout marquer comme vu"
+                    texte: toutVu ? qsTr("Tout remettre à voir") : qsTr("Tout marquer comme vu")
                     onClique: hote.basculerVu("saga:" + hote.sagaOuverte, !toutVu)
                 }
                 }
@@ -380,15 +380,15 @@ Item {
         readonly property bool seRemplit: hote.vueRayon && hote.activite !== "" && filtresDuRayon.nombreActifs === 0
         rang: hote.rangRayon
         etat: seRemplit ? "attente" : "vide"
-        titre: hote.vue === "recherche" ? "Recherche" : hote.rayonCourant.nom
+        titre: hote.vue === "recherche" ? qsTr("Recherche") : hote.rayonCourant.nom
         phrase: seRemplit ? hote.activite
-            : hote.vue === "recherche" ? (champRecherche.text.trim().length >= 2 ? "Aucun titre ne correspond."
-                : champRecherche.text.trim() ? "Tapez au moins deux lettres." : "Tapez un titre ou un nom de dossier dans le champ du haut.")
-            : filtresDuRayon.nombreActifs > 0 ? "Aucun titre ne correspond à ces filtres. « Tout montrer », au-dessus, les retire."
-            : "Ce rayon est vide. Ajoutez un dossier de votre disque ou de votre NAS : les titres apparaîtront ici."
+            : hote.vue === "recherche" ? (champRecherche.text.trim().length >= 2 ? qsTr("Aucun titre ne correspond.")
+                : champRecherche.text.trim() ? qsTr("Tapez au moins deux lettres.") : qsTr("Tapez un titre ou un nom de dossier dans le champ du haut."))
+            : filtresDuRayon.nombreActifs > 0 ? qsTr("Aucun titre ne correspond à ces filtres. « Tout montrer », au-dessus, les retire.")
+            : qsTr("Ce rayon est vide. Ajoutez un dossier de votre disque ou de votre NAS : les titres apparaîtront ici.")
         Bouton {
             visible: hote.vueRayon && !hote.profilEnfant
-            texte: "Ajouter un dossier"; principal: true
+            texte: qsTr("Ajouter un dossier"); principal: true
             encre: hote.rayonCourant.encre; surEncre: hote.rayonCourant.surEncre
             onClique: hote.choisirDossier(hote.vue, "")
         }

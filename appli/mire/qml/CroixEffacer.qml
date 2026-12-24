@@ -5,7 +5,7 @@ import QtQuick
 MouseArea {
     id: croix
     required property Item champ
-    property string nomAccessible: "Effacer"
+    property string nomAccessible: qsTr("Effacer")
     signal efface()
     visible: champ.text !== ""
     anchors { right: champ.right; top: champ.top; bottom: champ.bottom }

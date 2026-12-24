@@ -9,35 +9,35 @@ Rectangle {
     signal fermer()
 
     readonly property var groupes: [
-        { titre: "Lecture", lignes: [
-            ["Espace", "Pause, reprise"],
-            ["←  →", "Reculer, avancer (durées dans Réglages, Lecture)"],
-            ["Entrée", "Passer le générique ; lancer tout de suite l'épisode annoncé"],
-            ["Échap", "Quitter le plein écran, puis arrêter la lecture"],
-            ["Ctrl + ↑  ↓", "Volume ; la molette aussi, sur l'image"],
-            ["Ctrl + M", "Couper ou remettre le son"],
-            ["F11", "Plein écran"]] },
-        { titre: "Chaînes", lignes: [
-            ["↑  ↓", "Chaîne suivante, chaîne précédente"],
-            ["Page préc.  Page suiv.", "Changer de chaîne, même depuis la bibliothèque"],
-            ["0", "Le Guide : ce qui passe sur chaque chaîne, et la soirée"]] },
-        { titre: "Bibliothèque", lignes: [
-            ["Clic droit, appui long", "Ce qu'on peut faire d'une carte"],
-            ["Ctrl + ↑  ↓", "Déplacer l'entrée de la colonne qui a le focus"],
-            ["Échap", "Fermer la page d'un film ou d'une série"],
-            ["F1  ?", "Ouvrir ou fermer cette fiche"]] },
-        { titre: "Canapé, à la télécommande", lignes: [
-            ["Flèches", "Se déplacer"],
-            ["OK", "Ouvrir ; pendant la lecture : pause, ou le bouton choisi"],
-            ["Retour", "Remonter d'un cran ; pendant la lecture : la barre, puis arrêter"],
-            ["Menu  M", "Ce qu'on peut faire de la carte"],
-            ["OK sur le volume", "Haut et bas règlent le son, OK le coupe"]] }
+        { titre: qsTr("Lecture"), lignes: [
+            [qsTr("Espace"), qsTr("Pause, reprise")],
+            ["←  →", qsTr("Reculer, avancer (durées dans Réglages, Lecture)")],
+            [qsTr("Entrée"), qsTr("Passer le générique ; lancer tout de suite l'épisode annoncé")],
+            [qsTr("Échap"), qsTr("Quitter le plein écran, puis arrêter la lecture")],
+            [qsTr("Ctrl + ↑  ↓"), qsTr("Volume ; la molette aussi, sur l'image")],
+            [qsTr("Ctrl + M"), qsTr("Couper ou remettre le son")],
+            ["F11", qsTr("Plein écran")]] },
+        { titre: qsTr("Chaînes"), lignes: [
+            ["↑  ↓", qsTr("Chaîne suivante, chaîne précédente")],
+            [qsTr("Page préc.  Page suiv."), qsTr("Changer de chaîne, même depuis la bibliothèque")],
+            ["0", qsTr("Le Guide : ce qui passe sur chaque chaîne, et la soirée")]] },
+        { titre: qsTr("Bibliothèque"), lignes: [
+            [qsTr("Clic droit, appui long"), qsTr("Ce qu'on peut faire d'une carte")],
+            [qsTr("Ctrl + ↑  ↓"), qsTr("Déplacer l'entrée de la colonne qui a le focus")],
+            [qsTr("Échap"), qsTr("Fermer la page d'un film ou d'une série")],
+            ["F1  ?", qsTr("Ouvrir ou fermer cette fiche")]] },
+        { titre: qsTr("Canapé, à la télécommande"), lignes: [
+            [qsTr("Flèches"), qsTr("Se déplacer")],
+            ["OK", qsTr("Ouvrir ; pendant la lecture : pause, ou le bouton choisi")],
+            [qsTr("Retour"), qsTr("Remonter d'un cran ; pendant la lecture : la barre, puis arrêter")],
+            [qsTr("Menu  M"), qsTr("Ce qu'on peut faire de la carte")],
+            [qsTr("OK sur le volume"), qsTr("Haut et bas règlent le son, OK le coupe")]] }
     ]
 
     visible: ouverte
     color: Jetons.fond
     Accessible.role: Accessible.Dialog
-    Accessible.name: "Raccourcis du clavier et de la télécommande"
+    Accessible.name: qsTr("Raccourcis du clavier et de la télécommande")
     // Un clic n'importe où referme : la fiche se consulte, elle ne se manipule pas.
     TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: fiche.fermer() }      // saisie : voir Bouton.qml
     // Avale la molette et le survol : ce qui est dessous ne doit pas réagir pendant qu'on lit.
@@ -47,7 +47,7 @@ Rectangle {
         anchors.centerIn: parent
         width: Math.min(parent.width - 6 * Jetons.u, 70 * Jetons.u)
         spacing: 1.6 * Jetons.u
-        Titre { text: "Raccourcis"; taille: 2.6 * Jetons.u }
+        Titre { text: qsTr("Raccourcis"); taille: 2.6 * Jetons.u }
         Grid {
             id: deuxColonnes
             width: parent.width
@@ -77,6 +77,6 @@ Rectangle {
                 }
             }
         }
-        Texte { color: Jetons.texte2; text: "Échap, F1 ou un clic pour revenir." }
+        Texte { color: Jetons.texte2; text: qsTr("Échap, F1 ou un clic pour revenir.") }
     }
 }

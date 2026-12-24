@@ -34,7 +34,7 @@ Item {
     readonly property bool vide: listePlaylists.count === 0 && extraits.length === 0
     function creer(parRegles) {
         const champ = vide ? nomDansLaMire : nomPlaylist
-        const nom = champ.text.trim() || "Nouvelle playlist"
+        const nom = champ.text.trim() || qsTr("Nouvelle playlist")
         choisie = parRegles ? bibliotheque.creerPlaylistParRegles(nom) : bibliotheque.creerPlaylist(nom)
         nomChoisie = nom
         champ.text = ""
@@ -123,15 +123,15 @@ Item {
         hote.ouvrirCartouche(ligne.chemin, ligne, "", {
             lire: () => lireDepuis(rang),
             actions: !modifiable ? [] : [
-                { mots: "Déplacer", quitte: true, faire: () => prendreEnMain(rang) },
-                { mots: "Retirer de la playlist", quitte: true, faire: () => { bibliotheque.retirerElement(rang); Qt.callLater(focusLigne, listeElements, rang) } }],
+                { mots: qsTr("Déplacer"), quitte: true, faire: () => prendreEnMain(rang) },
+                { mots: qsTr("Retirer de la playlist"), quitte: true, faire: () => { bibliotheque.retirerElement(rang); Qt.callLater(focusLigne, listeElements, rang) } }],
             rendreFocus: () => focusLigne(listeElements, rang) })
     }
     function menuExtrait(ligne) {
         const rang = ligne.index, donnees = ligne.modelData
         hote.ouvrirCartoucheActions({ titre: donnees.titre, etat: ligne.bornes, encre: Jetons.rayon(donnees.rayon).encre, actions: [
-            { mots: "Lire", quitte: true, faire: () => hote.lireExtraits([donnees], 0) },
-            ...(Jetons.lectureSeule ? [] : [{ mots: "Retirer", quitte: true, faire: () => { bibliotheque.retirerExtrait(donnees.identifiant); Qt.callLater(focusLigne, listeExtraits, rang) } }])] },
+            { mots: qsTr("Lire"), quitte: true, faire: () => hote.lireExtraits([donnees], 0) },
+            ...(Jetons.lectureSeule ? [] : [{ mots: qsTr("Retirer"), quitte: true, faire: () => { bibliotheque.retirerExtrait(donnees.identifiant); Qt.callLater(focusLigne, listeExtraits, rang) } }])] },
             ligne, () => focusLigne(listeExtraits, rang))
     }
     visible: hote.vue === "playlists"
@@ -142,7 +142,7 @@ Item {
         visible: !vuePlaylists.vide
         width: visible ? 17 * Jetons.u : 0
         spacing: 0.5 * Jetons.u
-        Titre { text: "Playlists"; taille: 1.05 * Jetons.u; bottomPadding: 0.4 * Jetons.u }
+        Titre { text: qsTr("Playlists"); taille: 1.05 * Jetons.u; bottomPadding: 0.4 * Jetons.u }
         Rectangle {
             id: ligneExtraits
             visible: vuePlaylists.extraits.length > 0
@@ -152,11 +152,11 @@ Item {
             activeFocusOnTab: true
             border.width: activeFocus ? 0.2 * Jetons.u : 1
             border.color: activeFocus ? Jetons.crete : Jetons.trait
-            function ouvrir() { vuePlaylists.choisie = vuePlaylists.cleExtraits; vuePlaylists.nomChoisie = "Extraits" }
+            function ouvrir() { vuePlaylists.choisie = vuePlaylists.cleExtraits; vuePlaylists.nomChoisie = qsTr("Extraits") }
             Keys.onReturnPressed: ouvrir()
             Keys.onEnterPressed: ouvrir()
-            Texte { x: 0.8 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.6 * Jetons.u; text: "Extraits"; graisse: 600 }
-            Texte { x: 0.8 * Jetons.u; y: 1.7 * Jetons.u; text: vuePlaylists.extraits.length + (vuePlaylists.extraits.length > 1 ? " extraits" : " extrait"); color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u }
+            Texte { x: 0.8 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.6 * Jetons.u; text: qsTr("Extraits"); graisse: 600 }
+            Texte { x: 0.8 * Jetons.u; y: 1.7 * Jetons.u; text: qsTr("%n extrait(s)", "", vuePlaylists.extraits.length); color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u }
             HoverHandler { cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: ligneExtraits.ouvrir() }
         }
@@ -180,7 +180,7 @@ Item {
                 Keys.onReturnPressed: ouvrir()
                 Keys.onEnterPressed: ouvrir()
                 Texte { x: 0.8 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.6 * Jetons.u; text: lignePlaylist.nom; graisse: 600 }
-                Texte { x: 0.8 * Jetons.u; y: 1.7 * Jetons.u; text: (lignePlaylist.parRegles ? "Par règles · " : "") + lignePlaylist.nombre + (lignePlaylist.nombre > 1 ? " éléments" : " élément"); color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u }
+                Texte { x: 0.8 * Jetons.u; y: 1.7 * Jetons.u; text: lignePlaylist.parRegles ? qsTr("Par règles · %n élément(s)", "", lignePlaylist.nombre) : qsTr("%n élément(s)", "", lignePlaylist.nombre); color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: { vuePlaylists.choisie = lignePlaylist.identifiant; vuePlaylists.nomChoisie = lignePlaylist.nom; bibliotheque.ouvrirPlaylist(lignePlaylist.identifiant) } }
             }
@@ -189,7 +189,7 @@ Item {
             id: nomPlaylist
             width: parent.width
             height: 2.9 * Jetons.u
-            placeholderText: "Nom d'une nouvelle playlist"
+            placeholderText: qsTr("Nom d'une nouvelle playlist")
             font.family: Jetons.policeTexte
             font.pixelSize: Jetons.u
             color: Jetons.texte
@@ -199,10 +199,10 @@ Item {
         }
         Bouton {
             id: creer
-            texte: "Créer la playlist"
+            texte: qsTr("Créer la playlist")
             onClique: vuePlaylists.creer(false)
         }
-        Bouton { texte: "Créer une playlist par règles"; onClique: vuePlaylists.creer(true) }
+        Bouton { texte: qsTr("Créer une playlist par règles"); onClique: vuePlaylists.creer(true) }
     }
 
     Item {
@@ -217,7 +217,7 @@ Item {
             TextField {
                 id: champNom
                 width: Math.min(20 * Jetons.u, parent.width); height: 2.9 * Jetons.u
-                Accessible.name: "Nouveau nom de la playlist"
+                Accessible.name: qsTr("Nouveau nom de la playlist")
                 font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
                 color: Jetons.texte; leftPadding: 0.9 * Jetons.u
                 background: Rectangle { color: Jetons.surface; border.width: champNom.activeFocus ? 0.2 * Jetons.u : 1; border.color: champNom.activeFocus ? Jetons.crete : Jetons.traitChamp }
@@ -226,10 +226,10 @@ Item {
                 Keys.onShortcutOverride: event => { if (event.key === Qt.Key_Escape) event.accepted = true }
                 Keys.onEscapePressed: vuePlaylists.finirRenommage()
             }
-            Bouton { texte: "Garder ce nom"; principal: true; onClique: vuePlaylists.renommer() }
-            Bouton { texte: "Annuler"; onClique: vuePlaylists.finirRenommage() }
+            Bouton { texte: qsTr("Garder ce nom"); principal: true; onClique: vuePlaylists.renommer() }
+            Bouton { texte: qsTr("Annuler"); onClique: vuePlaylists.finirRenommage() }
         }
-        Titre { id: titrePlaylist; opacity: vuePlaylists.renommage ? 0 : 1; height: vuePlaylists.renommage ? zoneRenommage.height : implicitHeight; text: vuePlaylists.choisie ? vuePlaylists.nomChoisie : listePlaylists.count ? "Choisissez une playlist" : "Playlists"; taille: 2.6 * Jetons.u
+        Titre { id: titrePlaylist; opacity: vuePlaylists.renommage ? 0 : 1; height: vuePlaylists.renommage ? zoneRenommage.height : implicitHeight; text: vuePlaylists.choisie ? vuePlaylists.nomChoisie : listePlaylists.count ? qsTr("Choisissez une playlist") : qsTr("Playlists"); taille: 2.6 * Jetons.u
             // Un nom long rétrécit, puis se coupe : il sortait de l'écran en Canapé.
             width: parent.width; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 1.5 * Jetons.u }
         Texte {
@@ -237,20 +237,20 @@ Item {
             visible: !vuePlaylists.choisie && listePlaylists.count === 0
             anchors { top: titrePlaylist.bottom; topMargin: 0.8 * Jetons.u }
             width: Math.min(parent.width, 38 * Jetons.u); wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Jetons.texte2
-            text: "Une playlist range des titres de tous les rayons dans l'ordre que vous voulez : on y ajoute un titre par un clic droit sur sa carte, ou en la glissant ici. Une playlist par règles se remplit toute seule : les films d'un genre, les titres jamais vus, les derniers ajoutés."
+            text: qsTr("Une playlist range des titres de tous les rayons dans l'ordre que vous voulez : on y ajoute un titre par un clic droit sur sa carte, ou en la glissant ici. Une playlist par règles se remplit toute seule : les films d'un genre, les titres jamais vus, les derniers ajoutés.")
         }
         // Aucune playlist : l'écran garde son titre, la mire de service dit le reste.
         MireService {
             visible: aidePlaylists.visible
             anchors { left: parent.left; right: parent.right; top: aidePlaylists.bottom; bottom: parent.bottom; topMargin: 1.4 * Jetons.u; rightMargin: hote.marge; bottomMargin: 1.4 * Jetons.u }
             rang: Jetons.rayons.findIndex(r => r.cle === hote.vue)
-            titre: "Votre première playlist"
-            phrase: "Aucune playlist pour l'instant. Donnez-lui un nom, puis choisissez comment la remplir."
+            titre: qsTr("Votre première playlist")
+            phrase: qsTr("Aucune playlist pour l'instant. Donnez-lui un nom, puis choisissez comment la remplir.")
             TextField {
                 id: nomDansLaMire
                 width: parent.width
                 height: 2.9 * Jetons.u
-                placeholderText: "Nom de la playlist"
+                placeholderText: qsTr("Nom de la playlist")
                 font.family: Jetons.policeTexte
                 font.pixelSize: Jetons.u
                 color: Jetons.texte
@@ -258,8 +258,8 @@ Item {
                 background: Rectangle { color: Jetons.surface; border.width: 1; border.color: nomDansLaMire.activeFocus ? Jetons.crete : Jetons.traitChamp }
                 onAccepted: vuePlaylists.creer(false)
             }
-            Bouton { texte: "Créer la playlist"; principal: true; encre: hote.rayonCourant.encre; surEncre: hote.rayonCourant.surEncre; onClique: vuePlaylists.creer(false) }
-            Bouton { texte: "Créer une playlist par règles"; onClique: vuePlaylists.creer(true) }
+            Bouton { texte: qsTr("Créer la playlist"); principal: true; encre: hote.rayonCourant.encre; surEncre: hote.rayonCourant.surEncre; onClique: vuePlaylists.creer(false) }
+            Bouton { texte: qsTr("Créer une playlist par règles"); onClique: vuePlaylists.creer(true) }
         }
         // La règle se lit comme une phrase ; chaque partie encadrée ouvre le menu de ses choix.
         Menu {
@@ -323,25 +323,25 @@ Item {
                 visible: vuePlaylists.renommage
                 height: 2.9 * Jetons.u; verticalAlignment: Text.AlignVCenter
                 color: vuePlaylists.refus !== "" ? Jetons.crete : Jetons.texte2
-                text: vuePlaylists.refus !== "" ? vuePlaylists.refus : "Entrée garde, Échap annule."
+                text: vuePlaylists.refus !== "" ? vuePlaylists.refus : qsTr("Entrée garde, Échap annule.")
             }
-            Bouton { visible: listeElements.count > 0 && !vuePlaylists.renommage; texte: "Lire"; principal: true; encre: hote.rayonCourant.encre; onClique: hote.lire(bibliotheque.cheminsPlaylist(), 0) }
-            Bouton { id: boutonRenommer; visible: !Jetons.lectureSeule && !vuePlaylists.renommage; texte: "Renommer"
+            Bouton { visible: listeElements.count > 0 && !vuePlaylists.renommage; texte: qsTr("Lire"); principal: true; encre: hote.rayonCourant.encre; onClique: hote.lire(bibliotheque.cheminsPlaylist(), 0) }
+            Bouton { id: boutonRenommer; visible: !Jetons.lectureSeule && !vuePlaylists.renommage; texte: qsTr("Renommer")
                 onClique: { vuePlaylists.aConfirmer = false; champNom.text = vuePlaylists.nomChoisie; vuePlaylists.renommage = true; champNom.forceActiveFocus(); champNom.selectAll() } }
             Bouton { visible: !Jetons.lectureSeule && !vuePlaylists.renommage; principal: vuePlaylists.aConfirmer
-                texte: vuePlaylists.aConfirmer ? "Supprimer pour de bon" : "Supprimer"; onClique: vuePlaylists.supprimer() }
+                texte: vuePlaylists.aConfirmer ? qsTr("Supprimer pour de bon") : qsTr("Supprimer"); onClique: vuePlaylists.supprimer() }
             Texte {
                 visible: vuePlaylists.aConfirmer
                 height: 2.9 * Jetons.u; verticalAlignment: Text.AlignVCenter
                 color: Jetons.texte2
-                text: "Ses titres restent dans Mire."
+                text: qsTr("Ses titres restent dans Mire.")
             }
         }
         Row {
             id: actionsExtraits
             anchors { top: titrePlaylist.bottom; topMargin: Jetons.u }
             visible: vuePlaylists.surExtraits
-            Bouton { texte: "Tout lire"; principal: true; encre: hote.rayonCourant.encre; onClique: hote.lireExtraits(vuePlaylists.extraits, 0) }
+            Bouton { texte: qsTr("Tout lire"); principal: true; encre: hote.rayonCourant.encre; onClique: hote.lireExtraits(vuePlaylists.extraits, 0) }
         }
         ListView {
             id: listeExtraits
@@ -356,7 +356,7 @@ Item {
                 required property int index
                 width: ListView.view.width
                 height: 3.4 * Jetons.u
-                readonly property string bornes: "de " + Jetons.minutage(modelData.debut) + " à " + Jetons.minutage(modelData.fin) + " · dure " + Jetons.dureeDite(modelData.fin - modelData.debut)
+                readonly property string bornes: Jetons.phrase(qsTr("de %1 à %2 · dure %3"), Jetons.minutage(modelData.debut), Jetons.minutage(modelData.fin), Jetons.dureeDite(modelData.fin - modelData.debut))
                 color: survolExtrait.hovered || activeFocus ? Jetons.surface : "transparent"
                 activeFocusOnTab: true          // au Bureau aussi : ses pictogrammes ne paraissent qu'au survol ou au focus
                 function ouvrir() { hote.lireExtraits([modelData], 0) }
@@ -395,10 +395,10 @@ Item {
             visible: vuePlaylists.choisie > 0 && listeElements.count === 0
             anchors { top: phraseRegle.visible ? phraseRegle.bottom : titrePlaylist.bottom; topMargin: Jetons.u; left: parent.left; right: parent.right }
             wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Jetons.texte2
-            text: vuePlaylists.parRegles ? "Aucun titre ne répond à cette phrase pour l'instant. La playlist se remplira seule dès qu'un titre y répondra."
+            text: vuePlaylists.parRegles ? qsTr("Aucun titre ne répond à cette phrase pour l'instant. La playlist se remplira seule dès qu'un titre y répondra.")
                 // Un profil enfant ne voit que ses rayons et ne remplit pas les playlists : la consigne ne vaut pas pour lui.
-                : Jetons.lectureSeule ? "Rien à lire ici avec ce profil."
-                : "Cette playlist est vide. Dans un rayon, faites glisser un titre vers le volet qui apparaît à droite, ou faites un clic droit sur le titre."
+                : Jetons.lectureSeule ? qsTr("Rien à lire ici avec ce profil.")
+                : qsTr("Cette playlist est vide. Dans un rayon, faites glisser un titre vers le volet qui apparaît à droite, ou faites un clic droit sur le titre.")
         }
         ListView {
             id: listeElements
@@ -420,7 +420,7 @@ Item {
                 width: ListView.view.width
                 height: 3.4 * Jetons.u
                 readonly property bool enMain: vuePlaylists.rangEnMain === index
-                readonly property string precision: (serie !== "" ? serie + " · " + repere : rayon) + (duree > 0 ? " · " + Jetons.dureeDite(duree) : "")
+                readonly property string precision: (serie !== "" ? serie + " · " + repere : Jetons.nomDuRayon(rayon)) + (duree > 0 ? " · " + Jetons.dureeDite(duree) : "")
                 color: enMain ? Jetons.crete : survolElement.hovered || activeFocus ? Jetons.surface : "transparent"
                 activeFocusOnTab: true          // au Bureau aussi : ses pictogrammes ne paraissent qu'au survol ou au focus
                 function ouvrir() { if (enMain) vuePlaylists.poser(); else vuePlaylists.lireDepuis(index) }
@@ -432,7 +432,7 @@ Item {
                     else if (enMain) { vuePlaylists.rangEnMain = -1; Qt.callLater(bibliotheque.annulerGlissement) }
                 }
                 Accessible.role: Accessible.Button
-                Accessible.name: titre + ", " + precision + (enMain ? ", en déplacement, place " + (index + 1) + " sur " + listeElements.count : "")
+                Accessible.name: Jetons.phrase(enMain ? qsTr("%1, %2, en déplacement, place %3 sur %4") : "%1, %2", titre, precision, index + 1, listeElements.count)
                 Accessible.onPressAction: ouvrir()
                 Keys.onReturnPressed: ouvrir()
                 Keys.onEnterPressed: ouvrir()
@@ -490,8 +490,8 @@ Item {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 1.4 * Jetons.u }
             topPadding: 0.8 * Jetons.u
             taille: 0.87 * Jetons.u; color: Jetons.texte2
-            text: vuePlaylists.enDeplacement ? "▲ ▼ : déplacer · OK : poser · Retour : annuler"
-                : (vuePlaylists.surExtraits ? "OK : lire" : "OK : lire à partir d'ici") + " · Menu : autres gestes"
+            text: vuePlaylists.enDeplacement ? qsTr("▲ ▼ : déplacer · OK : poser · Retour : annuler")
+                : vuePlaylists.surExtraits ? qsTr("OK : lire · Menu : autres gestes") : qsTr("OK : lire à partir d'ici · Menu : autres gestes")
         }
     }
     // Dans la ligne et non autour : la liste rogne ce qui dépasse.

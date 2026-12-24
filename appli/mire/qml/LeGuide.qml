@@ -82,7 +82,9 @@ Rectangle {
         event.accepted = true
     }
     Accessible.role: Accessible.Pane
-    Accessible.name: "Chaîne 0, le Guide. " + (presentee ? "À l'antenne sur la " + presentee.numero + ", " + presentee.nom + " : " + presentee.titre + ", fin à " + Jetons.heureDite(presentee.fin) + ". Entrée pour regarder." : "Aucune chaîne à l'antenne.")
+    Accessible.name: !presentee ? qsTr("Chaîne 0, le Guide. Aucune chaîne à l'antenne.")
+        : Jetons.phrase(qsTr("Chaîne 0, le Guide. À l'antenne sur la %1, %2 : %3, fin à %4. Entrée pour regarder."),
+                        presentee.numero, presentee.nom, presentee.titre, Jetons.heureDite(presentee.fin))
     // L'écran couvre la page : un clic ne doit pas atteindre ce qui est dessous.
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
 
@@ -107,7 +109,7 @@ Rectangle {
             width: 3 * Jetons.u; height: width; color: Jetons.crete
             Titre { anchors.centerIn: parent; text: "0"; color: Jetons.fond; taille: 1.8 * Jetons.u; graisse: 800 }
         }
-        Titre { id: nomGuide; anchors { left: pastille.right; leftMargin: Jetons.u; verticalCenter: parent.verticalCenter } text: "Le Guide"; taille: 2 * Jetons.u; color: Jetons.crete }
+        Titre { id: nomGuide; anchors { left: pastille.right; leftMargin: Jetons.u; verticalCenter: parent.verticalCenter } text: qsTr("Le Guide"); taille: 2 * Jetons.u; color: Jetons.crete }
         Titre { id: horloge; anchors { right: parent.right; top: parent.top } taille: 2.6 * Jetons.u; graisse: 800; color: Jetons.crete
             font.features: ({ "tnum": 1 }); text: Jetons.heureCourte(guide.minute) }
         Texte { id: jour; anchors { right: parent.right; top: horloge.bottom } color: Jetons.texte2; text: { guide.minute; return chaines.jourDit() } }
@@ -146,15 +148,15 @@ Rectangle {
                 width: parent.width; height: surtitre.height
                 Titre { id: surtitre; anchors { left: parent.left; right: parent.right } taille: 0.8 * Jetons.u; graisse: 600; color: Jetons.texte2
                     font.capitalization: Font.AllUppercase
-                    text: guide.presentee ? "À l'antenne · chaîne " + guide.presentee.numero + " · " + guide.presentee.nom : "À l'antenne" }
+                    text: guide.presentee ? Jetons.phrase(qsTr("À l'antenne · chaîne %1 · %2"), guide.presentee.numero, guide.presentee.nom) : qsTr("À l'antenne") }
             }
             Titre { width: parent.width; taille: 2.1 * Jetons.u; color: Jetons.crete
-                text: guide.presentee ? guide.presentee.titre : "Aucune chaîne à l'antenne en ce moment" }
+                text: guide.presentee ? guide.presentee.titre : qsTr("Aucune chaîne à l'antenne en ce moment") }
             Texte {
                 width: parent.width
                 visible: guide.presentee !== null
                 text: !guide.presentee ? "" : guide.presentee.rayon === "attente" ? guide.presentee.precision
-                    : guide.presentee.precision + " · commencé à " + Jetons.heureDite(guide.presentee.debut) + " · fin à " + Jetons.heureDite(guide.presentee.fin)
+                    : Jetons.phrase(qsTr("%1 · commencé à %2 · fin à %3"), guide.presentee.precision, Jetons.heureDite(guide.presentee.debut), Jetons.heureDite(guide.presentee.fin))
             }
             Item {
                 width: parent.width; height: Math.max(reste.height, compteur.height)
@@ -168,7 +170,7 @@ Rectangle {
                         width: !guide.presentee ? 0 : parent.width * Math.max(0, Math.min(1, (guide.minute - guide.presentee.debut) / Math.max(1, guide.presentee.fin - guide.presentee.debut))) }
                 }
                 Texte { id: reste; anchors { left: jauge.right; leftMargin: Jetons.u } color: Jetons.texte2; taille: 0.85 * Jetons.u
-                    text: guide.presentee ? "reste " + Jetons.dureeDite(Math.max(1, guide.presentee.fin - guide.minute) * 60) : "" }
+                    text: guide.presentee ? Jetons.resteDit(Math.max(1, guide.presentee.fin - guide.minute) * 60) : "" }
                 // Où l'on en est dans les chaînes présentées ; les flèches disent le geste (gauche, droite).
                 Titre {
                     id: compteur
@@ -331,7 +333,7 @@ Rectangle {
             color: Jetons.crete
         }
         // Rien à l'antenne dans la fenêtre : la grille le dit plutôt que de rester vide.
-        Texte { anchors.centerIn: parent; visible: liste.count === 0; color: Jetons.texte2; text: "Aucune chaîne n'émet ce soir." }
+        Texte { anchors.centerIn: parent; visible: liste.count === 0; color: Jetons.texte2; text: qsTr("Aucune chaîne n'émet ce soir.") }
     }
     // --- Pied : le morceau qu'on entend, et les commandes ---
     Item {
@@ -342,11 +344,11 @@ Rectangle {
             anchors { left: parent.left; right: commandes.left; rightMargin: 2 * Jetons.u }
             visible: guide.morceau !== null
             color: Jetons.texte2; taille: 0.9 * Jetons.u
-            text: guide.morceau ? "Musique · " + guide.morceau.titre + (guide.morceau.artiste ? " · " + guide.morceau.artiste : "") : ""
+            text: guide.morceau ? [Jetons.nomDuRayon("Musique"), guide.morceau.titre, guide.morceau.artiste].filter(Boolean).join(" · ") : ""
         }
         Texte { id: commandes; anchors.right: parent.right; color: Jetons.texte2; taille: 0.9 * Jetons.u
             // La consigne parle de la télécommande en Canapé, de la souris au bureau.
-            text: Jetons.canape ? "OK : regarder · Chaîne + / − : zapper · Retour : quitter"
-                                : "Cliquez une chaîne pour la regarder · Échap : quitter" }
+            text: Jetons.canape ? qsTr("OK : regarder · Chaîne + / − : zapper · Retour : quitter")
+                                : qsTr("Cliquez une chaîne pour la regarder · Échap : quitter") }
     }
 }

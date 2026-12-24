@@ -57,9 +57,9 @@ Item {
         chemin = ""
         ajouts = null
         const chaine = programme.numero
-        montrer({ titre: programme.titre, etat: "Chaîne " + chaine + " · " + programme.nom, encre: Jetons.rayon(programme.encre).encre, actions: [
-            { mots: "Prendre en cours de route", quitte: true, faire: () => hote.ouvrirChaine(chaine, -1) },
-            { mots: "Depuis le début", quitte: true, faire: () => hote.ouvrirChaine(chaine, programme.debut) }] }, element, "")
+        montrer({ titre: programme.titre, etat: Jetons.phrase(qsTr("Chaîne %1 · %2"), chaine, programme.nom), encre: Jetons.rayon(programme.encre).encre, actions: [
+            { mots: qsTr("Prendre en cours de route"), quitte: true, faire: () => hote.ouvrirChaine(chaine, -1) },
+            { mots: qsTr("Depuis le début"), quitte: true, faire: () => hote.ouvrirChaine(chaine, programme.debut) }] }, element, "")
     }
     function montrer(decrit, element, nouveauVolet) {
         titre = decrit.titre; etat = decrit.etat; encre = decrit.encre; actions = decrit.actions
@@ -103,35 +103,35 @@ Item {
     // --- Ce que l'on peut faire d'un titre ---
     function decrire(c) {
         const etatVu = bibliotheque.etatVu(c)
-        const marques = quoi => [
-            etatVu.vus < etatVu.nombre ? { mots: quoi ? "Marquer la " + quoi + " comme vue" : "Marquer comme vu", faire: () => hote.basculerVu(c, true) } : null,
-            etatVu.vus > 0 ? { mots: quoi ? "Remettre la " + quoi + " à voir" : "Remettre à voir", faire: () => hote.basculerVu(c, false) } : null]
-        const corriger = possible => possible && !hote.profilEnfant ? { cle: "corriger", mots: "Corriger", quitte: true, faire: () => hote.corrigerTitre(c) } : null
-        const vus = etatVu.vus > 1 ? etatVu.vus + " vus" : etatVu.vus === 1 ? "1 vu" : ""
+        const marques = (marquer, remettre) => [
+            etatVu.vus < etatVu.nombre ? { mots: marquer, faire: () => hote.basculerVu(c, true) } : null,
+            etatVu.vus > 0 ? { mots: remettre, faire: () => hote.basculerVu(c, false) } : null]
+        const corriger = possible => possible && !hote.profilEnfant ? { cle: "corriger", mots: qsTr("Corriger"), quitte: true, faire: () => hote.corrigerTitre(c) } : null
+        const vus = etatVu.vus > 0 ? qsTr("%n vu(s)", "", etatVu.vus) : ""
         const propre = lignes => lignes.filter(Boolean)
         if (c.startsWith("serie:")) {
             const nom = c.slice(6), fiche = bibliotheque.ficheSerie(nom), suivant = bibliotheque.pageSerie(nom).suivant
             if (!suivant) return null
             return { titre: nom, encre: Jetons.rayon("Séries").encre,
-                etat: [fiche.saisons > 1 ? fiche.saisons + " saisons" : "1 saison", fiche.episodes > 1 ? fiche.episodes + " épisodes" : "1 épisode", vus].filter(Boolean).join(" · "),
+                etat: [qsTr("%n saison(s)", "", Math.max(1, fiche.saisons)), qsTr("%n épisode(s)", "", Math.max(1, fiche.episodes)), vus].filter(Boolean).join(" · "),
                 actions: propre([
                     { mots: suivant.libelleDuGeste, droite: suivant.repere, quitte: true, faire: () => hote.lire([suivant.chemin], 0) },
-                    { mots: "Page de la série", quitte: true, faire: () => ouvrirPage(c, "Séries") }, ...marques("série"), corriger(true)]) }
+                    { mots: qsTr("Page de la série"), quitte: true, faire: () => ouvrirPage(c, "Séries") }, ...marques(qsTr("Marquer la série comme vue"), qsTr("Remettre la série à voir")), corriger(true)]) }
         }
         if (c.startsWith("saga:")) {
             const saga = bibliotheque.ficheSaga(parseInt(c.slice(5)))
             if (!saga.films) return null
-            return { titre: saga.nom, encre: Jetons.rayon("Films").encre, etat: ["Saga", saga.films + " films", vus].filter(Boolean).join(" · "),
+            return { titre: saga.nom, encre: Jetons.rayon("Films").encre, etat: [qsTr("Saga"), qsTr("%n film(s)", "", saga.films), vus].filter(Boolean).join(" · "),
                 actions: propre([
-                    { mots: saga.vus === saga.films ? "Revoir" : saga.commencee ? "Lire la suite" : "Lire", droite: saga.titreSuivant, quitte: true, faire: () => hote.lire([saga.cheminSuivant], 0) },
-                    { mots: "Page de la saga", quitte: true, faire: () => ouvrirPage(c, "Films") }, ...marques("saga")]) }
+                    { mots: saga.vus === saga.films ? qsTr("Revoir") : saga.commencee ? qsTr("Lire la suite") : qsTr("Lire"), droite: saga.titreSuivant, quitte: true, faire: () => hote.lire([saga.cheminSuivant], 0) },
+                    { mots: qsTr("Page de la saga"), quitte: true, faire: () => ouvrirPage(c, "Films") }, ...marques(qsTr("Marquer la saga comme vue"), qsTr("Remettre la saga à voir"))]) }
         }
         const infos = bibliotheque.infos(c)
         if (!infos.titre) return null        // un album, une station : pas un titre
         const radio = radios.estUneAdresse(c), video = infos.genre === "video"
         const duree = infos.duree > 0 ? Jetons.dureeDite(infos.duree) : ""
         const commence = video && infos.reprise > 0 && !infos.vu
-        const avancement = !video ? "" : commence ? "reste " + Jetons.dureeDite(infos.duree - infos.reprise) : infos.vu ? "vu" : "jamais vu"
+        const avancement = !video ? "" : commence ? Jetons.resteDit(infos.duree - infos.reprise) : infos.vu ? qsTr("vu") : qsTr("jamais vu")
         const origine = infos.repere ? infos.serie + " · " + infos.repere : video ? (infos.annee > 0 ? String(infos.annee) : "") : infos.sousTitre
         const rangement = video ? bibliotheque.rangementDe(c) : ({})       // vide pour une vidéo perso
         const avecPage = Jetons.aFiches(infos.rayon) && video && hote.ficheOuverte !== c && rangement.forme !== "bonus"     // un bonus n'a pas de page
@@ -139,19 +139,19 @@ Item {
         const playlists = radio ? [] : bibliotheque.playlistsDe(c).filter(p => p.dedans), poses = etiquettesPosees(c)
         return { titre: infos.titre, encre: Jetons.rayon(infos.rayon).encre, etat: [origine, infos.repere ? "" : duree, avancement].filter(Boolean).join(" · "),
             actions: propre([
-                { mots: radio ? "Écouter" : commence ? "Reprendre" : "Lire", droite: commence ? "à " + Jetons.minutage(infos.reprise, infos.duree) : "",
+                { mots: radio ? qsTr("Écouter") : commence ? qsTr("Reprendre") : qsTr("Lire"), droite: commence ? Jetons.phrase(qsTr("à %1"), Jetons.minutage(infos.reprise, infos.duree)) : "",
                   quitte: true, faire: ajouts && ajouts.lire ? ajouts.lire : () => hote.lire([c], 0) },
                 ...(ajouts && ajouts.actions || []),
-                avecPage ? { mots: "Page du film", quitte: true, 
+                avecPage ? { mots: qsTr("Page du film"), quitte: true, 
                     // Déjà dans ce rayon : la grille dessous garde ses filtres et sa place.
                     faire: () => { if (hote.vue !== infos.rayon) { hote.ouvrirFicheDe(c, infos.rayon); return } hote.rangFiche = Math.max(0, rangARendre); hote.ficheOuverte = c } } : null,
-                infos.repere && !dansSaPage ? { mots: "Page de la série", quitte: true, faire: () => hote.ouvrirRecent("serie:" + infos.serie) } : null,
-                { mots: "Mettre à la suite", faire: () => hote.mettreALaSuite(c) },
-                ...marques(""),
-                hote.profilEnfant || radio ? null : { mots: "Playlists", droite: playlists.length > 0 ? String(playlists.length) : "aucune", volet: "playlists" },
-                hote.profilEnfant ? null : { mots: "Étiquettes", droite: poses.length > 0 ? String(poses.length) : "aucune", volet: "etiquettes" },
+                infos.repere && !dansSaPage ? { mots: qsTr("Page de la série"), quitte: true, faire: () => hote.ouvrirRecent("serie:" + infos.serie) } : null,
+                { mots: qsTr("Mettre à la suite"), faire: () => hote.mettreALaSuite(c) },
+                ...marques(qsTr("Marquer comme vu"), qsTr("Remettre à voir")),
+                hote.profilEnfant || radio ? null : { mots: qsTr("Playlists"), droite: playlists.length > 0 ? String(playlists.length) : qsTr("aucune", "playlist"), volet: "playlists" },
+                hote.profilEnfant ? null : { mots: qsTr("Étiquettes"), droite: poses.length > 0 ? String(poses.length) : qsTr("aucune", "étiquette"), volet: "etiquettes" },
                 corriger(rangement.cible !== undefined),
-                radio && !hote.profilEnfant ? { mots: "Retirer cette radio", faire: () => radios.retirer(c) } : null]) }
+                radio && !hote.profilEnfant ? { mots: qsTr("Retirer cette radio"), faire: () => radios.retirer(c) } : null]) }
     }
     // Depuis le rayon lui-même, Retour doit retrouver la carte ; d'ailleurs, il revient à l'accueil (voir ouvrirRecent).
     function ouvrirPage(c, rayon) { if (hote.vue === rayon && !hote.sagaOuverte) hote.ouvrirCarte(c, Math.max(0, rangARendre)); else hote.ouvrirRecent(c) }
@@ -244,7 +244,7 @@ Item {
             spacing: 0.3 * Jetons.u
             Titre {
                 width: parent.width; taille: 1.15 * Jetons.u; wrapMode: Text.WordWrap; maximumLineCount: 2
-                text: cartouche.volet === "playlists" ? "Playlists" : cartouche.volet === "etiquettes" ? "Étiquettes" : Jetons.sansOrphelin(cartouche.titre)
+                text: cartouche.volet === "playlists" ? qsTr("Playlists") : cartouche.volet === "etiquettes" ? qsTr("Étiquettes") : Jetons.sansOrphelin(cartouche.titre)
             }
             Texte { width: parent.width; taille: 0.87 * Jetons.u; color: Jetons.texte2; wrapMode: Text.WordWrap; maximumLineCount: 2
                 text: cartouche.volet !== "" ? cartouche.titre : cartouche.etat }
@@ -288,7 +288,7 @@ Item {
                         anchors { left: parent.left; right: parent.right; margins: 0.9 * Jetons.u; verticalCenter: parent.verticalCenter }
                         height: 2.6 * Jetons.u
                         activeFocusOnTab: true
-                        placeholderText: cartouche.volet === "playlists" ? "Nouvelle playlist" : "Nouvelle étiquette"
+                        placeholderText: cartouche.volet === "playlists" ? qsTr("Nouvelle playlist") : qsTr("Nouvelle étiquette")
                         placeholderTextColor: Jetons.texte2
                         maximumLength: cartouche.longueurMax
                         Accessible.name: placeholderText
@@ -311,7 +311,7 @@ Item {
             visible: Jetons.canape
             anchors { left: parent.left; leftMargin: 1.1 * Jetons.u; bottom: parent.bottom; bottomMargin: 1.4 * Jetons.u }
             taille: 0.87 * Jetons.u; color: Jetons.texte2
-            text: "OK : choisir · Retour : " + (cartouche.volet !== "" && !cartouche.voletSeul ? "revenir" : "fermer")
+            text: cartouche.volet !== "" && !cartouche.voletSeul ? qsTr("OK : choisir · Retour : revenir") : qsTr("OK : choisir · Retour : fermer")
         }
     }
     component Ligne: Rectangle {

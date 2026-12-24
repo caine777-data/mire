@@ -12,7 +12,7 @@ Rectangle {
     height: 2.8 * Jetons.u
     color: "#dd0c0c0c"
     Accessible.role: Accessible.StaticText
-    Accessible.name: lecteur.muet ? "Son coupé" : "Volume : " + lecteur.volume
+    Accessible.name: lecteur.muet ? qsTr("Son coupé") : Jetons.phrase(qsTr("Volume : %1"), lecteur.volume)
     Timer { id: minuterie; interval: repere.dureeMs }
 
     Row {
@@ -31,7 +31,7 @@ Rectangle {
             Accessible.ignored: true
             width: (lecteur.muet ? 5.5 : 2) * Jetons.u      // largeurs fixes : « 5 » et « 100 » tiennent la même place
             graisse: 600; color: Jetons.crete; font.features: ({ "tnum": 1 })
-            text: lecteur.muet ? "Son coupé" : lecteur.volume
+            text: lecteur.muet ? qsTr("Son coupé") : lecteur.volume
         }
     }
 }

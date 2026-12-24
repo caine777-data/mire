@@ -62,7 +62,7 @@ ApplicationWindow {
         telecommande.publier({
             titre: enCours.titre || "", sousTitre: enCours.sousTitre || "", enLecture: lecteur.chemin !== "", enPause: lecteur.enPause,
             position: lecteur.position, duree: lecteur.duree, dansGenerique: dansGenerique, muet: lecteur.muet, volume: lecteur.volume, chaine: chaineSuivie.numero || 0, soiree: soiree, aSuivre: aSuivre.length, finProgrammes: titresAvantFin,
-            pisteSon: son ? son.libelle : "", sousTitres: texte ? texte.libelle : lecteur.sousTitres.length > 0 ? "Sous-titres : aucun" : ""
+            pisteSon: son ? son.libelle : "", sousTitres: texte ? texte.libelle : lecteur.sousTitres.length > 0 ? qsTr("Sous-titres : aucun") : ""
         })
     }
     // Le téléphone relit l'état chaque seconde : inutile de le publier plus souvent, ni quand le serveur est éteint.
@@ -73,7 +73,7 @@ ApplicationWindow {
         const travail = bibliotheque.activite()
         if (travail !== "") return travail
         const reste = fiches.restant()
-        return reste > 0 ? "Fiches en ligne : encore " + reste + (reste > 1 ? " titres" : " titre") : ""
+        return reste > 0 ? qsTr("Fiches en ligne : encore %n titre(s)", "", reste) : ""
     }
     color: "#000000"
 
@@ -208,9 +208,10 @@ ApplicationWindow {
     property int fichesArrivees: 0                      // avance à chaque rafale de fiches : le compte ci-dessous se refait
     readonly property int nombreSansFiche: { fichesArrivees; return rayonCourant.perso === true ? bibliotheque.titresSansFicheDe(vue).length : 0 }
     // Le rayon et l'onglet où ramène « ‹ », tels qu'on les lit : « Films », « Films, Animation ».
+    // « courant » : l'onglet qui porte le nom du rayon (voir familles.py).
     readonly property string nomDuRetour: {
         const ici = pageRayon.onglets.liste.find(o => o.cle === pageRayon.onglets.ouvert)
-        return rayonCourant.nom + (ici && ici.nom !== rayonCourant.nom ? ", " + ici.nom : "")
+        return rayonCourant.nom + (ici && ici.cle !== "courant" ? ", " + ici.nom : "")
     }
 
     function aller(cle) {
@@ -325,7 +326,7 @@ ApplicationWindow {
     function fichiersPermis(chemins) {
         const permis = ouvreur.lisibles(chemins)
         if (permis.length < chemins.length)
-            dire("Le profil « " + profil.nom + " » ne peut pas lire " + (chemins.length > 1 ? "tous ces fichiers." : "ce fichier."))
+            dire(Jetons.phrase(chemins.length > 1 ? qsTr("Le profil « %1 » ne peut pas lire tous ces fichiers.") : qsTr("Le profil « %1 » ne peut pas lire ce fichier."), profil.nom))
         return permis
     }
     onQuiRegardeOuvertChanged: if (!quiRegardeOuvert) Qt.callLater(ouvrirFichiers)
@@ -348,15 +349,15 @@ ApplicationWindow {
     }
     // Un seul bouton, deux temps : marquer le début, puis la fin.
     function marquerExtrait() {
-        if (enCours.horsBibliotheque) { dire("Un extrait se note sur un titre de votre bibliothèque. Ce fichier n'en fait pas partie."); return }
+        if (enCours.horsBibliotheque) { dire(qsTr("Un extrait se note sur un titre de votre bibliothèque. Ce fichier n'en fait pas partie.")); return }
         if (debutExtrait < 0) {
             debutExtrait = lecteur.position
-            dire("Début de l'extrait noté à " + Jetons.minutage(debutExtrait, lecteur.duree) + ". Avancez jusqu'à sa fin, puis marquez-la.")
+            dire(Jetons.phrase(qsTr("Début de l'extrait noté à %1. Avancez jusqu'à sa fin, puis marquez-la."), Jetons.minutage(debutExtrait, lecteur.duree)))
             return
         }
         if (bibliotheque.noterExtrait(enCours.chemin, debutExtrait, lecteur.position))
-            dire("Extrait noté de " + Jetons.minutage(debutExtrait, lecteur.duree) + " à " + Jetons.minutage(lecteur.position, lecteur.duree) + ". Vous le retrouvez dans Playlists, sous « Extraits ».")
-        else dire("Extrait refusé : la fin doit venir après le début. Recommencez par le début.")
+            dire(Jetons.phrase(qsTr("Extrait noté de %1 à %2. Vous le retrouvez dans Playlists, sous « Extraits »."), Jetons.minutage(debutExtrait, lecteur.duree), Jetons.minutage(lecteur.position, lecteur.duree)))
+        else dire(qsTr("Extrait refusé : la fin doit venir après le début. Recommencez par le début."))
         debutExtrait = -1
     }
     Connections {
@@ -396,16 +397,16 @@ ApplicationWindow {
             bibliotheque.oublierGenerique(enCours.chemin)
             repereSaison = bibliotheque.generique(enCours.chemin)
             repereEpisode = ({})
-            dire(trouveParLeSon ? "Générique oublié pour cet épisode." : "Repère du générique oublié pour cette saison.")
+            dire(trouveParLeSon ? qsTr("Générique oublié pour cet épisode.") : qsTr("Repère du générique oublié pour cette saison."))
         } else if (debutMarque < 0) {
             debutMarque = lecteur.position
-            dire("Début du générique noté à " + Jetons.minutage(debutMarque, lecteur.duree) + ". Avancez jusqu'à sa fin, puis marquez-la.")
+            dire(Jetons.phrase(qsTr("Début du générique noté à %1. Avancez jusqu'à sa fin, puis marquez-la."), Jetons.minutage(debutMarque, lecteur.duree)))
         } else {
             if (bibliotheque.marquerGenerique(enCours.chemin, debutMarque, lecteur.position)) {
                 repereSaison = bibliotheque.generique(enCours.chemin)
                 repereEpisode = bibliotheque.generiqueEpisode(enCours.chemin)
-                dire("Générique noté de " + Jetons.minutage(repereSaison.debut, lecteur.duree) + " à " + Jetons.minutage(repereSaison.fin, lecteur.duree) + ", pour toute la saison " + enCours.saison + ".")
-            } else dire("Repère refusé : un générique dure entre 15 secondes et 4 minutes. Recommencez par le début.")
+                dire(Jetons.phrase(qsTr("Générique noté de %1 à %2, pour toute la saison %3."), Jetons.minutage(repereSaison.debut, lecteur.duree), Jetons.minutage(repereSaison.fin, lecteur.duree), enCours.saison))
+            } else dire(qsTr("Repère refusé : un générique dure entre 15 secondes et 4 minutes. Recommencez par le début."))
             debutMarque = -1
         }
     }
@@ -650,9 +651,11 @@ ApplicationWindow {
     property bool eteint: false             // l'écran noir qui la suit
     // Une minute : le temps de regarder la mire et de se raviser sans se presser (allongé à la demande de Cédric).
     readonly property int delaiExtinctionS: 60
-    readonly property string motDeFin: titresAvantFin > 1 ? "fin des programmes dans " + titresAvantFin + " épisodes, vers"
-                                     : finDesProgrammes ? "fin des programmes à" : "fin à"
-    // Le journal des lectures note d'où vient un titre (voir seances.py).
+    function finAnnoncee() {
+        if (titresAvantFin > 1) return Jetons.phrase(qsTr("fin des programmes dans %n épisode(s), vers %1", "", titresAvantFin), heureDeFin())
+        return finDesProgrammes ? Jetons.phrase(qsTr("fin des programmes à %1"), heureDeFin()) : Jetons.finDite(heureDeFin())
+    }
+    // Le journal des lectures note d'où vient un titre (voir seances.py). Rangé en base : cette origine ne se traduit pas.
     onChaineSuivieChanged: seances.situer(chaineSuivie.numero !== undefined ? "Chaîne " + chaineSuivie.numero + " · " + chaineSuivie.nom : "")
     function resterEncore() {
         finAffichee = false
@@ -1280,7 +1283,7 @@ ApplicationWindow {
     FolderDialog {
         id: choixDossier
         property string rayon: "Films"
-        title: "Dossier à ajouter au rayon " + rayon
+        title: Jetons.phrase(qsTr("Dossier à ajouter au rayon %1"), Jetons.nomDuRayon(rayon))
         onAccepted: bibliotheque.ajouterDossier(selectedFolder, rayon)
     }
 
@@ -1408,7 +1411,7 @@ ApplicationWindow {
                 Column {
                     anchors { fill: parent; margins: 1.2 * Jetons.u }
                     spacing: 0.6 * Jetons.u
-                    Titre { text: "Déposer dans une playlist" }
+                    Titre { text: qsTr("Déposer dans une playlist") }
                     Repeater {
                         model: modelePlaylists
                         Rectangle {
@@ -1436,7 +1439,7 @@ ApplicationWindow {
                         border.width: 1
                         border.color: Jetons.trait
                         Texte { anchors { verticalCenter: parent.verticalCenter; left: parent.left; right: parent.right; margins: 0.9 * Jetons.u }
-                text: "Nouvelle playlist"; color: depotNeuf.containsDrag ? Jetons.fond : Jetons.texte }
+                text: qsTr("Nouvelle playlist"); color: depotNeuf.containsDrag ? Jetons.fond : Jetons.texte }
                         DropArea {
                             id: depotNeuf
                             anchors.fill: parent
@@ -1489,7 +1492,7 @@ ApplicationWindow {
         anchors.fill: parent
         visible: fenetre.compare
         Repeater {
-            model: [{ texte: "Réglée", cote: -1 }, { texte: "D'origine", cote: 1 }]
+            model: [{ texte: qsTr("Réglée"), cote: -1 }, { texte: qsTr("D'origine"), cote: 1 }]
             Rectangle {
                 required property var modelData
                 x: parent.width / 2 + (modelData.cote < 0 ? -width - Jetons.u : Jetons.u)
@@ -1529,11 +1532,11 @@ ApplicationWindow {
             spacing: 0.5 * Jetons.u
             Row {
                 spacing: 0.7 * Jetons.u
-                Texte { anchors.verticalCenter: parent.verticalCenter; text: "Cette vidéo est plus étroite que l'écran. La faire remplir l'écran ?" }
-                Bouton { texte: "Remplir"; onClique: proposition.retenir("remplir") }
-                Bouton { texte: "Garder les bandes"; onClique: proposition.retenir("original") }
+                Texte { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Cette vidéo est plus étroite que l'écran. La faire remplir l'écran ?") }
+                Bouton { texte: qsTr("Remplir"); onClique: proposition.retenir("remplir") }
+                Bouton { texte: qsTr("Garder les bandes"); onClique: proposition.retenir("original") }
             }
-            Texte { color: Jetons.texte2; taille: 0.85 * Jetons.u; text: "Votre choix sera retenu pour ce dossier." }
+            Texte { color: Jetons.texte2; taille: 0.85 * Jetons.u; text: qsTr("Votre choix sera retenu pour ce dossier.") }
         }
     }
 
@@ -1563,9 +1566,9 @@ ApplicationWindow {
             id: annonce
             anchors.centerIn: parent
             spacing: 0.6 * Jetons.u
-            Texte { graisse: 600; text: "Mire " + (veille.miseAJour.version || "") + " est disponible" }
+            Texte { graisse: 600; text: Jetons.phrase(qsTr("Mire %1 est disponible"), veille.miseAJour.version) }
             Texte { visible: text !== ""; width: Math.min(implicitWidth, 28 * Jetons.u); color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: veille.miseAJour.notes || "" }
-            ActionsMiseAJour { libelleRefus: "Plus tard"; onRefuse: fenetre.annonceFermee = true }
+            ActionsMiseAJour { libelleRefus: qsTr("Plus tard"); onRefuse: fenetre.annonceFermee = true }
         }
     }
 
@@ -1600,14 +1603,14 @@ ApplicationWindow {
             anchors.centerIn: parent
             width: Math.min(parent.width - 4 * Jetons.u, 44 * Jetons.u)
             spacing: 1.2 * Jetons.u
-            Titre { width: parent.width; taille: 2.2 * Jetons.u; wrapMode: Text.WordWrap; text: veille.bloquee ? "Mire n'est pas disponible" : "Une mise à jour est nécessaire" }
+            Titre { width: parent.width; taille: 2.2 * Jetons.u; wrapMode: Text.WordWrap; text: veille.bloquee ? qsTr("Mire n'est pas disponible") : qsTr("Une mise à jour est nécessaire") }
             Texte {
                 width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Jetons.texte2
-                text: veille.bloquee ? "L'utilisation de l'application est suspendue."
-                    : "Cette version de Mire ne peut plus être utilisée. Installez la version " + (veille.miseAJour.version || "") + " pour continuer. Votre bibliothèque et vos réglages sont conservés."
+                text: veille.bloquee ? qsTr("L'utilisation de l'application est suspendue.")
+                    : Jetons.phrase(qsTr("Cette version de Mire ne peut plus être utilisée. Installez la version %1 pour continuer. Votre bibliothèque et vos réglages sont conservés."), veille.miseAJour.version)
             }
-            ActionsMiseAJour { visible: !veille.bloquee; libelleRefus: "Quitter"; onRefuse: fenetre.close() }
-            Bouton { visible: veille.bloquee; texte: "Quitter"; onClique: fenetre.close() }
+            ActionsMiseAJour { visible: !veille.bloquee; libelleRefus: qsTr("Quitter"); onRefuse: fenetre.close() }
+            Bouton { visible: veille.bloquee; texte: qsTr("Quitter"); onClique: fenetre.close() }
         }
     }
 
@@ -1652,8 +1655,8 @@ ApplicationWindow {
         readonly property real debutZone: fenetre.videoOuverte ? 0 : rail.width
         x: debutZone; width: parent.width - debutZone; height: parent.height
         etat: "panne"
-        phrase: fenetre.radioEnCours ? "Cette radio ne répond pas. Elle est peut-être fermée, ou la connexion est coupée."
-            : "Ce fichier n'a pas pu être ouvert. Il est peut-être incomplet, ou le disque est injoignable."
+        phrase: fenetre.radioEnCours ? qsTr("Cette radio ne répond pas. Elle est peut-être fermée, ou la connexion est coupée.")
+            : qsTr("Ce fichier n'a pas pu être ouvert. Il est peut-être incomplet, ou le disque est injoignable.")
         function fermer() { fenetre.panneLecture = false; fenetre.arreterLecture() }
         // À la fermeture, hors vidéo et en Canapé, le focus retourne à la page : le bouton qui l'avait vient de disparaître,
         // et sans lui plus aucune flèche ne répondrait. (Pendant une vidéo, les raccourcis du lecteur suffisent.)
@@ -1666,14 +1669,14 @@ ApplicationWindow {
         MouseArea { parent: panne; anchors.fill: parent; z: -1; acceptedButtons: Qt.AllButtons }
         Bouton {
             id: boutonReessayer
-            texte: "Réessayer"; principal: true
+            texte: qsTr("Réessayer"); principal: true
             onClique: { fenetre.panneLecture = false; lecteur.rouvrir() }
             Keys.onPressed: event => { if (panne.toucheRetour(event)) { panne.fermer(); event.accepted = true }
                                        else fenetre.toucheVoisins(event, { droite: boutonFermerPanne }) }
         }
         Bouton {
             id: boutonFermerPanne
-            texte: "Fermer"
+            texte: qsTr("Fermer")
             onClique: panne.fermer()
             Keys.onPressed: event => { if (panne.toucheRetour(event)) { panne.fermer(); event.accepted = true }
                                        else fenetre.toucheVoisins(event, { gauche: boutonReessayer }) }

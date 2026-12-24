@@ -12,7 +12,7 @@ Rectangle {
     property bool ouverte: false
     property int etape: 0
     // Le nom de chaque étape, écrit dans sa case en bas de mire : on sait où l'on est et ce qui reste.
-    readonly property var nomsEtapes: ["Écran", "Films", "Autres rayons", "Son", "Prêt"]
+    readonly property var nomsEtapes: [qsTr("Écran"), Jetons.nomDuRayon("Films"), qsTr("Autres rayons"), qsTr("Son"), qsTr("Prêt")]
     signal fermer()
     signal visiter()          // la dernière étape propose la visite guidée (Visite.qml), qui explique ce que ce tour ne règle pas
 
@@ -69,19 +69,18 @@ Rectangle {
         reseau.ouvrirPartage(dossier.poste, dossier.partage)
     }
     function donnerMotDePasse(poste) {
-        messageReseau = reseau.demanderMotDePasse(poste) ? "" : "« " + poste + " » n'a pas pu être ouvert."
+        messageReseau = reseau.demanderMotDePasse(poste) ? "" : Jetons.phrase(qsTr("« %1 » n'a pas pu être ouvert."), poste)
         // Au retour dans Mire, le geste suivant est de chercher à nouveau (sur Mac, de choisir le dossier monté).
         if (surMac && boutonFilms.visible) boutonFilms.forceActiveFocus(); else boutonChercher.forceActiveFocus()
     }
     readonly property string phraseMotDePasse: surMac
-        ? "Ouvrez-le dans le Finder, puis revenez choisir son dossier. Mire ne voit pas le mot de passe."
-        : "Donnez-le à Windows en cochant « Mémoriser », puis cherchez à nouveau. Mire ne le voit pas."
+        ? qsTr("Ouvrez-le dans le Finder, puis revenez choisir son dossier. Mire ne voit pas le mot de passe.")
+        : qsTr("Donnez-le à Windows en cochant « Mémoriser », puis cherchez à nouveau. Mire ne le voit pas.")
     readonly property string phraseTrouves: {
         const n = trouves.length
-        if (n === 0) return fermes.length + " appareils demandent un mot de passe. " + phraseMotDePasse
-        const compte = n + (n > 1 ? " dossiers trouvés. " : " dossier trouvé. ")
-        return compte + (etape === 1 ? "Ajoutez celui de vos films, ou choisissez un dossier dedans."
-                                     : "Choisissez le rayon, puis ajoutez le dossier ou choisissez dedans.")
+        if (n === 0) return qsTr("%n appareil(s) demande(nt) un mot de passe.", "", fermes.length) + " " + phraseMotDePasse
+        return qsTr("%n dossier(s) trouvé(s).", "", n) + " " + (etape === 1 ? qsTr("Ajoutez celui de vos films, ou choisissez un dossier dedans.")
+                                     : qsTr("Choisissez le rayon, puis ajoutez le dossier ou choisissez dedans."))
     }
     Connections {
         target: reseau
@@ -121,7 +120,7 @@ Rectangle {
     function sourcesDe(rayon) { return sources.filter(s => s.rayon === rayon) }
     // Ce que l'étape a déjà obtenu, en une ligne : « D:\Films · 42 titres ».
     function resume(rayon) {
-        return sourcesDe(rayon).map(s => Jetons.cheminNatif(s.chemin) + " · " + s.nombre + (s.nombre > 1 ? " titres" : " titre")).join("\n")
+        return sourcesDe(rayon).map(s => Jetons.cheminNatif(s.chemin) + " · " + qsTr("%n titre(s)", "", s.nombre)).join("\n")
     }
     function aller(rang) {
         etape = Math.max(0, Math.min(nombreEtapes - 1, rang))
@@ -167,7 +166,7 @@ Rectangle {
     visible: ouverte
     color: Jetons.fond
     Accessible.role: Accessible.Dialog
-    Accessible.name: "Réglages de départ, étape " + (etape + 1) + " sur " + nombreEtapes
+    Accessible.name: Jetons.phrase(qsTr("Réglages de départ, étape %1 sur %2"), etape + 1, nombreEtapes)
     // Avale clics, survol et molette : ce qui est dessous ne doit pas réagir pendant le tour.
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: wheel => wheel.accepted = true }
     // Retour remonte d'un cran : il ferme d'abord la liste des dossiers trouvés. Sans elle, il quitte le tour (raccourci de Principal.qml).
@@ -208,18 +207,18 @@ Rectangle {
             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 2 * Jetons.u }
             spacing: Jetons.u
 
-            Texte { color: Jetons.texte2; taille: 0.87 * Jetons.u; text: "Réglage " + (mire.etape + 1) + " sur " + mire.nombreEtapes }
+            Texte { color: Jetons.texte2; taille: 0.87 * Jetons.u; text: Jetons.phrase(qsTr("Réglage %1 sur %2"), mire.etape + 1, mire.nombreEtapes) }
 
             // ---------- 1. Bureau ou Canapé ----------
             Column {
                 visible: mire.etape === 0
                 width: parent.width
                 spacing: 0.9 * Jetons.u
-                Titre { text: "Où regardez-vous ?"; color: Jetons.crete; taille: 1.5 * Jetons.u }
-                Note { text: "Bureau : à l'écran de l'ordinateur, à la souris. Canapé : sur la télévision, de loin, au clavier ou à la télécommande. Le choix s'applique tout de suite et se change à tout moment, en haut à droite." }
+                Titre { text: qsTr("Où regardez-vous ?"); color: Jetons.crete; taille: 1.5 * Jetons.u }
+                Note { text: qsTr("Bureau : à l'écran de l'ordinateur, à la souris. Canapé : sur la télévision, de loin, au clavier ou à la télécommande. Le choix s'applique tout de suite et se change à tout moment, en haut à droite.") }
                 Choix {
                     width: parent.width
-                    options: [{ v: false, t: "Bureau" }, { v: true, t: "Canapé" }]
+                    options: [{ v: false, t: qsTr("Bureau") }, { v: true, t: qsTr("Canapé") }]
                     valeur: Jetons.canape
                     onChoisi: v => Jetons.canape = v
                 }
@@ -230,15 +229,15 @@ Rectangle {
                 visible: mire.etape === 1
                 width: parent.width
                 spacing: 0.9 * Jetons.u
-                Titre { text: "Vos films"; color: Jetons.crete; taille: 1.5 * Jetons.u }
+                Titre { text: qsTr("Vos films"); color: Jetons.crete; taille: 1.5 * Jetons.u }
                 // Le dossier choisi, la consigne a servi : elle laisse sa place aux affiches.
-                Note { visible: mire.sourcesDe("Films").length === 0 && !mire.listeOuverte; text: "Montrez à Mire le dossier où ils se trouvent, sur cet ordinateur ou sur un autre appareil de la maison (NAS, second ordinateur). Vos fichiers ne sont ni déplacés ni modifiés." }
-                Note { text: "Pour trouver affiches et résumés, Mire envoie les noms des fichiers de ce rayon au site TMDB. Rien d'autre ne sort de chez vous." }
+                Note { visible: mire.sourcesDe("Films").length === 0 && !mire.listeOuverte; text: qsTr("Montrez à Mire le dossier où ils se trouvent, sur cet ordinateur ou sur un autre appareil de la maison (NAS, second ordinateur). Vos fichiers ne sont ni déplacés ni modifiés.") }
+                Note { text: qsTr("Pour trouver affiches et résumés, Mire envoie les noms des fichiers de ce rayon au site TMDB. Rien d'autre ne sort de chez vous.") }
                 Row {
                     spacing: Jetons.u
-                    Texte { anchors.verticalCenter: parent.verticalCenter; text: "Affiches et résumés en ligne" }
+                    Texte { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Affiches et résumés en ligne") }
                     Choix {
-                        options: [{ v: true, t: "Oui" }, { v: false, t: "Non" }]
+                        options: [{ v: true, t: qsTr("Oui") }, { v: false, t: qsTr("Non") }]
                         valeur: mire.fichesEnLigne
                         onChoisi: v => { mire.fichesEnLigne = v; reglages.regler("fiches_en_ligne", v) }
                     }
@@ -250,8 +249,8 @@ Rectangle {
                 visible: mire.etape === 2
                 width: parent.width
                 spacing: 0.9 * Jetons.u
-                Titre { text: "Et le reste"; color: Jetons.crete; taille: 1.5 * Jetons.u }
-                Note { visible: mire.recherche === ""; text: "Un dossier par rayon, seulement pour ceux qui vous servent. Un épisode rangé avec les films rejoint les séries tout seul, et un fichier audio rejoint la musique." }
+                Titre { text: qsTr("Et le reste"); color: Jetons.crete; taille: 1.5 * Jetons.u }
+                Note { visible: mire.recherche === ""; text: qsTr("Un dossier par rayon, seulement pour ceux qui vous servent. Un épisode rangé avec les films rejoint les séries tout seul, et un fichier audio rejoint la musique.") }
                 Repeater {
                     model: mire.autresRayons
                     Row {
@@ -261,13 +260,13 @@ Rectangle {
                         width: parent.width
                         spacing: Jetons.u
                         Rectangle { width: 0.7 * Jetons.u; height: width; anchors.verticalCenter: parent.verticalCenter; color: Jetons.rayon(ligne.modelData).encre }
-                        Bouton { id: choisir; texte: ligne.modelData; onClique: mire.hote.choisirDossier(ligne.modelData, "") }
+                        Bouton { id: choisir; texte: Jetons.nomDuRayon(ligne.modelData); onClique: mire.hote.choisirDossier(ligne.modelData, "") }
                         Note {
                             anchors.verticalCenter: parent.verticalCenter
                             topPadding: 0
                             width: parent.width - choisir.width - 2.7 * Jetons.u
                             color: mire.sourcesDe(ligne.modelData).length > 0 ? Jetons.texte : Jetons.texte2
-                            text: mire.resume(ligne.modelData) || "Aucun dossier"
+                            text: mire.resume(ligne.modelData) || qsTr("Aucun dossier")
                         }
                     }
                 }
@@ -275,7 +274,7 @@ Rectangle {
                 Row {
                     visible: mire.listeOuverte && mire.trouves.length > 0
                     spacing: Jetons.u
-                    Texte { anchors.verticalCenter: parent.verticalCenter; text: "Ranger dans" }
+                    Texte { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Ranger dans") }
                     Choix { options: mire.autresRayons.map(r => ({ v: r, t: r })); valeur: mire.rayonVise; onChoisi: v => mire.rayonVise = v }
                 }
             }
@@ -290,23 +289,25 @@ Rectangle {
                     Bouton {
                         id: boutonFilms
                         visible: mire.etape === 1
-                        texte: mire.sourcesDe("Films").length > 0 ? "Ajouter un autre dossier" : "Choisir le dossier des films"
+                        texte: mire.sourcesDe("Films").length > 0 ? qsTr("Ajouter un autre dossier") : qsTr("Choisir le dossier des films")
                         // Tant qu'aucun dossier n'est choisi, c'est le geste de l'étape : il en a le poids. Des dossiers
                         // trouvés, ou un mot de passe à donner, deviennent le geste de l'étape à sa place.
                         principal: mire.sourcesDe("Films").length === 0 && !mire.listeOuverte && !mire.fermeSeul
                         onClique: mire.hote.choisirDossier("Films", "")
                     }
                     Bouton { id: boutonChercher; visible: mire.rechercheOfferte
-                        texte: mire.recherche === "finie" ? "Chercher à nouveau" : "Chercher sur le réseau"; onClique: mire.chercher() }
-                    Bouton { visible: mire.etape === 2 && mire.listeOuverte; texte: "Revenir aux rayons"; onClique: mire.revenirDeLaListe() }
+                        texte: mire.recherche === "finie" ? qsTr("Chercher à nouveau") : qsTr("Chercher sur le réseau"); onClique: mire.chercher() }
+                    Bouton { visible: mire.etape === 2 && mire.listeOuverte; texte: qsTr("Revenir aux rayons"); onClique: mire.revenirDeLaListe() }
                 }
                 Note { visible: mire.recherche === "encours"; color: Jetons.texte
-                    text: "Recherche des dossiers partagés dans la maison… Cela prend quelques secondes, parfois un peu plus." }
+                    text: qsTr("Recherche des dossiers partagés dans la maison… Cela prend quelques secondes, parfois un peu plus.") }
                 Note { visible: mire.recherche === "finie" && mire.trouves.length + mire.fermes.length === 0; color: Jetons.texte
-                    text: "Aucun dossier partagé trouvé. Vérifiez que l'appareil où sont vos " + (mire.etape === 1 ? "films" : "fichiers") + " est allumé et relié à la même box, puis cherchez à nouveau." }
+                    text: mire.etape === 1
+                            ? qsTr("Aucun dossier partagé trouvé. Vérifiez que l'appareil où sont vos films est allumé et relié à la même box, puis cherchez à nouveau.")
+                            : qsTr("Aucun dossier partagé trouvé. Vérifiez que l'appareil où sont vos fichiers est allumé et relié à la même box, puis cherchez à nouveau.") }
                 Note { visible: mire.fermeSeul; color: Jetons.texte
-                    text: mire.fermeSeul ? mire.fermes[0] + " est bien là, mais demande un mot de passe. " + mire.phraseMotDePasse : "" }
-                Bouton { id: boutonMotDePasse; visible: mire.fermeSeul; texte: mire.surMac ? "L'ouvrir dans le Finder" : "Donner le mot de passe à Windows"
+                    text: mire.fermeSeul ? Jetons.phrase(qsTr("%1 est bien là, mais demande un mot de passe."), mire.fermes[0]) + " " + mire.phraseMotDePasse : "" }
+                Bouton { id: boutonMotDePasse; visible: mire.fermeSeul; texte: mire.surMac ? qsTr("L'ouvrir dans le Finder") : qsTr("Donner le mot de passe à Windows")
                     onClique: mire.donnerMotDePasse(mire.fermes[0]) }
                 Note { visible: mire.listeOuverte; color: Jetons.texte; text: mire.phraseTrouves }
                 Item {
@@ -352,8 +353,8 @@ Rectangle {
                                     anchors { left: parent.left; right: boutons.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
                                     Texte { width: parent.width; graisse: 600; text: trouve.modelData.ferme ? trouve.modelData.poste : trouve.modelData.partage }
                                     Texte { width: parent.width; color: Jetons.texte2; taille: 0.87 * Jetons.u
-                                        text: trouve.modelData.ferme ? "demande un mot de passe"
-                                            : "sur " + trouve.modelData.poste + (trouve.rayonRecu ? " · dans " + trouve.rayonRecu : "") }
+                                        text: trouve.modelData.ferme ? qsTr("demande un mot de passe")
+                                            : Jetons.phrase(trouve.rayonRecu ? qsTr("sur %1 · dans %2") : qsTr("sur %1"), trouve.modelData.poste, Jetons.nomDuRayon(trouve.rayonRecu)) }
                                 }
                                 Row {
                                     id: boutons
@@ -362,7 +363,7 @@ Rectangle {
                                     spacing: 0.6 * Jetons.u
                                     Bouton {
                                         id: ajouter
-                                        texte: trouve.modelData.ferme ? (mire.surMac ? "Ouvrir dans le Finder" : "Donner le mot de passe") : trouve.rayonRecu ? "Ajouté" : "Ajouter"
+                                        texte: trouve.modelData.ferme ? (mire.surMac ? qsTr("Ouvrir dans le Finder") : qsTr("Donner le mot de passe")) : trouve.rayonRecu ? qsTr("Ajouté") : qsTr("Ajouter")
                                         retenu: trouve.rayonRecu !== ""
                                         // Pour les lecteurs d'écran : « Ajouter » se répète, le dossier le distingue.
                                         Accessible.name: texte + ", " + (trouve.modelData.partage || trouve.modelData.poste)
@@ -372,7 +373,7 @@ Rectangle {
                                     Bouton {
                                         id: dedans
                                         visible: !trouve.modelData.ferme
-                                        texte: "Choisir dedans"
+                                        texte: qsTr("Choisir dedans")
                                         Accessible.name: texte + ", " + trouve.modelData.partage
                                         onActiveFocusChanged: if (activeFocus) defilantTrouves.montrer(trouve.index)
                                         onClique: mire.prendre(trouve.modelData, false)
@@ -384,7 +385,7 @@ Rectangle {
                     }
                     FondusVerticaux { id: fonduTrouves; defilant: defilantTrouves; hauteur: 1.2 * Jetons.u }
                 }
-                Note { visible: text !== ""; color: Jetons.texte; text: mire.demande !== null && mire.surMac ? "Ouverture du dossier…" : mire.messageReseau }
+                Note { visible: text !== ""; color: Jetons.texte; text: mire.demande !== null && mire.surMac ? qsTr("Ouverture du dossier…") : mire.messageReseau }
             }
 
             // ---------- 2, suite : les films arrivent ----------
@@ -440,8 +441,8 @@ Rectangle {
                 visible: mire.etape === 3
                 width: parent.width
                 spacing: 0.9 * Jetons.u
-                Titre { text: "Le son"; color: Jetons.crete; taille: 1.5 * Jetons.u }
-                Note { text: "Choisissez par où il sort, puis essayez : une note de deux secondes. Le volume est gardé pour chaque sortie." }
+                Titre { text: qsTr("Le son"); color: Jetons.crete; taille: 1.5 * Jetons.u }
+                Note { text: qsTr("Choisissez par où il sort, puis essayez : une note de deux secondes. Le volume est gardé pour chaque sortie.") }
                 Choix {
                     width: parent.width
                     options: mire.sorties
@@ -449,8 +450,8 @@ Rectangle {
                     // Le réglage suffit : Principal.qml l'applique au lecteur et pose le volume de cette sortie.
                     onChoisi: v => reglages.regler("sortie_son", v)
                 }
-                Curseur { titre: "Volume"; mini: 0; maxi: 100; pas: 5; valeur: lecteur.volume; onRegle: nouvelle => lecteur.reglerVolume(nouvelle) }
-                Bouton { texte: "Essayer"; onClique: lecteur.essayerSon() }
+                Curseur { titre: qsTr("Volume"); mini: 0; maxi: 100; pas: 5; valeur: lecteur.volume; onRegle: nouvelle => lecteur.reglerVolume(nouvelle) }
+                Bouton { texte: qsTr("Essayer"); onClique: lecteur.essayerSon() }
             }
 
             // ---------- 5. C'est réglé ----------
@@ -458,17 +459,19 @@ Rectangle {
                 visible: mire.etape === 4
                 width: parent.width
                 spacing: 0.9 * Jetons.u
-                Titre { text: "C'est réglé"; color: Jetons.crete; taille: 1.5 * Jetons.u }
-                Note { text: mire.sources.length === 0 ? "Aucun dossier pour l'instant. Vous en ajouterez dans Réglages, « Sources », ou depuis un rayon."
-                          : mire.hote.activite !== "" ? "Mire range vos fichiers en ce moment : les titres arrivent dans leurs rayons au fur et à mesure."
-                          : "Vos titres sont dans leurs rayons." }
-                Note { color: Jetons.texte; text: (mire.hote.activite !== "" ? "Le temps qu'ils arrivent, une" : "Une") + " visite d'une minute montre l'essentiel : les rayons, les noms de fichiers, les corrections, la lecture, les chaînes. Vous pouvez la quitter à tout moment." }
+                Titre { text: qsTr("C'est réglé"); color: Jetons.crete; taille: 1.5 * Jetons.u }
+                Note { text: mire.sources.length === 0 ? qsTr("Aucun dossier pour l'instant. Vous en ajouterez dans Réglages, « Sources », ou depuis un rayon.")
+                          : mire.hote.activite !== "" ? qsTr("Mire range vos fichiers en ce moment : les titres arrivent dans leurs rayons au fur et à mesure.")
+                          : qsTr("Vos titres sont dans leurs rayons.") }
+                Note { color: Jetons.texte; text: mire.hote.activite !== ""
+                          ? qsTr("Le temps qu'ils arrivent, une visite d'une minute montre l'essentiel : les rayons, les noms de fichiers, les corrections, la lecture, les chaînes. Vous pouvez la quitter à tout moment.")
+                          : qsTr("Une visite d'une minute montre l'essentiel : les rayons, les noms de fichiers, les corrections, la lecture, les chaînes. Vous pouvez la quitter à tout moment.") }
             }
 
             Rectangle { width: parent.width; height: 1; color: Jetons.trait }
             Row {
                 spacing: 0.6 * Jetons.u
-                Bouton { visible: mire.etape > 0; texte: "Précédent"; onClique: mire.aller(mire.etape - 1) }
+                Bouton { visible: mire.etape > 0; texte: qsTr("Précédent"); onClique: mire.aller(mire.etape - 1) }
                 Bouton {
                     id: suite
                     // « Plus tard » tant que l'étape n'a rien réglé : on voit qu'on a le droit de passer.
@@ -477,11 +480,11 @@ Rectangle {
                                                      && (mire.etape === 1 ? mire.sourcesDe("Films").length === 0
                                                        : mire.etape === 2 && mire.sources.every(s => s.rayon === "Films"))
                     principal: !plusTard
-                    texte: mire.etape === mire.nombreEtapes - 1 ? "Visiter Mire"
-                         : plusTard ? "Plus tard" : "Continuer"
+                    texte: mire.etape === mire.nombreEtapes - 1 ? qsTr("Visiter Mire")
+                         : plusTard ? qsTr("Plus tard") : qsTr("Continuer")
                     onClique: if (mire.etape === mire.nombreEtapes - 1) mire.visiter(); else mire.aller(mire.etape + 1)
                 }
-                Bouton { visible: mire.etape === mire.nombreEtapes - 1; texte: "Ouvrir Mire"; onClique: mire.fermer() }
+                Bouton { visible: mire.etape === mire.nombreEtapes - 1; texte: qsTr("Ouvrir Mire"); onClique: mire.fermer() }
             }
         }
     }

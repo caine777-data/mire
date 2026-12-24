@@ -14,7 +14,7 @@ Rectangle {
     Column {
         anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 0.9 * Jetons.u }
         Texte { width: parent.width; graisse: 600; text: ligne.modelData.titre + (ligne.modelData.annee ? " (" + ligne.modelData.annee + ")" : "") }
-        Texte { width: parent.width; color: Jetons.texte2; taille: 0.85 * Jetons.u; text: ligne.modelData.resume || "Sans résumé." }
+        Texte { width: parent.width; color: Jetons.texte2; taille: 0.85 * Jetons.u; text: ligne.modelData.resume || qsTr("Sans résumé.") }
     }
     HoverHandler { id: survol; cursorShape: Qt.PointingHandCursor }
     TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: ligne.choisie() }      // saisie : voir Bouton.qml

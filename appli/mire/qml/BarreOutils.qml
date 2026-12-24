@@ -15,8 +15,8 @@ Row {
         id: saisie
         width: Math.min(32 * Jetons.u, parent.width - 22 * Jetons.u)
         height: 2.9 * Jetons.u
-        placeholderText: "Un titre ou un dossier"
-        Accessible.name: "Rechercher un titre ou un dossier"
+        placeholderText: qsTr("Un titre ou un dossier")
+        Accessible.name: qsTr("Rechercher un titre ou un dossier")
         font.family: Jetons.policeTexte
         font.pixelSize: Jetons.u
         color: Jetons.texte
@@ -31,7 +31,7 @@ Row {
         Keys.onDownPressed: event => { if (Jetons.canape && outils.hote.vue === "recherche") outils.hote.entrerContenu(); else event.accepted = false }
         CroixEffacer {
             id: croixRecherche
-            champ: saisie; nomAccessible: "Effacer la recherche"
+            champ: saisie; nomAccessible: qsTr("Effacer la recherche")
             // Ailleurs que dans les résultats, vider le champ ne change pas de page.
             onEfface: { rechercheDifferee.stop(); if (outils.hote.vue === "recherche") outils.hote.aller("recherche") }
         }

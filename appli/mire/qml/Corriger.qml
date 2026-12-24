@@ -25,9 +25,9 @@ FocusScope {
     readonly property bool aUneFiche: titre.ficheEtat === 1 || titre.ficheEtat === 3      // FICHE_TROUVEE, FICHE_CHOISIE
     readonly property bool inchangee: forme === titre.forme
     readonly property bool rattachable: forme === "episode" || forme === "bonus"
-    readonly property var formes: titre.forme === "serie" ? [{ v: "serie", t: "Une série" }, { v: "film", t: "Des films" }]
-        : nombre > 1 ? [{ v: "episode", t: "Des épisodes" }, { v: "film", t: "Des films" }, { v: "bonus", t: "Des bonus" }]
-        : [{ v: "film", t: "Un film" }, { v: "episode", t: "Un épisode de série" }, { v: "bonus", t: "Un bonus" }]
+    readonly property var formes: titre.forme === "serie" ? [{ v: "serie", t: qsTr("Une série") }, { v: "film", t: qsTr("Des films") }]
+        : nombre > 1 ? [{ v: "episode", t: qsTr("Des épisodes") }, { v: "film", t: qsTr("Des films") }, { v: "bonus", t: qsTr("Des bonus") }]
+        : [{ v: "film", t: qsTr("Un film") }, { v: "episode", t: qsTr("Un épisode de série") }, { v: "bonus", t: qsTr("Un bonus") }]
     // Un épisode peut fonder une série que Mire ne connaît pas encore ; un bonus accompagne forcément quelque chose qu'elle a.
     readonly property bool numeroManque: champSaison.visible && (champSaison.text === "" || champEpisode.text === "")
     readonly property bool valable: forme !== "" && !numeroManque && (!rattachable || rattache !== "" || (forme === "episode" && champSerie.text.trim() !== ""))
@@ -97,7 +97,7 @@ FocusScope {
 
     visible: ouverte
     Accessible.role: Accessible.Dialog
-    Accessible.name: "Corriger " + (titre.titre || "")
+    Accessible.name: Jetons.phrase(qsTr("Corriger %1"), titre.titre)
     Rectangle { anchors.fill: parent; color: "#b80c0c0c" }
     MouseArea { anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.AllButtons; onClicked: if (!panneau.entamee) panneau.fermer(); onWheel: molette => molette.accepted = true }
     Keys.onPressed: event => {
@@ -182,7 +182,7 @@ FocusScope {
                 }
 
                 Question {
-                    libelle: "C'est"
+                    libelle: qsTr("C'est")
                     Choix {
                         id: choixForme
                         width: parent.width
@@ -193,10 +193,10 @@ FocusScope {
                 }
 
                 Question {
-                    libelle: "Son titre"
+                    libelle: qsTr("Son titre")
                     visible: panneau.forme === "film" || panneau.forme === "serie"
                     Note { visible: !panneau.inchangee; topPadding: 0.7 * Jetons.u; taille: Jetons.u
-                           text: panneau.nombre > 1 || panneau.titre.forme === "serie" ? "Mire cherchera chaque film d'après son nom." : "Mire cherchera ce film d'après son nom." }
+                           text: panneau.nombre > 1 || panneau.titre.forme === "serie" ? qsTr("Mire cherchera chaque film d'après son nom.") : qsTr("Mire cherchera ce film d'après son nom.") }
                     Flow {
                         visible: panneau.inchangee && !panneau.enRecherche
                         width: parent.width
@@ -205,12 +205,12 @@ FocusScope {
                             color: Jetons.texte; graisse: 600
                             width: Math.min(implicitWidth, parent.width)
                             readonly property var f: panneau.fiche
-                            text: f && f.identifiant < 0 ? "Aucune fiche" : f ? f.titre + (f.annee ? ", " + f.annee : "")
+                            text: f && f.identifiant < 0 ? qsTr("Aucune fiche") : f ? f.titre + (f.annee ? ", " + f.annee : "")
                                 : (panneau.titre.titre || "") + (panneau.titre.annee > 0 ? ", " + panneau.titre.annee : "")
                         }
                         Bouton {
                             visible: fiches.actives()
-                            texte: panneau.aUneFiche ? "Ce n'est pas ça" : "Chercher une fiche"
+                            texte: panneau.aUneFiche ? qsTr("Ce n'est pas ça") : qsTr("Chercher une fiche")
                             onClique: panneau.chercherFiche()
                         }
                     }
@@ -226,7 +226,7 @@ FocusScope {
                 }
 
                 Question {
-                    libelle: "Rattaché à"
+                    libelle: qsTr("Rattaché à")
                     visible: panneau.rattachable
                     Flow {
                         width: parent.width
@@ -235,18 +235,18 @@ FocusScope {
                             id: champSerie
                             width: Math.min(17.5 * Jetons.u, parent.width)
                             rightPadding: croixSerie.visible ? croixSerie.width : leftPadding
-                            Accessible.name: "Rattaché à"
-                            CroixEffacer { id: croixSerie; champ: champSerie; nomAccessible: "Effacer le nom"; onEfface: panneau.chercherCibles() }
-                            placeholderText: panneau.forme === "bonus" ? "Un film ou une série" : "Le titre de la série"
+                            Accessible.name: qsTr("Rattaché à")
+                            CroixEffacer { id: croixSerie; champ: champSerie; nomAccessible: qsTr("Effacer le nom"); onEfface: panneau.chercherCibles() }
+                            placeholderText: panneau.forme === "bonus" ? qsTr("Un film ou une série") : qsTr("Le titre de la série")
                             onTextEdited: panneau.chercherCibles()
                             onAccepted: panneau.valider()
                         }
-                        Mot { visible: champSaison.visible; text: "saison"; leftPadding: 0.4 * Jetons.u }
+                        Mot { visible: champSaison.visible; text: qsTr("saison"); leftPadding: 0.4 * Jetons.u }
                         Champ { id: champSaison; visible: panneau.forme === "episode" && !panneau.groupe; width: 4 * Jetons.u; validator: IntValidator { bottom: 0; top: 999 }
-                                Accessible.name: "Saison"; onAccepted: panneau.valider() }
-                        Mot { visible: champEpisode.visible; text: "épisode"; leftPadding: 0.4 * Jetons.u }
+                                Accessible.name: qsTr("Saison"); onAccepted: panneau.valider() }
+                        Mot { visible: champEpisode.visible; text: qsTr("épisode"); leftPadding: 0.4 * Jetons.u }
                         Champ { id: champEpisode; visible: champSaison.visible; width: 4 * Jetons.u; validator: IntValidator { bottom: 0; top: 9999 }
-                                Accessible.name: "Épisode"; onAccepted: panneau.valider() }
+                                Accessible.name: qsTr("Épisode"); onAccepted: panneau.valider() }
                     }
                     Flow {
                         visible: panneau.cibles.length > 0
@@ -267,15 +267,15 @@ FocusScope {
                     Note {
                         visible: text !== ""
                         readonly property string saisi: champSerie.text.trim()
-                        text: panneau.forme === "bonus" ? (saisi !== "" && panneau.cibles.length === 0 ? "Aucun film ni aucune série de votre bibliothèque ne porte ce nom." : "")
-                            : panneau.numeroManque ? "Donnez la saison et l'épisode. Saison 0 : un épisode spécial."
-                            : saisi !== "" && panneau.rattache === "" ? "« " + saisi + " » sera une nouvelle série."
-                            : panneau.groupe ? "Mire prend les numéros dans les noms de fichiers. S'il en manque, elle suit l'ordre du dossier." : ""
+                        text: panneau.forme === "bonus" ? (saisi !== "" && panneau.cibles.length === 0 ? qsTr("Aucun film ni aucune série de votre bibliothèque ne porte ce nom.") : "")
+                            : panneau.numeroManque ? qsTr("Donnez la saison et l'épisode. Saison 0 : un épisode spécial.")
+                            : saisi !== "" && panneau.rattache === "" ? Jetons.phrase(qsTr("« %1 » sera une nouvelle série."), saisi)
+                            : panneau.groupe ? qsTr("Mire prend les numéros dans les noms de fichiers. S'il en manque, elle suit l'ordre du dossier.") : ""
                     }
                 }
 
                 Question {
-                    libelle: "Rangé dans"
+                    libelle: qsTr("Rangé dans")
                     visible: panneau.inchangee && (panneau.titre.familles || []).length > 0
                     Choix {
                         width: parent.width
@@ -288,12 +288,12 @@ FocusScope {
                         spacing: 0.4 * Jetons.u
                         Texte {
                             color: Jetons.texte2; taille: 0.93 * Jetons.u
-                            text: panneau.familleAuto ? (panneau.aUneFiche ? "Choisi par Mire, d'après TMDB." : "Choisi par Mire.")
-                                : panneau.toutLeDossier && panneau.titre.dossierChoisi ? "Choisi par vous, pour tout le dossier." : "Choisi par vous."
+                            text: panneau.familleAuto ? (panneau.aUneFiche ? qsTr("Choisi par Mire, d'après TMDB.") : qsTr("Choisi par Mire."))
+                                : panneau.toutLeDossier && panneau.titre.dossierChoisi ? qsTr("Choisi par vous, pour tout le dossier.") : qsTr("Choisi par vous.")
                         }
                         LienRetour {
                             visible: !panneau.familleAuto
-                            text: "Revenir au choix de Mire"; dit: text
+                            text: qsTr("Revenir au choix de Mire"); dit: text
                             taille: 0.93 * Jetons.u
                             font.underline: true
                             onClique: { panneau.famille = panneau.titre.familleDeMire; panneau.familleAuto = true; panneau.toutLeDossier = false; boutonValider.forceActiveFocus() }
@@ -303,8 +303,8 @@ FocusScope {
                         visible: !panneau.familleAuto && !!panneau.titre.dossier
                         width: parent.width
                         cochee: panneau.toutLeDossier
-                        texte: "Tout le dossier « " + (panneau.titre.dossierNom || "") + " » est comme ça (" + panneau.titre.dossierNombre
-                             + (panneau.titre.dossierNombre > 1 ? " titres" : " titre") + "), et ce qui y arrivera aussi"
+                        texte: Jetons.phrase(qsTr("Tout le dossier « %1 » est comme ça (%n titre(s)), et ce qui y arrivera aussi", "", panneau.titre.dossierNombre || 0),
+                                             panneau.titre.dossierNom)
                         onBascule: panneau.toutLeDossier = !panneau.toutLeDossier
                     }
                 }
@@ -319,15 +319,15 @@ FocusScope {
                         principal: true; encre: panneau.encres.encre; surEncre: panneau.encres.surEncre
                         enabled: panneau.valable
                         opacity: enabled ? 1 : 0.4
-                        texte: "Valider"
+                        texte: qsTr("Valider")
                         onClique: panneau.valider()
                     }
-                    Bouton { id: boutonAnnuler; texte: "Annuler"; onClique: panneau.fermer() }
+                    Bouton { id: boutonAnnuler; texte: qsTr("Annuler"); onClique: panneau.fermer() }
                     Mot {
                         width: Math.max(implicitWidth, parent.width - boutonValider.width - boutonAnnuler.width - 2 * parent.spacing)
                         horizontalAlignment: panneau.etroit ? Text.AlignLeft : Text.AlignRight
                         taille: 0.93 * Jetons.u
-                        text: "Mire garde votre choix, même si elle relit le dossier."
+                        text: qsTr("Mire garde votre choix, même si elle relit le dossier.")
                     }
                 }
             }

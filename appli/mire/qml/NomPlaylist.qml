@@ -21,8 +21,8 @@ Rectangle {
     }
     function proposition() {
         const jour = new Date().toLocaleDateString(Qt.locale("fr_FR"), "d MMMM")
-        let nom = "Soirée du " + jour
-        for (let rang = 2; bibliotheque.refusDuNom(0, nom) !== ""; rang++) nom = "Soirée du " + jour + " (" + rang + ")"
+        let nom = Jetons.phrase(qsTr("Soirée du %1"), jour)
+        for (let rang = 2; bibliotheque.refusDuNom(0, nom) !== ""; rang++) nom = Jetons.phrase(qsTr("Soirée du %1 (%2)"), jour, rang)
         return nom
     }
     function creer() {
@@ -36,7 +36,7 @@ Rectangle {
     visible: ouverte
     color: "#b30c0c0c"
     Accessible.role: Accessible.Dialog
-    Accessible.name: "Nouvelle playlist"
+    Accessible.name: qsTr("Nouvelle playlist")
     MouseArea { anchors.fill: parent; hoverEnabled: true; onClicked: demande.fermer(); onWheel: molette => molette.accepted = true }
     Keys.onPressed: event => {
         if (event.key !== Qt.Key_Escape && event.key !== Qt.Key_Backspace && event.key !== Qt.Key_Back) return
@@ -57,12 +57,12 @@ Rectangle {
             x: 1.5 * Jetons.u; y: 1.5 * Jetons.u
             width: parent.width - 3 * Jetons.u
             spacing: 0.8 * Jetons.u
-            Titre { text: "Nouvelle playlist"; taille: 1.3 * Jetons.u }
-            Texte { width: parent.width; color: Jetons.texte2; text: demande.ouverte ? "Avec « " + (bibliotheque.infos(demande.chemin).titre || "") + " »" : "" }
+            Titre { text: qsTr("Nouvelle playlist"); taille: 1.3 * Jetons.u }
+            Texte { width: parent.width; color: Jetons.texte2; text: demande.ouverte ? Jetons.phrase(qsTr("Avec « %1 »"), bibliotheque.infos(demande.chemin).titre) : "" }
             TextField {
                 id: champ
                 width: parent.width; height: 2.9 * Jetons.u
-                Accessible.name: "Nom de la playlist"
+                Accessible.name: qsTr("Nom de la playlist")
                 font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
                 color: Jetons.texte; leftPadding: 0.9 * Jetons.u
                 background: Rectangle { color: Jetons.surface; border.width: champ.activeFocus ? 0.2 * Jetons.u : 1; border.color: champ.activeFocus ? Jetons.crete : Jetons.traitChamp }
@@ -77,11 +77,11 @@ Rectangle {
                 Keys.onUpPressed: champ.forceActiveFocus()
                 Bouton {
                     id: boutonCreer
-                    texte: "Créer"; principal: true; encre: Jetons.rayon("playlists").encre; surEncre: Jetons.rayon("playlists").surEncre
+                    texte: qsTr("Créer"); principal: true; encre: Jetons.rayon("playlists").encre; surEncre: Jetons.rayon("playlists").surEncre
                     onClique: demande.creer()
                     Keys.onRightPressed: boutonAnnuler.forceActiveFocus()
                 }
-                Bouton { id: boutonAnnuler; texte: "Annuler"; onClique: demande.fermer(); Keys.onLeftPressed: boutonCreer.forceActiveFocus() }
+                Bouton { id: boutonAnnuler; texte: qsTr("Annuler"); onClique: demande.fermer(); Keys.onLeftPressed: boutonCreer.forceActiveFocus() }
             }
         }
     }

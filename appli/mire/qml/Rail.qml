@@ -132,7 +132,7 @@ Rectangle {
                 readonly property bool actif: hote.vue === "chaines"
                 visible: !hote.profilEnfant       // les chaînes mêlent les rayons : pas pour un profil enfant
                 Accessible.role: Accessible.PageTab
-                Accessible.name: "Chaînes"
+                Accessible.name: qsTr("Chaînes")
                 Accessible.selected: actif
                 width: parent.width
                 height: 2.6 * Jetons.u
@@ -141,7 +141,7 @@ Rectangle {
                 color: actif || survolChaines.hovered ? Jetons.surface2 : "transparent"
                 Barres { id: pastilleChaines; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width }
                 Texte { Accessible.ignored: true; anchors { left: pastilleChaines.right; leftMargin: 0.7 * Jetons.u; right: parent.right; verticalCenter: parent.verticalCenter }
-                    text: "Chaînes"; graisse: entreeChaines.actif ? 700 : 500 }
+                    text: qsTr("Chaînes"); graisse: entreeChaines.actif ? 700 : 500 }
                 Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: entreeChaines.activeFocus }
                 HoverHandler { id: survolChaines; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: hote.aller("chaines") }
@@ -157,20 +157,20 @@ Rectangle {
                 readonly property bool actif: false
                 function ouvrirSaisie() { saisieOuverte = true; hote.refusCategorie = ""; saisieCategorie.forceActiveFocus() }
                 Accessible.role: Accessible.Button
-                Accessible.name: "Créer une catégorie"
+                Accessible.name: qsTr("Créer une catégorie")
                 Accessible.onPressAction: ouvrirSaisie()
                 width: parent.width
                 height: 2.6 * Jetons.u
                 activeFocusOnTab: !saisieOuverte
                 onActiveFocusChanged: if (activeFocus) defile.montrer(entreeCategorie)
                 color: survolCategorie.hovered && !saisieOuverte ? Jetons.surface2 : "transparent"
-                Texte { Accessible.ignored: true; visible: !entreeCategorie.saisieOuverte; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; text: "+  Catégorie"; color: Jetons.texte2 }
+                Texte { Accessible.ignored: true; visible: !entreeCategorie.saisieOuverte; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; text: qsTr("+  Catégorie"); color: Jetons.texte2 }
                 TextField {
                     id: saisieCategorie
                     visible: entreeCategorie.saisieOuverte
                     anchors.fill: parent
-                    placeholderText: "Son nom"
-                    Accessible.name: "Nom de la nouvelle catégorie"
+                    placeholderText: qsTr("Son nom")
+                    Accessible.name: qsTr("Nom de la nouvelle catégorie")
                     font.family: Jetons.policeTexte; font.pixelSize: Jetons.u
                     color: Jetons.texte; leftPadding: 0.7 * Jetons.u
                     background: Rectangle { color: Jetons.fond; border.width: saisieCategorie.activeFocus ? 0.2 * Jetons.u : 1; border.color: saisieCategorie.activeFocus ? Jetons.crete : Jetons.traitChamp }
@@ -195,7 +195,7 @@ Rectangle {
         id: entreeReglages
         readonly property bool actif: hote.vue === "reglages"
         Accessible.role: Accessible.PageTab
-        Accessible.name: "Réglages"
+        Accessible.name: qsTr("Réglages")
         Accessible.selected: actif
         // Un profil enfant n'a pas de Réglages : l'entrée s'efface et ne prend plus de place.
         visible: !hote.profilEnfant
@@ -207,7 +207,7 @@ Rectangle {
         border.color: Jetons.crete
         Rectangle { id: carreReglages; x: 0.7 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 0.7 * Jetons.u; height: width; color: "transparent"; border.width: 1; border.color: Jetons.texte2 }
         Texte { Accessible.ignored: true; anchors { left: carreReglages.right; leftMargin: 0.7 * Jetons.u; verticalCenter: parent.verticalCenter }
-            text: "Réglages"; graisse: entreeReglages.actif ? 700 : 500 }
+            text: qsTr("Réglages"); graisse: entreeReglages.actif ? 700 : 500 }
         HoverHandler { id: survolReglages; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: hote.aller("reglages") }
         Keys.onReturnPressed: hote.aller("reglages")
@@ -219,7 +219,7 @@ Rectangle {
         readonly property bool actif: false
         visible: hote.profil.nom !== undefined
         Accessible.role: Accessible.Button
-        Accessible.name: "Profil " + (hote.profil.nom || "") + ", changer de profil"
+        Accessible.name: Jetons.phrase(qsTr("Profil %1, changer de profil"), hote.profil.nom)
         Accessible.onPressAction: hote.quiRegardeOuvert = true
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: Jetons.canape ? hote.marge : 0.6 * Jetons.u; rightMargin: 0.6 * Jetons.u; bottomMargin: 0.8 * Jetons.u }
         height: visible ? 2.6 * Jetons.u : 0

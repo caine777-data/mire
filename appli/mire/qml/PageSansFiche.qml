@@ -89,19 +89,19 @@ Item {
         id: entete
         width: parent.width - page.marge
         spacing: 0.8 * Jetons.u
-        LienRetour { visible: !page.enOnglet; vers: page.rayon; dit: "Retour au rayon " + page.rayon; onClique: page.fermer() }
-        Titre { visible: !page.enOnglet; text: "Sans fiche"; taille: 2.6 * Jetons.u }
+        LienRetour { visible: !page.enOnglet; vers: Jetons.nomDuRayon(page.rayon); dit: Jetons.phrase(qsTr("Retour au rayon %1"), vers); onClique: page.fermer() }
+        Titre { visible: !page.enOnglet; text: qsTr("Sans fiche"); taille: 2.6 * Jetons.u }
         Texte {
             width: Math.min(parent.width, (page.enOnglet ? 66 : 52) * Jetons.u)      // en onglet, la consigne tient sur une ligne
             color: Jetons.texte2
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
-            text: page.groupes.length > 0 ? "Ces vidéos sont dans vos dossiers de séries, mais Mire ne sait pas ce qu'elles sont. Dites-le une fois par dossier." : page.explication
+            text: page.groupes.length > 0 ? qsTr("Ces vidéos sont dans vos dossiers de séries, mais Mire ne sait pas ce qu'elles sont. Dites-le une fois par dossier.") : page.explication
         }
     }
-    readonly property string explication: lignes.length === 0 ? "Tous vos films et vos séries ont une fiche, ou vous avez dit qu'ils n'en ont pas."
-        : (lignes.length > 1 ? lignes.length + " titres n'ont pas été reconnus." : "Un titre n'a pas été reconnu.")
-          + " Choisissez la bonne fiche dans la liste, ou corrigez le titre et cherchez à nouveau."
+    readonly property string explication: lignes.length === 0 ? qsTr("Tous vos films et vos séries ont une fiche, ou vous avez dit qu'ils n'en ont pas.")
+        : (lignes.length > 1 ? qsTr("%n titre(s) n'ont pas été reconnus.", "", lignes.length) : qsTr("Un titre n'a pas été reconnu."))
+          + " " + qsTr("Choisissez la bonne fiche dans la liste, ou corrigez le titre et cherchez à nouveau.")
 
     Flickable {
         id: defilant
@@ -129,7 +129,7 @@ Item {
             onCorriger: groupe => page.corrigerGroupe(groupe)
             onRegarder: chemin => page.regarder(chemin)
         }
-        Titre { visible: page.groupes.length > 0 && page.lignes.length > 0; topPadding: Jetons.u; text: page.rayon === "Séries" ? "Séries sans fiche" : "Sans fiche" }
+        Titre { visible: page.groupes.length > 0 && page.lignes.length > 0; topPadding: Jetons.u; text: page.rayon === "Séries" ? qsTr("Séries sans fiche") : qsTr("Sans fiche") }
         Texte { visible: page.groupes.length > 0 && page.lignes.length > 0; width: Math.min(parent.width, 52 * Jetons.u); bottomPadding: 0.5 * Jetons.u
                 color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: page.explication }
 
@@ -160,7 +160,7 @@ Item {
                         Texte {
                             width: parent.width
                             graisse: 600
-                            text: ligne.modelData.titre + (ligne.modelData.annee > 0 ? " (" + ligne.modelData.annee + ")" : "") + (ligne.modelData.serie ? " · série" : "")
+                            text: ligne.modelData.titre + (ligne.modelData.annee > 0 ? " (" + ligne.modelData.annee + ")" : "") + (ligne.modelData.serie ? " · " + qsTr("série") : "")
                         }
                         Texte { width: parent.width; color: Jetons.texte2; taille: 0.85 * Jetons.u; elide: Text.ElideMiddle; text: ligne.modelData.fichier }
                     }
@@ -168,7 +168,7 @@ Item {
                         id: boutonOuvrir
                         visible: !ligne.depliee
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                        texte: "Chercher"
+                        texte: qsTr("Chercher")
                         onClique: page.ouvrir(ligne.modelData)
                     }
                 }
@@ -183,7 +183,7 @@ Item {
                         width: Math.min(24 * Jetons.u, parent.width)
                         height: 2.9 * Jetons.u
                         text: ligne.modelData.titre
-                        placeholderText: ligne.modelData.serie ? "Le titre de la série" : "Le titre du film"
+                        placeholderText: ligne.modelData.serie ? qsTr("Le titre de la série") : qsTr("Le titre du film")
                         font.family: Jetons.policeTexte
                         font.pixelSize: Jetons.u
                         color: Jetons.texte
@@ -191,9 +191,9 @@ Item {
                         background: Rectangle { color: Jetons.fond; border.width: champ.activeFocus ? 0.2 * Jetons.u : 1; border.color: champ.activeFocus ? Jetons.crete : Jetons.traitChamp }
                         onAccepted: page.demander(text)
                     }
-                    Bouton { texte: "Chercher"; onClique: page.demander(champ.text) }
+                    Bouton { texte: qsTr("Chercher"); onClique: page.demander(champ.text) }
                     Bouton {
-                        texte: ligne.modelData.serie ? "Aucune fiche pour cette série" : "Aucune fiche pour ce film"
+                        texte: ligne.modelData.serie ? qsTr("Aucune fiche pour cette série") : qsTr("Aucune fiche pour ce film")
                         onClique: { const cible = ligne.modelData.cible; fiches.refuser(cible); page.regler(cible) }
                     }
                 }
@@ -201,7 +201,7 @@ Item {
                     visible: ligne.depliee && text !== ""
                     width: parent.width
                     color: Jetons.texte2
-                    text: page.attente ? "Recherche en cours." : page.message
+                    text: page.attente ? qsTr("Recherche en cours.") : page.message
                 }
                 Repeater {
                     model: ligne.depliee ? page.propositions : []

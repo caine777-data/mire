@@ -24,10 +24,10 @@ Item {
     // Bouton, pas élément de liste : le lecteur d'écran annonce ainsi qu'on peut l'ouvrir.
     Accessible.role: Accessible.Button
     Accessible.onPressAction: ouvrir()
-    Accessible.name: [serie || titre, estSaga ? "saga" : "", serie !== "" ? repere : sousTitre, serie !== "" ? titreEpisode : "", reste, vu ? "vu" : ""].filter(Boolean).join(", ")
+    Accessible.name: [serie || titre, estSaga ? qsTr("saga") : "", serie !== "" ? repere : sousTitre, serie !== "" ? titreEpisode : "", reste, vu ? qsTr("vu") : ""].filter(Boolean).join(", ")
 
     // Le temps restant d'un titre commencé : écrit sous la carte, et dit par le lecteur d'écran.
-    readonly property string reste: avance > 0 ? "reste " + Jetons.dureeDite(duree * (1 - avance)) : ""
+    readonly property string reste: avance > 0 ? Jetons.resteDit(duree * (1 - avance)) : ""
 
     property bool paysage: false
     property bool titreSurDeux: false       // au Bureau aussi, le titre peut prendre deux lignes (page d'une saga)
@@ -93,7 +93,7 @@ Item {
             Accessible.ignored: true
             visible: carte.surprise && image.visible
             anchors { left: parent.left; bottom: parent.bottom; margins: 0.6 * Jetons.u }
-            color: Jetons.crete; graisse: 600; taille: (Jetons.canape ? 0.8 : 0.85) * Jetons.u; text: "Pas encore vu"
+            color: Jetons.crete; graisse: 600; taille: (Jetons.canape ? 0.8 : 0.85) * Jetons.u; text: qsTr("Pas encore vu")
         }
         // Un morceau sans pochette : une mini-mire atténuée et l'initiale. Le titre est déjà écrit dessous,
         // le répéter dans une case carrée ne laissait que deux mots coupés.
@@ -138,14 +138,14 @@ Item {
             anchors { top: parent.top; left: parent.left }
             width: motSaga.implicitWidth + 0.9 * Jetons.u; height: 1.5 * Jetons.u
             color: Jetons.crete
-            Texte { id: motSaga; Accessible.ignored: true; anchors.centerIn: parent; text: "SAGA"; color: Jetons.fond; taille: 0.75 * Jetons.u; graisse: 700; font.letterSpacing: 0.08 * Jetons.u }
+            Texte { id: motSaga; Accessible.ignored: true; anchors.centerIn: parent; text: qsTr("SAGA"); color: Jetons.fond; taille: 0.75 * Jetons.u; graisse: 700; font.letterSpacing: 0.08 * Jetons.u }
         }
         Rectangle {
             visible: carte.vu
             anchors { top: parent.top; right: parent.right; margins: 0.4 * Jetons.u }
             width: marque.implicitWidth + 0.7 * Jetons.u; height: 1.5 * Jetons.u
             color: Jetons.fond
-            Texte { id: marque; Accessible.ignored: true; anchors.centerIn: parent; text: "Vu"; taille: 0.8 * Jetons.u; graisse: 600 }
+            Texte { id: marque; Accessible.ignored: true; anchors.centerIn: parent; text: qsTr("Vu"); taille: 0.8 * Jetons.u; graisse: 600 }
         }
         // Jauge de reprise : blanc de crête, sur sa propre piste sombre.
         Rectangle {

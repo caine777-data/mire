@@ -6,8 +6,8 @@ import QtQuick
 
 Rectangle {
     id: bascule
-    readonly property string libelle: Jetons.canape ? "Bureau" : "Canapé"
-    readonly property string action: "Passer en mode " + libelle
+    readonly property string libelle: Jetons.canape ? qsTr("Bureau") : qsTr("Canapé")
+    readonly property string action: Jetons.canape ? qsTr("Passer en mode Bureau") : qsTr("Passer en mode Canapé")
     signal clique()
     Accessible.role: Accessible.Button
     Accessible.name: action

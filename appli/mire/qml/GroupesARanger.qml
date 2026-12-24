@@ -74,7 +74,7 @@ Column {
                         }
                         Bouton {
                             id: autre
-                            texte: groupe.modelData.proposition !== "" ? "Autre chose" : "Dire ce que c'est"
+                            texte: groupe.modelData.proposition !== "" ? qsTr("Autre chose") : qsTr("Dire ce que c'est")
                             onClique: page.corriger(groupe.modelData)
                         }
                     }
@@ -91,7 +91,7 @@ Column {
                             height: image.height + nomDuFichier.height + 0.35 * Jetons.u
                             activeFocusOnTab: true
                             Accessible.role: Accessible.Button
-                            Accessible.name: "Regarder " + modelData.nom
+                            Accessible.name: Jetons.phrase(qsTr("Regarder %1"), modelData.nom)
                             Accessible.onPressAction: page.regarder(modelData.chemin)
                             Rectangle {
                                 id: image
@@ -114,7 +114,7 @@ Column {
                         visible: groupe.autres > 0
                         anchors.verticalCenter: parent.verticalCenter
                         color: Jetons.texte2
-                        text: groupe.autres > 1 ? "et " + groupe.autres + " autres" : "et une autre"
+                        text: groupe.autres > 1 ? qsTr("et %n autre(s)", "", groupe.autres) : qsTr("et une autre")
                     }
                 }
             }

@@ -31,9 +31,9 @@ Rectangle {
         event.accepted = true
     }
     Accessible.role: Accessible.Pane
-    Accessible.name: "Chaîne " + (hote.attente.chaine || "") + ", " + (hote.attente.nom || "") + ". " + (hote.attente.titre || "") + ", le film du soir, commence à " + (hote.attente.heure || "")
+    Accessible.name: Jetons.phrase(qsTr("Chaîne %1, %2. %3, le film du soir, commence à %4"), hote.attente.chaine, hote.attente.nom, hote.attente.titre, hote.attente.heure)
         + (aFiche ? ". " + (hote.attente.detail || "") + ". " + (fiche.resume || "") : "")
-        + (demain.titre !== undefined ? " Demain à " + demain.heure + " : " + demain.titre + "." : "")
+        + (demain.titre !== undefined ? " " + Jetons.phrase(qsTr("Demain à %1 : %2."), demain.heure, demain.titre) : "")
     Timer {
         interval: 1000; repeat: true; running: ecranAttente.visible
         onTriggered: {
@@ -105,12 +105,12 @@ Rectangle {
             Titre {
                 width: parent.width; horizontalAlignment: textesAttente.cote
                 taille: 1.1 * Jetons.u; graisse: 600; color: Jetons.texte2
-                text: ecranAttente.reste < 1 ? "Dans moins d'une minute" : "Dans " + Math.ceil(ecranAttente.reste) + (Math.ceil(ecranAttente.reste) > 1 ? " minutes" : " minute")
+                text: ecranAttente.reste < 1 ? qsTr("Dans moins d'une minute") : qsTr("Dans %n minute(s)", "", Math.ceil(ecranAttente.reste))
             }
             Titre { width: parent.width; horizontalAlignment: textesAttente.cote; elide: Text.ElideRight; taille: 1.6 * Jetons.u; color: Jetons.crete; text: hote.attente.titre || "" }
             Texte {
                 width: parent.width; horizontalAlignment: textesAttente.cote
-                text: ecranAttente.aFiche ? hote.attente.detail || "" : "Le film du soir commence à " + (hote.attente.heure || "")
+                text: ecranAttente.aFiche ? hote.attente.detail || "" : Jetons.phrase(qsTr("Le film du soir commence à %1"), hote.attente.heure)
             }
             Texte {
                 visible: text !== ""
@@ -130,7 +130,7 @@ Rectangle {
                 width: parent.width; horizontalAlignment: textesAttente.cote; color: Jetons.texte2
                 wrapMode: Text.WordWrap; elide: Text.ElideNone
                 taille: (Jetons.canape ? 1 : 0.85) * Jetons.u
-                text: "Flèches haut et bas : changer de chaîne · " + (Jetons.canape ? "Retour" : "Échap") + " : quitter"
+                text: Jetons.canape ? qsTr("Flèches haut et bas : changer de chaîne · Retour : quitter") : qsTr("Flèches haut et bas : changer de chaîne · Échap : quitter")
             }
         }
     }
@@ -149,7 +149,7 @@ Rectangle {
             x: 1.3 * Jetons.u
             anchors.verticalCenter: parent.verticalCenter
             taille: 0.72 * Jetons.u; graisse: 600; color: Jetons.texte2
-            text: "DEMAIN À " + (ecranAttente.demain.heure || "").toUpperCase()
+            text: Jetons.phrase(qsTr("DEMAIN À %1"), (ecranAttente.demain.heure || "").toUpperCase())
         }
         Texte {
             anchors { left: surtitreDemain.right; leftMargin: 1.5 * Jetons.u; right: parent.right; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }

@@ -22,21 +22,21 @@ Row {
     BoutonPicto {
         visible: actions.montrerMonter
         id: boutonMonter
-        picto: "monter"; texte: "Monter"; cote: 2.4 * Jetons.u; calage: "droite"; bulleDessous: actions.bulleDessous
+        picto: "monter"; texte: qsTr("Monter"); cote: 2.4 * Jetons.u; calage: "droite"; bulleDessous: actions.bulleDessous
         enabled: actions.peutMonter; opacity: enabled ? 1 : 0.3
         onClique: actions.monter()
     }
     BoutonPicto {
         visible: actions.montrerDescendre
         id: boutonDescendre
-        picto: "descendre"; texte: "Descendre"; cote: 2.4 * Jetons.u; calage: "droite"; bulleDessous: actions.bulleDessous
+        picto: "descendre"; texte: qsTr("Descendre"); cote: 2.4 * Jetons.u; calage: "droite"; bulleDessous: actions.bulleDessous
         enabled: actions.peutDescendre; opacity: enabled ? 1 : 0.3
         onClique: actions.descendre()
     }
     BoutonPicto {
         visible: actions.montrerRetirer
         id: boutonRetirer
-        picto: "retirer"; texte: "Retirer"; cote: 2.4 * Jetons.u; calage: "droite"; bulleDessous: actions.bulleDessous
+        picto: "retirer"; texte: qsTr("Retirer"); cote: 2.4 * Jetons.u; calage: "droite"; bulleDessous: actions.bulleDessous
         onClique: actions.retirer()
     }
 }

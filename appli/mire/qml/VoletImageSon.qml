@@ -12,24 +12,24 @@ Rectangle {
     property string onglet: "image"     // « image » ou « pistes »
     readonly property var vitesses: [{ v: 0.75, t: "0,75" }, { v: 1, t: "1" }, { v: 1.25, t: "1,25" }, { v: 1.5, t: "1,5" }, { v: 2, t: "2" }]
     // Les pistes de sous-titres, précédées de « Aucun » (numéro 0 : mpv numérote les pistes à partir de 1).
-    readonly property var choixSousTitres: [{ v: 0, t: "Aucun" }].concat(lecteur.sousTitres.map(p => ({ v: p.id, t: volet.nomDePiste(p.libelle) })))
+    readonly property var choixSousTitres: [{ v: 0, t: qsTr("Aucun") }].concat(lecteur.sousTitres.map(p => ({ v: p.id, t: volet.nomDePiste(p.libelle) })))
     // Dans une phrase de la barre, une piste s'écrit « anglais, 5.1 » ; seule sur un bouton, « Anglais 5.1 ».
     function nomDePiste(libelle) { return (libelle.charAt(0).toUpperCase() + libelle.slice(1)).replace(", ", " ") }
     function numeroDe(pistes, marque) { const piste = pistes.find(p => p[marque]); return piste ? piste.id : 0 }
     signal comparer(bool actif)   // tenu : montrer l'image sans son regard
     Accessible.role: Accessible.Pane
-    Accessible.name: "Image et son"
+    Accessible.name: qsTr("Image et son")
 
     readonly property var blocs: [
-        { cle: "image", titre: "Image", options: [{ v: "naturelle", t: "Naturelle" }, { v: "cinema", t: "Cinéma" }, { v: "vive", t: "Vive" }, { v: "vieux", t: "Vieux film" }, { v: "animation", t: "Animation" }] },
-        { cle: "format", titre: "Format", options: [{ v: "original", t: "Original" }, { v: "remplir", t: "Remplir" }, { v: "etirer", t: "Étirer" }] },
-        { cle: "dialogues", titre: "Dialogues", options: [{ v: "normal", t: "Normal" }, { v: "voix", t: "Voix renforcées" }, { v: "nuit", t: "Mode nuit" }] },
-        { cle: "egaliseur", titre: "Égaliseur", options: [{ v: "neutre", t: "Neutre" }, { v: "graves", t: "Graves" }, { v: "voix", t: "Voix" }, { v: "classique", t: "Classique" }] }
+        { cle: "image", titre: qsTr("Image"), options: [{ v: "naturelle", t: qsTr("Naturelle") }, { v: "cinema", t: qsTr("Cinéma") }, { v: "vive", t: qsTr("Vive") }, { v: "vieux", t: qsTr("Vieux film") }, { v: "animation", t: qsTr("Animation") }] },
+        { cle: "format", titre: qsTr("Format"), options: [{ v: "original", t: qsTr("Original") }, { v: "remplir", t: qsTr("Remplir") }, { v: "etirer", t: qsTr("Étirer") }] },
+        { cle: "dialogues", titre: qsTr("Dialogues"), options: [{ v: "normal", t: qsTr("Normal") }, { v: "voix", t: qsTr("Voix renforcées") }, { v: "nuit", t: qsTr("Mode nuit") }] },
+        { cle: "egaliseur", titre: qsTr("Égaliseur"), options: [{ v: "neutre", t: qsTr("Neutre") }, { v: "graves", t: qsTr("Graves") }, { v: "voix", t: qsTr("Voix") }, { v: "classique", t: qsTr("Classique") }] }
     ]
 
     readonly property var curseurs: [
-        { cle: "luminosite", t: "Luminosité", mini: -100 }, { cle: "contraste", t: "Contraste", mini: -100 }, { cle: "couleur", t: "Couleur", mini: -100 },
-        { cle: "nettete", t: "Netteté", mini: 0 }, { cle: "grain", t: "Grain", mini: 0 }
+        { cle: "luminosite", t: qsTr("Luminosité"), mini: -100 }, { cle: "contraste", t: qsTr("Contraste"), mini: -100 }, { cle: "couleur", t: qsTr("Couleur"), mini: -100 },
+        { cle: "nettete", t: qsTr("Netteté"), mini: 0 }, { cle: "grain", t: qsTr("Grain"), mini: 0 }
     ]
 
     width: 27 * Jetons.u
@@ -75,7 +75,7 @@ Rectangle {
         Bouton { id: moins; anchors { right: nombre.left; verticalCenter: parent.verticalCenter }
             texte: "−"; onClique: decalage.regle(decalage.valeur - decalage.pas) }
         Texte { id: nombre; width: 5.2 * Jetons.u; horizontalAlignment: Text.AlignHCenter; anchors { right: plus.left; verticalCenter: parent.verticalCenter }
-            text: (decalage.valeur > 0 ? "+ " : decalage.valeur < 0 ? "− " : "") + Math.abs(decalage.valeur) + " ms"; font.features: ({ "tnum": 1 }) }
+            text: Jetons.phrase(qsTr("%1 ms"), (decalage.valeur > 0 ? "+ " : decalage.valeur < 0 ? "− " : "") + Math.abs(decalage.valeur)); font.features: ({ "tnum": 1 }) }
         Bouton { id: plus; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             texte: "+"; onClique: decalage.regle(decalage.valeur + decalage.pas) }
     }
@@ -96,7 +96,7 @@ Rectangle {
                 width: parent.width
                 surVideo: true
                 etale: true
-                options: [{ v: "image", t: "Image et son" }, { v: "pistes", t: "Pistes et vitesse" }]
+                options: [{ v: "image", t: qsTr("Image et son") }, { v: "pistes", t: qsTr("Pistes et vitesse") }]
                 valeur: volet.onglet
                 onChoisi: v => volet.onglet = v
             }
@@ -110,7 +110,7 @@ Rectangle {
                 color: tenir.pressed ? Jetons.surface2 : "transparent"
                 border.width: activeFocus ? 0.2 * Jetons.u : 1
                 border.color: tenir.pressed || activeFocus ? Jetons.crete : Jetons.trait
-                Texte { anchors.centerIn: parent; graisse: 600; text: tenir.pressed ? "Réglée à gauche · d'origine à droite" : "Maintenir pour comparer avec l'origine" }
+                Texte { anchors.centerIn: parent; graisse: 600; text: tenir.pressed ? qsTr("Réglée à gauche · d'origine à droite") : qsTr("Maintenir pour comparer avec l'origine") }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 TapHandler { id: tenir; gesturePolicy: TapHandler.WithinBounds; onPressedChanged: volet.comparer(pressed) }
                 Keys.onSpacePressed: volet.comparer(true)
@@ -146,7 +146,7 @@ Rectangle {
                             taille: 0.82 * Jetons.u
                             // Blanc quand le réglage est particulier : c'est lui qui joue, pas le général.
                             color: bloc.etat.niveau === "general" ? Jetons.texte2 : Jetons.crete
-                            text: bloc.etat.niveau === "titre" ? "Pour ce titre" : bloc.etat.niveau === "dossier" ? "Pour le dossier « " + bloc.etat.dossier + " »" : "Réglage général"
+                            text: bloc.etat.niveau === "titre" ? qsTr("Pour ce titre") : bloc.etat.niveau === "dossier" ? Jetons.phrase(qsTr("Pour le dossier « %1 »"), bloc.etat.dossier) : qsTr("Réglage général")
                         }
                     }
                     Choix {
@@ -159,7 +159,7 @@ Rectangle {
                     // Curseurs fins, repliés par défaut : ils s'ajoutent au regard choisi.
                     Lien {
                         visible: bloc.estImage
-                        text: bloc.affinerOuvert ? "Fermer les curseurs" : bloc.affinerModifie ? "Affiner (modifié)" : "Affiner"
+                        text: bloc.affinerOuvert ? qsTr("Fermer les curseurs") : bloc.affinerModifie ? qsTr("Affiner (modifié)") : qsTr("Affiner")
                         onClique: bloc.affinerOuvert = !bloc.affinerOuvert
                     }
                     Repeater {
@@ -175,9 +175,9 @@ Rectangle {
                     Row {
                         visible: bloc.etat.niveau !== "general"
                         spacing: 1.2 * Jetons.u
-                        Lien { visible: bloc.etat.niveau === "titre"; text: "Appliquer au dossier"
+                        Lien { visible: bloc.etat.niveau === "titre"; text: qsTr("Appliquer au dossier")
                             onClique: { reglages.etendreAuDossier(volet.chemin, bloc.modelData.cle); if (bloc.estImage) reglages.etendreAuDossier(volet.chemin, "affiner") } }
-                        Lien { text: "Revenir au général"
+                        Lien { text: qsTr("Revenir au général")
                             onClique: { reglages.revenirAuGeneral(volet.chemin, bloc.modelData.cle); if (bloc.estImage) reglages.revenirAuGeneral(volet.chemin, "affiner") } }
                     }
                 }
@@ -189,7 +189,7 @@ Rectangle {
                 width: parent.width
                 spacing: 0.45 * Jetons.u
                 topPadding: 0.7 * Jetons.u
-                Entete { visible: choixSon.visible; nom: "Son"; particulier: volet.serie !== ""; portee: volet.serie ? "Retenu pour la série" : "Pour ce titre" }
+                Entete { visible: choixSon.visible; nom: qsTr("Son"); particulier: volet.serie !== ""; portee: volet.serie ? qsTr("Retenu pour la série") : qsTr("Pour ce titre") }
                 Choix {
                     id: choixSon
                     visible: lecteur.pistesSon.length > 1
@@ -199,7 +199,7 @@ Rectangle {
                     onChoisi: v => lecteur.choisirPisteSon(v)
                 }
                 Item { visible: choixSon.visible; width: 1; height: 0.5 * Jetons.u }
-                Entete { visible: choixSt.visible; nom: "Sous-titres"; particulier: volet.serie !== ""; portee: volet.serie ? "Retenu pour la série" : "Pour ce titre" }
+                Entete { visible: choixSt.visible; nom: qsTr("Sous-titres"); particulier: volet.serie !== ""; portee: volet.serie ? qsTr("Retenu pour la série") : qsTr("Pour ce titre") }
                 Choix {
                     id: choixSt
                     visible: lecteur.sousTitres.length > 0
@@ -210,7 +210,7 @@ Rectangle {
                 }
                 Item { visible: choixSt.visible; width: 1; height: 0.5 * Jetons.u }
                 // Il faut au moins deux pistes pour en montrer deux.
-                Entete { visible: choixSt2.visible; nom: "Deuxième sous-titre"; portee: "En haut de l'image" }
+                Entete { visible: choixSt2.visible; nom: qsTr("Deuxième sous-titre"); portee: qsTr("En haut de l'image") }
                 Choix {
                     id: choixSt2
                     visible: lecteur.sousTitres.length > 1
@@ -224,9 +224,9 @@ Rectangle {
                     visible: !choixSon.visible && !choixSt.visible
                     width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
                     color: Jetons.texte2; taille: 0.87 * Jetons.u; bottomPadding: 0.5 * Jetons.u
-                    text: "Ce fichier n'a qu'une piste son et pas de sous-titres."
+                    text: qsTr("Ce fichier n'a qu'une piste son et pas de sous-titres.")
                 }
-                Entete { visible: !volet.enChaine; nom: "Vitesse"; portee: "Revient à 1 au titre suivant" }
+                Entete { visible: !volet.enChaine; nom: qsTr("Vitesse"); portee: qsTr("Revient à 1 au titre suivant") }
                 // L'heure de fin affichée dans la barre suit la vitesse choisie.
                 Choix {
                     visible: !volet.enChaine
@@ -237,22 +237,22 @@ Rectangle {
                 }
             }
 
-            Titre { visible: volet.onglet === "pistes"; text: "Décalages"; taille: 0.9 * Jetons.u; graisse: 600; topPadding: 0.9 * Jetons.u }
+            Titre { visible: volet.onglet === "pistes"; text: qsTr("Décalages"); taille: 0.9 * Jetons.u; graisse: 600; topPadding: 0.9 * Jetons.u }
             Decalage {
                 visible: volet.onglet === "pistes"
-                titre: "Son, ce titre"; portee: "Retenu pour ce fichier"
+                titre: qsTr("Son, ce titre"); portee: qsTr("Retenu pour ce fichier")
                 valeur: { reglages.version; return reglages.decalageSonTitre(volet.chemin) }
                 onRegle: ms => reglages.reglerDecalageSonTitre(volet.chemin, ms)
             }
             Decalage {
                 visible: volet.onglet === "pistes"
-                titre: "Son, cette sortie audio"; portee: "Retenu pour cette sortie"
+                titre: qsTr("Son, cette sortie audio"); portee: qsTr("Retenu pour cette sortie")
                 valeur: { reglages.version; return reglages.decalageSon(volet.sortie) }
                 onRegle: ms => reglages.reglerDecalageSon(volet.sortie, ms)
             }
             Decalage {
                 visible: volet.onglet === "pistes"
-                titre: "Sous-titres"; portee: "Retenu pour ce fichier"
+                titre: qsTr("Sous-titres"); portee: qsTr("Retenu pour ce fichier")
                 valeur: { reglages.version; return reglages.decalageSousTitres(volet.chemin) }
                 onRegle: ms => reglages.reglerDecalageSousTitres(volet.chemin, ms)
             }
@@ -265,7 +265,7 @@ Rectangle {
                 color: Jetons.texte2
                 taille: 0.8 * Jetons.u
                 wrapMode: Text.WordWrap
-                text: piste ? "Piste son : " + piste.libelle + " · format " + piste.codec : ""
+                text: piste ? Jetons.phrase(qsTr("Piste son : %1 · format %2"), piste.libelle, piste.codec) : ""
             }
         }
     }

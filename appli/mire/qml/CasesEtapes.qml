@@ -27,7 +27,7 @@ Row {
             // Un lecteur d'écran n'a que faire d'une case qu'on ne peut pas choisir : le tour dit déjà où l'on en est.
             Accessible.ignored: !cases.cliquable
             Accessible.role: Accessible.Button
-            Accessible.name: "Étape " + (index + 1) + " : " + modelData + (enCours ? ", en cours" : "")
+            Accessible.name: Jetons.phrase(enCours ? qsTr("Étape %1 : %2, en cours") : qsTr("Étape %1 : %2"), index + 1, modelData)
             Accessible.onPressAction: cases.choisie(index)
             // Le filet de l'étape faite est posé en retrait : le bord extérieur reste le joint noir entre les cases.
             Rectangle {

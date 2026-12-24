@@ -33,15 +33,15 @@ Rectangle {
         id: contenu
         anchors.centerIn: parent
         spacing: 0.7 * Jetons.u
-        Texte { graisse: 600; text: "Découvrir Mire en 7 étapes" }
+        Texte { graisse: 600; text: qsTr("Découvrir Mire en 7 étapes") }
         Texte {
             width: 25 * Jetons.u; color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone
-            text: "Ranger, corriger un titre, lire, regarder les chaînes, piloter depuis le téléphone. La visite reste ensuite dans Réglages, À propos."
+            text: qsTr("Ranger, corriger un titre, lire, regarder les chaînes, piloter depuis le téléphone. La visite reste ensuite dans Réglages, À propos.")
         }
         Row {
             spacing: 0.6 * Jetons.u
-            Bouton { id: voir; texte: "Voir la visite"; principal: true; onClique: message.visiter(); Keys.onPressed: event => message.touche(event, { droite: plusTard }) }
-            Bouton { id: plusTard; texte: "Plus tard"; onClique: message.refuser(); Keys.onPressed: event => message.touche(event, { gauche: voir }) }
+            Bouton { id: voir; texte: qsTr("Voir la visite"); principal: true; onClique: message.visiter(); Keys.onPressed: event => message.touche(event, { droite: plusTard }) }
+            Bouton { id: plusTard; texte: qsTr("Plus tard"); onClique: message.refuser(); Keys.onPressed: event => message.touche(event, { gauche: voir }) }
         }
     }
 }

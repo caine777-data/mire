@@ -32,7 +32,7 @@ Rectangle {
         id: annuler
         anchors { right: parent.right; rightMargin: 0.6 * Jetons.u; verticalCenter: parent.verticalCenter }
         clair: true
-        texte: "Annuler"
+        texte: qsTr("Annuler")
         onClique: bibliotheque.annulerMarquage()
     }
 }

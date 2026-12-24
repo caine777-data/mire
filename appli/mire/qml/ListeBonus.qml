@@ -8,7 +8,7 @@ Column {
     signal menu(string chemin, var element)
     visible: bonus.length > 0
     spacing: 0.8 * Jetons.u
-    Titre { text: "Bonus"; taille: 1.1 * Jetons.u }
+    Titre { text: qsTr("Bonus"); taille: 1.1 * Jetons.u }
     Flow {
         width: parent.width
         spacing: 0.9 * Jetons.u
@@ -25,7 +25,7 @@ Column {
                 border.width: activeFocus ? 0.2 * Jetons.u : 1
                 border.color: activeFocus ? Jetons.crete : Jetons.trait
                 Accessible.role: Accessible.Button
-                Accessible.name: "Bonus : " + modelData.titre + (modelData.duree > 0 ? ", " + Jetons.dureeDite(modelData.duree) : "")
+                Accessible.name: Jetons.phrase(qsTr("Bonus : %1"), modelData.titre) + (modelData.duree > 0 ? ", " + Jetons.dureeDite(modelData.duree) : "")
                 Accessible.onPressAction: liste.lire(modelData.chemin)
                 Keys.onReturnPressed: liste.lire(modelData.chemin)
                 Keys.onEnterPressed: liste.lire(modelData.chemin)

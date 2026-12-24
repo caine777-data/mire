@@ -152,7 +152,7 @@ Item {
             }
         }
         Accessible.role: Accessible.Button
-        Accessible.name: ajout ? "Ajouter une radio" : nom + (ecoute ? ", à l'écoute" : ", radio")
+        Accessible.name: ajout ? qsTr("Ajouter une radio") : Jetons.phrase(ecoute ? qsTr("%1, à l'écoute") : qsTr("%1, radio"), nom)
         Accessible.onPressAction: active()
 
         // Les sept barres de la mire : elles battent pour la radio à l'écoute, restent couchées pour les autres.
@@ -166,8 +166,8 @@ Item {
         // Sous le nom : le genre, ou « À l'écoute » pour celle qu'on entend.
         Texte { Accessible.ignored: true; visible: !tuile.ajout; x: 4.2 * Jetons.u; y: 2.15 * Jetons.u; width: parent.width - 4.9 * Jetons.u
             color: tuile.ecoute ? Jetons.crete : Jetons.texte2; graisse: tuile.ecoute ? 600 : 400
-            taille: (Jetons.canape ? 0.8 : 0.85) * Jetons.u; text: tuile.ecoute ? "À l'écoute" : tuile.genre }
-        Texte { Accessible.ignored: true; visible: tuile.ajout; anchors.centerIn: parent; graisse: 600; text: "+  Ajouter une radio" }
+            taille: (Jetons.canape ? 0.8 : 0.85) * Jetons.u; text: tuile.ecoute ? qsTr("À l'écoute") : tuile.genre }
+        Texte { Accessible.ignored: true; visible: tuile.ajout; anchors.centerIn: parent; graisse: 600; text: qsTr("+  Ajouter une radio") }
         HoverHandler { id: survolTuile; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: tuile.active() }
         TapHandler { acceptedButtons: Qt.RightButton; onTapped: tuile.menu() }
@@ -188,20 +188,20 @@ Item {
 
         // En Canapé tout est plus gros et la grille manque de hauteur : le titre de la page passe sur la ligne des radios
         // (voir « ligneRadios »), et les deux titres de partie se taisent.
-        Titre { visible: !page.enLigne; text: "Chaînes"; taille: 2.6 * Jetons.u }
+        Titre { visible: !page.enLigne; text: qsTr("Chaînes"); taille: 2.6 * Jetons.u }
 
         Row {
             visible: page.rangeeVisible && !page.enLigne
             spacing: 1.2 * Jetons.u
-            Titre { anchors.baseline: precisionRadios.baseline; text: "Radios" }
-            Texte { id: precisionRadios; color: Jetons.texte2; text: "En direct, par Internet" }
+            Titre { anchors.baseline: precisionRadios.baseline; text: qsTr("Radios") }
+            Texte { id: precisionRadios; color: Jetons.texte2; text: qsTr("En direct, par Internet") }
         }
         Item {
           id: ligneRadios
           visible: page.rangeeVisible
           width: parent.width
           height: page.hauteurTuile
-          Titre { id: titreEnLigne; visible: page.enLigne; anchors.verticalCenter: parent.verticalCenter; text: "Chaînes"; taille: 2.6 * Jetons.u }
+          Titre { id: titreEnLigne; visible: page.enLigne; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Chaînes"); taille: 2.6 * Jetons.u }
           ListView {
             id: rangee
             anchors { left: page.enLigne ? titreEnLigne.right : parent.left; leftMargin: page.enLigne ? 1.6 * Jetons.u : 0; right: parent.right }
@@ -216,7 +216,7 @@ Item {
                 required property var modelData
                 required property int index
                 nom: modelData.titre
-                genre: modelData.genre || "En direct"
+                genre: modelData.genre || qsTr("En direct")
                 ecoute: lecteur.chemin === modelData.chemin
                 onActive: page.ecouter(modelData.chemin)
                 id: tuileRadio
@@ -245,7 +245,7 @@ Item {
           }
         }
         // Avec les radios au-dessus, la grille a besoin de son nom.
-        Titre { visible: page.rangeeVisible && page.lignes.length > 0 && !page.enLigne; topPadding: 0.5 * Jetons.u; text: "Chaînes de la maison" }
+        Titre { visible: page.rangeeVisible && page.lignes.length > 0 && !page.enLigne; topPadding: 0.5 * Jetons.u; text: qsTr("Chaînes de la maison") }
 
         // Pas de chaîne : la mire de service le dit, comme pour tous les autres vides.
         MireService {
@@ -253,8 +253,8 @@ Item {
             visible: page.lignes.length === 0
             width: parent.width
             height: visible ? Math.max(14 * Jetons.u, page.height - y - 1.4 * Jetons.u) : 0
-            titre: "Pas encore de chaîne"
-            phrase: "Une chaîne apparaît dès qu'un rayon a de quoi la tenir : six titres, ou quatre heures. Ajoutez un dossier à un rayon, et laissez à Mire le temps de mesurer la durée des fichiers."
+            titre: qsTr("Pas encore de chaîne")
+            phrase: qsTr("Une chaîne apparaît dès qu'un rayon a de quoi la tenir : six titres, ou quatre heures. Ajoutez un dossier à un rayon, et laissez à Mire le temps de mesurer la durée des fichiers.")
         }
 
         Rectangle {
@@ -273,10 +273,10 @@ Item {
             // Un programme en cours se prend en cours de route, comme à la télévision, avec le début
             // en second choix ; un programme à venir s'annonce et peut se lancer tout de suite.
             readonly property string annonce: enCours
-                ? "En cours depuis " + Jetons.heureDite(p.debut) + " · reste " + Jetons.dureeDite(Math.max(1, p.fin - page.maintenant) * 60) + " · fin à " + Jetons.heureDite(p.fin)
+                ? Jetons.phrase(qsTr("En cours depuis %1 · reste %2 · fin à %3"), Jetons.heureDite(p.debut), Jetons.dureeDite(Math.max(1, p.fin - page.maintenant) * 60), Jetons.heureDite(p.fin))
                 : p.debut > page.maintenant
-                    ? "Commence à " + Jetons.heureDite(p.debut) + ", dans " + Jetons.dureeDite(Math.max(1, p.debut - page.maintenant) * 60) + " · durée " + Jetons.dureeDite(Math.max(1, p.fin - p.debut) * 60)
-                    : "Terminé à " + Jetons.heureDite(p.fin) + " · durée " + Jetons.dureeDite(Math.max(1, p.fin - p.debut) * 60)
+                    ? Jetons.phrase(qsTr("Commence à %1, dans %2 · durée %3"), Jetons.heureDite(p.debut), Jetons.dureeDite(Math.max(1, p.debut - page.maintenant) * 60), Jetons.dureeDite(Math.max(1, p.fin - p.debut) * 60))
+                    : Jetons.phrase(qsTr("Terminé à %1 · durée %2"), Jetons.heureDite(p.fin), Jetons.dureeDite(Math.max(1, p.fin - p.debut) * 60))
 
             Column {
                 id: description
@@ -290,8 +290,8 @@ Item {
                     Texte {
                         width: parent.width - 1.3 * Jetons.u
                         color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.88) * Jetons.u
-                        text: "Chaîne " + panneau.ligne.numero + " · " + panneau.ligne.nom + " · " + (panneau.ligne.perso ? "chaîne perso" : "thème automatique")
-                            + (panneau.ligne.origine ? " : " + page.minuscule(panneau.ligne.origine) : "")
+                        text: Jetons.phrase(panneau.ligne.origine ? qsTr("Chaîne %1 · %2 · %3 : %4") : qsTr("Chaîne %1 · %2 · %3"), panneau.ligne.numero, panneau.ligne.nom,
+                                            panneau.ligne.perso ? qsTr("chaîne perso") : qsTr("thème automatique"), page.minuscule(panneau.ligne.origine || ""))
                     }
                 }
                 Texte { width: parent.width; taille: 1.3 * Jetons.u; graisse: 700; text: panneau.p.titre
@@ -311,7 +311,7 @@ Item {
                 Bouton {
                     id: boutonPrincipal
                     principal: true
-                    texte: panneau.enCours ? "Prendre en cours de route" : "Regarder maintenant"
+                    texte: panneau.enCours ? qsTr("Prendre en cours de route") : qsTr("Regarder maintenant")
                     onClique: page.regarder(page.choix.numero, panneau.enCours ? -1 : page.choix.debut, page.choix.fin)
                     Keys.onDownPressed: page.entrerParLeHaut()
                     Keys.onUpPressed: if (page.rangeeVisible) page.focusRadio(0)
@@ -322,7 +322,7 @@ Item {
                     id: boutonDebut
                     // L'attente du film du soir est « en cours », mais rien n'y a commencé.
                     readonly property bool utile: panneau.enCours && panneau.p.rayon !== "attente"
-                    visible: utile; texte: "Depuis le début"; onClique: page.regarder(page.choix.numero, page.choix.debut, page.choix.fin)
+                    visible: utile; texte: qsTr("Depuis le début"); onClique: page.regarder(page.choix.numero, page.choix.debut, page.choix.fin)
                     // Le programme finit pendant que la télécommande est sur ce bouton : un élément caché garde le focus
                     // de Qt, sans que rien ne le montre. Il passe au bouton qui reste.
                     onUtileChanged: if (!utile && activeFocus) boutonPrincipal.forceActiveFocus()
@@ -420,16 +420,16 @@ Item {
                 border.color: Jetons.crete
                 activeFocusOnTab: true
                 Accessible.role: Accessible.Button
-                Accessible.name: "Chaîne 0, le Guide : toute la soirée, chaîne par chaîne"
+                Accessible.name: qsTr("Chaîne 0, le Guide : toute la soirée, chaîne par chaîne")
                 Accessible.onPressAction: page.ouvrirGuide()
                 Texte { Accessible.ignored: true; id: numeroGuide; x: 0.9 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: 1.7 * Jetons.u
                     color: Jetons.texte2; font.features: ({ "tnum": 1 }); text: "0" }
                 Rectangle { id: carreGuide; anchors { left: numeroGuide.right; leftMargin: 0.5 * Jetons.u; verticalCenter: parent.verticalCenter }
                     width: 0.7 * Jetons.u; height: width; color: Jetons.crete }
                 Texte { Accessible.ignored: true; anchors { left: carreGuide.right; leftMargin: 0.7 * Jetons.u; verticalCenter: parent.verticalCenter }
-                    width: page.colonne - x - 0.6 * Jetons.u; graisse: 700; color: Jetons.crete; text: "Le Guide" }
+                    width: page.colonne - x - 0.6 * Jetons.u; graisse: 700; color: Jetons.crete; text: qsTr("Le Guide") }
                 Texte { Accessible.ignored: true; x: page.colonne + 0.6 * Jetons.u; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - Jetons.u
-                    color: Jetons.texte2; taille: 0.9 * Jetons.u; text: "Toute la soirée, chaîne par chaîne" }
+                    color: Jetons.texte2; taille: 0.9 * Jetons.u; text: qsTr("Toute la soirée, chaîne par chaîne") }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                 HoverHandler { id: survolGuide; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: page.ouvrirGuide() }
@@ -537,7 +537,7 @@ Item {
                             function choisir() { page.choisir(ligne.modelData.numero, modelData) }
                             // Pour les lecteurs d'écran : la chaîne, le programme, ses heures, s'il passe en ce moment, et ce qu'un bloc réunit.
                             Accessible.role: Accessible.Button
-                            Accessible.name: ligne.modelData.nom + " : " + modelData.titre + ", de " + Jetons.heureDite(modelData.debut) + " à " + Jetons.heureDite(modelData.fin) + (enCours ? ", en ce moment" : "")
+                            Accessible.name: Jetons.phrase(enCours ? qsTr("%1 : %2, de %3 à %4, en ce moment") : qsTr("%1 : %2, de %3 à %4"), ligne.modelData.nom, modelData.titre, Jetons.heureDite(modelData.debut), Jetons.heureDite(modelData.fin))
                                 + (modelData.titres ? " : " + modelData.titres.join(", ") : "")
                             Accessible.onPressAction: choisir()
                             // Vers la ligne voisine : le bloc qui passe au même moment (au milieu de la partie visible de celui-ci).
@@ -584,7 +584,7 @@ Item {
                                 Texte { Accessible.ignored: true; width: parent.width; visible: bloc.width > 4.4 * Jetons.u && titreBloc.lineCount === 1; color: Jetons.texte2; taille: 0.8 * Jetons.u
                                     font.features: ({ "tnum": 1 }); text: Jetons.heureCourte(bloc.modelData.debut)
                                         // Une séance de souvenirs dit aussi combien de clips elle réunit.
-                                        + (bloc.modelData.clips > 1 && bloc.width > 8.5 * Jetons.u ? " · " + bloc.modelData.clips + " clips" : "") }
+                                        + (bloc.modelData.clips > 1 && bloc.width > 8.5 * Jetons.u ? " · " + qsTr("%n clip(s)", "", bloc.modelData.clips) : "") }
                             }
                             // Temps écoulé du programme en cours : la jauge s'arrête sous le trait « maintenant ».
                             Rectangle {

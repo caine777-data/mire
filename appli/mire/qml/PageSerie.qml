@@ -63,8 +63,8 @@ FocusScope {
     function focusSaison() { if (ongletCourant()) hote.prendreFocus(ongletCourant()) }
     function lire(chemin) { const chemins = bibliotheque.cheminsRayon(); hote.lire(chemins, Math.max(0, chemins.indexOf(chemin))) }
     function libelleSaison(s) {
-        if (saisons.length > saisonsEnClair && s.numero !== saison) return s.numero === 0 ? "Hors saison" : String(s.numero)
-        return s.nom + (s.vus === s.nombre ? " · vue" : s.vus > 0 ? " · " + s.vus + " sur " + s.nombre : s.nombre > 1 ? " · " + s.nombre + " épisodes" : " · 1 épisode")
+        if (saisons.length > saisonsEnClair && s.numero !== saison) return s.numero === 0 ? qsTr("Hors saison") : String(s.numero)
+        return s.nom + " · " + (s.vus === s.nombre ? qsTr("vue", "saison") : s.vus > 0 ? Jetons.phrase(qsTr("%1 sur %2"), s.vus, s.nombre) : qsTr("%n épisode(s)", "", Math.max(1, s.nombre)))
     }
     Keys.onPressed: event => hote.toucheSpatiale(event, page, hote.focusRail, () => boutonHaut.forceActiveFocus())
 
@@ -88,7 +88,7 @@ FocusScope {
                     readonly property var decrite: page.saisons[index] || ({ numero: -1, nom: "", nombre: 0, vus: 0 })
                     readonly property bool actif: decrite.numero === page.saison
                     Accessible.role: Accessible.PageTab
-                    Accessible.name: decrite.nom + ", " + decrite.vus + " sur " + decrite.nombre + " vus"
+                    Accessible.name: Jetons.phrase(qsTr("%1, %2 sur %3 vus"), decrite.nom, decrite.vus, decrite.nombre)
                     Accessible.onPressAction: page.saison = decrite.numero
                     width: libelle.implicitWidth + 1.8 * Jetons.u; height: 2.8 * Jetons.u
                     z: actif || activeFocus ? 1 : 0
@@ -112,7 +112,7 @@ FocusScope {
             x: Jetons.canape ? 0 : barreSaisons.width - width
             readonly property bool touteVue: page.saisonDecrite.vus === page.saisonDecrite.nombre
             visible: page.saisonDecrite.nombre > 0
-            texte: touteVue ? "Remettre la saison à voir" : "Marquer la saison comme vue"
+            texte: touteVue ? qsTr("Remettre la saison à voir") : qsTr("Marquer la saison comme vue")
             onClique: page.hote.basculerVu("saison:" + page.saison + ":" + page.serie, !touteVue)
         }
     }
@@ -152,16 +152,16 @@ FocusScope {
                             principal: true; encre: page.encre; surEncre: Jetons.rayon("Séries").surEncre
                             visible: !!page.suivant.chemin
                             texte: !page.suivant.chemin ? "" : page.suivant.libelleDuGeste + " · " + page.suivant.repere
-                                + (page.suivant.avance > 0 ? " · reste " + Jetons.dureeDite(page.suivant.duree * (1 - page.suivant.avance)) : "")
+                                + (page.suivant.avance > 0 ? " · " + Jetons.resteDit(page.suivant.duree * (1 - page.suivant.avance)) : "")
                             onClique: page.lire(page.suivant.chemin)
                         }
                         Bouton {
                             readonly property bool toutVu: page.saisons.every(s => s.vus === s.nombre)
                             visible: page.saisons.length > 1     // une seule saison : son bouton dit déjà la même chose
-                            texte: toutVu ? "Tout remettre à voir" : "Tout marquer comme vu"
+                            texte: toutVu ? qsTr("Tout remettre à voir") : qsTr("Tout marquer comme vu")
                             onClique: page.hote.basculerVu("serie:" + page.serie, !toutVu)
                         }
-                        Bouton { visible: !page.hote.profilEnfant; texte: "Corriger"; onClique: page.hote.corrigerTitre("serie:" + page.serie) }
+                        Bouton { visible: !page.hote.profilEnfant; texte: qsTr("Corriger"); onClique: page.hote.corrigerTitre("serie:" + page.serie) }
                     }
                 }
             }
@@ -181,7 +181,7 @@ FocusScope {
                         readonly property var episode: page.episodes[index] || ({ chemin: "", titre: "", numero: 0, duree: 0, avance: 0, vu: false, vignette: "", repere: "" })
                         readonly property string chemin: episode.chemin       // lu par la touche Menu (Principal.carteEnMain)
                         readonly property bool aVoir: chemin === page.suivant.chemin && page.suivant.geste !== "revoir"
-                        readonly property string etat: episode.vu ? "Vu" : episode.avance > 0 ? "reste " + Jetons.dureeDite(episode.duree * (1 - episode.avance))
+                        readonly property string etat: episode.vu ? qsTr("Vu") : episode.avance > 0 ? Jetons.resteDit(episode.duree * (1 - episode.avance))
                                                      : episode.duree > 0 ? Jetons.dureeDite(episode.duree) : ""
                         // Réglage « épisodes pas encore vus » : l'image peut en dire trop (voir Carte.qml).
                         readonly property bool surprise: Jetons.episodesFlous && !episode.vu && episode.avance === 0
@@ -191,7 +191,7 @@ FocusScope {
                         activeFocusOnTab: true
                         color: activeFocus || survolLigne.hovered ? Jetons.surface : "transparent"
                         Accessible.role: Accessible.Button
-                        Accessible.name: ["Épisode " + episode.numero, episode.titre, etat].filter(Boolean).join(", ")
+                        Accessible.name: [Jetons.phrase(qsTr("Épisode %1"), episode.numero), episode.titre, etat].filter(Boolean).join(", ")
                         Accessible.onPressAction: ouvrir()
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                         Titre {
@@ -256,12 +256,12 @@ FocusScope {
             Compte { visible: Jetons.canape; width: parent.width }
             Resume { visible: Jetons.canape && text !== ""; width: parent.width; maximumLineCount: 8 }
             Item { id: placeMarquer; visible: Jetons.canape; width: marquerSaison.width; height: Jetons.canape ? marquerSaison.height : 0 }
-            Bouton { visible: Jetons.canape && !page.hote.profilEnfant; texte: "Corriger"; onClique: page.hote.corrigerTitre("serie:" + page.serie) }
+            Bouton { visible: Jetons.canape && !page.hote.profilEnfant; texte: qsTr("Corriger"); onClique: page.hote.corrigerTitre("serie:" + page.serie) }
             Texte {
                 visible: page.enLigne
                 width: Math.min(implicitWidth, parent.width)
                 color: Jetons.texte2
-                text: page.aUneFiche ? "Fiche fournie par TMDB." : page.fiche.ficheEtat === page.etatACherche ? "Recherche de la fiche en cours." : "Aucune fiche pour cette série."
+                text: page.aUneFiche ? qsTr("Fiche fournie par TMDB.") : page.fiche.ficheEtat === page.etatACherche ? qsTr("Recherche de la fiche en cours.") : qsTr("Aucune fiche pour cette série.")
             }
         }
     }
@@ -269,7 +269,7 @@ FocusScope {
         color: Jetons.texte2
         wrapMode: Text.WordWrap; elide: Text.ElideNone
         readonly property int nombre: (page.donnees.episodes || []).length
-        text: [page.saisons.length > 1 ? page.saisons.length + " saisons" : "1 saison", nombre > 1 ? nombre + " épisodes" : "1 épisode", page.fiche.genres || ""].filter(Boolean).join(" · ")
+        text: [qsTr("%n saison(s)", "", Math.max(1, page.saisons.length)), qsTr("%n épisode(s)", "", Math.max(1, nombre)), page.fiche.genres || ""].filter(Boolean).join(" · ")
     }
     component Resume: Texte {
         color: Jetons.texte2

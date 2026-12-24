@@ -30,7 +30,7 @@ Item {
     }
 
     function chemins(moment) { return moment.clips.map(c => c.chemin) }
-    function nombreDit(n) { return n + (n > 1 ? " vidéos" : " vidéo") }
+    function nombreDit(n) { return qsTr("%n vidéo(s)", "", n) }
     // Nouvelles données : la liste repart de zéro, on la remet donc où elle était (en haut, bandeau compris, la première fois).
     function charger(nouvelles) {
         const descente = liste.contentY - liste.originY
@@ -67,8 +67,8 @@ Item {
     // Filtres par étiquette : absents tant qu'aucune étiquette n'existe, pour ne pas montrer une barre vide.
     ListView {
         id: barreFiltres
-        readonly property var choix: [{ nom: "Toutes", valeur: "" }].concat(frise.filtres.map(e => ({ nom: e.nom, valeur: e.nom })),
-                                                                             [{ nom: "Sans étiquette", valeur: frise.sansEtiquette }])
+        readonly property var choix: [{ nom: qsTr("Toutes"), valeur: "" }].concat(frise.filtres.map(e => ({ nom: e.nom, valeur: e.nom })),
+                                                                             [{ nom: qsTr("Sans étiquette"), valeur: frise.sansEtiquette }])
         visible: frise.filtres.length > 0
         anchors { left: parent.left; right: parent.right; top: parent.top; rightMargin: frise.marge }
         height: visible ? 2.9 * Jetons.u : 0
@@ -91,7 +91,7 @@ Item {
         visible: frise.filtre !== "" && frise.donnees.lignes.length === 0
         anchors { top: barreFiltres.bottom; topMargin: 1.5 * Jetons.u }
         color: Jetons.texte2
-        text: "Aucune vidéo ne correspond à ce filtre."
+        text: qsTr("Aucune vidéo ne correspond à ce filtre.")
     }
 
     ListView {
@@ -149,7 +149,7 @@ Item {
                     id: boutonCeJour
                     anchors { right: parent.right; rightMargin: 1.2 * Jetons.u; verticalCenter: parent.verticalCenter }
                     principal: true; encre: frise.encre
-                    texte: "Lire"
+                    texte: qsTr("Lire")
                     onClique: frise.lire(frise.chemins(bandeau.parent.moment), 0)
                     onActiveFocusChanged: if (activeFocus) frise.dernierFocus = boutonCeJour
                 }
@@ -283,14 +283,14 @@ Item {
                                     Texte { width: parent.width; graisse: 600; text: detail.visible ? mois.momentOuvert.jour + " " + mois.momentOuvert.annee : "" }
                                     Texte {
                                         width: parent.width; color: Jetons.texte2; taille: frise.petit
-                                        text: detail.visible ? "de " + mois.momentOuvert.debut + " à " + mois.momentOuvert.fin + " · " + frise.nombreDit(mois.momentOuvert.clips.length)
+                                        text: detail.visible ? Jetons.phrase(qsTr("de %1 à %2"), mois.momentOuvert.debut, mois.momentOuvert.fin) + " · " + frise.nombreDit(mois.momentOuvert.clips.length)
                                               + (mois.momentOuvert.etiquettes.length ? " · " + mois.momentOuvert.etiquettes.join(", ") : "") : ""
                                     }
                                 }
                                 Bouton {
                                     id: boutonEtiquettes
                                     anchors { right: boutonTraite.left; rightMargin: 0.6 * Jetons.u }
-                                    texte: "Étiquettes"
+                                    texte: qsTr("Étiquettes")
                                     onClique: frise.etiqueter(frise.chemins(mois.momentOuvert), frise.titreDe(mois.momentOuvert))
                                     onActiveFocusChanged: if (activeFocus) frise.dernierFocus = boutonEtiquettes
                                 }
@@ -298,7 +298,7 @@ Item {
                                     id: boutonTraite
                                     anchors.right: parent.right
                                     principal: true; encre: frise.encre
-                                    texte: detail.visible ? "Lire d'une traite · " + Jetons.dureeDite(mois.momentOuvert.duree) : ""
+                                    texte: detail.visible ? Jetons.phrase(qsTr("Lire d'une traite · %1"), Jetons.dureeDite(mois.momentOuvert.duree)) : ""
                                     onClique: frise.lire(frise.chemins(mois.momentOuvert), 0)
                                     onActiveFocusChanged: if (activeFocus) frise.dernierFocus = boutonTraite
                                 }

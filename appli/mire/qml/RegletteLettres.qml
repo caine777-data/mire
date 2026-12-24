@@ -37,7 +37,7 @@ Item {
     width: (Jetons.canape ? 2 : 1.7) * Jetons.u
     activeFocusOnTab: false
     Accessible.role: Accessible.List
-    Accessible.name: "Aller à une lettre"
+    Accessible.name: qsTr("Aller à une lettre")
 
     // Retour et Échap passent ici avant les raccourcis de la fenêtre (qui ramèneraient à la colonne des rayons).
     Keys.onShortcutOverride: event => { if (event.key === Qt.Key_Escape || event.key === Qt.Key_Backspace) event.accepted = true }
@@ -64,7 +64,7 @@ Item {
                 width: reglette.width
                 height: reglette.height / reglette.toutes.length
                 Accessible.role: Accessible.Button
-                Accessible.name: modelData === "#" ? "Chiffres et signes" : modelData
+                Accessible.name: modelData === "#" ? qsTr("Chiffres et signes") : modelData
                 Accessible.ignored: !presente
                 Accessible.onPressAction: reglette.aller(modelData)
                 Rectangle {

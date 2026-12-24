@@ -30,13 +30,13 @@ QtObject {
 
     // Une encre par rayon, jamais employée comme décor.
     readonly property var rayons: [
-        { cle: "accueil", nom: "Accueil", encre: "#bdbdb6", surEncre: "#0c0c0c" },
-        { cle: "Films", nom: "Films", encre: "#e4cf1c", surEncre: "#0c0c0c" },
-        { cle: "Séries", nom: "Séries", encre: "#1cc4d2", surEncre: "#0c0c0c" },
-        { cle: "Vidéos perso", nom: "Vidéos perso", encre: "#33c04d", surEncre: "#0c0c0c" },
-        { cle: "Musique", nom: "Musique", encre: "#d443bd", surEncre: "#0c0c0c" },
-        { cle: "playlists", nom: "Playlists", encre: "#e6432e", surEncre: "#0c0c0c" },
-        { cle: "recherche", nom: "Recherche", encre: "#3a5be0", surEncre: "#ffffff" }
+        { cle: "accueil", nom: qsTr("Accueil"), encre: "#bdbdb6", surEncre: "#0c0c0c" },
+        { cle: "Films", nom: qsTr("Films"), encre: "#e4cf1c", surEncre: "#0c0c0c" },
+        { cle: "Séries", nom: qsTr("Séries"), encre: "#1cc4d2", surEncre: "#0c0c0c" },
+        { cle: "Vidéos perso", nom: qsTr("Vidéos perso"), encre: "#33c04d", surEncre: "#0c0c0c" },
+        { cle: "Musique", nom: qsTr("Musique"), encre: "#d443bd", surEncre: "#0c0c0c" },
+        { cle: "playlists", nom: qsTr("Playlists"), encre: "#e6432e", surEncre: "#0c0c0c" },
+        { cle: "recherche", nom: qsTr("Recherche"), encre: "#3a5be0", surEncre: "#ffffff" }
     ]
     // Catégories personnelles (voir categories.py) : [{ nom, encre }], « encre » étant le rang du rayon dont
     // elles reprennent la couleur. Posées par Principal.qml, qui les lit dans la bibliothèque.
@@ -58,6 +58,9 @@ QtObject {
         const permis = e => rayonsPermis === null || !(e.perso || rayonsDeFichiers.includes(e.cle)) || rayonsPermis.includes(e.cle)
         return entrees.filter(permis).sort((a, b) => rang(a.cle) - rang(b.cle))
     }
+    // Le nom d'un rayon tel qu'on l'affiche. Sa clé, elle, est rangée en base : elle ne se traduit pas et ne s'affiche pas.
+    // Cherché hors de « rail », qui cache à un profil enfant les rayons interdits.
+    function nomDuRayon(cle) { const r = rayons.find(r => r.cle === cle); return r ? r.nom : String(cle || "") }
     function rayon(cle) { return rail.find(r => r.cle === cle) || rayons[0] }
     // Films et les catégories personnelles reçoivent des fiches de film (jaquette, résumé, page du titre).
     function aFiches(cle) { return cle === "Films" || rayon(cle).perso === true }
@@ -75,6 +78,10 @@ QtObject {
     // seulement : en base, une espace insécable ferait échouer la recherche.
     function sansOrphelin(titre) { return titre.replace(/(Saison|Épisode) (\d)/g, "$1\u00a0$2") }
     function cheminNatif(chemin) { return Qt.platform.os === "windows" ? String(chemin || "").replace(/\//g, "\\") : String(chemin || "") }
+    // Remplit les trous d'une phrase : phrase(qsTr("Chaîne %1 · %2"), numero, nom). La phrase reste entière dans qsTr, car
+    // l'ordre des mots change d'une langue à l'autre. D'un seul passage, et non par .arg().arg() : un titre peut contenir
+    // « %2 », que le second arg remplacerait. Une valeur absente ne s'écrit pas « undefined ».
+    function phrase(texte, ...valeurs) { return texte.replace(/%([1-9])/g, (_, rang) => String(valeurs[rang - 1] ?? "")) }
     // --- Grammaire du temps (audit designer 0.61, I2), la même que chaines.duree_dite et chaines.heure_dite :
     // une durée se dit « 1 h 57 » ou « 52 min » ; une position de lecture se lit en minutage « 0:42:10 » ;
     // une heure se dit « 20 h 50 » (« 20 h » pile). Les cadrans (horloge d'antenne, graduations de la grille)
@@ -83,10 +90,13 @@ QtObject {
     // Durée d'un titre, d'un reste, d'un écart. Arrondie à la minute avant de choisir l'unité : 3 590 s font « 1 h 00 », pas « 60 min ».
     function dureeDite(secondes) {
         const s = Math.max(0, Math.round(secondes)), min = Math.round(s / 60)
-        if (s < 60) return s + " s"
-        if (min < 60) return min + " min"
-        return Math.floor(min / 60) + " h " + deux(min % 60)
+        if (s < 60) return phrase(qsTr("%1 s", "durée"), s)
+        if (min < 60) return phrase(qsTr("%1 min", "durée"), min)
+        return phrase(qsTr("%1 h %2", "durée"), Math.floor(min / 60), deux(min % 60))
     }
+    function resteDit(secondes) { return phrase(qsTr("reste %1", "durée"), dureeDite(secondes)) }
+    // « heure » : déjà dite (voir heureDite).
+    function finDite(heure) { return phrase(qsTr("fin à %1", "heure"), heure) }
     // Position dans un titre. Les heures paraissent dès que le titre (reference, en secondes) dure une heure :
     // « 0:42:10 » dans un film, « 3:12 » dans un morceau.
     function minutage(secondes, reference) {
@@ -96,7 +106,7 @@ QtObject {
     // Heure en minutes depuis minuit (celles des chaînes) : « 20 h 50 », « 21 h ».
     function heureDite(minutes) {
         const h = Math.floor(minutes / 60) % 24, m = Math.floor(minutes % 60)
-        return h + " h" + (m ? " " + deux(m) : "")
+        return phrase(m ? qsTr("%1 h %2", "heure") : qsTr("%1 h", "heure"), h, deux(m))
     }
     function heureDiteDe(date) { return heureDite(date.getHours() * 60 + date.getMinutes()) }
     // Cadran : « 21:07 ».

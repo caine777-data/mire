@@ -16,10 +16,10 @@ Item {
         z: 9
         anchors.fill: parent
         visible: hote.finAffichee
-        titre: "Fin des programmes"
+        titre: qsTr("Fin des programmes")
         eclat: 0.35         // l'heure du coucher : des barres pleines éclaireraient la pièce
         property int reste: hote.delaiExtinctionS
-        phrase: "L'écran s'éteint dans " + reste + (reste > 1 ? " secondes" : " seconde") + ". Bonne nuit."
+        phrase: qsTr("L'écran s'éteint dans %n seconde(s). Bonne nuit.", "", reste)
         onVisibleChanged: if (visible) { reste = hote.delaiExtinctionS; boutonRester.forceActiveFocus() }
         Timer {
             interval: 1000; repeat: true; running: mireDeFin.visible
@@ -32,14 +32,14 @@ Item {
         Rectangle { parent: mireDeFin; anchors.fill: parent; z: -2; color: Jetons.fond }
         Bouton {
             id: boutonRester
-            texte: "Rester encore"; principal: true
+            texte: qsTr("Rester encore"); principal: true
             onClique: hote.resterEncore()
             Keys.onPressed: event => { if (mireDeFin.toucheRetour(event)) { hote.resterEncore(); event.accepted = true }
                                        else hote.toucheVoisins(event, { droite: boutonEteindre }) }
         }
         Bouton {
             id: boutonEteindre
-            texte: "Éteindre maintenant"
+            texte: qsTr("Éteindre maintenant")
             onClique: hote.eteindre()
             Keys.onPressed: event => { if (mireDeFin.toucheRetour(event)) { hote.resterEncore(); event.accepted = true }
                                        else hote.toucheVoisins(event, { gauche: boutonRester }) }
@@ -55,14 +55,14 @@ Item {
         color: "black"
         onVisibleChanged: if (visible) forceActiveFocus()
         Accessible.role: Accessible.Pane
-        Accessible.name: "Fin des programmes. L'écran est éteint. Une touche pour rallumer."
+        Accessible.name: qsTr("Fin des programmes. L'écran est éteint. Une touche pour rallumer.")
         Keys.onPressed: event => { hote.rallumer(); event.accepted = true }
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; cursorShape: Qt.BlankCursor; onPressed: hote.rallumer() }
         Texte {
             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 2 * Jetons.u }
             // À peine lisible, exprès : il ne doit pas éclairer la pièce.
             color: Jetons.trait
-            text: "Une touche pour rallumer"
+            text: qsTr("Une touche pour rallumer")
         }
     }
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: hote.finAffichee && !hote.aideOuverte; onActivated: hote.resterEncore() }

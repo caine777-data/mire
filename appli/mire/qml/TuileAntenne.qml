@@ -22,17 +22,17 @@ Item {
     // La phrase de la tuile du Guide suit l'heure d'antenne et ne pose pas de question : « Que regarder ce soir ? »
     // s'affichait à 7 h du matin (audit designer 0.61, C2).
     function phraseDuGuide() {
-        if (minute >= 18 * 60) return "Toutes les chaînes, ce soir"
-        if (minute < 5 * 60) return "Toutes les chaînes, cette nuit"
-        return "Toutes les chaînes, maintenant"
+        if (minute >= 18 * 60) return qsTr("Toutes les chaînes, ce soir")
+        if (minute < 5 * 60) return qsTr("Toutes les chaînes, cette nuit")
+        return qsTr("Toutes les chaînes, maintenant")
     }
     width: 16 * Jetons.u
     height: 9 * Jetons.u
     scale: !estVide && (enFocus || survol.hovered) ? 1.04 : 1
     Behavior on scale { enabled: !application.mouvementReduit; NumberAnimation { duration: 120 } }
     Accessible.role: Accessible.ListItem
-    Accessible.name: estVide ? "Chaînes en préparation" : estGuide ? "Chaîne 0, le Guide : " + phraseDuGuide().toLowerCase()
-        : "Chaîne " + programme.numero + ", " + programme.nom + " : " + programme.titre + ", fin à " + Jetons.heureDite(programme.fin)
+    Accessible.name: estVide ? qsTr("Chaînes en préparation") : estGuide ? Jetons.phrase(qsTr("Chaîne 0, le Guide : %1"), phraseDuGuide())
+        : Jetons.phrase(qsTr("Chaîne %1, %2 : %3, fin à %4"), programme.numero, programme.nom, programme.titre, Jetons.heureDite(programme.fin))
 
 
     Rectangle {
@@ -62,8 +62,8 @@ Item {
             Column {
                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 0.9 * Jetons.u; rightMargin: 0.6 * Jetons.u }
                 spacing: 0.25 * Jetons.u
-                Titre { Accessible.ignored: true; width: parent.width; text: "Chaîne 0"; taille: 0.75 * Jetons.u; graisse: 600; color: Jetons.texte2; font.capitalization: Font.AllUppercase }
-                Titre { Accessible.ignored: true; width: parent.width; text: "Le Guide"; taille: 1.5 * Jetons.u; color: Jetons.crete }
+                Titre { Accessible.ignored: true; width: parent.width; text: qsTr("Chaîne 0"); taille: 0.75 * Jetons.u; graisse: 600; color: Jetons.texte2; font.capitalization: Font.AllUppercase }
+                Titre { Accessible.ignored: true; width: parent.width; text: qsTr("Le Guide"); taille: 1.5 * Jetons.u; color: Jetons.crete }
                 Texte { Accessible.ignored: true; width: parent.width; text: tuile.phraseDuGuide(); color: Jetons.texte2; taille: 0.9 * Jetons.u }
             }
         }
@@ -90,7 +90,7 @@ Item {
                         text: tuile.programme.titre
                         color: Jetons.crete
                     }
-                    Texte { Accessible.ignored: true; id: fin; anchors.right: parent.right; anchors.baseline: titre.baseline; text: "fin à " + Jetons.heureDite(tuile.programme.fin); color: Jetons.texte2; taille: 0.85 * Jetons.u }
+                    Texte { Accessible.ignored: true; id: fin; anchors.right: parent.right; anchors.baseline: titre.baseline; text: Jetons.finDite(Jetons.heureDite(tuile.programme.fin)); color: Jetons.texte2; taille: 0.85 * Jetons.u }
                 }
             }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width * tuile.ecoule; height: 0.28 * Jetons.u; color: Jetons.crete }

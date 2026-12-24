@@ -30,7 +30,7 @@ Item {
 
     implicitHeight: suite.height
     Accessible.role: Accessible.PageTabList
-    Accessible.name: "Familles du rayon"
+    Accessible.name: qsTr("Familles du rayon")
 
     // Le filet court sous toute la barre ; il se cache quand les onglets passent sur deux lignes, où il n'en soulignerait qu'une.
     Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Jetons.trait; visible: suite.enLigne }

@@ -6,7 +6,7 @@ import Mire
 
 Column {
     id: pave
-    property string invite: "Code parental"
+    property string invite: qsTr("Code parental")
     property string saisi: ""
     property string refus: ""
     readonly property int longueur: 4      // même valeur que profils.CHIFFRES_DU_CODE
@@ -70,7 +70,7 @@ Column {
                 required property string modelData
                 required property int index
                 width: 6.8 * Jetons.u
-                texte: modelData === "annuler" ? "Annuler" : modelData === "effacer" ? "Effacer" : modelData
+                texte: modelData === "annuler" ? qsTr("Annuler") : modelData === "effacer" ? qsTr("Effacer") : modelData
                 onClique: {
                     if (modelData === "annuler") pave.abandon()
                     else if (modelData === "effacer") pave.saisi = pave.saisi.slice(0, -1)

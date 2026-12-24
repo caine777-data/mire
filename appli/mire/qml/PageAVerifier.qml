@@ -22,20 +22,20 @@ Item {
         id: entete
         width: Math.min(parent.width - page.marge, 68 * Jetons.u)
         spacing: 0.8 * Jetons.u
-        LienRetour { vers: "Réglages"; dit: "Retour aux réglages"; onClique: page.fermer() }
+        LienRetour { vers: qsTr("Réglages"); dit: qsTr("Retour aux réglages"); onClique: page.fermer() }
         Item {
             width: parent.width; height: titre.height
-            Titre { id: titre; text: "Fichiers à vérifier"; taille: 2.6 * Jetons.u }
+            Titre { id: titre; text: qsTr("Fichiers à vérifier"); taille: 2.6 * Jetons.u }
             Bouton { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                visible: page.lignes.length > 0; texte: "Tout revérifier"; onClique: bibliotheque.toutReverifier() }
+                visible: page.lignes.length > 0; texte: qsTr("Tout revérifier"); onClique: bibliotheque.toutReverifier() }
         }
         Texte {
             width: parent.width
             color: Jetons.texte2
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
-            text: page.lignes.length === 0 ? "Rien à signaler : tous les fichiers que Mire a pu atteindre s'ouvrent, avec leur image et leur son."
-                : "Mire ne supprime et ne déplace rien : ouvrez le dossier, puis décidez. « Ignorer » retire la ligne tant que le fichier ne change pas."
+            text: page.lignes.length === 0 ? qsTr("Rien à signaler : tous les fichiers que Mire a pu atteindre s'ouvrent, avec leur image et leur son.")
+                : qsTr("Mire ne supprime et ne déplace rien : ouvrez le dossier, puis décidez. « Ignorer » retire la ligne tant que le fichier ne change pas.")
         }
     }
 
@@ -81,9 +81,9 @@ Item {
                     id: gestes
                     anchors { right: parent.right; rightMargin: 0.6 * Jetons.u; verticalCenter: parent.verticalCenter }
                     spacing: 0.5 * Jetons.u
-                    Bouton { texte: "Ouvrir le dossier"; onClique: bibliotheque.ouvrirDossierDe(ligne.modelData.chemin) }
-                    Bouton { texte: "Revérifier"; onClique: bibliotheque.reverifier(ligne.modelData.chemin) }
-                    Bouton { texte: "Ignorer"; onClique: bibliotheque.ignorerConstat(ligne.modelData.chemin, ligne.modelData.code) }
+                    Bouton { texte: qsTr("Ouvrir le dossier"); onClique: bibliotheque.ouvrirDossierDe(ligne.modelData.chemin) }
+                    Bouton { texte: qsTr("Revérifier"); onClique: bibliotheque.reverifier(ligne.modelData.chemin) }
+                    Bouton { texte: qsTr("Ignorer"); onClique: bibliotheque.ignorerConstat(ligne.modelData.chemin, ligne.modelData.code) }
                 }
             }
         }

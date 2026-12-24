@@ -55,7 +55,7 @@ Popup {
         Column {
             width: parent.width
             spacing: 0.2 * Jetons.u
-            Titre { text: "Étiquettes"; taille: 1.4 * Jetons.u }
+            Titre { text: qsTr("Étiquettes"); taille: 1.4 * Jetons.u }
             Texte { width: parent.width; color: Jetons.texte2; text: volet.titre }
         }
         Flow {
@@ -70,14 +70,14 @@ Popup {
                     readonly property bool surToutes: modelData.portee === "toutes"
                     // Cernée de blanc : toutes les vidéos la portent. « (une partie) » : certaines seulement ; un appui la pose alors sur toutes.
                     retenu: surToutes
-                    texte: modelData.nom + (modelData.portee === "partie" ? "  (une partie)" : "")
+                    texte: Jetons.phrase(modelData.portee === "partie" ? qsTr("%1  (une partie)") : "%1", modelData.nom)
                     onClique: { volet.aReprendre = modelData.nom; bibliotheque.etiqueter(volet.chemins, modelData.nom, !surToutes) }
                 }
             }
         }
         Texte {
             width: parent.width; visible: puces.count === 0; color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone
-            text: "Aucune étiquette pour l'instant. Écrivez un prénom, un lieu ou une occasion : vous retrouverez ces vidéos par ce mot."
+            text: qsTr("Aucune étiquette pour l'instant. Écrivez un prénom, un lieu ou une occasion : vous retrouverez ces vidéos par ce mot.")
         }
         Row {
             width: parent.width
@@ -86,7 +86,7 @@ Popup {
                 id: nouvelle
                 width: parent.width - boutonAjouter.width - parent.spacing
                 height: 2.9 * Jetons.u
-                placeholderText: "Nouvelle étiquette"
+                placeholderText: qsTr("Nouvelle étiquette")
                 maximumLength: volet.longueurMax
                 font.family: Jetons.policeTexte
                 font.pixelSize: Jetons.u
@@ -95,8 +95,8 @@ Popup {
                 background: Rectangle { color: Jetons.fond; border.width: nouvelle.activeFocus ? 0.2 * Jetons.u : 1; border.color: nouvelle.activeFocus ? Jetons.crete : Jetons.traitChamp }
                 onAccepted: volet.ajouter()
             }
-            Bouton { id: boutonAjouter; texte: "Ajouter"; onClique: volet.ajouter() }
+            Bouton { id: boutonAjouter; texte: qsTr("Ajouter"); onClique: volet.ajouter() }
         }
-        Bouton { anchors.right: parent.right; texte: "Fermer"; onClique: volet.close() }
+        Bouton { anchors.right: parent.right; texte: qsTr("Fermer"); onClique: volet.close() }
     }
 }

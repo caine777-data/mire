@@ -48,21 +48,21 @@ Column {
             id: saisie
             width: Math.min(20 * Jetons.u, panneau.width)
             height: 2.9 * Jetons.u
-            placeholderText: panneau.estSerie ? "Le titre de la série" : "Le titre du film"
+            placeholderText: panneau.estSerie ? qsTr("Le titre de la série") : qsTr("Le titre du film")
             font.family: Jetons.policeTexte
             font.pixelSize: Jetons.u
             color: Jetons.texte
             leftPadding: 0.9 * Jetons.u
             rightPadding: croix.visible ? croix.width : leftPadding
             Accessible.name: placeholderText
-            CroixEffacer { id: croix; champ: saisie; nomAccessible: "Effacer le titre" }
+            CroixEffacer { id: croix; champ: saisie; nomAccessible: qsTr("Effacer le titre") }
             background: Rectangle { color: Jetons.fond; border.width: saisie.activeFocus ? 0.2 * Jetons.u : 1; border.color: saisie.activeFocus ? Jetons.crete : Jetons.traitChamp }
             onAccepted: panneau.demander()
         }
-        Bouton { texte: "Chercher"; onClique: panneau.demander() }
-        Bouton { texte: "Aucune fiche"; onClique: panneau.aucune() }
+        Bouton { texte: qsTr("Chercher"); onClique: panneau.demander() }
+        Bouton { texte: qsTr("Aucune fiche"); onClique: panneau.aucune() }
     }
-    Texte { visible: text !== ""; width: parent.width; color: Jetons.texte2; text: panneau.attente ? "Recherche en cours." : panneau.message }
+    Texte { visible: text !== ""; width: parent.width; color: Jetons.texte2; text: panneau.attente ? qsTr("Recherche en cours.") : panneau.message }
     Repeater {
         model: panneau.propositions
         delegate: Proposition { onChoisie: panneau.retenue(modelData) }

@@ -5,7 +5,7 @@ import QtQuick
 Texte {
     id: lien
     property string vers            // où l'on revient, tel qu'on l'écrit : « Films », « Réglages »
-    property string dit: "Retour : " + vers     // pour un lecteur d'écran
+    property string dit: Jetons.phrase(qsTr("Retour : %1"), vers)     // pour un lecteur d'écran
     signal clique()
 
     text: "\u2039 " + vers

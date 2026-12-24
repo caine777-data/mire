@@ -68,13 +68,13 @@ Flickable {
                 Rectangle { width: parent.width - hote.marge; height: 1; color: Jetons.trait }
                 Row {
                     spacing: 0.8 * Jetons.u
-                    Titre { text: rangee.modelData.rayon; taille: 1.05 * Jetons.u }
+                    Titre { text: Jetons.nomDuRayon(rangee.modelData.rayon); taille: 1.05 * Jetons.u }
                     Texte { text: rangee.modelData.detail; color: Jetons.texte2; anchors.baseline: parent.children[0].baseline }
                 }
                 ListView {
                     id: rangeeDeCartes
                     Accessible.role: Accessible.List
-                    Accessible.name: rangee.modelData.rayon
+                    Accessible.name: Jetons.nomDuRayon(rangee.modelData.rayon)
                     readonly property real largeurCarte: rangee.format === "paysage" ? 16 * Jetons.u : 10 * Jetons.u
                     readonly property real hauteurImage: rangee.format === "paysage" ? largeurCarte * 9 / 16
                                                        : rangee.format === "carre" ? largeurCarte : largeurCarte * 1.5

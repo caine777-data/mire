@@ -35,7 +35,7 @@ FocusScope {
 
     Texte {
         x: hote.marge; y: hote.margeV
-        text: ecoute.radio ? "En direct" : "En écoute"
+        text: ecoute.radio ? qsTr("En direct") : qsTr("En écoute")
         color: Jetons.rayon("Musique").encre; graisse: 700; taille: 1.0 * Jetons.u
     }
     Titre {
@@ -99,7 +99,7 @@ FocusScope {
             width: parent.width; height: 1.6 * Jetons.u
             Texte { color: Jetons.texte2; font.features: ({ "tnum": 1 })
                 text: Jetons.minutage(lecteur.position, lecteur.duree) + " / " + Jetons.minutage(lecteur.duree, lecteur.duree) }
-            Texte { anchors.right: parent.right; color: Jetons.texte2; text: "fin à " + ecoute.hote.heureDeFin() }
+            Texte { anchors.right: parent.right; color: Jetons.texte2; text: Jetons.finDite(ecoute.hote.heureDeFin()) }
         }
         Item { width: 1; height: 3.4 * Jetons.u }      // la place de la bulle du bouton qui a le focus
         // Flow : au-delà de la colonne, un bouton passait sous la file « À suivre » (le refus de la lignée, plus long
@@ -108,21 +108,21 @@ FocusScope {
             id: commandes
             width: parent.width
             spacing: 0.7 * Jetons.u
-            BoutonPicto { picto: "precedent"; texte: "Précédent"; cote: 3.2 * Jetons.u; visible: !ecoute.radio && ecoute.hote.file.length > 1; onClique: ecoute.hote.precedent() }
-            BoutonPicto { id: boutonLecture; picto: lecteur.enPause ? "lecture" : "pause"; texte: lecteur.enPause ? "Lecture" : "Pause"; principal: true
+            BoutonPicto { picto: "precedent"; texte: qsTr("Précédent"); cote: 3.2 * Jetons.u; visible: !ecoute.radio && ecoute.hote.file.length > 1; onClique: ecoute.hote.precedent() }
+            BoutonPicto { id: boutonLecture; picto: lecteur.enPause ? "lecture" : "pause"; texte: lecteur.enPause ? qsTr("Lecture") : qsTr("Pause"); principal: true
                 cote: 3.2 * Jetons.u; onClique: lecteur.basculerPause() }
             ReglageVolume { cote: 3.2 * Jetons.u }
-            BoutonPicto { picto: "suivant"; bulleDessous: y > 0; texte: "Suivant"; cote: 3.2 * Jetons.u; visible: !ecoute.radio && ecoute.hote.file.length > 1; onClique: ecoute.hote.suivant() }
-            BoutonPicto { picto: "arret"; bulleDessous: y > 0; texte: "Arrêter"; cote: 3.2 * Jetons.u; onClique: ecoute.hote.arreterLecture() }
+            BoutonPicto { picto: "suivant"; bulleDessous: y > 0; texte: qsTr("Suivant"); cote: 3.2 * Jetons.u; visible: !ecoute.radio && ecoute.hote.file.length > 1; onClique: ecoute.hote.suivant() }
+            BoutonPicto { picto: "arret"; bulleDessous: y > 0; texte: qsTr("Arrêter"); cote: 3.2 * Jetons.u; onClique: ecoute.hote.arreterLecture() }
             // En toutes lettres : le pictogramme de la lignée ne se comprenait que par sa bulle (audit designer 0.65, C13).
             Bouton {
-                texte: ecoute.hote.refusMontre ? ecoute.hote.refusDeLignee : "Dans la lignée"; implicitHeight: 3.2 * Jetons.u
+                texte: ecoute.hote.refusMontre ? ecoute.hote.refusDeLignee : qsTr("Dans la lignée"); implicitHeight: 3.2 * Jetons.u
                 visible: ecoute.hote.enCours.genre === "audio" && !ecoute.hote.enChaine && ecoute.hote.extraitsLus.length === 0
                 retenu: ecoute.hote.ligneeEnRoute
                 opacity: ecoute.hote.refusDeLignee !== "" ? 0.45 : 1
                 onClique: ecoute.hote.lancerLignee()
             }
-            BoutonPicto { picto: "fin_programmes"; bulleDessous: y > 0; texte: ecoute.hote.finDesProgrammes ? "Fin des programmes : après ce titre" : "Fin des programmes"
+            BoutonPicto { picto: "fin_programmes"; bulleDessous: y > 0; texte: ecoute.hote.finDesProgrammes ? qsTr("Fin des programmes : après ce titre") : qsTr("Fin des programmes")
                 cote: 3.2 * Jetons.u; actif: ecoute.hote.finDesProgrammes; visible: !ecoute.radio; onClique: ecoute.hote.demanderFin() }
         }
     }
@@ -135,20 +135,20 @@ FocusScope {
         width: Math.min(17 * Jetons.u, parent.width * 0.3)
         height: parent.height - y - hote.margeV - 3 * Jetons.u
         visible: !ecoute.radio
-        Titre { id: titreFile; taille: 1.3 * Jetons.u; text: "À suivre" }
+        Titre { id: titreFile; taille: 1.3 * Jetons.u; text: qsTr("À suivre") }
         Row {
             id: ligneeFile
             visible: ecoute.hote.ligneeEnRoute
             anchors { top: titreFile.bottom; topMargin: 0.6 * Jetons.u }
             spacing: 0.4 * Jetons.u
             Rectangle { width: 0.25 * Jetons.u; height: 1.0 * Jetons.u; color: Jetons.rayon("Musique").encre; anchors.verticalCenter: parent.verticalCenter }
-            Texte { width: fileCote.width - 0.7 * Jetons.u; elide: Text.ElideRight; graisse: 600; taille: 0.95 * Jetons.u; text: "Dans la lignée de " + ecoute.hote.ligneeTitre }
+            Texte { width: fileCote.width - 0.7 * Jetons.u; elide: Text.ElideRight; graisse: 600; taille: 0.95 * Jetons.u; text: Jetons.phrase(qsTr("Dans la lignée de %1"), ecoute.hote.ligneeTitre) }
         }
         Texte {
             visible: file.count === 0
             anchors { top: titreFile.bottom; topMargin: 0.8 * Jetons.u }
             width: parent.width; wrapMode: Text.WordWrap; color: Jetons.texte2
-            text: "Rien à suivre. « Dans la lignée » remplit la file à partir de ce morceau."
+            text: qsTr("Rien à suivre. « Dans la lignée » remplit la file à partir de ce morceau.")
         }
         ListView {
             id: file
@@ -191,7 +191,8 @@ FocusScope {
     Texte {
         x: hote.marge; anchors { bottom: parent.bottom; bottomMargin: hote.margeV }
         color: Jetons.texte2; taille: 0.95 * Jetons.u
-        text: ecoute.radio ? "OK : choisir · Gauche, Droite : commandes · Retour : revenir à la page"
-                           : "OK : choisir · Gauche, Droite : commandes" + (file.count > 0 ? " · Haut : la file" : "") + " · Retour : revenir à la page"
+        text: ecoute.radio ? qsTr("OK : choisir · Gauche, Droite : commandes · Retour : revenir à la page")
+                           : file.count > 0 ? qsTr("OK : choisir · Gauche, Droite : commandes · Haut : la file · Retour : revenir à la page")
+                           : qsTr("OK : choisir · Gauche, Droite : commandes · Retour : revenir à la page")
     }
 }

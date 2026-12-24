@@ -177,7 +177,7 @@ Rectangle {
         anchors.centerIn: parent
         width: 0.7 * ouverture.width
         spacing: 0.6 * Jetons.u
-        Texte { width: parent.width; horizontalAlignment: Text.AlignHCenter; color: Jetons.texte2; text: "Mire ouvre" }
+        Texte { width: parent.width; horizontalAlignment: Text.AlignHCenter; color: Jetons.texte2; text: qsTr("Mire ouvre") }
         Texte { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideMiddle; taille: 1.4 * Jetons.u; graisse: 600; text: ouverture.fichier }
     }
 

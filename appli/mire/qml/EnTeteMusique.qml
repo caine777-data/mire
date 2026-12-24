@@ -23,7 +23,7 @@ Column {
     width: liste.width
 
     // --- Racine du rayon : les stations ---
-    Titre { visible: !enTete.enAlbum && enTete.stations.length > 0; x: liste.retraitCarte; taille: 1.05 * Jetons.u; text: "Stations" }
+    Titre { visible: !enTete.enAlbum && enTete.stations.length > 0; x: liste.retraitCarte; taille: 1.05 * Jetons.u; text: qsTr("Stations") }
     ListView {
         id: rangee
         visible: !enTete.enAlbum && enTete.stations.length > 0
@@ -44,7 +44,7 @@ Column {
             color: enFocus ? Jetons.crete : survol.hovered ? Jetons.surface2 : Jetons.surface
             border.width: 1; border.color: enFocus ? Jetons.crete : Jetons.trait
             Accessible.role: Accessible.Button
-            Accessible.name: "Station " + modelData.titre + ", " + modelData.ligne
+            Accessible.name: Jetons.phrase(qsTr("Station %1, %2"), modelData.titre, modelData.ligne)
             Accessible.onPressAction: enTete.hote.ouvrirCarte(modelData.chemin, index)
             // Les barres de la station, au repos : la station ne joue pas encore.
             Row {
@@ -76,7 +76,7 @@ Column {
             else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { event.accepted = true; enTete.hote.ouvrirCarte(enTete.stations[currentIndex].chemin, currentIndex) }
         }
     }
-    Titre { visible: !enTete.enAlbum && enTete.stations.length > 0 && liste.count > 0; x: liste.retraitCarte; topPadding: 0.6 * Jetons.u; taille: 1.05 * Jetons.u; text: "Albums" }
+    Titre { visible: !enTete.enAlbum && enTete.stations.length > 0 && liste.count > 0; x: liste.retraitCarte; topPadding: 0.6 * Jetons.u; taille: 1.05 * Jetons.u; text: qsTr("Albums") }
 
     // --- Album ouvert ---
     Row {
@@ -95,16 +95,16 @@ Column {
             Texte {
                 color: Jetons.texte2
                 text: [enTete.album.artiste || "", enTete.album.annee > 0 ? String(enTete.album.annee) : "",
-                       enTete.album.nombre ? enTete.album.nombre + (enTete.album.nombre > 1 ? " morceaux" : " morceau") : "",
+                       enTete.album.nombre ? qsTr("%n morceau(x)", "", enTete.album.nombre) : "",
                        enTete.album.duree > 0 ? Jetons.dureeDite(enTete.album.duree) : ""].filter(t => t !== "").join(" · ")
             }
             Item { width: 1; height: 0.6 * Jetons.u }
             Row {
                 spacing: 0.6 * Jetons.u
                 Bouton { id: boutonLireAlbum; principal: true; encre: Jetons.rayon("Musique").encre; surEncre: Jetons.rayon("Musique").surEncre
-                    texte: "Lire l'album"; onClique: enTete.hote.lireAlbum(false)
+                    texte: qsTr("Lire l'album"); onClique: enTete.hote.lireAlbum(false)
                     Keys.onPressed: event => enTete.hote.toucheVoisins(event, { droite: boutonMelanger, bas: enTete.hote.entrerContenu, haut: enTete.hote.monterDuContenu, gauche: enTete.hote.focusRail }) }
-                Bouton { id: boutonMelanger; texte: "Mélanger"; onClique: enTete.hote.lireAlbum(true)
+                Bouton { id: boutonMelanger; texte: qsTr("Mélanger"); onClique: enTete.hote.lireAlbum(true)
                     Keys.onPressed: event => enTete.hote.toucheVoisins(event, { gauche: boutonLireAlbum, bas: enTete.hote.entrerContenu, haut: enTete.hote.monterDuContenu }) }
             }
         }

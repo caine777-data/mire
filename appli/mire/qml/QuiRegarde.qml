@@ -33,7 +33,7 @@ Rectangle {
     visible: ouvert
     color: Jetons.fond
     Accessible.role: Accessible.Dialog
-    Accessible.name: "Qui regarde ?"
+    Accessible.name: qsTr("Qui regarde ?")
     // Avale clics, survol et molette : ce qui est dessous ne doit pas réagir.
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: wheel => wheel.accepted = true }
 
@@ -44,7 +44,7 @@ Rectangle {
         visible: ecran.enAttente === null
         anchors.centerIn: parent
         spacing: 2.4 * Jetons.u
-        Titre { anchors.horizontalCenter: parent.horizontalCenter; text: "Qui regarde ?"; taille: 2.6 * Jetons.u }
+        Titre { anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("Qui regarde ?"); taille: 2.6 * Jetons.u }
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 1.2 * Jetons.u
@@ -62,7 +62,7 @@ Rectangle {
                     border.color: activeFocus ? Jetons.crete : Jetons.trait
                     activeFocusOnTab: true
                     Accessible.role: Accessible.Button
-                    Accessible.name: modelData.nom + (modelData.enfant ? ", profil enfant" : "") + (modelData.actif ? ", en cours" : "")
+                    Accessible.name: [modelData.nom, modelData.enfant ? qsTr("profil enfant") : "", modelData.actif ? qsTr("en cours", "profil") : ""].filter(Boolean).join(", ")
                     Accessible.onPressAction: ecran.demander(modelData)
                     Rectangle {
                         id: pastille
@@ -88,7 +88,7 @@ Rectangle {
                         anchors { bottom: parent.bottom; bottomMargin: 0.7 * Jetons.u; horizontalCenter: parent.horizontalCenter }
                         visible: text !== ""
                         color: Jetons.texte2; taille: 0.8 * Jetons.u
-                        text: tuile.modelData.actif ? "En cours" : tuile.modelData.enfant ? "Enfant" : ""
+                        text: tuile.modelData.actif ? qsTr("En cours") : tuile.modelData.enfant ? qsTr("Enfant") : ""
                         Accessible.ignored: true
                     }
                     HoverHandler { id: survol; cursorShape: Qt.PointingHandCursor }
@@ -106,7 +106,7 @@ Rectangle {
         Texte {
             anchors.horizontalCenter: parent.horizontalCenter
             color: Jetons.texte2
-            text: Jetons.canape ? "OK : choisir · Retour : rester sur le profil en cours" : "Entrée : choisir · Échap : rester sur le profil en cours"
+            text: Jetons.canape ? qsTr("OK : choisir · Retour : rester sur le profil en cours") : qsTr("Entrée : choisir · Échap : rester sur le profil en cours")
         }
     }
 
@@ -115,12 +115,14 @@ Rectangle {
         id: pave
         visible: ecran.enAttente !== null
         anchors.centerIn: parent
-        invite: ecran.enAttente ? "Code parental, pour passer à " + ecran.enAttente.nom : ""
+        invite: ecran.enAttente ? Jetons.phrase(qsTr("Code parental, pour passer à %1"), ecran.enAttente.nom) : ""
         onComplet: code => {
             if (bibliotheque.codeParentalJuste(code)) { ecran.choisi(ecran.enAttente.id); return }
             // Après plusieurs codes faux, le pavé se ferme un moment (voir profils.GardeDuCode).
             const attente = bibliotheque.attenteCodeParental()
-            refuser(attente > 0 ? "Trop de codes faux. Nouvel essai possible dans " + (attente >= 60 ? Math.ceil(attente / 60) + " min." : attente + " s.") : "Ce n'est pas le bon code.")
+            refuser(attente <= 0 ? qsTr("Ce n'est pas le bon code.")
+                    : attente >= 60 ? Jetons.phrase(qsTr("Trop de codes faux. Nouvel essai possible dans %1 min."), Math.ceil(attente / 60))
+                    : Jetons.phrase(qsTr("Trop de codes faux. Nouvel essai possible dans %1 s."), attente))
         }
         onAbandon: { ecran.enAttente = null; Qt.callLater(ecran.prendreFocus) }
     }
