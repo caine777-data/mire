@@ -2729,6 +2729,12 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - Toute modification du site se redemande à Cédric, comme une publication. Suite du plan : vidéo courte, puis Korben et nas-forum.com ; README public encore à refaire (sans images, sans Mac, sans lien vers la page).
 - À chaque changement de version de FFmpeg ou de mpv : refaire `licences.html` et les archives.
 
+## Vidéo de démonstration, 30 s : scénario proposé (2026-12-24)
+
+- Choix de Cédric : démo à l'écran de 30 s (pas « Elle zappe » pour l'instant). Scénario en huit plans : `etudes/video_mire/scenario.png` et `.html` (hors git), **en attente de son accord** ; le montage ne commence qu'après.
+- Parti pris : 16/9, ni voix ni musique, textes courts dans le cartouche de Mire, sons de télé fabriqués en local. Rien de payant.
+- Écran du téléphone : `outils/demo/telephone_demo.py` sert la vraie page de télécommande avec un état inventé, sur ce poste seulement.
+
 ## Multilingue, livraison 1 (2026-12-24, fusionnée dans `main` le même jour avec l'accord de Cédric, non publiée ; version laissée à 0.90.0, rien ne se voit)
 
 - **Choix de Cédric (2026-12-24)** : Qt partout ; anglais seul d'abord, puis allemand et espagnol ; mots de Mire adaptés ; entrée « Langue » en tête des Réglages ; langue des fiches TMDB à part, « Comme Mire » par défaut ; fusion après chaque livraison, avec son accord à chaque fois. Plan, vocabulaire et maquettes : `etudes/PLAN_LANGUES.md`.
