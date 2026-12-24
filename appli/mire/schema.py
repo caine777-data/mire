@@ -6,12 +6,13 @@ des données prend le numéro de révision suivant : c'est lui qui empêche une 
 une base qu'elle ne comprend pas. La bibliothèque est passée en paramètre : pas d'import circulaire.
 """
 
+import re
 import time
 import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from mire import categories, episodes, etiquettes, familles, profils, rangement, seances, versions, vus
+from mire import categories, episodes, etiquettes, familles, profils, rangement, seances, series, versions, vus
 from mire.constantes import FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE, RAYON_PERSO, RAYON_SERIES
 from mire.dates import date_de_tournage
 
@@ -152,10 +153,10 @@ COLONNES_AJOUTEES = {
 # technique ne fait pas un titre (audit designer 0.61, I5). La table garde « S01E02 » : le suivi des renommages s'en sert.
 VUE_LISIBLES = ("CREATE VIEW lisibles AS SELECT {colonnes}, CASE WHEN titre_fiche != '' THEN titre_fiche "
                 "WHEN episode > 0 AND titre = printf('S%02dE%02d', saison, episode) "
-                "THEN 'Saison ' || saison || ' · Épisode ' || episode ELSE titre END AS titre, "
+                "THEN {titre_d_episode} ELSE titre END AS titre, "
                 "titre AS titre_fichier, "
                 # Un film en plusieurs versions le dit sous son titre, partout où sa carte se montre.
-                "CASE WHEN versions > 1 THEN sous_titre || ' · ' || versions || ' versions' ELSE sous_titre END AS sous_titre FROM medias")
+                "CASE WHEN versions > 1 THEN sous_titre || ' · ' || {mention} ELSE sous_titre END AS sous_titre FROM medias")
 # Colonnes que la vue « lisibles » réécrit : elles ne sont pas reprises telles quelles de la table.
 COLONNES_REECRITES = ("titre", "sous_titre")
 # Sans les bonus : ils se montrent sur la page de leur film, nulle part ailleurs. Sans les versions non retenues
@@ -286,12 +287,24 @@ def dater_les_corrections(biblio: "Bibliotheque") -> None:
     biblio._base.execute(f"UPDATE regles_dossiers SET modifie = {DATE_INCONNUE} WHERE modifie = 0")
 
 
+def _en_sql(modele: str) -> str:
+    """« Saison {saison} · Épisode {episode} » en expression SQL : les noms entre accolades sont des colonnes.
+
+    Une traduction peut les mettre dans un autre ordre, et contenir une apostrophe.
+    """
+    # Le découpage rend, en alternance, un texte puis un nom de colonne.
+    morceaux = re.split(r"\{(\w+)\}", modele)
+    return " || ".join(m if rang % 2 else "'" + m.replace("'", "''") + "'" for rang, m in enumerate(morceaux) if m)
+
+
 def refaire_vues(biblio: "Bibliotheque") -> None:
-    """Les vues sont refaites à chaque lancement : elles doivent connaître les colonnes ajoutées depuis leur création."""
+    """Les vues sont refaites à chaque lancement : elles doivent connaître les colonnes ajoutées depuis leur création, et
+    écrivent des textes dans la langue de l'interface."""
     biblio._base.execute("DROP VIEW IF EXISTS presents")
     biblio._base.execute("DROP VIEW IF EXISTS lisibles")
     colonnes = ", ".join(c["name"] for c in biblio._base.execute("PRAGMA table_info(medias)") if c["name"] not in COLONNES_REECRITES)
-    biblio._base.execute(VUE_LISIBLES.format(colonnes=colonnes))
+    biblio._base.execute(VUE_LISIBLES.format(colonnes=colonnes, titre_d_episode=_en_sql(series.modele_du_titre_par_defaut()),
+                                              mention=_en_sql(versions.modele_de_la_mention())))
     # Un profil enfant ne voit que les rayons cochés (voir profils.py) : c'est ici que cela se décide, pour que
     # les rayons, la recherche, l'accueil, les chaînes et le téléphone soient tous restreints d'un coup.
     permis = profils.rayons_permis(biblio._base)

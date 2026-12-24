@@ -19,6 +19,7 @@ Variables d'essai (facultatives) :
   MIRE_CLE_REFUSEE=1       fait comme si TMDB avait refusé la clé (section « Vie privée » des réglages), sans rien demander à TMDB
   MIRE_LIGNEE=1            avec MIRE_LIRE=1 (et MIRE_RANG=n, le titre à lire dans le rayon) : lance la lignée du morceau
   MIRE_FICHE=1             ouvre la page d'un film du rayon affiché (2 : avec le panneau « Corriger » et sa recherche de fiche) ; MIRE_RANG=3 choisit lequel
+  MIRE_LANGUE=fr           impose la langue de l'interface (voir mire/langue.py), quel que soit le réglage
   MIRE_OUVERTURE=aucune    saute l'animation d'ouverture (ou « reduite » : logo fixe, « complete »)
   MIRE_DECOUVRIR=1         montre le message « Découvrir Mire » (tu sur des données d'essai, sinon)
   MIRE_PLANTER=1           fait tomber Mire dès l'ouverture du journal, pour constater plantage.log
@@ -91,7 +92,7 @@ from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
 
 # Seulement ce qu'il faut pour montrer la fenêtre : les services s'importent dans relier_services, pendant l'ouverture.
 from mire import allumage as mise_en_route  # noqa: E402
-from mire import journal, ouvrir_fichier  # noqa: E402
+from mire import journal, langue, ouvrir_fichier  # noqa: E402
 from mire.lecteur import LecteurMpv  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
 from mire.version import VERSION  # noqa: E402
@@ -171,9 +172,9 @@ def mode_ouverture(choisie: str) -> str:
     return choisie
 
 
-def ouverture_choisie() -> str:
-    """Le réglage « Animation d'ouverture », lu avant que les services existent : il décide de ce qui se montre en premier."""
-    return str(Reglages(DOSSIER_DONNEES / "reglages.json", lambda _chemin: "").valeur("ouverture"))
+def reglage_du_lancement(cle: str) -> str:
+    """Un réglage lu avant que les services existent : la langue et l'animation décident de ce qui se montre en premier."""
+    return str(Reglages(DOSSIER_DONNEES / "reglages.json", lambda _chemin: "").valeur(cle))
 
 
 # Le temps que l'accueil réapparaisse après le film, avant ce qui a été remis à plus tard (voir Bibliotheque.finir_le_lancement).
@@ -240,6 +241,8 @@ def main() -> int:
     if not verrou.tryLock(0) and not ouvrir_fichier.remettre_ou_remplacer(CANAL_REVEIL, demande.chemins, lambda: verrou.tryLock(0)):
         journal.fermer()
         sys.exit(0)
+    # Avant tout écran, et avant la bibliothèque : ses vues SQL écrivent des textes affichés.
+    langue.charger(application, os.environ.get("MIRE_LANGUE") or reglage_du_lancement("langue"))
     # Tout de suite, avant la bibliothèque : une seconde Mire peut apporter un fichier pendant que celle-ci se charge.
     ouvreur = ouvrir_fichier.Ouvreur(demande)
     ouvreur.ecouter(CANAL_REVEIL)
@@ -263,7 +266,7 @@ def main() -> int:
 
     dossier_qml = DOSSIER / "mire" / "qml"
     # Venu d'un double-clic sur un fichier, on attend le film, pas l'animation : son nom se montre en attendant.
-    ouverture = mode_ouverture("fichier" if ouvreur.aOuvrir() else ouverture_choisie())
+    ouverture = mode_ouverture("fichier" if ouvreur.aOuvrir() else reglage_du_lancement("ouverture"))
     allumage = mise_en_route.Allumage(moteur, QUrl.fromLocalFile(str(dossier_qml / "Ouverture.qml")),
                                       ouverture, preparer, chrono, ouvreur.premier_nom())
     allumage.charger(QUrl.fromLocalFile(str(dossier_qml / "Principal.qml")))

@@ -8,8 +8,9 @@ import sqlite3
 
 from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, QUrl, Signal
 
+from mire import versions
 from mire.constantes import SEUIL_REPRISE_S
-from mire.series import repere
+from mire.series import repere, titre_par_defaut
 
 
 class ModeleMedias(QAbstractListModel):
@@ -17,7 +18,8 @@ class ModeleMedias(QAbstractListModel):
 
     ROLES = {
         Qt.ItemDataRole.UserRole + 1 + i: nom.encode()
-        for i, nom in enumerate(("chemin", "titre", "sousTitre", "rayon", "genre", "avance", "vu", "vignette", "duree", "serie", "repere"))
+        for i, nom in enumerate(("chemin", "titre", "sousTitre", "rayon", "genre", "avance", "vu", "vignette", "duree", "serie", "repere",
+                                  "titreEpisode", "sousTitreCourt", "aVersions"))
     }
     nombreChanged = Signal()
 
@@ -72,6 +74,12 @@ class ModeleMedias(QAbstractListModel):
             "genre": e["genre"], "avance": avance, "vu": bool(e["vu"]), "duree": e["duree"],
             "vignette": QUrl.fromLocalFile(e["vignette"]).toString() if e["vignette"] else "",
             "serie": e["serie"] if episode else "", "repere": repere(e["saison"], e["episode"]) if episode else "",
+            # Vide quand le fichier ne donne pas de titre : « Saison 2 · Épisode 4 » n'en est pas un, et le repère le dit déjà.
+            "titreEpisode": e["titre"] if episode and e["titre"] != titre_par_defaut(e["saison"], e["episode"]) else "",
+            # Les cartes de série seulement en ont une ; les autres se disent en entier partout.
+            "sousTitreCourt": e["sous_titre_court"] if "sous_titre_court" in e.keys() else e["sous_titre"],
+            # Son sous-titre dit « 3 versions ». Dans une saga, il dit sa place à la même ligne (« Saga · 2 sur 4 »).
+            "aVersions": "versions" in e.keys() and e["versions"] > 1 and e["sous_titre"].endswith(versions.mention(e["versions"])),
         }
 
 

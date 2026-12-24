@@ -64,16 +64,16 @@ Column {
         spacing: 0.4 * Jetons.u
         Repeater {
             id: touches
-            model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "Annuler", "0", "Effacer"]
+            model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "annuler", "0", "effacer"]
             Bouton {
                 id: touche
                 required property string modelData
                 required property int index
                 width: 6.8 * Jetons.u
-                texte: modelData
+                texte: modelData === "annuler" ? "Annuler" : modelData === "effacer" ? "Effacer" : modelData
                 onClique: {
-                    if (modelData === "Annuler") pave.abandon()
-                    else if (modelData === "Effacer") pave.saisi = pave.saisi.slice(0, -1)
+                    if (modelData === "annuler") pave.abandon()
+                    else if (modelData === "effacer") pave.saisi = pave.saisi.slice(0, -1)
                     else pave.ajouter(modelData)
                 }
                 // Flèches : on se déplace dans la grille de trois colonnes, sans en sortir.

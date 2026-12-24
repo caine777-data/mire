@@ -1509,7 +1509,7 @@ class Bibliotheque(QObject):
                     "vignette": QUrl.fromLocalFile(e["vignette"]).toString() if e["vignette"] else ""}
 
         return {"saisons": series.saisons(lignes), "episodes": [decrit(e) for e in series.dans_l_ordre(lignes)],
-                "suivant": {**decrit(suivant), "geste": geste}}
+                "suivant": {**decrit(suivant), "geste": geste, "libelleDuGeste": series.libelle_du_geste(geste)}}
 
     def _series(self) -> list[dict]:
         """Une carte par série, avec son image (voir _image_de_serie).
@@ -1533,9 +1533,10 @@ class Bibliotheque(QObject):
             "SELECT serie, COUNT(*) AS episodes, COUNT(DISTINCT saison) AS saisons, SUM(vu) AS vus, MAX(ajoute) AS ajoute, MIN(NULLIF(annee, 0)) AS annee FROM presents "
             f"WHERE rayon = ? AND serie != ''{genre} GROUP BY serie COLLATE NOCASE{condition_du_groupe} ORDER BY serie COLLATE NOCASE", (RAYON_SERIES, *valeurs)
         ).fetchall():
-            saisons = f"{s['saisons']} saison" + ("s" if s["saisons"] > 1 else "")
-            episodes = f"{s['episodes']} épisode" + ("s" if s["episodes"] > 1 else "")
-            cartes.append({"chemin": PREFIXE_SERIE + s["serie"], "titre": s["serie"], "sous_titre": f"{saisons} · {episodes}",
+            saisons = series.nombre_de_saisons(s["saisons"])
+            cartes.append({"chemin": PREFIXE_SERIE + s["serie"], "titre": s["serie"],
+                           "sous_titre": f"{saisons} · {series.nombre_d_episodes(s['episodes'])}",
+                           "sous_titre_court": f"{saisons} · {series.nombre_d_episodes_court(s['episodes'])}",
                            "rayon": RAYON_SERIES, "genre": "serie", "duree": 0.0, "position": 0.0,
                            "vu": s["vus"] == s["episodes"], "vignette": self._image_de_serie(s["serie"]),
                            "ajoute": s["ajoute"] or 0, "annee": s["annee"] or 0})

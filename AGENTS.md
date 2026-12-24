@@ -2712,4 +2712,18 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Gratuite, avec TMDB et ses affiches.** Vente, dons et réservations mis de côté : le premier revenu ferait passer TMDB à 149 $ par mois (étude `etudes/VENDRE_MIRE_AUTREMENT.md`). La question se reposera à quelques centaines d'utilisateurs.
 - **Ne pas reproposer** : une version sans affiches de films et de séries.
 - À faire avant d'en parler en public : la page de `mire-releases` ne montre aucune image, ne dit pas ce que Mire a d'unique, ne cite ni le Mac, ni FFmpeg et ses sources, ni TMDB. Tout changement de cette page attend l'accord de Cédric.
-- Multilingue : plan dans `etudes/PLAN_LANGUES.md`, en attente de ses choix.
+- Multilingue : plan dans `etudes/PLAN_LANGUES.md`, choix faits (voir ci-dessous).
+
+## Multilingue, livraison 1 (2026-12-24, branche `langues`, non fusionnée, version à décider à la fusion)
+
+- **Choix de Cédric (2026-12-24)** : Qt partout ; anglais seul d'abord, puis allemand et espagnol ; mots de Mire adaptés ; entrée « Langue » en tête des Réglages ; langue des fiches TMDB à part, « Comme Mire » par défaut ; fusion après chaque livraison, avec son accord à chaque fois. Plan, vocabulaire et maquettes : `etudes/PLAN_LANGUES.md`.
+- **Rien de visible dans cette livraison** : elle prépare le code. Le français reste la seule langue de `langue.LANGUES`.
+- **La porte** : `mire/langue.py`. En Python, `tr("module", "Texte")` ; en QML, `qsTr("Texte")`. Trous remplis après l'appel (`tr(…).format(…)`), pluriels écrits « %n épisode(s) ». Sans Qt, `tr` rend le français : les modules purs restent essayables seuls. Chargée avant la bibliothèque, dont les vues SQL écrivent des textes (`schema.refaire_vues`).
+- **Après tout texte passé à `tr` ou `qsTr`** : `python outils/langues.py`, et commiter les `.ts` et `.qm` de `appli/mire/langues`. `test_langue.py` échoue si on l'oublie.
+- **Règle** : ne jamais rien décider d'après un texte affiché (`texte !== "Plus tard"`). `test_libelles.py` le contrôle ; il ne voit pas un mot seul en minuscules ni une constante.
+- **Réglage** `langue` (« fr »), propre au poste, sans page pour l'instant ; `MIRE_LANGUE=fr` l'impose, pour les essais.
+- **Genres TMDB rangés par numéro** (`genres.py`) : le nom français est une valeur de base, lue par les onglets, les chaînes et les playlists par règles. Mire ne demande plus la liste des genres à TMDB, sauf pour un numéro inconnu.
+- **Restent à traiter en livraison 3** : `SOUS_TITRE_RADIO` (« Radio », rangé en base et comparé), `ARTISTES_VARIES` (sert au tri des albums), les noms de saisons et de séances de `seances_perso.py`, `Jetons.sansOrphelin` (cherche « Saison » et « Épisode »).
+- **Essais** : `test_langue.py` (dont une fausse langue, entre crochets et dans un autre ordre de mots), `test_genres.py`, `test_libelles.py`.
+- **Vérifié** : la suite entière (91 sur 91, sous Windows) ; 15 734 cartes d'une copie de la vraie base disent la même chose qu'avant ; captures avant et après identiques (accueil, Séries, page de série, menu d'un titre, Réglages, mire de réglage, en Bureau ou en Canapé). **NON vérifié** : appli compilée (une ligne `langues` ajoutée à `build.yml` pour chaque système), Mac, Linux, fiches réelles demandées à TMDB, pavé du code des profils et panneau « Corriger » à l'œil.
+- **Piège des captures** : Windows ne donne pas toujours le clavier à la fenêtre d'essai, et le cadre du focus apparaît ou non. Envoyer une touche (`MIRE_GESTES`) avant de comparer deux images.

@@ -1,2 +1,5 @@
 # Les scripts bash doivent garder des fins de ligne Unix, sinon bash bute sur le \r (core.autocrlf est actif sur ce poste).
 *.sh text eol=lf
+# Fichiers de langue : refaits puis comparés par outils/langues.py, ils doivent rester au caractère près.
+*.ts text eol=lf
+*.qm binary

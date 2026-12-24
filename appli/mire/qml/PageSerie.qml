@@ -151,7 +151,7 @@ FocusScope {
                         Bouton {
                             principal: true; encre: page.encre; surEncre: Jetons.rayon("Séries").surEncre
                             visible: !!page.suivant.chemin
-                            texte: !page.suivant.chemin ? "" : page.suivant.geste + " · " + page.suivant.repere
+                            texte: !page.suivant.chemin ? "" : page.suivant.libelleDuGeste + " · " + page.suivant.repere
                                 + (page.suivant.avance > 0 ? " · reste " + Jetons.dureeDite(page.suivant.duree * (1 - page.suivant.avance)) : "")
                             onClique: page.lire(page.suivant.chemin)
                         }
@@ -180,7 +180,7 @@ FocusScope {
                         required property int index
                         readonly property var episode: page.episodes[index] || ({ chemin: "", titre: "", numero: 0, duree: 0, avance: 0, vu: false, vignette: "", repere: "" })
                         readonly property string chemin: episode.chemin       // lu par la touche Menu (Principal.carteEnMain)
-                        readonly property bool aVoir: chemin === page.suivant.chemin && page.suivant.geste !== "Revoir"
+                        readonly property bool aVoir: chemin === page.suivant.chemin && page.suivant.geste !== "revoir"
                         readonly property string etat: episode.vu ? "Vu" : episode.avance > 0 ? "reste " + Jetons.dureeDite(episode.duree * (1 - episode.avance))
                                                      : episode.duree > 0 ? Jetons.dureeDite(episode.duree) : ""
                         // Réglage « épisodes pas encore vus » : l'image peut en dire trop (voir Carte.qml).

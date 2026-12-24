@@ -12,12 +12,22 @@ from PySide6.QtCore import QUrl
 
 from mire import sagas
 from mire.constantes import A_FICHES_DE_FILM, COLONNES, FICHE_CHOISIE, FICHE_TROUVEE, SEUIL_REPRISE_S
+from mire.langue import tr
 
 if TYPE_CHECKING:
     from mire.bibliotheque import Bibliotheque
 
 # Pour trier comme COLLATE NOCASE de SQLite, qui ne rapproche de leur majuscule que les lettres sans accent.
 MAJUSCULES_ASCII = str.maketrans("abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+
+
+def modele_de_la_mention() -> str:
+    """Ce qu'un film en plusieurs versions dit sous son titre, avec le nom de la colonne : la vue « lisibles » l'écrit en SQL."""
+    return tr("versions", "{versions} versions")
+
+
+def mention(nombre: int) -> str:
+    return modele_de_la_mention().format(versions=nombre)
 
 
 def reunir_versions(biblio: "Bibliotheque", fiches_tmdb: tuple[int, ...] = ()) -> bool:
@@ -185,7 +195,7 @@ def cartes_de_saga(biblio: "Bibliotheque") -> list[dict]:
     cartes = []
     for rang, film in enumerate(films_de_saga(biblio, biblio._saga_ouverte), start=1):
         annee = film["sortie"][:4] or (str(film["annee"]) if film["annee"] else "")
-        versions = f"{film['versions']} versions" if film["versions"] > 1 else ""
+        versions = mention(film["versions"]) if film["versions"] > 1 else ""
         cartes.append({**{colonne: film[colonne] for colonne in COLONNES},
                        "sous_titre": " · ".join(filter(None, (str(rang), annee, versions)))})
     return cartes

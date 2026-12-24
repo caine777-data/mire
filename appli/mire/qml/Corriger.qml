@@ -257,7 +257,7 @@ FocusScope {
                             Bouton {
                                 required property var modelData
                                 largeurMax: contenu.width - panneau.largeurLibelle
-                                texte: modelData.titre + (modelData.detail === "Série" ? "" : " (" + modelData.detail.toLowerCase() + ")")
+                                texte: modelData.titre + (modelData.estUneSerie ? "" : " (" + modelData.detail.toLowerCase() + ")")
                                 retenu: panneau.rattache === modelData.cible
                                 // Le champ dit ce qui est retenu ; la liste reste, pour pouvoir en prendre une autre.
                                 onClique: { panneau.rattache = modelData.cible; champSerie.text = modelData.titre }

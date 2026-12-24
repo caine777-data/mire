@@ -33,6 +33,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal, Slot
 
+from . import genres as noms_de_genres
 from .noms import normaliser  # noqa: F401  (déplacée dans noms.py : sagas.py s'en sert sans dépendre d'ici)
 from .bibliotheque import FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE, PREFIXE_SERIE, Bibliotheque
 from .cadence import Cadence
@@ -516,6 +517,7 @@ class Fiches(QObject):
         self.avance.emit()
 
     def _noms_des_genres(self, est_une_serie: bool) -> dict[int, str]:
+        """La liste des genres de TMDB : demandée seulement pour un genre que genres.py ne connaît pas."""
         if est_une_serie not in self._genres:
             reponse = demander("/genre/tv/list" if est_une_serie else "/genre/movie/list", {"language": "fr"}, self._cle)
             self._genres[est_une_serie] = {g["id"]: g["name"] for g in reponse.get("genres", [])}
@@ -524,13 +526,9 @@ class Fiches(QObject):
     def _fiche_de(self, resultat: dict, est_une_serie: bool, etat: int) -> dict:
         """Met un résultat de TMDB sous la forme que range la bibliothèque, et télécharge sa jaquette.
 
-        La recherche donne les genres par numéros (« genre_ids »), la fiche complète par noms (« genres »).
+        Les genres se rangent d'après leur numéro (voir genres.py) : leur nom changerait avec la langue des fiches.
         """
-        if "genres" in resultat:
-            genres = [g["name"] for g in resultat["genres"]]
-        else:
-            noms = self._noms_des_genres(est_une_serie)
-            genres = [noms[g] for g in resultat.get("genre_ids", []) if g in noms]
+        genres = noms_de_genres.a_ranger(resultat, lambda: self._noms_des_genres(est_une_serie))
         fiche = {"etat": etat, "identifiant": resultat["id"], "resume": resultat.get("overview") or "", "genres": ", ".join(genres),
                  "langue": resultat.get("original_language") or "", "affiche": ""}
         if est_une_serie:

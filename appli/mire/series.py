@@ -8,8 +8,51 @@ saisons. La saison 0 (épisodes spéciaux) se range après les autres, sous le n
 from collections.abc import Mapping, Sequence
 
 from mire.constantes import SEUIL_REPRISE_S
+from mire.langue import tr
 
 HORS_SAISON = 0
+# Ce qu'on propose de faire d'une série. Le code se compare et circule jusqu'au QML ; le libellé ne fait que s'afficher.
+REPRENDRE, SUIVRE, REVOIR, COMMENCER = "reprendre", "suivre", "revoir", "commencer"
+
+
+def libelle_du_geste(geste: str) -> str:
+    return {REPRENDRE: tr("series", "Reprendre"), SUIVRE: tr("series", "Lire la suite"), REVOIR: tr("series", "Revoir"),
+            COMMENCER: tr("series", "Commencer")}[geste]
+
+
+# --- Nombres, tels qu'ils s'écrivent sous une carte. Les formes courtes sont pour le Canapé, où la place manque. ---
+
+def nombre_de_saisons(nombre: int) -> str:
+    return tr("series", "%n saison(s)", "", nombre)
+
+
+def nombre_d_episodes(nombre: int) -> str:
+    return tr("series", "%n épisode(s)", "", nombre)
+
+
+def nombre_d_episodes_court(nombre: int) -> str:
+    return tr("series", "%n ép.", "", nombre)
+
+
+def nouveaux_episodes(nombre: int) -> str:
+    """Toujours plusieurs : un épisode arrivé seul se montre lui-même (voir accueil.py)."""
+    return tr("series", "%n nouveaux épisodes", "", nombre)
+
+
+def nouveaux_episodes_court(nombre: int) -> str:
+    return tr("series", "%n nouveaux ép.", "", nombre)
+
+
+# --- Un épisode sans titre ---
+
+def modele_du_titre_par_defaut() -> str:
+    """Avec les noms de colonnes de la base : la vue « lisibles » (schema.py) en tire le même texte en SQL."""
+    return tr("series", "Saison {saison} · Épisode {episode}")
+
+
+def titre_par_defaut(saison: int, episode: int) -> str:
+    """Le titre montré pour un épisode dont le fichier n'en donne pas."""
+    return modele_du_titre_par_defaut().format(saison=saison, episode=episode)
 
 
 def repere(saison: int, episode: int) -> str:
@@ -27,7 +70,7 @@ def est_commence(episode: Mapping) -> bool:
 
 
 def a_voir(episodes: Sequence[Mapping]) -> tuple[Mapping, str] | None:
-    """L'épisode à voir et ce qu'on en dit : « Reprendre », « Lire la suite », « Commencer » ou « Revoir ».
+    """L'épisode à voir et le geste qui va avec : REPRENDRE, SUIVRE, COMMENCER ou REVOIR.
 
     On part du dernier épisode regardé : commencé, on le reprend ; fini, on propose le premier pas encore vu
     après lui. Quelqu'un qui suit la saison 3 n'est donc pas renvoyé à un épisode sauté de la saison 1.
@@ -38,21 +81,21 @@ def a_voir(episodes: Sequence[Mapping]) -> tuple[Mapping, str] | None:
     dernier = max(ordonnes, key=lambda e: e["lu_le"])
     if dernier["lu_le"] > 0:
         if est_commence(dernier):
-            return dernier, "Reprendre"
+            return dernier, REPRENDRE
         rang = ordonnes.index(dernier)
         suite = next((e for e in ordonnes[rang + 1:] if not e["vu"]), None)
         if suite is not None:
-            return suite, "Lire la suite"
+            return suite, SUIVRE
     non_vu = next((e for e in ordonnes if not e["vu"]), None)
     if non_vu is None:
-        return ordonnes[0], "Revoir"
+        return ordonnes[0], REVOIR
     if est_commence(non_vu):
-        return non_vu, "Reprendre"
-    return non_vu, "Lire la suite" if any(e["vu"] for e in ordonnes) else "Commencer"
+        return non_vu, REPRENDRE
+    return non_vu, SUIVRE if any(e["vu"] for e in ordonnes) else COMMENCER
 
 
 def nom_de_saison(saison: int) -> str:
-    return "Hors saison" if saison == HORS_SAISON else f"Saison {saison}"
+    return tr("series", "Hors saison") if saison == HORS_SAISON else tr("series", "Saison {}").format(saison)
 
 
 def saisons(episodes: Sequence[Mapping]) -> list[dict]:

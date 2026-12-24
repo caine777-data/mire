@@ -83,7 +83,7 @@ QtObject {
         for (let pas = 0; pas < 2 * milieu; pas++) {
             const carte = grille.itemAtIndex((milieu + pas) % (2 * milieu))
             const decrit = carte ? menu.decrire(carte.model.chemin) : null
-            if (!decrit || !decrit.actions.some(a => a.mots === "Corriger")) continue
+            if (!decrit || !decrit.actions.some(a => a.cle === "corriger")) continue
             menuOuvert = true
             carteMontree = carte
             // Le menu prend le focus en s'ouvrant, tout de suite puis en différé : on le rend au bouton de la visite après lui.

@@ -91,6 +91,7 @@ Flickable {
                         chemin: modelData.chemin; titre: modelData.titre; sousTitre: modelData.sousTitre
                         rayon: modelData.rayon; genre: modelData.genre; avance: modelData.avance; vu: modelData.vu
                         vignette: modelData.vignette; duree: modelData.duree; serie: modelData.serie; repere: modelData.repere
+                        titreEpisode: modelData.titreEpisode; sousTitreCourt: modelData.sousTitreCourt; aVersions: modelData.aVersions
                         paysage: rangee.format === "paysage"
                         largeur: rangeeDeCartes.largeurCarte
                         montrerEncre: false        // la rangée dit déjà le rayon

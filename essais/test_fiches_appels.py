@@ -107,8 +107,8 @@ def main() -> None:
     ajouter("Alien")
     service = fiches.Fiches(biblio, Reglages(donnees / "reglages.json", lambda _chemin: "Films"), donnees)
     attendre(lambda: ligne("Alien")["fiche_etat"] == fiches.TROUVEE)
-    controler(f"un film trouvé : une recherche et un seul appel de plus ({dict(demandes)})",
-              demandes == {"recherche": 1, "/movie/348": 1, "genres": 1})
+    controler(f"un film trouvé : une recherche et sa fiche, sans redemander le nom des genres ({dict(demandes)})",
+              demandes == {"recherche": 1, "/movie/348": 1})
     alien = ligne("Alien")
     controler("il a pourtant son réalisateur, sa saga et sa sortie",
               (alien["realisateur"], alien["saga_id"], alien["saga"], alien["sortie"]) == ("Ridley Scott", 8091, "Alien - Saga", "1979-05-25"))

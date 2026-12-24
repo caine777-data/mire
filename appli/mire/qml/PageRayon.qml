@@ -317,6 +317,7 @@ Item {
                 x: grilleTitres.retraitCarte; y: 0.7 * Jetons.u
                 chemin: case_.model.chemin; titre: case_.model.titre
                 sousTitre: case_.model.sousTitre; serie: case_.model.serie; repere: case_.model.repere
+                titreEpisode: case_.model.titreEpisode; sousTitreCourt: case_.model.sousTitreCourt; aVersions: case_.model.aVersions
                 rayon: case_.model.rayon; genre: case_.model.genre; avance: case_.model.avance
                 vu: case_.model.vu; vignette: case_.model.vignette; duree: case_.model.duree; index: case_.index
                 paysage: grilleTitres.paysage; titreSurDeux: grilleTitres.titresSurDeux

@@ -106,7 +106,7 @@ Item {
         const marques = quoi => [
             etatVu.vus < etatVu.nombre ? { mots: quoi ? "Marquer la " + quoi + " comme vue" : "Marquer comme vu", faire: () => hote.basculerVu(c, true) } : null,
             etatVu.vus > 0 ? { mots: quoi ? "Remettre la " + quoi + " à voir" : "Remettre à voir", faire: () => hote.basculerVu(c, false) } : null]
-        const corriger = possible => possible && !hote.profilEnfant ? { mots: "Corriger", quitte: true, faire: () => hote.corrigerTitre(c) } : null
+        const corriger = possible => possible && !hote.profilEnfant ? { cle: "corriger", mots: "Corriger", quitte: true, faire: () => hote.corrigerTitre(c) } : null
         const vus = etatVu.vus > 1 ? etatVu.vus + " vus" : etatVu.vus === 1 ? "1 vu" : ""
         const propre = lignes => lignes.filter(Boolean)
         if (c.startsWith("serie:")) {
@@ -115,7 +115,7 @@ Item {
             return { titre: nom, encre: Jetons.rayon("Séries").encre,
                 etat: [fiche.saisons > 1 ? fiche.saisons + " saisons" : "1 saison", fiche.episodes > 1 ? fiche.episodes + " épisodes" : "1 épisode", vus].filter(Boolean).join(" · "),
                 actions: propre([
-                    { mots: suivant.geste, droite: suivant.repere, quitte: true, faire: () => hote.lire([suivant.chemin], 0) },
+                    { mots: suivant.libelleDuGeste, droite: suivant.repere, quitte: true, faire: () => hote.lire([suivant.chemin], 0) },
                     { mots: "Page de la série", quitte: true, faire: () => ouvrirPage(c, "Séries") }, ...marques("série"), corriger(true)]) }
         }
         if (c.startsWith("saga:")) {
@@ -130,7 +130,8 @@ Item {
         if (!infos.titre) return null        // un album, une station : pas un titre
         const radio = radios.estUneAdresse(c), video = infos.genre === "video"
         const duree = infos.duree > 0 ? Jetons.dureeDite(infos.duree) : ""
-        const avancement = !video ? "" : infos.reprise > 0 && !infos.vu ? "reste " + Jetons.dureeDite(infos.duree - infos.reprise) : infos.vu ? "vu" : "jamais vu"
+        const commence = video && infos.reprise > 0 && !infos.vu
+        const avancement = !video ? "" : commence ? "reste " + Jetons.dureeDite(infos.duree - infos.reprise) : infos.vu ? "vu" : "jamais vu"
         const origine = infos.repere ? infos.serie + " · " + infos.repere : video ? (infos.annee > 0 ? String(infos.annee) : "") : infos.sousTitre
         const rangement = video ? bibliotheque.rangementDe(c) : ({})       // vide pour une vidéo perso
         const avecPage = Jetons.aFiches(infos.rayon) && video && hote.ficheOuverte !== c && rangement.forme !== "bonus"     // un bonus n'a pas de page
@@ -138,7 +139,7 @@ Item {
         const playlists = radio ? [] : bibliotheque.playlistsDe(c).filter(p => p.dedans), poses = etiquettesPosees(c)
         return { titre: infos.titre, encre: Jetons.rayon(infos.rayon).encre, etat: [origine, infos.repere ? "" : duree, avancement].filter(Boolean).join(" · "),
             actions: propre([
-                { mots: radio ? "Écouter" : avancement.startsWith("reste") ? "Reprendre" : "Lire", droite: avancement.startsWith("reste") ? "à " + Jetons.minutage(infos.reprise, infos.duree) : "",
+                { mots: radio ? "Écouter" : commence ? "Reprendre" : "Lire", droite: commence ? "à " + Jetons.minutage(infos.reprise, infos.duree) : "",
                   quitte: true, faire: ajouts && ajouts.lire ? ajouts.lire : () => hote.lire([c], 0) },
                 ...(ajouts && ajouts.actions || []),
                 avecPage ? { mots: "Page du film", quitte: true, 

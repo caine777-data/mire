@@ -184,7 +184,7 @@ def fiche_album(biblio: "Bibliotheque", carte: str) -> dict:
 
 def stations_musique(biblio: "Bibliotheque") -> list[dict]:
     """Les stations maison, pour leur rangée en tête du rayon Musique : chemin de carte, nom, ligne."""
-    return [{"chemin": s["chemin"], "titre": s["titre"], "ligne": s["sous_titre"].removeprefix("Station · ")}
+    return [{"chemin": s["chemin"], "titre": s["titre"], "ligne": s["morceaux"]}
             for s in stations_maison(biblio)]
 
 
@@ -321,7 +321,7 @@ def oublier(biblio: "Bibliotheque") -> None:
 
 def stations_maison(biblio: "Bibliotheque") -> list[dict]:
     """Une carte par station qui a de quoi jouer, en tête du rayon Musique."""
-    return [{"chemin": stations.PREFIXE + s["cle"], "titre": s["nom"], "sous_titre": f"Station · {s['nombre']} morceaux",
+    return [{"chemin": stations.PREFIXE + s["cle"], "titre": s["nom"], "sous_titre": f"Station · {s['nombre']} morceaux", "morceaux": f"{s['nombre']} morceaux",
              "rayon": RAYON_MUSIQUE, "genre": "station", "duree": 0.0, "position": 0.0, "vu": False, "vignette": ""}
             for s in stations.composer(morceaux_en_memoire(biblio), time.time())]
 

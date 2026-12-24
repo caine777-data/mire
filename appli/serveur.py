@@ -31,6 +31,7 @@ if DOSSIER_LIBMPV.is_dir():
 
 from PySide6.QtCore import QCoreApplication, QTimer, QUrl  # noqa: E402  (après la modification du PATH)
 
+from mire import langue  # noqa: E402
 from mire.bibliotheque import Bibliotheque  # noqa: E402
 from mire.categories import RAYONS_DE_FICHIERS  # noqa: E402
 from mire.chaines import Chaines  # noqa: E402
@@ -78,6 +79,9 @@ def main() -> int:
     # Sous macOS et Linux, Qt règle le programme sur la langue du système ; mpv refuse alors de démarrer
     # (il lit ses nombres avec un point, pas une virgule). On lui rend l'écriture « C » des nombres.
     locale.setlocale(locale.LC_NUMERIC, "C")
+    # Avant la bibliothèque : ses vues SQL écrivent des textes affichés.
+    langue.charger(application, os.environ.get("MIRE_LANGUE") or
+                   str(Reglages(arguments.donnees / "reglages.json", lambda _chemin: "").valeur("langue")))
     bibliotheque = Bibliotheque(arguments.donnees)
     reglages = Reglages(arguments.donnees / "reglages.json", lambda chemin: bibliotheque.infos(chemin).get("rayon", ""))
     bibliotheque.fichiersDeplaces.connect(reglages.suivre_deplacements)

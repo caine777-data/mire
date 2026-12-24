@@ -7,7 +7,7 @@ qui suit un épisode vu sert aussi à la page d'une série. La bibliothèque est
 
 from typing import TYPE_CHECKING
 
-from mire import albums, sagas, versions
+from mire import albums, sagas, series, versions
 from mire.constantes import (
     A_FICHES_DE_FILM, COLONNES, FIN_DE_PREFIXE, PREFIXE_SERIE, RAYON_FILMS, RAYON_PERSO, RAYON_SERIES, SEUIL_REPRISE_S, SOUS_DOSSIER,
 )
@@ -142,7 +142,8 @@ def recents(biblio: "Bibliotheque") -> list:
         if nouveaux < 2:
             cartes.append(ligne)
             continue
-        cartes.append({"chemin": PREFIXE_SERIE + ligne["serie"], "titre": ligne["serie"], "sous_titre": f"{nouveaux} nouveaux épisodes",
+        cartes.append({"chemin": PREFIXE_SERIE + ligne["serie"], "titre": ligne["serie"],
+                       "sous_titre": series.nouveaux_episodes(nouveaux), "sous_titre_court": series.nouveaux_episodes_court(nouveaux),
                        "rayon": RAYON_SERIES, "genre": "serie", "duree": 0.0, "position": 0.0, "vu": False,
                        "vignette": biblio._image_de_serie(ligne["serie"])})
     return cartes
@@ -186,7 +187,7 @@ def apercu(biblio: "Bibliotheque", rayon: str, deja: set[str] = frozenset()) -> 
             continue
         episodes = serie["episodes"]
         cartes.append({"chemin": PREFIXE_SERIE + serie["serie"], "titre": serie["serie"],
-                       "sous_titre": f"{episodes} épisodes" if episodes > 1 else "1 épisode",
+                       "sous_titre": series.nombre_d_episodes(episodes), "sous_titre_court": series.nombre_d_episodes_court(episodes),
                        "rayon": RAYON_SERIES, "genre": "serie", "duree": 0.0, "position": 0.0, "vu": bool(serie["toute_vue"]),
                        "vignette": biblio._image_de_serie(serie["serie"])})
     return cartes

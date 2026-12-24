@@ -193,6 +193,7 @@ jobs:
             --add-data "$r\appli\mire\polices;mire\polices" `
             --add-data "$r\appli\mire\icone;mire\icone" `
             --add-data "$r\appli\mire\telephone;mire\telephone" `
+            --add-data "$r\appli\mire\langues;mire\langues" `
             --add-data "$r\appli\mire\cle_tmdb.txt;mire" `
             --add-binary "$r\libmpv\*.dll;." `
             --add-data "$r\libmpv\LICENCES.txt;." `
@@ -414,6 +415,7 @@ jobs:
             --add-data "appli/mire/polices:mire/polices" \
             --add-data "appli/mire/icone:mire/icone" \
             --add-data "appli/mire/telephone:mire/telephone" \
+            --add-data "appli/mire/langues:mire/langues" \
             --add-data "appli/mire/cle_tmdb.txt:mire" \
             --collect-all certifi \
             --paths appli \
@@ -535,6 +537,7 @@ jobs:
             --add-data "appli/mire/polices:mire/polices" \
             --add-data "appli/mire/icone:mire/icone" \
             --add-data "appli/mire/telephone:mire/telephone" \
+            --add-data "appli/mire/langues:mire/langues" \
             --add-data "appli/mire/cle_tmdb.txt:mire" \
             --add-binary "construit/libmpv.dylib:." \
             --collect-all certifi \

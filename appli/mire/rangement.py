@@ -390,15 +390,15 @@ def decrire_groupe(biblio: "Bibliotheque", chemins: list[str]) -> dict:
 
 
 def cibles(biblio: "Bibliotheque", texte: str, series_seulement: bool) -> list[dict]:
-    """À quoi rattacher un épisode ou un bonus : [{ cible, titre, detail }], les séries d'abord."""
+    """À quoi rattacher un épisode ou un bonus : [{ cible, titre, detail, estUneSerie }], les séries d'abord."""
     texte = texte.strip()
     if not texte:
         return []
-    trouves = [{"cible": PREFIXE_SERIE + s["serie"], "titre": s["serie"], "detail": "Série"} for s in biblio._base.execute(
+    trouves = [{"cible": PREFIXE_SERIE + s["serie"], "titre": s["serie"], "detail": "Série", "estUneSerie": True} for s in biblio._base.execute(
         "SELECT serie FROM presents WHERE rayon = ? AND serie LIKE ? GROUP BY serie COLLATE NOCASE ORDER BY serie LIKE ? DESC, length(serie) LIMIT ?",
         (RAYON_SERIES, f"%{texte}%", f"{texte}%", CIBLES_MAX))]
     if not series_seulement:
-        trouves += [{"cible": f["chemin"], "titre": f["titre"], "detail": f"Film, {f['annee']}" if f["annee"] else "Film"} for f in biblio._base.execute(
+        trouves += [{"cible": f["chemin"], "titre": f["titre"], "detail": f"Film, {f['annee']}" if f["annee"] else "Film", "estUneSerie": False} for f in biblio._base.execute(
             f"SELECT chemin, titre, annee FROM presents WHERE {A_FICHES_DE_FILM} AND genre = 'video' AND titre LIKE ? ORDER BY titre LIKE ? DESC, length(titre) LIMIT ?",
             (f"%{texte}%", f"{texte}%", CIBLES_MAX))]
     return trouves[:CIBLES_MAX]

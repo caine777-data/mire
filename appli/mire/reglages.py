@@ -16,6 +16,7 @@ from pathlib import Path
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
 DEFAUTS = {
+    "langue": "fr",               # langue de l'interface sur ce poste (voir langue.py) ; lue au lancement
     # Ordre de la grille d'un rayon, retenu par rayon (« tri@Films ») : titre | ajout | annee | duree (voir tri.py)
     "tri": "titre",
     # Lecture

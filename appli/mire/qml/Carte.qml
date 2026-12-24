@@ -17,8 +17,9 @@ Item {
     // Épisode montré hors de la page de sa série (accueil, recherche) : le nom de la série et « S2 É4 ». Vides sinon.
     required property string serie
     required property string repere
-    // « Saison 2 · Épisode 4 » n'est pas un titre, et le repère le dit déjà.
-    readonly property string titreEpisode: /^Saison \d+ · Épisode \d+$/.test(titre) ? "" : titre
+    required property string titreEpisode    // vide quand le fichier ne donne pas de titre à l'épisode (voir modeles.py)
+    required property string sousTitreCourt  // « 53 ép. », pour le Canapé
+    required property bool aVersions         // un film en plusieurs versions : son sous-titre le dit
     // Pour les lecteurs d'écran : la carte se dit par son titre, sa précision et son état.
     // Bouton, pas élément de liste : le lecteur d'écran annonce ainsi qu'on peut l'ouvrir.
     Accessible.role: Accessible.Button
@@ -186,8 +187,8 @@ Item {
                 // Un film à versions dit « 3 versions » sans durée : chaque version a la sienne, et la ligne se coupait.
                 // Un album dit son artiste ; sa durée, en plus, faisait couper les deux. En Canapé, « 53 épisodes » s'abrège pour la même raison.
                 : carte.genre === "album" ? carte.sousTitre
-                : carte.genre === "serie" && Jetons.canape ? carte.sousTitre.replace(/(\d+|nouveaux) épisodes?/, "$1 ép.")
-                : carte.duree > 0 && !/ \d+ versions$/.test(carte.sousTitre) ? [carte.precision, Jetons.dureeDite(carte.duree)].filter(Boolean).join(" · ")
+                : carte.genre === "serie" && Jetons.canape ? carte.sousTitreCourt
+                : carte.duree > 0 && !carte.aVersions ? [carte.precision, Jetons.dureeDite(carte.duree)].filter(Boolean).join(" · ")
                 : carte.precision
         }
     }

@@ -16,6 +16,7 @@ NOM_MELE = "Souvenirs mêlés"
 
 # Mois (1 à 12) vers saison. Décembre ouvre l'hiver qui finit l'année suivante.
 SAISONS = ("Hiver", "Hiver", "Printemps", "Printemps", "Printemps", "Été", "Été", "Été", "Automne", "Automne", "Automne", "Hiver")
+MOIS_D_HIVER = (12, 1, 2)
 
 
 @dataclass(frozen=True)
@@ -33,7 +34,7 @@ def _saison(video: dict) -> tuple[int, str]:
     """(année, nom) ; l'hiver porte ses deux années, « Hiver 2024-25 »."""
     jour = datetime.fromtimestamp(_quand(video))
     nom = SAISONS[jour.month - 1]
-    if nom != "Hiver":
+    if jour.month not in MOIS_D_HIVER:
         return jour.year, f"{nom} {jour.year}"
     debut = jour.year if jour.month == 12 else jour.year - 1
     return debut, f"Hiver {debut}-{(debut + 1) % 100:02d}"

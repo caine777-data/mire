@@ -39,14 +39,14 @@ def essais_des_regles() -> None:
         return suivant["saison"], suivant["episode"], geste
 
     controler("une série vide n'a rien à voir", series.a_voir([]) is None)
-    controler("rien de vu : on commence, et pas par un épisode hors saison", trouve(episode(0, 1), episode(1, 1), episode(1, 2)) == (1, 1, "Commencer"))
-    controler("dernier épisode commencé : on le reprend", trouve(episode(1, 1, 1, lu_le=5), episode(1, 2, position=600, lu_le=9)) == (1, 2, "Reprendre"))
+    controler("rien de vu : on commence, et pas par un épisode hors saison", trouve(episode(0, 1), episode(1, 1), episode(1, 2)) == (1, 1, series.COMMENCER))
+    controler("dernier épisode commencé : on le reprend", trouve(episode(1, 1, 1, lu_le=5), episode(1, 2, position=600, lu_le=9)) == (1, 2, series.REPRENDRE))
     controler("dernier épisode fini : le suivant, d'une saison à l'autre",
-              trouve(episode(1, 1), episode(1, 2, 1, lu_le=9), episode(2, 1)) == (2, 1, "Lire la suite"))
-    controler("le suivant déjà marqué vu est sauté", trouve(episode(1, 1, 1, lu_le=9), episode(1, 2, 1), episode(1, 3)) == (1, 3, "Lire la suite"))
-    controler("fin atteinte, un épisode sauté reste : on y va", trouve(episode(1, 1), episode(1, 2, 1, lu_le=9)) == (1, 1, "Lire la suite"))
-    controler("tout est vu : on revoit depuis le début", trouve(episode(1, 1, 1, lu_le=3), episode(1, 2, 1, lu_le=9)) == (1, 1, "Revoir"))
-    controler("un vrai début ne compte qu'au-delà de trente secondes", trouve(episode(1, 1, position=10, lu_le=9)) == (1, 1, "Commencer"))
+              trouve(episode(1, 1), episode(1, 2, 1, lu_le=9), episode(2, 1)) == (2, 1, series.SUIVRE))
+    controler("le suivant déjà marqué vu est sauté", trouve(episode(1, 1, 1, lu_le=9), episode(1, 2, 1), episode(1, 3)) == (1, 3, series.SUIVRE))
+    controler("fin atteinte, un épisode sauté reste : on y va", trouve(episode(1, 1), episode(1, 2, 1, lu_le=9)) == (1, 1, series.SUIVRE))
+    controler("tout est vu : on revoit depuis le début", trouve(episode(1, 1, 1, lu_le=3), episode(1, 2, 1, lu_le=9)) == (1, 1, series.REVOIR))
+    controler("un vrai début ne compte qu'au-delà de trente secondes", trouve(episode(1, 1, position=10, lu_le=9)) == (1, 1, series.COMMENCER))
     noms = [(s["nom"], s["nombre"], s["vus"]) for s in series.saisons([episode(0, 1), episode(2, 1), episode(1, 1, 1), episode(1, 2)])]
     controler("saisons comptées, hors saison à la fin", noms == [("Saison 1", 2, 1), ("Saison 2", 1, 0), ("Hors saison", 1, 0)])
 
@@ -63,7 +63,7 @@ def essais_de_la_base(dossier: Path) -> None:
 
     page = b.pageSerie(SERIE.upper())
     controler("la page liste les épisodes, quelle que soit la casse du nom", [e["repere"] for e in page["episodes"]] == ["S1 É1", "S1 É2", "S2 É1", "S2 É2"])
-    controler("elle dit par où commencer", (page["suivant"]["repere"], page["suivant"]["geste"]) == ("S1 É1", "Commencer"))
+    controler("elle dit par où commencer", (page["suivant"]["repere"], page["suivant"]["geste"]) == ("S1 É1", series.COMMENCER))
     controler("une série inconnue rend une page vide", b.pageSerie("Personne") == {})
 
     b.chercher("Crue")

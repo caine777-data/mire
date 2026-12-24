@@ -62,7 +62,7 @@ Window {{
     Carte {{
         objectName: "carte"
         chemin: "x"; titre: ""; sousTitre: ""; rayon: "Films"; genre: "video"; avance: 0; vu: false; vignette: ""; duree: 0; index: 0
-        serie: ""; repere: ""
+        serie: ""; repere: ""; titreEpisode: ""; sousTitreCourt: ""; aVersions: false
     }}
 }}""", encoding="utf-8")
         moteur = QQmlApplicationEngine()
@@ -76,6 +76,7 @@ Window {{
         fenetre = moteur.rootObjects()[0]
         carte = fenetre.findChild(QQuickItem, "carte")
         repos = {"titre": "", "sousTitre": "", "rayon": "Films", "genre": "video", "avance": 0, "vignette": "", "duree": 0, "serie": "", "repere": "",
+                 "titreEpisode": "", "sousTitreCourt": "", "aVersions": False,
                  "paysage": False, "largeur": 150}
 
         def montrer(**proprietes) -> tuple[str, str, str, str]:
@@ -85,15 +86,17 @@ Window {{
             return ecrits(carte)
 
         film = {"titre": "Le Verger des ombres", "sousTitre": "1982", "duree": 1 * H + 57 * MIN}
-        episode = {"titre": "Crue", "serie": "Rivière basse", "repere": "S2 É4", "rayon": "Séries", "sousTitre": "Rivière basse", "duree": 52 * MIN}
+        episode = {"titre": "Crue", "titreEpisode": "Crue", "serie": "Rivière basse", "repere": "S2 É4", "rayon": "Séries", "sousTitre": "Rivière basse", "duree": 52 * MIN}
         controler("film : titre et année dans la case, durée seule dessous", montrer(**film), ("1982", film["titre"], "", "1 h 57"))
         controler("film commencé : le reste", montrer(**film, avance=0.5), ("1982", film["titre"], "", "reste 59 min"))
-        controler("film à versions : « 3 versions » demeure", montrer(**film | {"sousTitre": "1982 · 3 versions"}), ("1982", film["titre"], "", "3 versions"))
+        controler("film à versions : « 3 versions » demeure", montrer(**film | {"sousTitre": "1982 · 3 versions", "aVersions": True}), ("1982", film["titre"], "", "3 versions"))
         controler("film sans année", montrer(titre="Sans date", duree=88 * MIN), ("", "Sans date", "", "1 h 28"))
         controler("titre fait d'une année : l'année seule ne s'efface pas", montrer(titre="1917", sousTitre="2019", duree=H), ("2019", "1917", "", "1 h 00"))
         controler("vidéo perso : son dossier n'est pas pris pour une année", montrer(titre="Plage", sousTitre="2018 été", rayon="Vidéos perso", duree=MIN),
                   ("", "Plage", "", "2018 été · 1 min"))
         controler("épisode : la série et son repère dans la case", montrer(**episode), ("S2 É4", "Rivière basse", "", "Crue · 52 min"))
+        sans_titre = episode | {"titre": "Saison 2 · Épisode 4", "titreEpisode": ""}
+        controler("épisode sans titre : le repère suffit", montrer(**sans_titre), ("S2 É4", "Rivière basse", "", "52 min"))
         controler("saga", montrer(titre="Les Marées de fer", sousTitre="2 films · 1 vu", genre="saga"), ("", "Les Marées de fer", "", "2 films · 1 vu"))
         controler("série entière", montrer(titre="Sémaphore", sousTitre="1 saison", genre="serie", rayon="Séries"), ("", "Sémaphore", "", "1 saison"))
         controler("morceau sans pochette : inchangé", montrer(titre="Valse", sousTitre="Les Tilleuls", genre="audio", rayon="Musique", duree=3 * MIN),
@@ -119,6 +122,10 @@ Window {{
                     controler(f"{'Canapé' if canape else 'Bureau'}, {'16/9' if paysage else 'affiche'} : « {titre[:24]} » tient entier",
                               (lettres.property("truncated"), lettres.property("contentWidth") <= lettres.width() + 1,
                                lettres.property("contentHeight") <= lettres.height() + 1), (False, True, True))
+        serie = {"titre": "Sémaphore", "sousTitre": "2 saisons · 53 épisodes", "sousTitreCourt": "2 saisons · 53 ép.", "genre": "serie", "rayon": "Séries"}
+        controler("série entière en Canapé : la forme courte", montrer(**serie)[3], "2 saisons · 53 ép.")
+        fenetre.setProperty("canape", False)
+        controler("... et en entier au Bureau", montrer(**serie)[3], "2 saisons · 53 épisodes")
         controler("aucune plainte du QML", plaintes, [])
     print(f"{sum(RESULTATS)} contrôles réussis sur {len(RESULTATS)}.")
     return 0 if all(RESULTATS) else 1
