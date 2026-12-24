@@ -2714,7 +2714,22 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - À faire avant d'en parler en public : la page de `mire-releases` ne montre aucune image, ne dit pas ce que Mire a d'unique, ne cite ni le Mac, ni FFmpeg et ses sources, ni TMDB. Tout changement de cette page attend l'accord de Cédric.
 - Multilingue : plan dans `etudes/PLAN_LANGUES.md`, choix faits (voir ci-dessous).
 
-## Multilingue, livraison 1 (2026-12-24, branche `langues`, non fusionnée, version à décider à la fusion)
+
+## Page publique : maquette (2026-12-24)
+
+- **Où** : `etudes/site_mire/` (hors git) : `index.html`, `images/`, `polices/`, `demo/` (affiches et plans fabriqués), `page_mire.html` (la page en un seul fichier), aperçus.
+- **Principe** : les captures sont celles de Mire, sur une bibliothèque de films, séries et souvenirs **inventés**, images faites en local (Klein, gratuit). Aucune affiche sous droits.
+- **Refaire les images** (`outils/demo/`) : `images_demo.py` (ComfyUI sur le port 8188) ; `bibliotheque_demo.py titrer`, puis `garnir` avec le Python de Mire ; `capturer.py` ; `preparer_site.py` ; `page_en_un_fichier.py`. Moins de deux minutes une fois les images faites.
+- **Piège** : la vidéo ne se dessine pas en `offscreen` ; les chaînes se capturent avec une vraie fenêtre placée hors de l'écran, sans prise du clavier. La barre de lecture donne l'heure du poste, pas `MIRE_HEURE` : les images de chaînes sont coupées au-dessus.
+- **Vérifié** : ordinateur (1440) et téléphone (390), zapping seul, au clic et aux flèches, liens de téléchargement (200), affirmations sur TMDB, GitHub et Radio Browser relues dans le code.
+- **NON vérifié** : Safari, vrai téléphone, étapes d'installation sur un vrai Mac.
+- **Maquette validée par Cédric le 2026-12-24.** Page `licences.html` écrite ensuite (versions relevées dans `LICENCES.txt` de la libmpv et dans les workflows).
+- **EN LIGNE depuis le 2026-12-24** (feu vert de Cédric) : https://caine777-data.github.io/mire-releases/ (GitHub Pages, branche `main`, dossier `/docs` de `mire-releases`). Les 16 fichiers servis ont été comparés à ceux du poste : identiques. Copie locale : `etudes/site_mire/a_publier/docs`.
+- Sources FFmpeg et mpv : publication `sources-libmpv` du même dépôt, **jamais « latest »** (les liens de téléchargement passent par la dernière version, restée la 0.90.0).
+- Toute modification du site se redemande à Cédric, comme une publication. Suite du plan : vidéo courte, puis Korben et nas-forum.com ; README public encore à refaire (sans images, sans Mac, sans lien vers la page).
+- À chaque changement de version de FFmpeg ou de mpv : refaire `licences.html` et les archives.
+
+## Multilingue, livraison 1 (2026-12-24, fusionnée dans `main` le même jour avec l'accord de Cédric, non publiée ; version laissée à 0.90.0, rien ne se voit)
 
 - **Choix de Cédric (2026-12-24)** : Qt partout ; anglais seul d'abord, puis allemand et espagnol ; mots de Mire adaptés ; entrée « Langue » en tête des Réglages ; langue des fiches TMDB à part, « Comme Mire » par défaut ; fusion après chaque livraison, avec son accord à chaque fois. Plan, vocabulaire et maquettes : `etudes/PLAN_LANGUES.md`.
 - **Rien de visible dans cette livraison** : elle prépare le code. Le français reste la seule langue de `langue.LANGUES`.
