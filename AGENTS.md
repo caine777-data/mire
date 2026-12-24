@@ -2706,3 +2706,10 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Vérifié** : ces essais, la suite entière sur copie propre identique au code commité (88 sur 88), captures Bureau et Canapé identiques à la maquette. **NON vérifié** : temps réel sur l'appli installée, appli compilée, Mac, Linux.
 - **Limites** : la première seconde (Python, Qt) reste sans rien à l'écran, plus longue sur l'appli installée ; un NAS endormi ajoute son réveil. Avec plusieurs profils, « Qui regarde ? » passe avant le film (question posée à Cédric, comportement gardé).
 - **Publiée le 2026-12-23** (Windows et Mac, annonce non obligatoire), depuis `3b05b76`. Premier essai arrêté : `test_clics_traversants` dépassait 180 s sur une machine Windows lente de GitHub. Un essai rejoué seul a maintenant 420 s (`tout.py`, `DELAI_SEUL_S`). Mac : une relance faute de machine.
+
+## Décision de Cédric (2026-12-24) : Mire reste gratuite, on la fait connaître
+
+- **Gratuite, avec TMDB et ses affiches.** Vente, dons et réservations mis de côté : le premier revenu ferait passer TMDB à 149 $ par mois (étude `etudes/VENDRE_MIRE_AUTREMENT.md`). La question se reposera à quelques centaines d'utilisateurs.
+- **Ne pas reproposer** : une version sans affiches de films et de séries.
+- À faire avant d'en parler en public : la page de `mire-releases` ne montre aucune image, ne dit pas ce que Mire a d'unique, ne cite ni le Mac, ni FFmpeg et ses sources, ni TMDB. Tout changement de cette page attend l'accord de Cédric.
+- Multilingue : plan dans `etudes/PLAN_LANGUES.md`, en attente de ses choix.
