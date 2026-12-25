@@ -44,7 +44,7 @@ from .reglages import Reglages
 ADRESSE_API = "https://api.themoviedb.org/3"
 ADRESSE_IMAGES = "https://image.tmdb.org/t/p/w500"     # taille donnée en exemple par la documentation
 # La langue et le pays demandés à TMDB, pour chaque langue de Mire. Le pays choisit entre deux traductions, et la jaquette.
-CODES_TMDB = {"fr": "fr-FR", "en": "en-US", "de": "de-DE"}
+CODES_TMDB = {"fr": "fr-FR", "en": "en-US", "de": "de-DE", "es": "es-ES"}
 # Un titre que la langue des fiches ne fait pas reconnaître est recherché dans celles-ci : ce sont celles des noms de fichiers.
 LANGUES_DES_FICHIERS = ("fr", "en")
 DELAI_S = 10

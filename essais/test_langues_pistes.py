@@ -74,6 +74,10 @@ def main() -> int:
     controler("Mire en allemand : l'allemand d'abord", pistes(), ("de,ger,deu,german",) * 2)
     controler("... et des sous-titres si le son n'est pas en allemand", [sous_titres(p) for p in ("ger", "de-AT", "deu", "eng", "")], [False, False, False, True, True])
 
+    langue.charger(application, "es")
+    controler("Mire en espagnol : l'espagnol d'abord", pistes(), ("es,spa,spanish",) * 2)
+    controler("... et des sous-titres si le son n'est pas en espagnol", [sous_titres(p) for p in ("spa", "es-419", "eng")], [False, False, True])
+
     print(f"\n{sum(RESULTATS)} contrôles réussis sur {len(RESULTATS)}.")
     return 0 if all(RESULTATS) else 1
 

@@ -20,7 +20,7 @@ ORDRE_PAR_DEFAUT = ORDRES[0]
 # « l' » et « d' » se collent au mot : on les retire avec l'apostrophe, droite ou typographique.
 _ARTICLES = "le|la|les|un|une|des|the|a|an"
 # Ceux-ci ne le sont que si Mire est dans cette langue : « Die Hard » irait sinon à H chez un Français.
-_ARTICLES_DE_LA_LANGUE = {"de": "der|die|das|ein|eine"}
+_ARTICLES_DE_LA_LANGUE = {"de": "der|die|das|ein|eine", "es": "el|los|las|una"}
 _ARTICLE = {code: re.compile(rf"^(?:(?:{_ARTICLES}{'|' + propres if propres else ''})\s+|l['’]\s*)", re.IGNORECASE)
             for code, propres in ({code: "" for code in langue.LANGUES} | _ARTICLES_DE_LA_LANGUE).items()}
 # Ce qui précède la première lettre ou le premier chiffre : guillemets, tirets, points (« ...Et pour quelques dollars »).

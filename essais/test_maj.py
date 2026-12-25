@@ -53,7 +53,8 @@ def main() -> int:
     bilingue = {**PUBLIEE, "notes_langues": {"en": "Themed channels."}}
     for code, infos, attendue in (("fr", bilingue, "Chaînes thématiques."), ("en", bilingue, "Themed channels."), ("en", PUBLIEE, toute_faite),
                                   ("en", {**PUBLIEE, "notes_langues": {"en": ""}}, toute_faite), ("en", {**PUBLIEE, "notes_langues": "abîmé"}, toute_faite),
-                                  ("de", bilingue, "Eine neue Version ist verfügbar."), ("de", {**PUBLIEE, "notes_langues": {"de": "Neue Sender."}}, "Neue Sender.")):
+                                  ("de", bilingue, "Eine neue Version ist verfügbar."), ("de", {**PUBLIEE, "notes_langues": {"de": "Neue Sender."}}, "Neue Sender."),
+                                  ("es", bilingue, "Hay una nueva versión disponible.")):
         langue.charger(application, code)
         verifier(f"annonce en {code} de {infos.get('notes_langues')!r}", notes_dites(etat_mise_a_jour("1.3.0", infos)), attendue)
     langue.charger(application, "fr")

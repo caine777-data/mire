@@ -29,6 +29,10 @@ on:
         description: "La même phrase en allemand (vide : « Eine neue Version ist verfügbar. »)"
         required: false
         default: ""
+      notes_es:
+        description: "La même phrase en espagnol (vide : « Hay una nueva versión disponible. »)"
+        required: false
+        default: ""
       obligatoire:
         description: >-
           Rendre cette mise à jour OBLIGATOIRE : les postes sous la version
@@ -288,24 +292,30 @@ jobs:
           Name: "english"; MessagesFile: "compiler:Default.isl"
           Name: "french"; MessagesFile: "compiler:Languages\French.isl"
           Name: "german"; MessagesFile: "compiler:Languages\German.isl"
+          Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
           [CustomMessages]
           english.LancerMire=Launch Mire
           french.LancerMire=Lancer Mire
           german.LancerMire=Mire starten
+          spanish.LancerMire=Iniciar Mire
           english.MireOuverte=Mire is still open. Close it, then run the installer again.
           french.MireOuverte=Mire est encore ouverte. Fermez-la, puis relancez l'installation.
           german.MireOuverte=Mire ist noch geöffnet. Beenden Sie Mire und starten Sie die Installation erneut.
+          spanish.MireOuverte=Mire sigue abierta. Ciérrala y vuelve a iniciar la instalación.
           ; Ce que Windows montre dans « Ouvrir avec » et la colonne « Type » (voir outils/associations.py).
           english.Description=Player for movies, TV shows, videos and music
           french.Description=Lecteur de films, de séries, de vidéos et de musique
           german.Description=Player für Filme, Serien, Videos und Musik
+          spanish.Description=Reproductor de películas, series, vídeos y música
           english.TypeVideo=Video
           french.TypeVideo=Vidéo
           german.TypeVideo=Video
+          spanish.TypeVideo=Vídeo
           english.TypeAudio=Music
           french.TypeAudio=Musique
           german.TypeAudio=Musik
+          spanish.TypeAudio=Música
 
           [Files]
           Source: "dist\Mire\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -680,6 +690,7 @@ jobs:
           NOTES: ${{ inputs.notes }}
           NOTES_EN: ${{ inputs.notes_en }}
           NOTES_DE: ${{ inputs.notes_de }}
+          NOTES_ES: ${{ inputs.notes_es }}
           OBLIGATOIRE: ${{ inputs.obligatoire }}
           MINIMALE: ${{ inputs.version_minimale }}
         run: |
@@ -697,7 +708,7 @@ jobs:
               "url": f"https://github.com/{os.environ['DEPOT']}/releases/latest",
               "notes": os.environ["NOTES"] or "Nouvelle version disponible.",
               # À part : les Mire d'avant la 0.93.0 ne lisent que « notes ».
-              "notes_langues": {code: os.environ[f"NOTES_{code.upper()}"] for code in ("en", "de") if os.environ[f"NOTES_{code.upper()}"]},
+              "notes_langues": {code: os.environ[f"NOTES_{code.upper()}"] for code in ("en", "de", "es") if os.environ[f"NOTES_{code.upper()}"]},
               "version_minimale": minimale,
               "obligatoire": obligatoire,
               "sha256": os.environ["SHA256"],

@@ -20,7 +20,9 @@ Item {
     // Côte à côte, elles ne laisseraient au libellé que la place d'un mot par ligne.
     readonly property real largeurMinCoteACote: 44 * Jetons.u
     readonly property real ecartEmpile: 0.6 * Jetons.u
-    readonly property bool empile: width < largeurMinCoteACote
+    // Même chose quand les valeurs sont nombreuses (une par langue livrée) : elles finiraient par passer sur le libellé.
+    readonly property real largeurMinLibelle: 10 * Jetons.u
+    readonly property bool empile: width < largeurMinCoteACote || width - choix.largeurNaturelle - Jetons.u < largeurMinLibelle
 
     width: parent ? parent.width : 0
     height: (empile ? textes.height + ecartEmpile + choix.height : Math.max(textes.height, choix.height)) + 1.4 * Jetons.u

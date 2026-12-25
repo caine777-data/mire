@@ -75,6 +75,9 @@ def essais_de_la_region(application: QCoreApplication) -> None:
     parler(application, "de", "en_US")
     controler("allemand : la région n'y change rien non plus", dites(),
               ("20:50", "0:00", "12:05", "09:07", "25. Dezember 2023", "1. März", "Montag, 25. Dezember"))
+    parler(application, "es", "en_US")
+    controler("espagnol : de même", dites(),
+              ("20:50", "0:00", "12:05", "09:07", "25 de diciembre de 2023", "1 de marzo", "Lunes, 25 de diciembre"))
     parler(application, "fr", "en_US")
     controler("français : la région n'y change rien", dites(), ("20 h 50", "0 h", "12 h 05", "09:07", "25 décembre 2023", "1er mars", "Lundi 25 décembre"))
 
@@ -102,6 +105,20 @@ def essais_de_l_allemand(application: QCoreApplication, b: Bibliotheque) -> None
     phrase = regles.phrase({**regles.lire(""), "genre": "Drame", "rayon": "Films"}, {"genre": ["Drame"]})
     controler("phrase d'une playlist en allemand : tous ses critères y sont", sorted(m["critere"] for m in phrase), sorted([*regles.CHOIX, *regles.LIBRES]))
     for nom in ("Filme", "Serien", "Einstellungen"):
+        try:
+            categories._controler(b.base, nom)
+            refuse = False
+        except categories.ErreurCategorie:
+            refuse = True
+        controler(f"« {nom} » est réservé", refuse, True)
+
+
+def essais_de_l_espagnol(application: QCoreApplication, b: Bibliotheque) -> None:
+    parler(application, "es", "es_MX")
+    controler("pluriels espagnols : zéro au pluriel", [series.nombre_d_episodes(n) for n in (0, 1, 2)], ["0 episodios", "1 episodio", "2 episodios"])
+    phrase = regles.phrase({**regles.lire(""), "genre": "Drame", "rayon": "Films"}, {"genre": ["Drame"]})
+    controler("phrase d'une playlist en espagnol : tous ses critères y sont", sorted(m["critere"] for m in phrase), sorted([*regles.CHOIX, *regles.LIBRES]))
+    for nom in ("Películas", "Ajustes", "Música"):
         try:
             categories._controler(b.base, nom)
             refuse = False
@@ -167,6 +184,7 @@ def essais_des_deux_postes(application: QCoreApplication, dossier: Path) -> None
               ["Season 3 · Episode 1", "December 25, 2023, 2:30\u00a0PM"])
     essais_de_l_anglais(application, postes["fr"])
     essais_de_l_allemand(application, postes["fr"])
+    essais_de_l_espagnol(application, postes["fr"])
 
 
 def main() -> int:

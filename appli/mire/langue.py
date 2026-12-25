@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 LANGUE_D_ORIGINE = "fr"
 # Les langues livrées, chacune écrite comme la lisent ceux qui la parlent. En ajouter une : une ligne ici, puis outils/langues.py.
-LANGUES = {"fr": "Français", "en": "English", "de": "Deutsch"}
+LANGUES = {"fr": "Français", "en": "English", "de": "Deutsch", "es": "Español"}
 DOSSIER = Path(__file__).parent / "langues"
 # Une même langue écrit l'heure et la date de deux façons : « 8:50 PM, December 22 » aux États-Unis, « 20:50, 22 December » en
 # Grande-Bretagne. Pour celles-ci on suit la région du poste ; les autres n'ont qu'un usage, celui de leur traduction.

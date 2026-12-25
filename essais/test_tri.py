@@ -46,6 +46,10 @@ def essais_purs() -> None:
     langue.charger(application, "de")
     verifier([tri.cle_titre(t) for t in ("Das Boot", "Die Brücke", "Le Samouraï", "The Thing", "Derrick")] == ["boot", "brucke", "samourai", "thing", "derrick"],
              "Mire en allemand : ses articles ignorés, les autres aussi")
+    verifier(tri.lettre_de("El Bola") == "E", "... mais pas ceux de l'espagnol")
+    langue.charger(application, "es")
+    verifier([tri.cle_titre(t) for t in ("El Bola", "Los otros", "La caza", "Una historia", "The Thing", "Elena", "Die Hard")]
+             == ["bola", "otros", "caza", "historia", "thing", "elena", "die hard"], "Mire en espagnol : ses articles ignorés, pas ceux de l'allemand")
     langue.charger(application, "fr")
     verifier(tri.lettre_de("Die Hard") == "D", "Mire en français : « Die Hard » reste à D")
 

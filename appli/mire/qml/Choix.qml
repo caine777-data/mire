@@ -10,9 +10,16 @@ Flow {
     property bool surVideo: false
     property bool etale: false        // les options se partagent toute la largeur (des onglets)
     signal choisi(var v)
+    // La place que prennent les options sur une seule ligne, quelle que soit la largeur accordée au choix.
+    readonly property real largeurNaturelle: {
+        let total = -spacing
+        for (let i = 0; i < lesOptions.count; i++) total += (lesOptions.itemAt(i)?.width ?? 0) + spacing
+        return total
+    }
     spacing: -1                       // les filets voisins se recouvrent : un seul trait entre deux options
 
     Repeater {
+        id: lesOptions
         model: choix.options
         Rectangle {
             id: option

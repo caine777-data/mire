@@ -7,7 +7,7 @@ Mire is a free video and music player for Windows and Mac that turns your own fi
 - Channels, a program guide and a movie every evening, built from the files you own.
 - A library with posters, grouped shows and resume, for the folders on your computer or your NAS. Nothing is moved.
 - A Couch mode for the TV, and your phone as a remote, from its browser.
-- No server, no account, no ads. In English, French and German.
+- No server, no account, no ads. In English, French, German and Spanish.
 
 ## Download
 
