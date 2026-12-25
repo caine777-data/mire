@@ -2811,7 +2811,7 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Vérifié** (Windows, écran factice) : 97 essais sur 97 ; aucun débordement en anglais (12 710 textes) ; captures en français inchangées hors de la ligne « Langue ». **NON vérifié** : appli compilée, Mac, Linux, vraie bibliothèque, lecteur d'écran, relecture par un anglophone.
 - **Limites** : la page du téléphone garde ses propres mots en français (livraison 6) ; Windows donne ses noms de sorties audio dans sa langue.
 
-## Multilingue, livraison 5 : fiches, son et sous-titres (2026-12-25, branche `langues-5`, fusion en attente de l'accord de Cédric ; version 0.92.0)
+## Multilingue, livraison 5 : fiches, son et sous-titres (2026-12-25, fusionnée dans `main`, ni poussée ni publiée ; version 0.92.0)
 
 - **Trois réglages, « Comme Mire » par défaut** (maquettes validées, `etudes/maquette_langues_5_*.png`) : `langue_fiches` (page Langue), `langue_son` (Lecture), `st_langue` (Sous-titres). `langue.resolue` traduit « mire » en langue de l'interface. Une valeur déjà réglée à la main est gardée ; une Mire en français lit comme avant.
 - **`langue_fiches` est propre au poste**, comme `langue` : une sauvegarde reprise ne la change pas.
