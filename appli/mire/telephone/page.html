@@ -277,8 +277,33 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
   <div id="bandeau" role="status" hidden>Mire ne répond plus</div>
 </div>
 
+<!-- Les textes dans la langue de Mire, posés par telephone_textes.py ; vide en français. Des données, pas du code : rien à y autoriser. -->
+<script type="application/json" id="textes">{}</script>
 <script>
 const $ = id => document.getElementById(id);
+
+// --- Langue : la page est écrite en français, le poste donne le reste ---
+const TEXTES = JSON.parse($('textes').textContent);
+const LANGUE = document.documentElement.lang;
+
+// Le texte dans la langue de Mire, ses trous (%1, %2) remplis d'un seul passage : un titre peut contenir « %2 ».
+// Tout texte passé ici doit être dans telephone_textes.py (un essai le vérifie).
+function dire(texte, ...valeurs) {
+  return (TEXTES[texte] || texte).replace(/%([1-9])/g, (_trou, rang) => String(valeurs[rang - 1]));
+}
+
+function traduireLaPage() {
+  document.title = dire(document.title);
+  const textes = document.createTreeWalker($('telephone'), NodeFilter.SHOW_TEXT);
+  while (textes.nextNode()) {
+    const texte = textes.currentNode.data.trim();
+    if (texte in TEXTES) textes.currentNode.data = dire(texte);
+  }
+  for (const attribut of ['aria-label', 'placeholder']) {
+    document.querySelectorAll(`[${attribut}]`).forEach(e => e.setAttribute(attribut, dire(e.getAttribute(attribut))));
+  }
+}
+traduireLaPage();
 
 // --- Constantes : durées en millisecondes, clés et messages ---
 const CLE_JETON = 'mire.jeton';
@@ -312,10 +337,10 @@ const SECONDES_PAR_HEURE = 3600;
 const POURCENT = 100;
 
 const MESSAGES = {
-  faux: 'Ce code n\'est pas le bon. Il est affiché dans Mire, Réglages, Télécommande.',
-  trop: 'Trop d\'essais. Patientez un peu, puis donnez le nouveau code affiché par Mire.',
-  injoignable: 'Mire ne répond pas. Vérifiez que le téléphone est sur le même Wi-Fi.',
-  incomplet: 'Le code comporte ' + LONGUEUR_CODE + ' chiffres.',
+  faux: dire('Ce code n\'est pas le bon. Il est affiché dans Mire, Réglages, Télécommande.'),
+  trop: dire('Trop d\'essais. Patientez un peu, puis donnez le nouveau code affiché par Mire.'),
+  injoignable: dire('Mire ne répond pas. Vérifiez que le téléphone est sur le même Wi-Fi.'),
+  incomplet: dire('Le code comporte %1 chiffres.', LONGUEUR_CODE),
 };
 
 // Pictogrammes de la touche lecture : le même tracé que la maquette pour la pause.
@@ -509,14 +534,19 @@ function afficherNiveau(etat) {
   $('niveau').hidden = false;
   $('jauge-niveau').hidden = !!etat.muet;
   $('jauge-niveau').firstElementChild.style.width = volume + '%';
-  $('mot-niveau').textContent = etat.muet ? 'Son coupé' : volume + ' %';
+  $('mot-niveau').textContent = etat.muet ? dire('Son coupé') : dire('%1 %', volume);
+}
+
+// « Sous-titres : aucun » devient « aucun ».
+function sansSonNom(texte, nom) {
+  return texte.startsWith(nom) ? texte.slice(nom.length).replace(/^\s*:\s*/, '') : texte;
 }
 
 function afficherEtat(etat) {
   const enLecture = !!etat.enLecture;
-  $('etat-lecture').textContent = enLecture ? 'En lecture' : 'Rien en lecture';
-  $('titre').textContent = enLecture ? (etat.titre || '') : 'Mire attend';
-  $('sous-titre').textContent = enLecture ? (etat.sousTitre || '') : 'Choisissez un titre ci-dessous ou sur le poste';
+  $('etat-lecture').textContent = enLecture ? dire('En lecture') : dire('Rien en lecture');
+  $('titre').textContent = enLecture ? (etat.titre || '') : dire('Mire attend');
+  $('sous-titre').textContent = enLecture ? (etat.sousTitre || '') : dire('Choisissez un titre ci-dessous ou sur le poste');
   $('en-lecture').classList.toggle('attente', !enLecture);
   // Les touches du film ne font rien sans lecture : éteintes plutôt que muettes.
   document.querySelectorAll('[data-film]').forEach(b => { b.disabled = !enLecture; });
@@ -526,19 +556,19 @@ function afficherEtat(etat) {
   // Rien en lecture : la touche éteinte montre « lecture », ce qu'elle ferait si un titre jouait.
   const enPause = !!etat.enPause || !enLecture;
   $('lecture').innerHTML = enPause ? PICTO_LECTURE : PICTO_PAUSE;
-  $('lecture').setAttribute('aria-label', enPause ? 'Lecture' : 'Pause');
+  $('lecture').setAttribute('aria-label', enPause ? dire('Lecture') : dire('Pause'));
   $('generique').hidden = !(enLecture && etat.dansGenerique);
   $('muet').classList.toggle('actif', !!etat.muet);
   $('muet').setAttribute('aria-pressed', etat.muet ? 'true' : 'false');
   $('piste-son').lastElementChild.textContent = enLecture && etat.pisteSon ? etat.pisteSon : '—';
   // Le poste écrit « Sous-titres : aucun » ; le nom est déjà sur la première ligne de la touche.
-  $('sous-titres').lastElementChild.textContent = enLecture && etat.sousTitres ? etat.sousTitres.replace(/^Sous-titres\s*:\s*/, '') : '—';
+  $('sous-titres').lastElementChild.textContent = enLecture && etat.sousTitres ? sansSonNom(etat.sousTitres, dire('Sous-titres')) : '—';
   $('fin-programmes').classList.toggle('actif', enLecture && Number(etat.finProgrammes) > 0);
   $('fin-programmes').setAttribute('aria-pressed', Number(etat.finProgrammes) > 0 ? 'true' : 'false');
   $('soiree').classList.toggle('actif', !!etat.soiree);
   $('soiree').setAttribute('aria-pressed', etat.soiree ? 'true' : 'false');
   const attente = Number(etat.aSuivre) || 0;
-  $('libelle-suite').textContent = attente > 0 ? `À suivre (${attente})` : 'À suivre';
+  $('libelle-suite').textContent = attente > 0 ? dire('À suivre (%1)', attente) : dire('À suivre');
   // La file a changé (ajout depuis un autre téléphone, fin d'un titre) : si elle est affichée, on la relit.
   if (attente !== aSuivre) { aSuivre = attente; if (onglet === 'suite') relireSuite(); }
   const suivie = Number(etat.chaine) || 0;
@@ -552,7 +582,10 @@ async function relireEtat() {
     const reponse = await fetch('/api/etat', { headers: { Authorization: 'Bearer ' + jeton } });
     if (reponse.status === 401) { oublierJeton(); return; }
     if (!reponse.ok) { noterEchec(); return; }
-    afficherEtat(await reponse.json());
+    const etat = await reponse.json();
+    // Mire a changé de langue : la page se redemande. Pas pendant une lecture ici, qu'elle couperait.
+    if (etat.langue && etat.langue !== LANGUE && !lecteur) { location.reload(); return; }
+    afficherEtat(etat);
     noterReponse();
   } catch (e) {
     noterEchec();
@@ -725,7 +758,7 @@ function afficherChaines() {
       rempli.style.width = Math.min(POURCENT, Math.max(0, Number(c.part) || 0)) + '%';
       jauge.append(rempli);
       corps.append(jauge);
-      if (c.ensuite) corps.append(creer('small', '', 'Ensuite : ' + c.ensuite));
+      if (c.ensuite) corps.append(creer('small', '', dire('Ensuite : %1', c.ensuite)));
     }
     ligne.append(creer('span', 'numero', String(numero)), corps);
     return ligne;
@@ -754,12 +787,12 @@ function afficherSuite(titres) {
     // Le premier titre n'a nulle part où monter : pas de bouton, plutôt qu'un bouton qui ne fait rien.
     if (rang > 0) {
       const monter = creer('button', 'touche petite', '↑');
-      monter.setAttribute('aria-label', 'Monter');
+      monter.setAttribute('aria-label', dire('Monter'));
       monter.dataset.monter = String(rang);
       ligne.append(monter);
     }
     const retirer = creer('button', 'touche petite', '×');
-    retirer.setAttribute('aria-label', 'Retirer');
+    retirer.setAttribute('aria-label', dire('Retirer'));
     retirer.dataset.retirer = String(rang);
     ligne.append(retirer);
     return ligne;
@@ -785,10 +818,10 @@ function afficherResultats(resultats) {
     const carre = carreEncre(r.encre);
     const corps = creer('span', 'corps');
     corps.append(creer('span', '', String(r.titre || '')), creer('small', '', String(r.precision || '')));
-    const lire = creer('button', 'touche petite pleine', 'Lire');
+    const lire = creer('button', 'touche petite pleine', dire('Lire'));
     lire.dataset.lire = String(r.id);
     const plus = creer('button', 'touche petite', '+');
-    plus.setAttribute('aria-label', 'Mettre à la suite');
+    plus.setAttribute('aria-label', dire('Mettre à la suite'));
     plus.dataset.suite = String(r.id);
     ligne.append(carre, corps, lire, plus);
     return ligne;
@@ -870,8 +903,8 @@ function formaterDuree(secondes) {
   const h = Math.floor(total / SECONDES_PAR_HEURE);
   const m = Math.floor((total % SECONDES_PAR_HEURE) / SECONDES_PAR_MINUTE);
   // Un morceau ou une vidéo de moins d'une minute : « 0 min » ne dit rien, on donne les secondes.
-  if (total < SECONDES_PAR_MINUTE) return `${total} s`;
-  return h > 0 ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`;
+  if (total < SECONDES_PAR_MINUTE) return dire('%1 s', total);
+  return h > 0 ? dire('%1 h %2', h, String(m).padStart(2, '0')) : dire('%1 min', m);
 }
 
 // « 20 min 34 » : la forme parlée, plus lisible sur un bouton que 20:34.
@@ -880,7 +913,7 @@ function formaterReprise(secondes) {
   const h = Math.floor(total / SECONDES_PAR_HEURE);
   const m = Math.floor((total % SECONDES_PAR_HEURE) / SECONDES_PAR_MINUTE);
   const s = String(total % SECONDES_PAR_MINUTE).padStart(2, '0');
-  return h > 0 ? `${h} h ${String(m).padStart(2, '0')} min ${s}` : `${m} min ${s}`;
+  return h > 0 ? dire('%1 h %2 min %3', h, String(m).padStart(2, '0'), s) : dire('%1 min %2', m, s);
 }
 
 // Vignette : l'image si le poste en a une, sinon (ou si elle ne charge pas) un carré à l'encre du rayon,
@@ -935,7 +968,7 @@ function signalerFormatIllisible(etat) {
   clearInterval(etat.minuterie);
   clearTimeout(etat.minuterieFormat);
   etat.el.pause();
-  etat.zone.replaceChildren(creer('p', 'note', 'Ce format ne se lit pas dans le navigateur de cet appareil. Lancez-le sur le poste.'), etat.fermer);
+  etat.zone.replaceChildren(creer('p', 'note', dire('Ce format ne se lit pas dans le navigateur de cet appareil. Lancez-le sur le poste.')), etat.fermer);
 }
 
 function demarrerLecteur(t, depart, ctx) {
@@ -998,7 +1031,7 @@ async function aller(nouveau, garderFiltre = false) {
   const donnees = await enPatientant(demanderListe(corpsDeVue(vue)));
   if (numero !== numeroBiblio) return;   // une navigation plus récente a pris le relais
   if (!donnees) {
-    if (!biblioAffichee) { montrerLignes([]); noteBiblio('Mire ne répond plus.'); }
+    if (!biblioAffichee) { montrerLignes([]); noteBiblio(dire('Mire ne répond plus.')); }
     return;
   }
   fermerLecteur();
@@ -1063,7 +1096,7 @@ $('familles').addEventListener('click', e => {
 function dessinerVue(vue, donnees, filtre) {
   const estFiche = vue.quoi === 'titre';
   const filtrable = ['rayon', 'serie', 'album', 'saga'].includes(vue.quoi);
-  $('biblio-titre').textContent = vue.quoi === 'rayons' ? 'Bibliothèque' : String(vue.libelle || '');
+  $('biblio-titre').textContent = vue.quoi === 'rayons' ? dire('Bibliothèque') : String(vue.libelle || '');
   $('biblio-retour').hidden = chemin.length < 2;
   $('biblio-champ').hidden = !filtrable;
   clearTimeout(minuterieFiltre);   // un filtre encore en attente porterait sur la vue qu'on quitte
@@ -1072,7 +1105,7 @@ function dessinerVue(vue, donnees, filtre) {
   montrerFamilles(familles, donnees.famille, vue.encre);
   // Le titre cherché est peut-être dans l'onglet d'à côté : la note dit où l'on a regardé.
   const ouverte = familles.find(f => f.cle === donnees.famille && f.cle !== 'tout');
-  vue.dansFamille = ouverte ? ` dans « ${ouverte.nom} »` : '';
+  vue.famille = ouverte ? String(ouverte.nom) : '';
   if (vue.quoi === 'rayon') familleOuverte[vue.texte] = String(donnees.famille || '');
   document.querySelector('main').scrollTop = 0;
   $('liste-biblio').hidden = estFiche;
@@ -1087,18 +1120,18 @@ function dessinerVue(vue, donnees, filtre) {
   if (vue.quoi === 'rayons') {
     lignes = aDessiner(donnees.rayons, ligneRayon);
     // « ferme » : le partage est éteint sur le poste. On le dit, plutôt que de laisser croire à une bibliothèque vide.
-    videVide = donnees.ferme ? 'Le partage de la bibliothèque est éteint. Il s\'allume sur le poste, dans Réglages, Télécommande.' : 'La bibliothèque est vide.';
+    videVide = donnees.ferme ? dire('Le partage de la bibliothèque est éteint. Il s\'allume sur le poste, dans Réglages, Télécommande.') : dire('La bibliothèque est vide.');
   } else if (Array.isArray(donnees.albums)) {
     // La musique en albums, comme sur le poste : une liste de milliers de morceaux ne se parcourt pas au pouce.
     lignes = aDessiner(donnees.albums, a => ligneAlbum(a, vue));
-    videVide = 'Ce rayon est vide.';
+    videVide = dire('Ce rayon est vide.');
   } else if (Array.isArray(donnees.series)) {
     lignes = aDessiner(donnees.series, s => ligneSerie(s, vue));
-    videVide = 'Ce rayon est vide.';
+    videVide = dire('Ce rayon est vide.');
   } else {
     // Une saga possédée en deux films ou plus tient en une ligne, qui ouvre ses films dans l'ordre de sortie.
     lignes = aDessiner(donnees.titres, l => l.saga ? ligneSaga(l) : ligneTitre(l));
-    videVide = { serie: 'Cette série est vide.', album: 'Cet album est vide.', saga: 'Aucun film de cette saga.' }[vue.quoi] || 'Ce rayon est vide.';
+    videVide = { serie: dire('Cette série est vide.'), album: dire('Cet album est vide.'), saga: dire('Aucun film de cette saga.') }[vue.quoi] || dire('Ce rayon est vide.');
   }
   vue.videVide = videVide;
   $('liste-biblio').classList.toggle('deux', filtrable);
@@ -1132,11 +1165,13 @@ const guetteur = new IntersectionObserver(vus => { if (vus.some(v => v.isInterse
 
 function ligneRayon(r) {
   const ligne = creer('button');
-  ligne.dataset.rayon = String(r.nom || '');
+  const libelle = String(r.libelle || r.nom || '');
+  ligne.dataset.rayon = String(r.nom || '');       // le nom que connaît le poste, le même dans toutes les langues
+  ligne.dataset.libelle = libelle;
   ligne.dataset.encre = String(r.encre || '');
   const corps = creer('span', 'corps');
   const nombre = Number(r.nombre) || 0;
-  corps.append(creer('span', '', String(r.nom || '')), creer('small', '', nombre + (nombre > 1 ? ' titres' : ' titre')));
+  corps.append(creer('span', '', libelle), creer('small', '', nombre > 1 ? dire('%1 titres', nombre) : dire('%1 titre', nombre)));
   ligne.append(carreEncre(r.encre), corps);
   return ligne;
 }
@@ -1146,7 +1181,7 @@ function ligneSerie(s, vueRayon) {
   ligne.dataset.serie = String(s.nom || '');
   const corps = creer('span', 'corps');
   const nombre = Number(s.nombre) || 0;
-  corps.append(creer('span', '', String(s.nom || '')), creer('small', '', nombre + (nombre > 1 ? ' épisodes' : ' épisode')));
+  corps.append(creer('span', '', String(s.nom || '')), creer('small', '', nombre > 1 ? dire('%1 épisodes', nombre) : dire('%1 épisode', nombre)));
   ligne.append(creerVignette(s.cle, !!s.cle, false, vueRayon.encre), corps);
   return ligne;
 }
@@ -1157,7 +1192,7 @@ function ligneAlbum(a, vueRayon) {
   ligne.dataset.libelle = String(a.titre || '');
   const corps = creer('span', 'corps');
   corps.append(creer('span', '', String(a.titre || '')), creer('small', '', String(a.precision || '')));
-  const initiale = String(a.titre || '?').trim().charAt(0).toLocaleUpperCase('fr') || '?';
+  const initiale = String(a.titre || '?').trim().charAt(0).toLocaleUpperCase(LANGUE) || '?';
   ligne.append(creerVignette(a.cle, !!a.image, true, vueRayon.encre, initiale), corps);
   return ligne;
 }
@@ -1187,24 +1222,24 @@ function ligneTitre(l) {
     jauge.append(rempli);
     corps.append(jauge);
   }
-  if (l.vu) corps.append(creer('small', 'vu', 'Vu'));
+  if (l.vu) corps.append(creer('small', 'vu', dire('Vu')));
   ligne.append(creerVignette(l.cle, !!l.image, l.genre === 'audio', l.encre), corps);
   return ligne;
 }
 
 // Ce que le filtre compare : un rayon et une série portent un nom, un album se trouve aussi par son artiste.
 function nomPourFiltre(e) {
-  return (e.album !== undefined ? `${e.titre || ''} ${e.precision || ''}` : String(e.titre || e.nom || '')).toLocaleLowerCase('fr');
+  return (e.album !== undefined ? `${e.titre || ''} ${e.precision || ''}` : String(e.titre || e.nom || '')).toLocaleLowerCase(LANGUE);
 }
 
 // Le filtre travaille sur la liste déjà reçue : aucune requête.
 let minuterieFiltre = null;
 function filtrerBiblio() {
-  const texte = $('biblio-filtre').value.trim().toLocaleLowerCase('fr');
+  const texte = $('biblio-filtre').value.trim().toLocaleLowerCase(LANGUE);
   const retenues = texte ? lignesBiblio.filter(l => l.nom.includes(texte)) : lignesBiblio;
   montrerLignes(retenues);
   const vue = chemin[chemin.length - 1];
-  noteBiblio(lignesBiblio.length === 0 ? (vue && vue.videVide) || '' : (retenues.length === 0 ? `Rien ne porte ce nom${vue && vue.dansFamille || ''}.` : ''));
+  noteBiblio(lignesBiblio.length === 0 ? (vue && vue.videVide) || '' : (retenues.length > 0 ? '' : vue && vue.famille ? dire('Rien ne porte ce nom dans « %1 ».', vue.famille) : dire('Rien ne porte ce nom.')));
 }
 $('biblio-filtre').addEventListener('input', () => {
   clearTimeout(minuterieFiltre);
@@ -1214,7 +1249,7 @@ $('biblio-filtre').addEventListener('input', () => {
 // --- Fiche d'un titre ---
 function dessinerFiche(t, vue) {
   const fiche = $('fiche');
-  if (!t || !t.cle) { fiche.replaceChildren(creer('p', 'note', 'Ce titre n\'existe plus.')); return; }
+  if (!t || !t.cle) { fiche.replaceChildren(creer('p', 'note', dire('Ce titre n\'existe plus.'))); return; }
   const audio = t.genre === 'audio';
   const reprise = Number(t.reprise) || 0;
   const meta = [];
@@ -1223,21 +1258,21 @@ function dessinerFiche(t, vue) {
 
   const zone = creer('div', 'lecteur');
   zone.hidden = true;
-  const fermer = creer('button', 'touche large', 'Fermer le lecteur');
+  const fermer = creer('button', 'touche large', dire('Fermer le lecteur'));
   fermer.addEventListener('click', fermerLecteur);
 
   // Ces boutons disparaissent pendant la lecture ici ; « Lire sur le poste » reste, c'est la sortie de secours.
   const choix = creer('div');
-  const ici = creer('button', 'touche pleine large', reprise > 0 ? 'Reprendre à ' + formaterReprise(reprise) : 'Lire ici');
+  const ici = creer('button', 'touche pleine large', reprise > 0 ? dire('Reprendre à %1', formaterReprise(reprise)) : dire('Lire ici'));
   const ctx = { zone, fermer, choix };
   ici.addEventListener('click', () => demarrerLecteur(t, reprise, ctx));
   choix.append(ici);
   if (reprise > 0) {
-    const debut = creer('button', 'touche large', 'Depuis le début');
+    const debut = creer('button', 'touche large', dire('Depuis le début'));
     debut.addEventListener('click', () => demarrerLecteur(t, 0, ctx));
     choix.append(debut);
   }
-  const poste = creer('button', 'touche large', 'Lire sur le poste');
+  const poste = creer('button', 'touche large', dire('Lire sur le poste'));
   poste.addEventListener('click', () => { fermerLecteur(); envoyerCommande('lire', String(t.id)); montrerOnglet('telecommande'); });
 
   fiche.replaceChildren(
@@ -1252,7 +1287,7 @@ function dessinerFiche(t, vue) {
 // Les lignes défilent : on réagit au clic (relâchement), comme ailleurs dans la page.
 $('page-bibliotheque').addEventListener('click', e => {
   const rayon = e.target.closest('[data-rayon]');
-  if (rayon) { aller([...chemin, { quoi: 'rayon', texte: rayon.dataset.rayon, libelle: rayon.dataset.rayon, encre: rayon.dataset.encre }]); return; }
+  if (rayon) { aller([...chemin, { quoi: 'rayon', texte: rayon.dataset.rayon, libelle: rayon.dataset.libelle, encre: rayon.dataset.encre }]); return; }
   const serie = e.target.closest('[data-serie]');
   if (serie) {
     const parent = chemin[chemin.length - 1];

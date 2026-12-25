@@ -46,12 +46,18 @@ Dépôt `mire` → Actions → **Build installers** → Run workflow.
 |---|---|
 | Compilation d'essai | tout laisser par défaut ; l'installeur est dans les artefacts du run (3 jours) |
 | Compilation d'essai d'un seul système | décocher les cases « windows », « macos », « linux » des systèmes à ne pas compiler ; une publication ignore ces cases et compile les trois |
-| Publier une version | `version` = OUI, `notes` = la phrase de l'annonce |
+| Publier une version | `version` = OUI, `notes` = la phrase de l'annonce, `notes_en` = la même en anglais |
 | Publier une version obligatoire | en plus : cocher `obligatoire`, et au besoin `version_minimale` |
 | Bloquer ou débloquer | `blocage` = bloquer ou débloquer (ne compile rien, moins d'une minute) |
 
 Le numéro publié est celui de `appli/mire/version.py`, jamais celui du formulaire : le monter
 avant de publier.
+
+## README du dépôt public
+
+`depot_public/README.md` (anglais, celui que GitHub montre) et `depot_public/LISEZMOI.md` (français) sont les textes validés.
+Rien ne les envoie : les copier à la main dans `mire-releases`, avec l'accord de Cédric, **avec la première version publiée qui
+parle anglais** (0.91.0 ou plus). Avant cela, ils annonceraient une langue que l'installeur en ligne n'a pas.
 
 ## Dans le code
 

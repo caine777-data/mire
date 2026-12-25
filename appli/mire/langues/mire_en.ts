@@ -5138,6 +5138,10 @@
 <context>
     <name>maj</name>
     <message>
+        <source>Une nouvelle version est disponible.</source>
+        <translation>A new version is available.</translation>
+    </message>
+    <message>
         <source>Le fichier reçu est trop gros pour être l&apos;installeur de Mire.</source>
         <translation>The file received is too large to be the Mire installer.</translation>
     </message>
@@ -6026,6 +6030,357 @@
     <message>
         <source>Aucun port libre pour la télécommande.</source>
         <translation>No free port for the phone remote.</translation>
+    </message>
+</context>
+<context>
+    <name>telephone</name>
+    <message>
+        <source>Relier ce téléphone</source>
+        <translation>Link this phone</translation>
+    </message>
+    <message>
+        <source>Saisissez le code affiché sur l&apos;écran de Mire. Il ne sera demandé qu&apos;une fois pour ce téléphone.</source>
+        <translation>Enter the code shown on the Mire screen. You&apos;ll only be asked once on this phone.</translation>
+    </message>
+    <message>
+        <source>Relier</source>
+        <translation>Link</translation>
+    </message>
+    <message>
+        <source>Rien ne sort de votre réseau : ni compte, ni service en ligne.</source>
+        <translation>Nothing leaves your network: no account, no online service.</translation>
+    </message>
+    <message>
+        <source>Rien en lecture</source>
+        <translation>Nothing playing</translation>
+    </message>
+    <message>
+        <source>Mire attend</source>
+        <translation>Mire is waiting</translation>
+    </message>
+    <message>
+        <source>Passer le générique</source>
+        <translation>Skip intro</translation>
+    </message>
+    <message>
+        <source>− 10 s</source>
+        <translation>− 10 s</translation>
+    </message>
+    <message>
+        <source>+ 30 s</source>
+        <translation>+ 30 s</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Retour</source>
+        <translation>Back</translation>
+    </message>
+    <message>
+        <source>Menu</source>
+        <translation>Menu</translation>
+    </message>
+    <message>
+        <source>Accueil</source>
+        <translation>Home</translation>
+    </message>
+    <message>
+        <source>Volume −</source>
+        <translation>Volume −</translation>
+    </message>
+    <message>
+        <source>Muet</source>
+        <translation>Mute</translation>
+    </message>
+    <message>
+        <source>Volume +</source>
+        <translation>Volume +</translation>
+    </message>
+    <message>
+        <source>Soirée</source>
+        <translation>Evening mode</translation>
+    </message>
+    <message>
+        <source>Piste son</source>
+        <translation>Audio track</translation>
+    </message>
+    <message>
+        <source>Sous-titres</source>
+        <translation>Subtitles</translation>
+    </message>
+    <message>
+        <source>Fin des programmes après ce titre</source>
+        <translation>Sign-off after this title</translation>
+    </message>
+    <message>
+        <source>Chaînes</source>
+        <translation>Channels</translation>
+    </message>
+    <message>
+        <source>Aucune chaîne pour l&apos;instant. Elles se composent avec vos fichiers.</source>
+        <translation>No channels yet. They are built from your files.</translation>
+    </message>
+    <message>
+        <source>Rien ne porte ce nom.</source>
+        <translation>Nothing has this name.</translation>
+    </message>
+    <message>
+        <source>À suivre</source>
+        <translation>Up next</translation>
+    </message>
+    <message>
+        <source>Rien à suivre. Dans Recherche, le bouton + met un titre à la suite.</source>
+        <translation>Nothing up next. In Search, the + button adds a title to Up next.</translation>
+    </message>
+    <message>
+        <source>Bibliothèque</source>
+        <translation>Library</translation>
+    </message>
+    <message>
+        <source>Touches</source>
+        <translation>Remote</translation>
+    </message>
+    <message>
+        <source>Chercher</source>
+        <translation>Search</translation>
+    </message>
+    <message>
+        <source>Titres</source>
+        <translation>Titles</translation>
+    </message>
+    <message>
+        <source>Chargement…</source>
+        <translation>Loading…</translation>
+    </message>
+    <message>
+        <source>Mire ne répond plus</source>
+        <translation>Mire has stopped responding</translation>
+    </message>
+    <message>
+        <source>Code à 6 chiffres affiché par Mire</source>
+        <translation>6-digit code shown by Mire</translation>
+    </message>
+    <message>
+        <source>Position dans le titre</source>
+        <translation>Position in the title</translation>
+    </message>
+    <message>
+        <source>Reculer de 10 secondes</source>
+        <translation>Back 10 seconds</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pause</translation>
+    </message>
+    <message>
+        <source>Avancer de 30 secondes</source>
+        <translation>Forward 30 seconds</translation>
+    </message>
+    <message>
+        <source>Haut</source>
+        <translation>Up</translation>
+    </message>
+    <message>
+        <source>Gauche</source>
+        <translation>Left</translation>
+    </message>
+    <message>
+        <source>Droite</source>
+        <translation>Right</translation>
+    </message>
+    <message>
+        <source>Bas</source>
+        <translation>Down</translation>
+    </message>
+    <message>
+        <source>Un titre</source>
+        <translation>A title</translation>
+    </message>
+    <message>
+        <source>Rechercher dans la bibliothèque</source>
+        <translation>Search the library</translation>
+    </message>
+    <message>
+        <source>Filtrer par titre</source>
+        <translation>Filter by title</translation>
+    </message>
+    <message>
+        <source>Filtrer les titres affichés</source>
+        <translation>Filter the titles shown</translation>
+    </message>
+    <message>
+        <source>Familles du rayon</source>
+        <translation>Groups in this section</translation>
+    </message>
+    <message>
+        <source>Onglets</source>
+        <translation>Tabs</translation>
+    </message>
+    <message>
+        <source>Mire, télécommande</source>
+        <translation>Mire, phone remote</translation>
+    </message>
+    <message>
+        <source>Ce code n&apos;est pas le bon. Il est affiché dans Mire, Réglages, Télécommande.</source>
+        <translation>That code is not right. It is shown in Mire, Settings, Phone remote.</translation>
+    </message>
+    <message>
+        <source>Trop d&apos;essais. Patientez un peu, puis donnez le nouveau code affiché par Mire.</source>
+        <translation>Too many attempts. Wait a moment, then enter the new code shown by Mire.</translation>
+    </message>
+    <message>
+        <source>Mire ne répond pas. Vérifiez que le téléphone est sur le même Wi-Fi.</source>
+        <translation>Mire isn&apos;t responding. Check that the phone is on the same Wi-Fi.</translation>
+    </message>
+    <message>
+        <source>Le code comporte %1 chiffres.</source>
+        <translation>The code has %1 digits.</translation>
+    </message>
+    <message>
+        <source>Son coupé</source>
+        <translation>Muted</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation>%1%</translation>
+    </message>
+    <message>
+        <source>En lecture</source>
+        <translation>Now playing</translation>
+    </message>
+    <message>
+        <source>Choisissez un titre ci-dessous ou sur le poste</source>
+        <translation>Pick a title below or on the computer</translation>
+    </message>
+    <message>
+        <source>Lecture</source>
+        <translation>Play</translation>
+    </message>
+    <message>
+        <source>À suivre (%1)</source>
+        <translation>Up next (%1)</translation>
+    </message>
+    <message>
+        <source>Ensuite : %1</source>
+        <translation>Next: %1</translation>
+    </message>
+    <message>
+        <source>Monter</source>
+        <translation>Move up</translation>
+    </message>
+    <message>
+        <source>Retirer</source>
+        <translation>Remove</translation>
+    </message>
+    <message>
+        <source>Lire</source>
+        <translation>Play</translation>
+    </message>
+    <message>
+        <source>Mettre à la suite</source>
+        <translation>Add to Up next</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
+    <message>
+        <source>%1 h %2</source>
+        <translation>%1h %2</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 min</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min %3</source>
+        <translation>%1:%2:%3</translation>
+    </message>
+    <message>
+        <source>%1 min %2</source>
+        <translation>%1:%2</translation>
+    </message>
+    <message>
+        <source>Ce format ne se lit pas dans le navigateur de cet appareil. Lancez-le sur le poste.</source>
+        <translation>This device&apos;s browser can&apos;t play this format. Play it on the computer instead.</translation>
+    </message>
+    <message>
+        <source>Mire ne répond plus.</source>
+        <translation>Mire has stopped responding.</translation>
+    </message>
+    <message>
+        <source>Le partage de la bibliothèque est éteint. Il s&apos;allume sur le poste, dans Réglages, Télécommande.</source>
+        <translation>Library sharing is off. Turn it on in Mire on the computer, under Settings, Phone remote.</translation>
+    </message>
+    <message>
+        <source>La bibliothèque est vide.</source>
+        <translation>The library is empty.</translation>
+    </message>
+    <message>
+        <source>Ce rayon est vide.</source>
+        <translation>This section is empty.</translation>
+    </message>
+    <message>
+        <source>Cette série est vide.</source>
+        <translation>This show is empty.</translation>
+    </message>
+    <message>
+        <source>Cet album est vide.</source>
+        <translation>This album is empty.</translation>
+    </message>
+    <message>
+        <source>Aucun film de cette saga.</source>
+        <translation>No movies in this collection.</translation>
+    </message>
+    <message>
+        <source>%1 titres</source>
+        <translation>%1 titles</translation>
+    </message>
+    <message>
+        <source>%1 titre</source>
+        <translation>%1 title</translation>
+    </message>
+    <message>
+        <source>%1 épisodes</source>
+        <translation>%1 episodes</translation>
+    </message>
+    <message>
+        <source>%1 épisode</source>
+        <translation>%1 episode</translation>
+    </message>
+    <message>
+        <source>Vu</source>
+        <translation>Watched</translation>
+    </message>
+    <message>
+        <source>Rien ne porte ce nom dans « %1 ».</source>
+        <translation>Nothing has this name in “%1”.</translation>
+    </message>
+    <message>
+        <source>Ce titre n&apos;existe plus.</source>
+        <translation>This title no longer exists.</translation>
+    </message>
+    <message>
+        <source>Fermer le lecteur</source>
+        <translation>Close the player</translation>
+    </message>
+    <message>
+        <source>Reprendre à %1</source>
+        <translation>Resume at %1</translation>
+    </message>
+    <message>
+        <source>Lire ici</source>
+        <translation>Play here</translation>
+    </message>
+    <message>
+        <source>Depuis le début</source>
+        <translation>From the start</translation>
+    </message>
+    <message>
+        <source>Lire sur le poste</source>
+        <translation>Play on the computer</translation>
     </message>
 </context>
 <context>

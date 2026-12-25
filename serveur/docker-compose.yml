@@ -12,6 +12,8 @@ services:
       # Clé TMDB (« API Read Access Token ») pour les jaquettes et les résumés. Vide : pas de fiches en ligne.
       MIRE_CLE_TMDB: ""
       TZ: Europe/Paris
+      # Langue de la page du téléphone : fr ou en. Le serveur n'a pas d'écran où la choisir.
+      MIRE_LANGUE: fr
     volumes:
       - /volume1/docker/mire:/donnees          # base, vignettes et réglages du serveur
       - /volume1/video/Films:/medias/films:ro  # lecture seule : le serveur n'écrit jamais dans vos dossiers

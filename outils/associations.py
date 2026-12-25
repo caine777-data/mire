@@ -23,6 +23,7 @@ from mire.constantes import EXTENSIONS_AUDIO  # noqa: E402
 from mire.suivi_fichiers import EXTENSIONS_VIDEO  # noqa: E402
 
 # Identifiant de type (ProgId), nom montré dans la colonne « Type » de l'Explorateur, extensions.
+# L'installeur Windows prend ces noms dans sa langue (NOMS_WINDOWS) ; le Mac garde ceux-ci.
 FAMILLES = (
     ("Mire.Video", "Vidéo", EXTENSIONS_VIDEO),
     ("Mire.Audio", "Musique", EXTENSIONS_AUDIO),
@@ -31,7 +32,9 @@ CLASSES = r"Software\Classes"
 CAPACITES = r"Software\Mire\Capabilities"
 # Le nom sous lequel Windows range Mire : la page des Réglages l'ouvre par ce nom (registeredAppUser=Mire).
 NOM_ENREGISTRE = "Mire"
-DESCRIPTION = "Lecteur de films, de séries, de vidéos et de musique"
+# Messages de l'installeur, écrits dans chaque langue par build.yml ([CustomMessages]).
+DESCRIPTION = "{cm:Description}"
+NOMS_WINDOWS = {"Mire.Video": "{cm:TypeVideo}", "Mire.Audio": "{cm:TypeAudio}"}
 ICONE = r"{app}\Mire.exe,0"
 # Guillemets doublés : c'est ainsi qu'Inno Setup écrit un guillemet dans une chaîne.
 COMMANDE = r'""{app}\Mire.exe"" ""%1""'
@@ -53,9 +56,9 @@ def lignes_registre() -> list[str]:
         _valeur(CAPACITES, "ApplicationDescription", DESCRIPTION, a_mire),
         _valeur(CAPACITES, "ApplicationIcon", ICONE, a_mire),
     ]
-    for identifiant, type_montre, extensions in FAMILLES:
+    for identifiant, _nom, extensions in FAMILLES:
         lignes += [
-            _valeur(rf"{CLASSES}\{identifiant}", "", type_montre, a_mire),
+            _valeur(rf"{CLASSES}\{identifiant}", "", NOMS_WINDOWS[identifiant], a_mire),
             _valeur(rf"{CLASSES}\{identifiant}\DefaultIcon", "", ICONE, a_mire),
             _valeur(rf"{CLASSES}\{identifiant}\shell\open\command", "", COMMANDE, a_mire),
         ]

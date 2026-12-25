@@ -21,6 +21,10 @@ on:
         description: "Phrase affichée dans l'annonce de mise à jour (facultatif)"
         required: false
         default: ""
+      notes_en:
+        description: "La même phrase en anglais, pour les Mire en anglais (vide : « A new version is available. »)"
+        required: false
+        default: ""
       obligatoire:
         description: >-
           Rendre cette mise à jour OBLIGATOIRE : les postes sous la version
@@ -112,6 +116,7 @@ jobs:
           DEPOT: ${{ vars.RELEASES_REPO || format('{0}/mire-releases', github.repository_owner) }}
           ETIQUETTE: v${{ steps.v.outputs.num }}
           NOTES: ${{ inputs.notes || 'Nouvelle version.' }}
+          NOTES_EN: ${{ inputs.notes_en || 'New version.' }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
             echo "::error::Secret RELEASES_TOKEN absent : rien n'a été publié (voir MISE_A_JOUR.md)."
@@ -129,7 +134,7 @@ jobs:
             fi
             echo "Le brouillon $ETIQUETTE existe déjà : il est repris."
           else
-            gh release create "$ETIQUETTE" --repo "$DEPOT" --draft --title "Mire $ETIQUETTE" --notes "$NOTES"
+            gh release create "$ETIQUETTE" --repo "$DEPOT" --draft --title "Mire $ETIQUETTE" --notes "$NOTES_EN"$'\n\n'"$NOTES"
           fi
 
   # ─────────────────────────────── WINDOWS ───────────────────────────────
@@ -267,26 +272,43 @@ jobs:
           UninstallDisplayIcon={app}\Mire.exe
           WizardStyle=modern
           DisableWelcomePage=no
+          ; La langue de Windows, sans la demander. Une mise à jour garde celle de la première installation.
+          ShowLanguageDialog=no
           WizardImageFile=installeur_visuels\assistant.bmp
           WizardSmallImageFile=installeur_visuels\vignette.bmp
           ; Windows relit les associations à la fin de l'installation, silencieuse ou non.
           ChangesAssociations=yes
 
           [Languages]
+          ; La première sert à tout Windows dont la langue n'est pas dans la liste.
+          Name: "english"; MessagesFile: "compiler:Default.isl"
           Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+
+          [CustomMessages]
+          english.LancerMire=Launch Mire
+          french.LancerMire=Lancer Mire
+          english.MireOuverte=Mire is still open. Close it, then run the installer again.
+          french.MireOuverte=Mire est encore ouverte. Fermez-la, puis relancez l'installation.
+          ; Ce que Windows montre dans « Ouvrir avec » et la colonne « Type » (voir outils/associations.py).
+          english.Description=Player for movies, TV shows, videos and music
+          french.Description=Lecteur de films, de séries, de vidéos et de musique
+          english.TypeVideo=Video
+          french.TypeVideo=Vidéo
+          english.TypeAudio=Music
+          french.TypeAudio=Musique
 
           [Files]
           Source: "dist\Mire\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
           [Icons]
           Name: "{group}\Mire"; Filename: "{app}\Mire.exe"
-          Name: "{group}\Désinstaller Mire"; Filename: "{uninstallexe}"
+          Name: "{group}\{cm:UninstallProgram,Mire}"; Filename: "{uninstallexe}"
           Name: "{userdesktop}\Mire"; Filename: "{app}\Mire.exe"
 
           #include "associations.iss"
 
           [Run]
-          Filename: "{app}\Mire.exe"; Description: "Lancer Mire"; Flags: nowait postinstall skipifsilent
+          Filename: "{app}\Mire.exe"; Description: "{cm:LancerMire}"; Flags: nowait postinstall skipifsilent
           ; Mise à jour lancée par Mire elle-même (installeur silencieux) : Mire redémarre sans rien demander.
           Filename: "{app}\Mire.exe"; Flags: nowait; Check: InstallationSilencieuse
 
@@ -346,7 +368,7 @@ jobs:
             begin
               Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Mire.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
               if not AttendreExecutableLibre(20) then
-                Result := 'Mire est encore ouverte. Fermez-la, puis relancez l''installation.';
+                Result := CustomMessage('MireOuverte');
             end;
           end;
           "@
@@ -646,6 +668,7 @@ jobs:
           DEPOT: ${{ vars.RELEASES_REPO || format('{0}/mire-releases', github.repository_owner) }}
           VERSION: ${{ steps.v.outputs.num }}
           NOTES: ${{ inputs.notes }}
+          NOTES_EN: ${{ inputs.notes_en }}
           OBLIGATOIRE: ${{ inputs.obligatoire }}
           MINIMALE: ${{ inputs.version_minimale }}
         run: |
@@ -662,6 +685,8 @@ jobs:
               "version": os.environ["VERSION"],
               "url": f"https://github.com/{os.environ['DEPOT']}/releases/latest",
               "notes": os.environ["NOTES"] or "Nouvelle version disponible.",
+              # À part : les Mire d'avant la 0.93.0 ne lisent que « notes ».
+              "notes_langues": {"en": os.environ["NOTES_EN"]} if os.environ["NOTES_EN"] else {},
               "version_minimale": minimale,
               "obligatoire": obligatoire,
               "sha256": os.environ["SHA256"],

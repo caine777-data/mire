@@ -2809,7 +2809,7 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Page Playlists avec une playlist ouverte** (scène « Playlists, par règles », accord de Cédric du 2026-12-24) : le champ dit « Nouvelle playlist », et le bouton « Créer une playlist par règles » passe sur deux lignes quand sa colonne est trop étroite (`Bouton.surDeuxLignes`, à poser avec `largeurMax`). Le français et l'anglais y tiennent sur une ligne.
 - **Canapé** : douze entrées dépassent dans les Réglages, « À propos » passe sous le bas de la liste (maquette validée) ; `test_places_ecran.py` contrôle que la télécommande y mène et la montre en entier.
 - **Vérifié** (Windows, écran factice) : 97 essais sur 97 ; aucun débordement en anglais (12 710 textes) ; captures en français inchangées hors de la ligne « Langue ». **NON vérifié** : appli compilée, Mac, Linux, vraie bibliothèque, lecteur d'écran, relecture par un anglophone.
-- **Limites** : la page du téléphone garde ses propres mots en français (livraison 6) ; Windows donne ses noms de sorties audio dans sa langue.
+- **Limites** : Windows donne ses noms de sorties audio dans sa langue.
 
 ## Multilingue, livraison 5 : fiches, son et sous-titres (2026-12-25, fusionnée dans `main`, ni poussée ni publiée ; version 0.92.0)
 
@@ -2825,6 +2825,20 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Vérifié** (Windows, écran factice) : copie de la vraie base passée en révision 8, 15 859 titres intacts, 990 fiches à redemander en anglais, aucune en français ; aucun débordement. **NON vérifié** : le vrai TMDB en anglais, une vraie lecture à plusieurs pistes, appli compilée, Mac, Linux.
 - **`test_page_telephone.py` est instable sous charge**, avant cette livraison déjà : `main` c7d1a7b échoue aussi, processeur occupé (« doigt levé : un seul saut », obtenu vide). Un contrôle sur 47 lâche, pas toujours le même. Seul sur le poste, il passe. À réparer : délais trop serrés, pas la page.
 - **Limites** : le nom d'une série vient de ses fichiers, il ne se traduit pas ; les jaquettes de l'autre langue restent sur le disque.
+
+## Multilingue, livraison 6 : téléphone, installeur, annonce, README (2026-12-25, fusionnée dans `main` avec l'accord de Cédric ; version 0.93.0)
+
+- **Textes et maquettes validés** : `etudes/LANGUES_6_TEXTES.md`, `etudes/maquette_langues_6_telephone_*.png`.
+- **Page du téléphone** : elle reste écrite en français dans `page.html`. Ses textes sont relevés dans `mire/telephone_textes.py` (`QT_TRANSLATE_NOOP`, contexte « telephone »), d'où `outils/langues.py` les prend. `telephone_textes.page` y pose les traductions en JSON et la langue. Dans le script, tout texte passe par `dire('...', valeurs)`. **Un texte de plus : dans la page ET dans la liste**, `test_langue_telephone.py` compare les deux.
+- **Changement de langue** : `/api/etat` porte « langue » ; une page ouverte se recharge, sauf pendant une lecture sur le téléphone (elle attend la fin).
+- **Rayons** : `partage.rayons` envoie « nom » (la valeur en base, qui sert de clé) et « libelle » (ce qui se lit).
+- **Installeur** : langue de Windows, anglais par défaut, sans question ; une mise à jour garde la langue de la première installation. Textes dans `[CustomMessages]` de `build.yml` ; `outils/associations.py` y prend les noms montrés par Windows (« Ouvrir avec », colonne « Type »).
+- **Annonce** : champ `notes_en` au lancement du workflow, `notes_langues` dans `version.json`. `notes` reste en français : les Mire d'avant la 0.93.0 ne lisent qu'elle. Sans traduction, « A new version is available. ». La page de la release porte les deux phrases.
+- **README publics** : `depot_public/`, à copier à la main dans `mire-releases` avec l'accord de Cédric, seulement avec la première version publiée qui parle anglais.
+- **Serveur Docker** : `MIRE_LANGUE` dans `docker-compose.yml`, faute d'écran où choisir.
+- **Ajouter une langue** : aussi une ligne dans `[Languages]` et les cinq `[CustomMessages]` de `build.yml`, et un champ `notes_xx`.
+- **Vérifié** : page dans un vrai navigateur à 360 points de large, script de l'installeur compilé sur le poste autour d'un faux programme (jamais lancé), annonce à l'écran. **NON vérifié** : installeur réel dans les deux langues, workflow (`gh workflow run`), vrai téléphone, vrai Mac (version minimale et chemin de l'avertissement écrits dans les README).
+- **Limites** : les types de fichiers montrés par le Mac et les README du dépôt privé et du serveur restent en français.
 
 ## Faire connaître Mire : ordre validé et marche à suivre
 

@@ -16,9 +16,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "appli"))
 
-from mire import maj  # noqa: E402
+from PySide6.QtCore import QCoreApplication  # noqa: E402
+
+from mire import langue, maj  # noqa: E402
 from mire.maj import (ErreurInstallation, Veille, adresse_installeur, comparer_versions, etat_blocage, etat_mise_a_jour,  # noqa: E402
-                      telecharger_installeur, telecharger_json, versions_annoncees)
+                      notes_dites, telecharger_installeur, telecharger_json, versions_annoncees)
 
 # Le délai de Mire (30 s) face à un serveur muet, raccourci ici : l'essai contrôle l'abandon, pas la patience.
 DELAI_ESSAI_S = 2
@@ -44,6 +46,16 @@ def main() -> int:
     verifier("sous le seuil, non obligatoire", etat_mise_a_jour("1.1.0", {**PUBLIEE, "obligatoire": False})["obligatoire"], False)
     verifier("obligatoire sans seuil", etat_mise_a_jour("1.1.0", {"version": "1.4.0", "obligatoire": True})["obligatoire"], False)
     verifier("rien de lu", etat_mise_a_jour("1.1.0", None), None)
+
+    # La phrase de l'annonce dans la langue de Mire ; sans traduction publiée, une phrase toute faite plutôt que du français.
+    application = QCoreApplication.instance() or QCoreApplication(sys.argv)
+    toute_faite = "A new version is available."
+    bilingue = {**PUBLIEE, "notes_langues": {"en": "Themed channels."}}
+    for code, infos, attendue in (("fr", bilingue, "Chaînes thématiques."), ("en", bilingue, "Themed channels."), ("en", PUBLIEE, toute_faite),
+                                  ("en", {**PUBLIEE, "notes_langues": {"en": ""}}, toute_faite), ("en", {**PUBLIEE, "notes_langues": "abîmé"}, toute_faite)):
+        langue.charger(application, code)
+        verifier(f"annonce en {code} de {infos.get('notes_langues')!r}", notes_dites(etat_mise_a_jour("1.3.0", infos)), attendue)
+    langue.charger(application, "fr")
 
     verifier("bloqué", etat_blocage({"bloque": True}), True)
     verifier("débloqué", etat_blocage({"bloque": False}), False)
@@ -102,8 +114,6 @@ def main() -> int:
     verifier("Windows : versions annoncées", versions_annoncees("win32"), True)
     verifier("Mac : versions annoncées", versions_annoncees("darwin"), True)
     verifier("Linux : versions non annoncées", versions_annoncees("linux"), False)
-    from PySide6.QtCore import QCoreApplication
-    application = QCoreApplication.instance() or QCoreApplication(sys.argv)  # noqa: F841  (Veille est un QObject)
     with tempfile.TemporaryDirectory() as dossier:
         veille = Veille.__new__(Veille)
         # Construite sans son __init__ : il interrogerait le dépôt public. On ne pose que ce que _appliquer lit.

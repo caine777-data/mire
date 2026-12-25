@@ -1568,7 +1568,7 @@ ApplicationWindow {
             anchors.centerIn: parent
             spacing: 0.6 * Jetons.u
             Texte { graisse: 600; text: Jetons.phrase(qsTr("Mire %1 est disponible"), veille.miseAJour.version) }
-            Texte { visible: text !== ""; width: Math.min(implicitWidth, 28 * Jetons.u); color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: veille.miseAJour.notes || "" }
+            Texte { visible: text !== ""; width: Math.min(implicitWidth, 28 * Jetons.u); color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: { langues.code; return veille.miseAJour.notes || "" } }
             ActionsMiseAJour { libelleRefus: qsTr("Plus tard"); onRefuse: fenetre.annonceFermee = true }
         }
     }

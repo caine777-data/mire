@@ -66,7 +66,7 @@ def rayons(base: sqlite3.Connection) -> list[dict]:
     comptes = dict(base.execute("SELECT rayon, COUNT(*) FROM presents WHERE genre != ? GROUP BY rayon", (GENRE_RADIO,)).fetchall())
     # Les catégories personnelles y sont, à leur place dans la colonne et avec l'encre qu'elles ont reprise.
     encres = categories.encres(base)
-    return [{"nom": nom, "encre": encres[nom], "nombre": comptes[nom]} for nom in categories.rayons_de_fichiers(base) if comptes.get(nom)]
+    return [{"nom": nom, "libelle": categories.nom_affiche(nom), "encre": encres[nom], "nombre": comptes[nom]} for nom in categories.rayons_de_fichiers(base) if comptes.get(nom)]
 
 
 def titres_du_rayon(base: sqlite3.Connection, rayon: str) -> list[dict]:

@@ -2,7 +2,8 @@
 Mise à jour et blocage à distance, sur le modèle de PodAdmin.
 
 L'appli lit deux petits fichiers sur un dépôt GitHub public :
-  - version.json : {"version", "url", "notes", "version_minimale", "obligatoire"}
+  - version.json : {"version", "url", "notes", "notes_langues", "version_minimale", "obligatoire"}
+    « notes » reste en français : les Mire d'avant la 0.93.0 ne lisent qu'elle. « notes_langues » : {"en": "..."}, facultatif.
   - etat.json    : {"bloque": true | false}
 Elle n'envoie rien : ni identifiant, ni liste de fichiers.
 
@@ -35,6 +36,7 @@ from pathlib import Path
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
+from mire import langue
 from mire.fichiers import remplacer_texte
 from mire.langue import tr
 from mire.reseau_tls import contexte_tls
@@ -121,11 +123,21 @@ def etat_mise_a_jour(version_installee: str, infos: dict | None) -> dict | None:
     return {
         "version": derniere,
         "notes": str(infos.get("notes") or ""),
+        "notes_langues": infos.get("notes_langues"),
         # Obligatoire seulement sous le seuil : un simple retard ne doit jamais bloquer.
         "obligatoire": sous_le_seuil and infos.get("obligatoire") is True,
         # Empreinte de l'installeur Windows : sans elle (ou mal formée), pas d'installation en un clic.
         "sha256": empreinte_publiee(infos),
     }
+
+
+def notes_dites(annonce: dict) -> str:
+    """La phrase de l'annonce dans la langue de Mire. Sans traduction publiée, une phrase toute faite plutôt que du français."""
+    if langue.courante() == langue.LANGUE_D_ORIGINE:
+        return annonce["notes"]
+    traduites = annonce.get("notes_langues")
+    dite = traduites.get(langue.courante()) if isinstance(traduites, dict) else None
+    return dite if dite and isinstance(dite, str) else tr("maj", "Une nouvelle version est disponible.")
 
 
 def empreinte_publiee(infos: dict) -> str:
@@ -235,7 +247,7 @@ class Veille(QObject):
             if essai in ("maj", "obligatoire", "installable"):
                 # « installable » montre le bouton « Mettre à jour » ; la version 9.9.9 n'existe pas, un clic montre donc l'échec.
                 self._essai_installable = essai == "installable"
-                self._mise_a_jour = {"version": "9.9.9", "notes": "Version d'essai.", "obligatoire": essai == "obligatoire",
+                self._mise_a_jour = {"version": "9.9.9", "notes": "Version d'essai.", "notes_langues": {"en": "Test version."}, "obligatoire": essai == "obligatoire",
                                      "sha256": "0" * 64 if self._essai_installable else ""}
             return
         self._minuterie = QTimer(self, interval=PERIODE_MS)
@@ -260,7 +272,8 @@ class Veille(QObject):
 
     @Property("QVariantMap", notify=change)
     def miseAJour(self) -> dict:
-        return self._mise_a_jour
+        # La phrase est choisie à la lecture : Mire peut changer de langue après avoir reçu l'annonce.
+        return {**self._mise_a_jour, "notes": notes_dites(self._mise_a_jour)} if self._mise_a_jour else {}
 
     @Slot()
     def verifier(self) -> None:

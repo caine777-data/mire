@@ -35,7 +35,7 @@ import segno
 from PySide6.QtCore import Property, QCoreApplication, QEvent, QObject, Qt, Signal, Slot
 from PySide6.QtGui import QKeyEvent
 
-from mire import categories, temps
+from mire import categories, langue, telephone_textes, temps
 from mire.langue import tr
 
 PORTS = range(8765, 8775)           # le premier libre : un autre logiciel peut tenir le port habituel
@@ -341,7 +341,7 @@ class _Requete(BaseHTTPRequestHandler):
         chemin = self.path.split("?", 1)[0]
         dossier: Path = self.server.dossier
         if chemin == "/":
-            self._repondre(HTTPStatus.OK, (dossier / "telephone" / "page.html").read_bytes(), "text/html; charset=utf-8")
+            self._repondre(HTTPStatus.OK, telephone_textes.page(dossier), "text/html; charset=utf-8")
         elif chemin.startswith("/polices/") and chemin[len("/polices/"):] in POLICES:
             # Liste fermée de noms : aucun chemin venu du réseau ne sert à ouvrir un fichier.
             self._repondre(HTTPStatus.OK, (dossier / "polices" / chemin[len("/polices/"):]).read_bytes(), "font/ttf", en_cache=True)
@@ -591,7 +591,8 @@ class Telecommande(QObject):
 
     def etat(self) -> dict:
         """Fil du serveur : ce qui se joue, tel que l'interface l'a publié en dernier."""
-        return self._etat
+        # La langue avec le reste : une page restée ouverte voit ainsi que Mire en a changé, et se redemande.
+        return {**self._etat, "langue": langue.courante()}
 
     @Slot("QVariantMap")
     def publier(self, etat: dict) -> None:

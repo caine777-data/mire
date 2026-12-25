@@ -25,6 +25,8 @@ UN_MOTIF = re.compile(r"\(\?|\[ \._|; ?charset|-src '|[Mm]ax-[Aa]ge|^bytes |%\(\
 # Ce que ces appels reçoivent va au journal, à la base ou à une expression régulière, jamais à l'écran.
 SANS_LECTEUR = {"debug", "info", "warning", "error", "exception", "critical", "execute", "executemany", "executescript", "compile", "search", "match",
                 "sub", "fullmatch", "print"}
+# `tr`, et la marque des textes que le téléphone montre (telephone_textes.py) : lupdate les relève tous deux.
+PORTES = {"tr", "QT_TRANSLATE_NOOP"}
 # Module : ses chaînes qui ressemblent à du texte et n'en sont pas, ou qui restent telles quelles.
 RIEN_A_TRADUIRE = {
     "allumage": {"Amorce", "nom du fichier à l'écran", "ouverture lancée"},             # un objet QML ; les étapes du chronomètre d'essai
@@ -38,7 +40,7 @@ RIEN_A_TRADUIRE = {
     "generiques": {"générique", "crédits", "[a-zà-ÿ]+"},                                # des titres de chapitres à reconnaître
     "guide": {"ambiance:Détente"},                                                      # la clé d'une station
     "langue": {"Français", "English", "QTranslator | None"},                                                          # chaque langue se nomme dans la sienne
-    "maj": {"Version d'essai.", "Accept", "Mire"},                                                        # essais seulement ; la vraie vient de version.json
+    "maj": {"Version d'essai.", "Test version.", "Accept", "Mire"},                                                        # essais seulement ; la vraie vient de version.json
     "musique": {"préchargement des morceaux"},
     "noms": {"intégrale"},                                                              # un mot à reconnaître dans un nom de fichier
     "pilote_graphique": {"préchargement du pilote graphique"},
@@ -99,7 +101,7 @@ def signalements(module: str, source: str, valeurs: set[str]) -> list[str]:
             if not any(isinstance(d, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)) for d in dessus):
                 trouves.append((noeud.lineno, "tr appelé au chargement du module, avant le choix de la langue"))
         texte = _texte(noeud)
-        if texte is None or any(isinstance(d, ast.Call) and _nom(d) == "tr" for d in dessus):
+        if texte is None or any(isinstance(d, ast.Call) and _nom(d) in PORTES for d in dessus):
             continue
         if texte not in valeurs and not _est_un_code(texte, dessus) and texte not in RIEN_A_TRADUIRE.get(module, ()):
             trouves.append((noeud.lineno, f"« {texte[:90]} », hors de tr"))
@@ -108,7 +110,7 @@ def signalements(module: str, source: str, valeurs: set[str]) -> list[str]:
 
 PIEGES = {'def f(): return "Reprend lundi"': 1, 'def f(n): return f"{n} vidéos"': 1, 'def f(n): return f"{n} h {n:02d}"': 1, 'def f(n): return f"Film, {n}"': 1,
           'def f(): return tr("a", "Reprend lundi")': 0, 'def f(n): return tr("a", "Film, {}").format(n)': 0, 'def f(n): return tr("a", f"Film, {n}")': 1,
-          'A = tr("a", "Reprend lundi")': 1, 'def f(n): return tr("a", "%n vidéo(s)")': 1, 'journal.warning("Lecture impossible : %s", e)': 0,
+          'A = tr("a", "Reprend lundi")': 1, 'A = (QT_TRANSLATE_NOOP("a", "Reprend lundi"),)': 0, 'def f(n): return tr("a", "%n vidéo(s)")': 1, 'journal.warning("Lecture impossible : %s", e)': 0,
           'def f(): return "SELECT titre FROM medias"': 0, 'def f(): return {"Drame": tr("a", "Drame")}[x]': 0, 'RAYON = "Séries"': 0, 'def f(): return "non_vu"': 0}
 
 

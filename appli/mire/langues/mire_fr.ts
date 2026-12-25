@@ -5138,6 +5138,10 @@
 <context>
     <name>maj</name>
     <message>
+        <source>Une nouvelle version est disponible.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
         <source>Le fichier reçu est trop gros pour être l'installeur de Mire.</source>
         <translation type="unfinished" />
     </message>
@@ -6025,6 +6029,357 @@
     </message>
     <message>
         <source>Aucun port libre pour la télécommande.</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>telephone</name>
+    <message>
+        <source>Relier ce téléphone</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Saisissez le code affiché sur l'écran de Mire. Il ne sera demandé qu'une fois pour ce téléphone.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Relier</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Rien ne sort de votre réseau : ni compte, ni service en ligne.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Rien en lecture</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Mire attend</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Passer le générique</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>− 10 s</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>+ 30 s</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>OK</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Retour</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Menu</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Accueil</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Volume −</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Muet</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Volume +</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Soirée</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Piste son</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Sous-titres</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Fin des programmes après ce titre</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Chaînes</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Aucune chaîne pour l'instant. Elles se composent avec vos fichiers.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Rien ne porte ce nom.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>À suivre</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Rien à suivre. Dans Recherche, le bouton + met un titre à la suite.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Bibliothèque</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Touches</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Chercher</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Titres</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Chargement…</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Mire ne répond plus</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Code à 6 chiffres affiché par Mire</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Position dans le titre</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Reculer de 10 secondes</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Avancer de 30 secondes</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Haut</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Gauche</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Droite</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Bas</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Un titre</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Rechercher dans la bibliothèque</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Filtrer par titre</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Filtrer les titres affichés</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Familles du rayon</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Onglets</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Mire, télécommande</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce code n'est pas le bon. Il est affiché dans Mire, Réglages, Télécommande.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Trop d'essais. Patientez un peu, puis donnez le nouveau code affiché par Mire.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Mire ne répond pas. Vérifiez que le téléphone est sur le même Wi-Fi.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Le code comporte %1 chiffres.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Son coupé</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>En lecture</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Choisissez un titre ci-dessous ou sur le poste</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Lecture</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>À suivre (%1)</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ensuite : %1</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Monter</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Retirer</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Lire</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Mettre à la suite</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>%1 h %2</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>%1 h %2 min %3</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>%1 min %2</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce format ne se lit pas dans le navigateur de cet appareil. Lancez-le sur le poste.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Mire ne répond plus.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Le partage de la bibliothèque est éteint. Il s'allume sur le poste, dans Réglages, Télécommande.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>La bibliothèque est vide.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce rayon est vide.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Cette série est vide.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Cet album est vide.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Aucun film de cette saga.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>%1 titres</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>%1 titre</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>%1 épisodes</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>%1 épisode</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Vu</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Rien ne porte ce nom dans « %1 ».</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ce titre n'existe plus.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Fermer le lecteur</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Reprendre à %1</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Lire ici</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Depuis le début</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Lire sur le poste</source>
         <translation type="unfinished" />
     </message>
 </context>
