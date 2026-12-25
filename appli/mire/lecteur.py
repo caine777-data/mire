@@ -12,6 +12,7 @@ fonctions OpenGL sont demandées à Qt, qui sait les trouver sous Windows, macOS
 import hashlib
 import logging
 import os
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -30,8 +31,9 @@ from mire.reglages_mpv import a_besoin_d_ombrage, couper_ytdl, options_mpv, rega
 
 journal = logging.getLogger(__name__)
 
-# Ombrages écrits à la demande (un petit fichier par regard). Dossier temporaire : rien à sauvegarder.
-DOSSIER_OMBRAGES = Path(tempfile.gettempdir()) / "mire_ombrages"
+# Ombrages écrits à la demande (un petit fichier par regard). Dossier temporaire : rien à sauvegarder. Celui de Windows et du
+# Mac est à l'utilisateur ; sous Linux, /tmp est à tous, et le dossier créé par l'un serait refusé à l'autre.
+DOSSIER_OMBRAGES = Path((sys.platform == "linux" and os.environ.get("XDG_RUNTIME_DIR")) or tempfile.gettempdir()) / "mire_ombrages"
 # Un curseur « Affiner » promené écrit un fichier par cran : seuls les derniers sont gardés. Plus d'un, car mpv
 # n'ouvre le fichier qu'à l'image suivante : celui qu'il s'apprête à lire ne doit pas disparaître.
 OMBRAGES_GARDES = 8

@@ -90,6 +90,8 @@ Item {
     // Volume. Dans la colonne de gauche, Ctrl+Haut et Ctrl+Bas gardent leur rôle : déplacer l'entrée (voir Rail.qml).
     Shortcut { sequence: "Ctrl+Up"; enabled: lecteur.chemin !== "" && !hote.railEnMain; onActivated: hote.changerVolume(1) }
     Shortcut { sequence: "Ctrl+Down"; enabled: lecteur.chemin !== "" && !hote.railEnMain; onActivated: hote.changerVolume(-1) }
-    Shortcut { sequence: "Ctrl+M"; enabled: lecteur.chemin !== ""; autoRepeat: false; onActivated: hote.couperSon() }
-    Shortcut { sequence: "F11"; onActivated: hote.basculerPleinEcran() }
+    // Sur Mac, « Ctrl » veut dire ⌘, et ⌘M range la fenêtre dans le Dock, F11 montre le bureau. « Meta » y est la touche ctrl.
+    readonly property bool surMac: Qt.platform.os === "osx"
+    Shortcut { sequence: surMac ? "Meta+M" : "Ctrl+M"; enabled: lecteur.chemin !== ""; autoRepeat: false; onActivated: hote.couperSon() }
+    Shortcut { sequence: surMac ? "Ctrl+Meta+F" : "F11"; onActivated: hote.basculerPleinEcran() }
 }

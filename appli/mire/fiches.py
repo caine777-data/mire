@@ -29,6 +29,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal, Slot
@@ -402,6 +403,7 @@ class Fiches(QObject):
     _trouvee = Signal(str, dict)        # cible (chemin du film, ou « serie:Nom »), fiche
     _realisateur_trouve = Signal(str, str)      # chemin du film, réalisateur
     _saga_trouvee = Signal(str, dict)           # chemin du film, sa saga (voir saga_de)
+    _disparue = Signal(str, str)                # cible d'une fiche choisie que TMDB n'a plus, langue demandée
     propositions = Signal(str, list, str)       # chemin du film, résultats à proposer, message s'il n'y en a pas
 
     def __init__(self, bibliotheque: Bibliotheque, reglages: Reglages, dossier_donnees: Path, parent=None) -> None:
@@ -420,12 +422,13 @@ class Fiches(QObject):
         # la file après une panne laissait des demandes en attente et un compte à zéro.
         self._verrou_file = threading.Lock()
         self._genres: dict[bool, dict[int, str]] = {}      # noms des genres, films (False) et séries (True)
-        self._message = ""
+        self._message: Callable[[], str] | None = None      # ce qui empêche la recherche d'avancer (voir etat)
         self._detail_echec = ""
         self._annonce = Cadence(self.change.emit, INTERVALLE_ANNONCE_MS, self)
         self._trouvee.connect(self._ranger)
         self._realisateur_trouve.connect(self._ranger_realisateur)
         self._saga_trouvee.connect(self._ranger_saga)
+        self._disparue.connect(self._garder_la_fiche)
         self._echec.connect(self._noter_echec)
         bibliotheque.parcoursFini.connect(self.relancer)
         # Seul l'interrupteur des fiches en ligne relance la recherche : s'abonner à tous les réglages
@@ -445,6 +448,7 @@ class Fiches(QObject):
         Chacune reste affichée jusqu'à l'arrivée de la nouvelle. La base retient la langue de chaque fiche : interrompue,
         la reprise se termine au lancement suivant.
         """
+        self.avance.emit()                  # le message d'état est à relire dans la langue de Mire
         voulue = self._langue_voulue()
         if voulue == self._langue:
             return
@@ -507,7 +511,8 @@ class Fiches(QObject):
     @Slot(result=str)
     def etat(self) -> str:
         """Ce qui empêche la recherche d'avancer, en clair ("" si tout va bien)."""
-        return self._message
+        # Écrit à la lecture, et non quand la panne arrive : Mire a pu changer de langue depuis.
+        return self._message() if self._message else ""
 
     @Slot(result=int)
     def restant(self) -> int:
@@ -520,7 +525,7 @@ class Fiches(QObject):
 
         Appelée au lancement, après chaque parcours, quand un réglage change, et par le bouton « Relancer ».
         """
-        self._message = ""
+        self._message = None
         self._cle_refusee = False           # « Relancer » réessaie : si la clé est toujours refusée, TMDB le redira
         if self.disponible:
             limite = time.time() - RAFRAICHIR_APRES_S
@@ -565,9 +570,9 @@ class Fiches(QObject):
         self._detail_echec = detail         # gardé pour les essais et le débogage ; l'utilisateur lit le message
         self._cle_refusee = cle_refusee
         if not cle_refusee:
-            self._message = message_arret()
+            self._message = message_arret
         else:
-            self._message = message_cle_perso_refusee() if self.aUneClePerso() else message_cle_refusee()
+            self._message = message_cle_perso_refusee if self.aUneClePerso() else message_cle_refusee
         self.avance.emit()
 
     def _noms_des_genres(self, est_une_serie: bool) -> dict[int, str]:
@@ -591,7 +596,7 @@ class Fiches(QObject):
             fiche["annee"] = int(annee) if annee.isdigit() else 0
         else:
             # Saga et réalisateur ne sont donnés que par la fiche complète : un résultat de recherche ne les porte pas.
-            complete = resultat if "credits" in resultat else details(resultat["id"], False, self._cle, langue=langue)
+            complete = resultat if "credits" in resultat else self._fiche_complete(resultat["id"], langue)
             fiche["realisateur"] = self._realisateur_lu(complete, resultat["id"])
             fiche.update(saga_de(complete))
             # Le titre de la fiche remplace à l'affichage celui tiré du nom du fichier (casse, accents, ponctuation).
@@ -605,6 +610,13 @@ class Fiches(QObject):
             if telecharger_image(image, destination):
                 fiche["affiche"] = str(destination)
         return fiche
+
+    def _fiche_complete(self, identifiant: int, langue: str) -> dict:
+        """La fiche complète d'un film trouvé par la recherche ; sans équipe ni saga si TMDB l'a retirée entre-temps."""
+        try:
+            return details(identifiant, False, self._cle, langue=langue)
+        except ErreurIntrouvable:
+            return {"credits": {}}
 
     def _realisateur_lu(self, complete: dict, identifiant: int) -> str:
         """Le réalisateur joint à la fiche complète ; redemandé à part si TMDB ne l'y a pas joint."""
@@ -645,10 +657,30 @@ class Fiches(QObject):
                     resultat = self._par_identifiant(identifiant, est_une_serie, langue) or chercher_partout(titre, annee, est_une_serie, self._cle, langue)
                     fiche = {"etat": INTROUVABLE, "fiche_langue": langue} if resultat is None else self._fiche_de(resultat, est_une_serie, TROUVEE, langue)
                 self._trouvee.emit(cible, fiche)
+            except ErreurIntrouvable:
+                # Avant ErreurReseau, dont elle hérite : un seul numéro retiré par TMDB vidait la file, à chaque lancement.
+                self._conclure_sans_reponse(cible, langue)
             except ErreurReseau as erreur:
                 # Inutile d'essayer les suivantes sans réseau : on vide la file, rien n'est marqué, tout se redemandera.
                 self._vider_la_file()
                 self._echec.emit(str(erreur), isinstance(erreur, ErreurCleRefusee))
+
+    def _conclure_sans_reponse(self, cible: str, langue: str) -> None:
+        """TMDB a retiré ou fusionné ce numéro : on note la question comme posée, pour ne plus la refaire à chaque lancement."""
+        if cible.startswith(PREFIXE_REALISATEUR):
+            self._realisateur_trouve.emit(cible[len(PREFIXE_REALISATEUR):], "")
+        elif cible.startswith(PREFIXE_COLLECTION):
+            self._saga_trouvee.emit(cible[len(PREFIXE_COLLECTION):], saga_de({}))
+        else:
+            # Seule une fiche choisie à la main arrive ici (les autres numéros retombent sur la recherche du titre). On ne
+            # cherche pas à sa place : ce serait défaire le choix de l'utilisateur, peut-être pour un autre film.
+            self._disparue.emit(cible, langue)
+
+    @Slot(str, str)
+    def _garder_la_fiche(self, cible: str, langue: str) -> None:
+        self._sortir_de_la_file(cible)
+        self._bibliotheque.garder_la_fiche(cible, langue)
+        self.avance.emit()
 
     @Slot(str, dict)
     def _ranger(self, cible: str, fiche: dict) -> None:

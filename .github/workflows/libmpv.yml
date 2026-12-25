@@ -33,7 +33,7 @@ jobs:
       # UCRT64 : la bibliothèque C moderne de Windows, celle que Python utilise aussi.
       # Seules les dépendances utiles à Mire sont installées : une fonction de mpv dont la bibliothèque
       # manque se désactive d'elle-même. Pas de rubberband, libcdio ni libdvdnav, qui sont sous GPL.
-      - uses: msys2/setup-msys2@v2
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e  # msys2/setup-msys2@v2, relevé le 2026-12-25
         with:
           msystem: UCRT64
           update: true
@@ -120,7 +120,7 @@ jobs:
           } > sortie/LICENCES.txt
           cat sortie/LICENCES.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # actions/upload-artifact@v4, relevé le 2026-12-14
         with:
           name: libmpv-lgpl-windows
           path: sortie/

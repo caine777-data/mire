@@ -25,40 +25,57 @@ SORTIE_MOUNT = """\
 """
 
 
-# Réponses relevées de « net view » : la liste d'un poste, puis les refus (le numéro ne change pas avec la langue).
-NET_VIEW = """\
-Ressources partagées de \\\\NAS
+# Ce que Windows répond d'un poste : des nombres, les mêmes dans toutes les langues. Deux dossiers, un dossier caché,
+# une imprimante, et les deux partages d'administration que tout poste annonce.
+PARTAGES_WINDOWS = [("Films", 0), ("Vidéos perso", 0), ("Caché$", 0), ("Imprimante", 1), ("C$", 0x80000000), ("IPC$", 0x80000003)]
+# « smbutil view », sur Mac.
+SMBUTIL = """\
+Share                                           Type    Comments
+-------------------------------
+Films                                           Disk
+Mes series                                      Disk    Bureau
+IPC$                                            Pipe
 
-Nom du partage    Type    Utilisé comme  Commentaire
-
--------------------------------------------------------------------------------
-Films             Disque
-Vidéos perso      Disque
-Imprimante        Impr.                  Bureau
-La commande s'est terminée correctement.
+3 shares listed
 """
 
 
-def reponse_de_net_view(reussie: bool, sortie: str, erreur: str) -> tuple[list[str], bool]:
+def reponse_de_windows(code: int, partages: list[tuple[str, int]]) -> tuple[list[str], bool]:
+    reseau._partages_windows = lambda poste: (code, partages)
+    return sous_le_systeme("win32")
+
+
+def reponse_du_mac(reussie: bool, sortie: str, erreur: str) -> tuple[list[str], bool]:
     reseau._executer = lambda *arguments, **options: (reussie, sortie, erreur)
-    return reseau.lire_partages("NAS")
+    return sous_le_systeme("darwin")
+
+
+def sous_le_systeme(systeme: str) -> tuple[list[str], bool]:
+    vrai, sys.platform = sys.platform, systeme
+    try:
+        return reseau.lire_partages("NAS")
+    finally:
+        sys.platform = vrai
 
 
 def cas_de_la_recherche() -> list[tuple]:
     """Appareils inventés : un ouvert, un fermé, un connu de la box sous un nom que le partage ignore, un muet."""
-    vrais = {nom: getattr(reseau, nom) for nom in ("_executer", "adresses_qui_partagent", "_nom_du_poste", "lire_partages", "DELAI_DOSSIERS_S")}
+    vrais = {nom: getattr(reseau, nom) for nom in ("_executer", "_partages_windows", "adresses_qui_partagent", "_nom_du_poste", "lire_partages", "DELAI_DOSSIERS_S")}
     lancees = []
     try:
-        refus = "L'erreur système {} s'est produite.\r\n"
-        cas = []
+        cas = [
+            ("Windows : dossiers seuls, ni caché, ni imprimante, ni administration", reponse_de_windows(0, PARTAGES_WINDOWS), (["Films", "Vidéos perso"], False)),
+            ("accès refusé : un mot de passe est demandé", reponse_de_windows(5, []), ([], True)),
+            ("invité refusé", reponse_de_windows(1272, []), ([], True)),
+            ("appareil introuvable : pas un refus", reponse_de_windows(53, []), ([], False)),
+            ("Mac : dossiers seuls", reponse_du_mac(True, SMBUTIL, ""), (["Films", "Mes series"], False)),
+            ("Mac : un mot de passe est demandé", reponse_du_mac(False, "", "smbutil: server rejected the connection: Authentication error"), ([], True)),
+        ]
         if sys.platform == "win32":
-            cas = [
-                ("liste lue, sans l'imprimante", reponse_de_net_view(True, NET_VIEW, ""), (["Films", "Vidéos perso"], False)),
-                ("accès refusé : un mot de passe est demandé", reponse_de_net_view(False, "", refus.format(5)), ([], True)),
-                ("invité refusé, en anglais", reponse_de_net_view(False, "", "System error 1272 has occurred."), ([], True)),
-                ("appareil introuvable : pas un refus", reponse_de_net_view(False, "", refus.format(53)), ([], False)),
-                ("commande trop lente : pas un refus", reponse_de_net_view(False, "", ""), ([], False)),
-            ]
+            # Le vrai appel de Windows, sur ce poste-ci : il répond ou refuse selon ses réglages, mais il répond.
+            code, partages = vrais["_partages_windows"]("localhost")
+            cas.append(("le vrai appel répond", isinstance(code, int) and all(isinstance(nom, str) and isinstance(genre, int) for nom, genre in partages), True))
+            cas.append(("un appareil qui n'existe pas donne une erreur", vrais["_partages_windows"]("poste-inexistant.invalid")[0] != 0, True))
         reseau._executer = lambda *arguments, **options: lancees.append(arguments) or (False, "", "")
         noms = {"192.0.2.1": "OUVERT", "192.0.2.2": "FERME", "192.0.2.3": "nom-de-la-box", "192.0.2.4": "MUET", "192.0.2.5": "x & calc"}
         reponses = {"OUVERT": (["Films", "Séries"], False), "FERME": ([], True), "192.0.2.3": (["Vidéos"], False)}
@@ -101,6 +118,8 @@ def main() -> int:
         ("poste annoncé par Bonjour", point_de_montage(montages, "raspberrypi", "films"), "/Volumes/Films"),
         ("poste nommé autrement, partage unique", point_de_montage(montages, "pi.local", "Mes series"), "/Volumes/Mes series"),
         ("partage non monté", point_de_montage(montages, "nas-salon", "musique"), ""),
+        ("poste d'une source montée, pour le réveiller", [reseau.poste_du_partage(m["adresse"]) for m in montages],
+         ["nas-salon", "raspberrypi._smb._tcp.local", "192.168.1.50"]),
         ("source dans un partage", partage_de_la_source(montages, "/Volumes/Films/Aventure"), "smb://guest@raspberrypi._smb._tcp.local/Films"),
         ("source à la racine du partage", partage_de_la_source(montages, "/Volumes/video"), "smb://cedric@nas-salon/video"),
         ("dossier voisin de même début", partage_de_la_source(montages, "/Volumes/video2/x"), ""),

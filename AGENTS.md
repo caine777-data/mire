@@ -2872,3 +2872,24 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 2. **YouTube** (@icareetdedale) : `etudes/video_mire/MIRE_demo.mp4`.
 3. **Instagram et TikTok** : `etudes/video_mire/MIRE_demo_verticale.mp4` (accroche A, validée), puis la vidéo de 31 ans (accroche B) en second Reel. Un Reel par semaine au plus, le prochain est déjà prévu le 29/12.
 4. **Korben** : `etudes/MESSAGE_KORBEN.md`, envoyé par Cédric, en dernier. Puis nas-forum.com.
+
+## Audit de Neon sur la 0.95.0 : ce qui a été vérifié et corrigé (0.95.1, 2026-12-25)
+
+Rapports : `etudes/AUDIT_DETAILLE_0.95.0.md` (D) et `etudes/AUDIT_PLATEFORMES_0.95.0.md` (P). Chaque constat a été repris dans le code avant d'être corrigé.
+
+- **Fiches (D-B2)** : une réponse 404 de TMDB ne passe plus pour une panne du réseau ; la file continue (`fiches._conclure_sans_reponse`). Une fiche choisie dont TMDB a retiré la page est gardée.
+- **Restauration sur un autre poste (D-I3)** : seules les images absentes d'ici sont refaites, par le numéro TMDB déjà connu (`sauvegarde_base._oublier_images_absentes`). Celles posées près des vidéos ne bougent pas.
+- **Partages Windows** : `net view` se lisait mot à mot en français et en anglais, donc rien en allemand ni en espagnol. Remplacé par `NetShareEnum`, sans texte à lire (`reseau._partages_windows`). Même liste que l'ancien sur le NAS.
+- **Mac (P)** : réveil du NAS depuis une adresse `smb://`, « Réduire les animations », alerte quand Mire ne peut pas s'ouvrir, ctrl M et ctrl ⌘ F au lieu de ⌘M (range la fenêtre) et F11 (montre le bureau), textes qui nommaient Windows.
+- **Paquet Mac (D-B1, P)** : `outils/paquet_mac.py` arrête la compilation si une bibliothèque reste liée à Homebrew, et joint `LICENCES.txt` et `LGPL-2.1.txt` ; l'essai de lancement se fait sans Homebrew et bloque. Une licence GPL trouvée n'arrête rien : elle s'affiche en avertissement, **à lire dans le journal de la première compilation**.
+- **Vitesse (D-I4, I5)** : ouvrir Films ne compose plus les stations de musique ; les titres liés d'une fiche passent de 39 à 8 ms sur 92 000 titres, mêmes réponses qu'avant ; la page d'un titre fermée ne se relit plus à chaque fiche reçue.
+- **Langue à chaud (D-I6)** : messages de `fiches.etat()` et de la télécommande écrits à la lecture (on garde la fonction, pas le texte) ; `langue.BASCULE` empêche la page du téléphone d'être prise à cheval sur deux langues.
+- **Divers** : une règle « bonus de ce film » suit le film renommé (`deplacer_references`) ; bandeau du téléphone au-dessus des rayons ; ombrages de mpv hors de `/tmp` partagé sous Linux ; actions de `libmpv.yml` figées ; `.dockerignore`, sans lequel une image Docker aurait emporté `cle_tmdb.txt`.
+
+**Écarté, mesure à l'appui** : `genres.nom_affiche` à une seule traduction, émissions des chaînes gardées en mémoire, tri par SQLite dans `chemin_connu` (D-C1, C2). Écrits, mesurés sur 92 000 titres, retirés : l'écart restait dans le bruit. Ne pas les reproposer sans nouvelle mesure.
+**Écarté** : consigne macOS 15 et « puce Apple » (déjà dans les README publics) ; `hote` dans `PageSansFiche.qml` (rien ne casse) ; découpage des gros fichiers (au fil des retouches).
+**Reste** : ouverture à froid par le Finder (l'animation joue quand même : il faut un Mac pour le régler) ; `arp`, `XDG_DATA_HOME`, `mire.desktop`, Wayland, glibc plus ancienne (quand Linux sera diffusé) ; conteneur non essayé, qui tourne en root ; échelles 125 et 150 % à voir sur un vrai écran.
+
+**Vérifié** : 101 essais joués ; deux ont échoué pendant que la machine était saturée (`test_depuis_le_debut`, `test_fiche_sans_affiche`), puis sont passés joués seuls, le premier aussi bien sur la 0.95.0 que sur la 0.95.1. Partages relevés sur le NAS. **NON vérifié** : tout ce qui concerne le Mac et Linux (écrit et essayé ici avec un système joué), les nouvelles étapes de `build.yml`, l'installeur 0.95.1.
+
+**En attente de Cédric** : quatre changements d'écran, montrés avant/après (`etudes/maquette_0.96.0_*.png`), prêts dans `etudes/maquette_0.96.0.patch` (`git apply`, non suivi par git) : colonne des playlists qui défile avec la création toujours visible, première playlist ouverte d'office, annonce et voile de mise à jour tenus par la télécommande, repères de défilement (Chaînes, sommaire des Réglages). Le rang de la langue, au tour de départ, y est aussi borné en largeur : rien ne se voit avec quatre langues.

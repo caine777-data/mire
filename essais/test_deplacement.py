@@ -86,6 +86,7 @@ def poste(nom: str) -> Bibliotheque:
     base.execute("INSERT INTO ecoutes (chemin, debut, fin, origine) VALUES (?, 10, 40, 'manuel')", (ANCIEN,))
     base.execute("INSERT INTO extraits (chemin, debut, fin, cree) VALUES (?, 60, 90, 1)", (ANCIEN,))
     seances.ouvrir(base, ANCIEN, LU_LE, "")
+    base.execute("INSERT INTO regles_dossiers (dossier, forme, cible) VALUES (?, 'bonus', ?)", (f"{FILMS}Bonus/", ANCIEN))
     base.commit()
     return biblio
 
@@ -103,7 +104,7 @@ def tout_a_suivi(biblio: Bibliotheque, nouveau: str, cas: str) -> None:
     base = biblio.base
     for table, colonne, attendu in (("medias", "chemin", 1), ("medias", "bonus_de", 1), ("medias", "version_de", 1), ("elements", "chemin", 1),
                                     ("ecoutes", "chemin", 1), ("extraits", "chemin", 1), ("etiquettes", "chemin", 2), ("suivis", "chemin", 1),
-                                    ("dates_vu", "chemin", 2), ("seances", "chemin", 1)):
+                                    ("dates_vu", "chemin", 2), ("seances", "chemin", 1), ("regles_dossiers", "cible", 1)):
         def compte(chemin: str) -> int:
             return base.execute(f"SELECT COUNT(*) FROM {table} WHERE {colonne} = ?", (chemin,)).fetchone()[0]
         controler(f"{cas} : {table}.{colonne} suit", compte(nouveau) == attendu and compte(ANCIEN) == 0)

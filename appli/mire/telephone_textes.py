@@ -119,8 +119,10 @@ def traductions() -> dict[str, str]:
 
 def page(dossier: Path) -> bytes:
     """La page à servir, dans la langue de Mire."""
+    with langue.BASCULE:            # la langue annoncée et les textes sont pris au même instant
+        code, traduits = langue.courante(), traductions()
     # « < » s'écrit autrement : un texte ne doit pas pouvoir refermer la balise qui le porte.
-    textes = json.dumps(traductions(), ensure_ascii=False).replace("<", "\\u003c").encode()
+    textes = json.dumps(traduits, ensure_ascii=False).replace("<", "\\u003c").encode()
     source = (dossier / "telephone" / "page.html").read_bytes()
-    return (source.replace(LANGUE_DE_LA_PAGE, LANGUE_DE_LA_PAGE.replace(b"fr", langue.courante().encode()), 1)
+    return (source.replace(LANGUE_DE_LA_PAGE, LANGUE_DE_LA_PAGE.replace(b"fr", code.encode()), 1)
             .replace(PLACE_DES_TEXTES, b'id="textes">' + textes + b"<", 1))

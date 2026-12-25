@@ -22,6 +22,7 @@ from PySide6.QtCore import QCoreApplication, QTimer, QUrl  # noqa: E402
 
 from mire import seances  # noqa: E402
 from mire.bibliotheque import RAYON_PERSO, REVISION_COURANTE, BaseTropRecente, Bibliotheque  # noqa: E402
+from mire.constantes import FICHE_CHOISIE, FICHE_TROUVEE  # noqa: E402
 
 ECHANTILLON = ICI / "echantillons" / "cas_01.mkv"
 FICHIERS = [
@@ -125,6 +126,39 @@ def controler_restaurations(dossier: Path, echecs: list[str]) -> None:
     biblio.fermer()
 
 
+def controler_images_restaurees(dossier: Path, echecs: list[str]) -> None:
+    """Une sauvegarde venue d'un autre poste : les images absentes d'ici se refont, avec leur fiche ; les autres restent."""
+    biblio = Bibliotheque(dossier / "images")
+    ici = dossier / "ici.jpg"
+    ici.write_bytes(b"image")
+    ailleurs = "C:/Users/Alice/AppData/Local/Mire/affiches/{}.jpg"
+    # titre, rayon, série, état de la fiche, vignette, affiche de la série, affiche posée près de la vidéo
+    lignes = [("absente", "Films", "", FICHE_TROUVEE, ailleurs.format(1), "", 0), ("presente", "Films", "", FICHE_TROUVEE, str(ici), "", 0),
+              ("choisie", "Films", "", FICHE_CHOISIE, ailleurs.format(2), "", 0), ("sans_fiche", "Films", "", 0, ailleurs.format(3), "", 0),
+              ("posee", "Films", "", FICHE_TROUVEE, "Z:/film/poster.jpg", "", 1), ("episode", "Séries", "Une série", FICHE_TROUVEE, str(ici), ailleurs.format("tv_9"), 0)]
+    for rang, (titre, rayon, serie, etat, vignette, affiche_serie, affiche) in enumerate(lignes, 1):
+        biblio._base.execute("INSERT INTO medias (chemin, titre, sous_titre, rayon, genre, ajoute, serie, fiche_etat, fiche_id, fiche_le, titre_fiche, vignette, affiche_serie, affiche, sonde) "
+                             "VALUES (?, ?, '', ?, 'video', 1, ?, ?, ?, 4e9, 'T', ?, ?, ?, 1)", (f"F:\\{titre}.mkv", titre, rayon, serie, etat, rang if etat else 0, vignette, affiche_serie, affiche))
+    biblio._base.commit()
+    source = dossier / "autre_poste"
+    source.mkdir()
+    copie = sqlite3.connect(source / "mire.sqlite")
+    biblio._base.backup(copie)
+    copie.close()
+    biblio.restaurer(QUrl.fromLocalFile(str(source)))
+    obtenu = {titre: (bool(vignette), bool(serie), date > 0) for titre, vignette, serie, date in biblio._base.execute("SELECT titre, vignette, affiche_serie, fiche_le FROM medias")}
+    # titre : a une vignette, a une affiche de série, fiche gardée pour des mois
+    attendu = {"absente": (False, False, False), "presente": (True, False, True), "choisie": (False, False, False), "sans_fiche": (False, False, True),
+               "posee": (True, False, True), "episode": (True, False, False)}
+    if obtenu != attendu:
+        echecs.append(f"Images restaurées : {obtenu} au lieu de {attendu}")
+    # Redemandées par leur numéro : une recherche par le titre pourrait rendre un autre film.
+    demandes = {(cible, identifiant) for cible, _titre, _annee, _serie, identifiant, _choisie in biblio.sans_fiche(0.0 + 1)}
+    if demandes != {("F:\\absente.mkv", 1), ("F:\\choisie.mkv", 3), ("F:\\sans_fiche.mkv", 0), ("serie:Une série", 6)}:
+        echecs.append(f"Fiches redemandées après restauration : {demandes}")
+    biblio.fermer()
+
+
 def main() -> int:
     appli = QCoreApplication(sys.argv)
     racine = Path(tempfile.mkdtemp(prefix="mire_essai_"))
@@ -217,6 +251,8 @@ def main() -> int:
     appli.exec()
     controler_revisions(racine / "donnees_revisions", echecs)
     controler_restaurations(racine / "restaurations", echecs)
+    (racine / "images_restaurees").mkdir()
+    controler_images_restaurees(racine / "images_restaurees", echecs)
 
     for echec in echecs:
         print("ÉCHEC ", echec)

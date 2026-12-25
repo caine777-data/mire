@@ -2547,6 +2547,10 @@
         <translation>Die Freigabe konnte nicht verbunden werden. Prüfen Sie, ob das Gerät eingeschaltet ist.</translation>
     </message>
     <message>
+        <source>Aucun partage visible sur « %1 ». Vérifiez le nom, ou ouvrez-le une fois dans le Finder pour vous y identifier.</source>
+        <translation>Keine sichtbare Freigabe auf „%1“. Prüfen Sie den Namen oder öffnen Sie das Gerät einmal im Finder, um sich dort anzumelden.</translation>
+    </message>
+    <message>
         <source>Aucun partage visible sur « %1 ». Vérifiez le nom, ou ouvrez-le une fois dans l&apos;Explorateur pour vous y identifier.</source>
         <translation>Keine sichtbare Freigabe auf „%1“. Prüfen Sie den Namen oder öffnen Sie das Gerät einmal im Explorer, um sich dort anzumelden.</translation>
     </message>
@@ -2907,6 +2911,10 @@
     <message>
         <source>Le téléphone ouvre une page servie par ce poste, sur votre réseau seulement. Ni compte ni application à installer. Au premier usage, Windows peut demander d&apos;autoriser Mire sur le réseau privé.</source>
         <translation>Das Handy öffnet eine Seite, die dieses Gerät bereitstellt, nur in Ihrem Netzwerk. Kein Konto, keine App zu installieren. Beim ersten Mal kann Windows fragen, ob Mire im privaten Netzwerk zugelassen werden soll.</translation>
+    </message>
+    <message>
+        <source>Le téléphone ouvre une page servie par ce poste, sur votre réseau seulement. Ni compte ni application à installer.</source>
+        <translation>Das Handy öffnet eine Seite, die dieses Gerät bereitstellt, nur in Ihrem Netzwerk. Kein Konto, keine App zu installieren.</translation>
     </message>
     <message>
         <source>Regarder sur le téléphone ou la tablette</source>

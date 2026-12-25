@@ -34,14 +34,16 @@ DELAI_DOSSIERS_S = 20         # pour lire les dossiers de tous les appareils tro
 DELAI_MONTAGE_S = 120         # le système peut demander un identifiant : on laisse le temps de le saisir
 PORT_REVEIL = 9               # port habituel du « paquet magique » Wake-on-LAN
 EN_PARALLELE = 64
-# Lignes « nom   Disque   remarque » de net view (le mot change avec la langue de Windows), ou de smbutil sur Mac.
-_PARTAGE = re.compile(r"^(.+?)\s{2,}(?:Disque|Disk)\b", re.M)
+# Lignes « nom   Disk   remarque » de smbutil, sur Mac. Windows répond par nombres (voir _partages_windows).
+_PARTAGE_MAC = re.compile(r"^(.+?)\s{2,}Disk\b", re.M)
 # Un nom d'appareil vient du réseau : on ne le passe à une commande que s'il a la forme d'un nom ou d'une adresse.
 _NOM_SUR = re.compile(r"\w[\w.-]*")
 # Réponses de Windows qu'un compte lèverait : accès refusé, mot de passe refusé, invité refusé par le poste,
-# compte inconnu, compte sans droit d'ouvrir la session. Le texte change avec la langue, pas le numéro.
+# compte inconnu, compte sans droit d'ouvrir la session.
 REFUS_WINDOWS = {5, 86, 1272, 1326, 1327}
-_NUMERO_ERREUR = re.compile(r"\b\d+\b")
+PARTAGE_DE_FICHIERS = 0       # STYPE_DISKTREE ; les partages d'administration y ajoutent un bit, les imprimantes valent 1
+NIVEAU_NOM_ET_TYPE = 1        # NetShareEnum : « SHARE_INFO_1 », le nom, le type et la remarque
+SANS_LIMITE = 0xFFFFFFFF      # MAX_PREFERRED_LENGTH
 _REFUS_MAC = re.compile(r"authentication error|permission denied", re.I)
 _MAC = re.compile(r"(?:[0-9a-f]{1,2}[:-]){5}[0-9a-f]{1,2}", re.I)
 _CHEMIN_RESEAU = re.compile(r"^(?://|\\\\)([^/\\]+)")
@@ -111,20 +113,42 @@ def postes_qui_partagent() -> list[dict]:
         return [{"adresse": a, "nom": n} for a, n in zip(ouvertes, groupe.map(_nom_du_poste, ouvertes))]
 
 
+def _partages_windows(poste: str) -> tuple[int, list[tuple[str, int]]]:
+    """Ce que ce poste partage, demandé à Windows : (code d'erreur, 0 si tout va bien ; [(nom, type)]).
+
+    Par l'appel du système et non par « net view » : sa réponse est écrite dans la langue de Windows (« Disque »,
+    « Platte », « Disco »…), et Mire ne trouvait aucun partage sur un Windows allemand ou espagnol.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    class Partage(ctypes.Structure):
+        _fields_ = [("nom", wintypes.LPWSTR), ("type", wintypes.DWORD), ("remarque", wintypes.LPWSTR)]
+
+    netapi = ctypes.WinDLL("netapi32")
+    liste, lus, total = ctypes.POINTER(Partage)(), wintypes.DWORD(), wintypes.DWORD()
+    code = netapi.NetShareEnum(ctypes.c_wchar_p("\\\\" + poste), NIVEAU_NOM_ET_TYPE, ctypes.byref(liste), wintypes.DWORD(SANS_LIMITE),
+                               ctypes.byref(lus), ctypes.byref(total), None)
+    if not liste:
+        return code, []
+    try:
+        return code, [(liste[n].nom, liste[n].type) for n in range(lus.value)] if code == 0 else []
+    finally:
+        netapi.NetApiBufferFree(liste)
+
+
 def lire_partages(poste: str) -> tuple[list[str], bool]:
     """Dossiers partagés d'un poste, et s'il refuse de les montrer sans compte (à ne pas confondre avec « aucun »)."""
     if sys.platform == "win32":
-        reussie, sortie, erreur = _executer("net", "view", "\\\\" + poste)
-        numero = _NUMERO_ERREUR.search(erreur)
-        refuse = numero is not None and int(numero.group()) in REFUS_WINDOWS
-    else:
-        # TODO: non essayé sur un vrai Mac, le message de refus non plus. « -g » : en invité ; un NAS qui exige
-        # un compte ne montre pas ses dossiers ici.
-        reussie, sortie, erreur = _executer("smbutil", "view", "-g", "//" + poste)
-        refuse = _REFUS_MAC.search(erreur) is not None
+        code, partages = _partages_windows(poste)
+        # Un nom finissant par « $ » est caché : Windows ne le montre pas non plus.
+        return [nom for nom, genre in partages if genre == PARTAGE_DE_FICHIERS and not nom.endswith("$")], code in REFUS_WINDOWS
+    # TODO: non essayé sur un vrai Mac, le message de refus non plus. « -g » : en invité ; un NAS qui exige
+    # un compte ne montre pas ses dossiers ici.
+    reussie, sortie, erreur = _executer("smbutil", "view", "-g", "//" + poste)
     if not reussie:
-        return [], refuse
-    return [p.strip() for p in _PARTAGE.findall(sortie)], False
+        return [], _REFUS_MAC.search(erreur) is not None
+    return [p.strip() for p in _PARTAGE_MAC.findall(sortie)], False
 
 
 def partages_de(poste: str) -> list[str]:
@@ -189,6 +213,11 @@ def montages_smb(sortie_mount: str) -> list[dict]:
     return montages
 
 
+def poste_du_partage(adresse: str) -> str:
+    """Le poste d'une adresse de partage : « nas » dans « smb://compte@nas/video »."""
+    return adresse.split("@")[-1].removeprefix("smb://").split("/")[0]
+
+
 def point_de_montage(montages: list[dict], poste: str, partage: str) -> str:
     """Dossier où ce partage est monté, ou chaîne vide.
 
@@ -197,7 +226,7 @@ def point_de_montage(montages: list[dict], poste: str, partage: str) -> str:
     """
     homonymes = [m for m in montages if m["partage"].lower() == partage.lower()]
     for montage in homonymes:
-        hote = montage["adresse"].split("@")[-1].removeprefix("smb://").split("/")[0].lower()
+        hote = poste_du_partage(montage["adresse"]).lower()
         if hote == poste.lower() or hote.startswith(poste.lower() + "."):
             return montage["point"]
     return homonymes[0]["point"] if len(homonymes) == 1 else ""
@@ -344,10 +373,11 @@ class Reseau(QObject):
             # tant qu'il est monté, pour pouvoir le remonter le jour où il ne l'est plus.
             montages = montages_smb(_commande("mount")) if sys.platform == "darwin" else []
             for chemin in chemins:
-                hote = hote_de(chemin)
                 joignable = os.path.isdir(chemin)
-                etats[chemin] = {"joignable": joignable, "hote": hote, "mac": adresse_materielle(hote) if hote and joignable else "",
-                                 "partage": partage_de_la_source(montages, chemin) if joignable else ""}
+                partage = partage_de_la_source(montages, chemin) if joignable else ""
+                # Le chemin d'un partage monté sur Mac (/Volumes/video) ne dit pas le poste : son adresse, si.
+                hote = hote_de(chemin) or poste_du_partage(partage)
+                etats[chemin] = {"joignable": joignable, "hote": hote, "mac": adresse_materielle(hote) if hote and joignable else "", "partage": partage}
             self.etatsTrouves.emit(etats)
         self._en_fond(verifier)
 

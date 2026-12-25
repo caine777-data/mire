@@ -35,7 +35,7 @@ Item {
                   qsTr("Mire garde votre choix, même si elle relit le dossier.")] },
         { lieu: "", nom: qsTr("Lecture"), titre: qsTr("Pendant la lecture"),
           lignes: canape ? [["OK", qsTr("Pause, reprise")], ["←  →", qsTr("Reculer, avancer")], ["↑  ↓", qsTr("Afficher la barre : langue, sous-titres, image et son")], [qsTr("Retour"), qsTr("Revenir en arrière, puis arrêter")]]
-                         : [[qsTr("Espace"), qsTr("Pause, reprise")], ["←  →", qsTr("Reculer, avancer")], [qsTr("Ctrl + ↑  ↓"), qsTr("Volume, ou la molette sur l'image")], ["F11", qsTr("Plein écran")], [qsTr("Échap"), qsTr("Quitter le plein écran, puis arrêter")]],
+                         : [[qsTr("Espace"), qsTr("Pause, reprise")], ["←  →", qsTr("Reculer, avancer")], [Jetons.toucheNative(qsTr("Ctrl + ↑  ↓")), qsTr("Volume, ou la molette sur l'image")], [Qt.platform.os === "osx" ? "ctrl ⌘ F" : "F11", qsTr("Plein écran")], [qsTr("Échap"), qsTr("Quitter le plein écran, puis arrêter")]],
           notes: canape ? [qsTr("Un film arrêté en route reprend où vous l'avez laissé."), qsTr("Sur un clavier, F1 montre tous les raccourcis.")]
                         : [qsTr("Bougez la souris pour afficher la barre : langue, sous-titres, réglages de l'image et du son. Un film arrêté en route reprend où vous l'avez laissé."), qsTr("F1 montre tous les raccourcis, à tout moment.")] },
         // En Canapé, les radios sont à droite du titre de la page : collé à gauche, le panneau les laisse voir.

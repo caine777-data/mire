@@ -278,6 +278,8 @@ def deplacer_references(base: sqlite3.Connection, ancien: str, nouveau: str) -> 
     # bonus et versions pointeraient sur un film qui n'existe plus. La première condition fait prendre l'index partiel.
     base.execute("UPDATE medias SET bonus_de = ? WHERE bonus_de != '' AND bonus_de = ?", (nouveau, ancien))
     base.execute("UPDATE medias SET version_de = ? WHERE (version_de != '' OR versions > 0) AND version_de = ?", (nouveau, ancien))
+    # « Tout ce dossier est un bonus de ce film » : sans cela, la règle perdait son film au premier renommage.
+    base.execute("UPDATE regles_dossiers SET cible = ? WHERE cible != '' AND cible = ?", (nouveau, ancien))
     etiquettes.suivre_deplacement(base, ancien, nouveau)
     profils.suivre_deplacement(base, ancien, nouveau)
 

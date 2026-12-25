@@ -210,6 +210,7 @@ jobs:
             --add-data "$r\appli\mire\cle_tmdb.txt;mire" `
             --add-binary "$r\libmpv\*.dll;." `
             --add-data "$r\libmpv\LICENCES.txt;." `
+            --add-data "$r\appli\licences\LGPL-2.1.txt;." `
             --collect-all certifi `
             --paths "$r\appli" `
             appli\lancer.py
@@ -502,7 +503,8 @@ jobs:
   # ──────────────────────────────── macOS ────────────────────────────────
   # Mac à puce Apple. libmpv est compilée ici sous LGPL (FFmpeg sans --enable-gpl, mpv -Dgpl=false), comme pour
   # Windows (voir libmpv.yml), puis rangée dans l'appli. NON ESSAYÉ sur un vrai Mac à ce jour : seul l'essai de
-  # lancement ci-dessous dit si l'appli s'ouvre. L'appli n'est pas signée : au premier lancement, clic droit, Ouvrir.
+  # lancement ci-dessous dit si l'appli s'ouvre. L'appli n'est pas signée : depuis macOS 15, l'utilisateur l'autorise dans
+  # Réglages Système, Confidentialité et sécurité (la page publique le dit).
   build-macos:
     needs: brouillon
     if: ${{ !cancelled() && needs.brouillon.result != 'failure' && inputs.blocage != 'bloquer' && inputs.blocage != 'débloquer' && (inputs.version != '' || inputs.macos) }}
@@ -587,6 +589,10 @@ jobs:
             appli/lancer.py
           test -x dist/Mire.app/Contents/MacOS/Mire
 
+      # Avant la signature, qui couvre aussi les fichiers ajoutés ici.
+      - name: Contrôler les liens du paquet et joindre les licences
+        run: python outils/paquet_mac.py dist/Mire.app "$MPV_VERSION" "$FFMPEG_VERSION"
+
       # Les formats que Mire ouvre, pour le Finder (« Ouvrir avec »). PyInstaller n'a pas d'option pour cela : on complète
       # l'Info.plist après coup, puis on refait la signature locale qu'il avait posée, car toucher au paquet la casse
       # et macOS dirait l'appli endommagée.
@@ -597,10 +603,14 @@ jobs:
           codesign --sign - --force --all-architectures --deep dist/Mire.app
           codesign --verify --deep dist/Mire.app
 
-      # Ne bloque pas la sortie de l'artefact : un échec ici se lit dans le journal, l'appli reste à essayer sur un Mac.
-      - name: Essai de lancement
-        continue-on-error: true
+      # Bloquant : sans lui, un .dmg qui ne s'ouvre pas partait chez les utilisateurs. Homebrew et le dossier de compilation
+      # sont mis de côté le temps de l'essai : c'est ainsi que Mire se trouvera sur le Mac de quelqu'un d'autre.
+      - name: Essai de lancement, sans Homebrew
         run: |
+          remettre() { sudo mv /opt/homebrew.essai /opt/homebrew; mv prefixe.essai prefixe; }
+          trap remettre EXIT
+          sudo mv /opt/homebrew /opt/homebrew.essai
+          mv prefixe prefixe.essai
           LANG=fr_FR.UTF-8 LC_ALL=fr_FR.UTF-8 MIRE_ESSAI=1 MIRE_QUITTER=1 MIRE_OUVERTURE=aucune MIRE_CAPTURE="$RUNNER_TEMP/capture.png" MIRE_DONNEES="$RUNNER_TEMP/donnees" \
             dist/Mire.app/Contents/MacOS/Mire &
           appli=$!
@@ -609,10 +619,21 @@ jobs:
             sleep 2
           done
           kill $appli 2>/dev/null && echo "::warning::Mire ne s'est pas fermée seule en deux minutes."
-          test -s "$RUNNER_TEMP/capture.png" || { echo "::warning::Pas de capture : l'appli ne s'est pas ouverte."; exit 1; }
+          test -s "$RUNNER_TEMP/capture.png" || { echo "::error::Pas de capture : l'appli ne s'est pas ouverte."; exit 1; }
 
+      # Mire doit écrire où elle s'est arrêtée quand elle plante (voir journal.py) ; le même contrôle que sous Windows.
+      - name: Contrôler le journal de plantage
+        run: |
+          MIRE_PLANTER=1 MIRE_DONNEES="$RUNNER_TEMP/plantage" dist/Mire.app/Contents/MacOS/Mire || true
+          test -s "$RUNNER_TEMP/plantage/journal/plantage.log" || { echo "::error::plantage.log est vide : un plantage ne laisserait aucune trace."; exit 1; }
+
+      # Les licences se lisent aussi sans ouvrir le paquet de l'appli.
       - name: Fabriquer l'image disque
-        run: hdiutil create -volname "Mire" -srcfolder dist/Mire.app -ov -format UDZO Mire-macOS.dmg
+        run: |
+          mkdir image
+          ditto dist/Mire.app image/Mire.app
+          cp dist/Mire.app/Contents/Resources/LICENCES.txt dist/Mire.app/Contents/Resources/LGPL-2.1.txt image/
+          hdiutil create -volname "Mire" -srcfolder image -ov -format UDZO Mire-macOS.dmg
 
       - name: Attacher l'image disque à la release (publication)
         if: needs.brouillon.result == 'success'

@@ -32,6 +32,7 @@ import hashlib
 import locale
 import logging
 import os
+import subprocess
 import sys
 import time
 
@@ -126,6 +127,11 @@ DELAI_FERMETURE_MS = 2000
 OPENGL_MAC = (4, 1)
 
 # Windows : numéro du réglage « Afficher les animations » (SPI_GETCLIENTAREAANIMATION).
+# Ailleurs, le même réglage se lit par une commande du système : elle, et ce qu'elle répond quand les animations sont réduites.
+ANIMATIONS_MAC = (["defaults", "read", "com.apple.universalaccess", "reduceMotion"], "1")
+ANIMATIONS_LINUX = (["gsettings", "get", "org.gnome.desktop.interface", "enable-animations"], "false")
+REPONSE_DU_SYSTEME_S = 1
+ALERTE_MAC = 'on run {message}\ndisplay alert "Mire" message message as critical\nend run'
 REGLAGE_ANIMATIONS_WINDOWS = 0x1042
 # Une seule Mire par dossier de données : deux qui écrivent la même base et les mêmes réglages se marchent dessus.
 NOM_VERROU = "mire.verrou"
@@ -138,8 +144,11 @@ BOITE_ERREUR = 0x10       # MB_ICONERROR : la boîte de message de Windows, avec
 def mouvement_reduit() -> bool:
     """Vrai si l'utilisateur a demandé moins d'animations dans les réglages de son système."""
     if sys.platform != "win32":
-        # TODO: lire le réglage « Réduire les animations » du Mac quand le build Mac existera.
-        return False
+        commande, reduites = ANIMATIONS_MAC if sys.platform == "darwin" else ANIMATIONS_LINUX
+        try:
+            return subprocess.run(commande, capture_output=True, text=True, timeout=REPONSE_DU_SYSTEME_S).stdout.strip() == reduites
+        except (OSError, subprocess.SubprocessError):
+            return False        # commande absente : comme une lecture refusée sous Windows
     import ctypes
     from ctypes import wintypes
 
@@ -197,6 +206,16 @@ def prevenir_et_quitter(message: str) -> None:
         # Boîte du système : l'appli installée n'a pas de console où lire le message.
         import ctypes
         ctypes.windll.user32.MessageBoxW(None, message, "Mire", BOITE_ERREUR)
+    else:
+        # Le message passe en argument, jamais dans le texte d'une commande : il peut porter des guillemets.
+        boites = [["osascript", "-e", ALERTE_MAC, message]] if sys.platform == "darwin" else [
+            ["zenity", "--error", "--no-markup", "--title=Mire", f"--text={message}"], ["kdialog", "--title", "Mire", "--error", message]]
+        for boite in boites:
+            try:
+                subprocess.run(boite, capture_output=True)
+                break
+            except OSError:
+                continue        # celle-là n'est pas installée ; sans aucune, il reste le journal
     journal.fermer()
     sys.exit(1)
 
@@ -261,7 +280,7 @@ def main() -> int:
         try:
             services.__dict__.update(relier_services(moteur.rootContext(), dossier_journal, ouvreur))
             langues = choix_langue.ChoixLangue(application, services.reglages, moteur, code_langue)
-            langues.a_redire += [services.bibliotheque.changer_de_langue, services.fiches.suivre_la_langue]
+            langues.a_redire += [services.bibliotheque.changer_de_langue, services.fiches.suivre_la_langue, services.telecommande.change.emit]
             moteur.rootContext().setContextProperty("langues", langues)
             services.langues = langues       # le QML ne le garde pas en vie
         except SystemExit as sortie:

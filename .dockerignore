@@ -1,0 +1,10 @@
+# Ce que « docker build » n'envoie pas. La clé TMDB d'abord : le Dockerfile copie appli/mire en entier, et elle resterait lisible
+# dans l'image. Le conteneur la reçoit par MIRE_CLE_TMDB (voir serveur/docker-compose.yml).
+**/cle_tmdb.txt
+**/__pycache__
+.git
+appli/donnees
+banc_qml
+essais
+etudes
+maquette

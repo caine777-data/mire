@@ -11,6 +11,7 @@ langues différentes.
 """
 
 import re
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,6 +49,7 @@ _traduire: Callable[[str, str, str, int], str] | None = None
 _traducteur: "QTranslator | None" = None
 _region = Region()
 _code = LANGUE_D_ORIGINE
+BASCULE = threading.Lock()        # tenu pendant un changement de langue, et par qui traduit depuis un autre fil
 
 
 def en_francais(texte: str, nombre: int = SANS_NOMBRE) -> str:
@@ -108,6 +110,12 @@ def charger(application: "QCoreApplication", code: str, region_du_poste: Region 
 
     À appeler avant le premier écran ; un second appel remplace la langue (voir choix_langue.py, qui fait relire les écrans). Le français a son fichier lui aussi : sans lui, `qsTr` écrirait « 3 épisode(s) ».
     """
+    # La page du téléphone se traduit sur le fil du serveur : elle attend que la bascule soit finie.
+    with BASCULE:
+        return _charger(application, code, region_du_poste)
+
+
+def _charger(application: "QCoreApplication", code: str, region_du_poste: Region | None) -> str:
     global _traduire, _traducteur, _region, _code
     from PySide6.QtCore import QCoreApplication, QTranslator
 

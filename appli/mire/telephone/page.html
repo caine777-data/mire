@@ -137,7 +137,7 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
 #onglets button[aria-current="page"] { color: var(--crete); border-top-color: var(--crete); font-weight: 700; }
 
 /* Bandeau discret quand le poste ne répond plus : il ne masque aucune touche. */
-#bandeau, #attente { position: fixed; left: 0; right: 0; bottom: calc(3.8rem + env(safe-area-inset-bottom)); padding: .5rem 1rem; text-align: center; font-size: .85rem; background: var(--surface-2); color: var(--texte); border-top: 1px solid var(--rouge); }
+#bandeau, #attente { position: fixed; z-index: 2; left: 0; right: 0; bottom: calc(3.8rem + env(safe-area-inset-bottom)); padding: .5rem 1rem; text-align: center; font-size: .85rem; background: var(--surface-2); color: var(--texte); border-top: 1px solid var(--rouge); }
 /* Même place que le bandeau de panne, visible même au milieu d'une longue liste ; le rouge reste à la panne. */
 #attente { border-top-color: var(--trait); color: var(--texte-2); }
 

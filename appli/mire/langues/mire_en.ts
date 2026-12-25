@@ -2816,6 +2816,10 @@
         <translation>Language</translation>
     </message>
     <message>
+        <source>Aucun partage visible sur « %1 ». Vérifiez le nom, ou ouvrez-le une fois dans le Finder pour vous y identifier.</source>
+        <translation>No share visible on “%1”. Check the name, or open it once in the Finder to sign in.</translation>
+    </message>
+    <message>
         <source>Langue</source>
         <comment>de l&apos;interface</comment>
         <translation>Language</translation>
@@ -2907,6 +2911,10 @@
     <message>
         <source>Le téléphone ouvre une page servie par ce poste, sur votre réseau seulement. Ni compte ni application à installer. Au premier usage, Windows peut demander d&apos;autoriser Mire sur le réseau privé.</source>
         <translation>The phone opens a page served by this computer, on your network only. No account, no app to install. The first time, Windows may ask you to allow Mire on the private network.</translation>
+    </message>
+    <message>
+        <source>Le téléphone ouvre une page servie par ce poste, sur votre réseau seulement. Ni compte ni application à installer.</source>
+        <translation>The phone opens a page served by this computer, on your network only. No account, no app to install.</translation>
     </message>
     <message>
         <source>Regarder sur le téléphone ou la tablette</source>

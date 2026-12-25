@@ -2816,6 +2816,10 @@
         <translation type="unfinished" />
     </message>
     <message>
+        <source>Aucun partage visible sur « %1 ». Vérifiez le nom, ou ouvrez-le une fois dans le Finder pour vous y identifier.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
         <source>Langue</source>
         <comment>de l'interface</comment>
         <translation type="unfinished" />
@@ -2906,6 +2910,10 @@
     </message>
     <message>
         <source>Le téléphone ouvre une page servie par ce poste, sur votre réseau seulement. Ni compte ni application à installer. Au premier usage, Windows peut demander d'autoriser Mire sur le réseau privé.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Le téléphone ouvre une page servie par ce poste, sur votre réseau seulement. Ni compte ni application à installer.</source>
         <translation type="unfinished" />
     </message>
     <message>

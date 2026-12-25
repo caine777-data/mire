@@ -85,6 +85,8 @@ QtObject {
     function nomEpisode(saison, episode) { return phrase(qsTr("Saison %1 · Épisode %2"), saison, episode) }
     // « 0,75 » : un nombre à virgule dans un texte. sagas.poids prend le même signe.
     function decimal(nombre) { return String(nombre).replace(".", qsTr(",", "séparateur décimal")) }
+    // Sur Mac, le « Ctrl » d'un raccourci de Qt est la touche ⌘ : la fiche et la visite la nomment ainsi.
+    function toucheNative(touche) { return Qt.platform.os === "osx" ? touche.replace(/Ctrl|Strg/, "⌘") : touche }
     function cheminNatif(chemin) { return Qt.platform.os === "windows" ? String(chemin || "").replace(/\//g, "\\") : String(chemin || "") }
     // Remplit les trous d'une phrase : phrase(qsTr("Chaîne %1 · %2"), numero, nom). La phrase reste entière dans qsTr, car
     // l'ordre des mots change d'une langue à l'autre. D'un seul passage, et non par .arg().arg() : un titre peut contenir

@@ -14,16 +14,16 @@ Rectangle {
             ["←  →", qsTr("Reculer, avancer (durées dans Réglages, Lecture)")],
             [qsTr("Entrée"), qsTr("Passer le générique ; lancer tout de suite l'épisode annoncé")],
             [qsTr("Échap"), qsTr("Quitter le plein écran, puis arrêter la lecture")],
-            [qsTr("Ctrl + ↑  ↓"), qsTr("Volume ; la molette aussi, sur l'image")],
+            [Jetons.toucheNative(qsTr("Ctrl + ↑  ↓")), qsTr("Volume ; la molette aussi, sur l'image")],
             [qsTr("Ctrl + M"), qsTr("Couper ou remettre le son")],
-            ["F11", qsTr("Plein écran")]] },
+            [Qt.platform.os === "osx" ? "ctrl ⌘ F" : "F11", qsTr("Plein écran")]] },
         { titre: qsTr("Chaînes"), lignes: [
             ["↑  ↓", qsTr("Chaîne suivante, chaîne précédente")],
             [qsTr("Page préc.  Page suiv."), qsTr("Changer de chaîne, même depuis la bibliothèque")],
             ["0", qsTr("Le Guide : ce qui passe sur chaque chaîne, et la soirée")]] },
         { titre: qsTr("Bibliothèque"), lignes: [
             [qsTr("Clic droit, appui long"), qsTr("Ce qu'on peut faire d'une carte")],
-            [qsTr("Ctrl + ↑  ↓"), qsTr("Déplacer l'entrée de la colonne qui a le focus")],
+            [Jetons.toucheNative(qsTr("Ctrl + ↑  ↓")), qsTr("Déplacer l'entrée de la colonne qui a le focus")],
             [qsTr("Échap"), qsTr("Fermer la page d'un film ou d'une série")],
             ["F1  ?", qsTr("Ouvrir ou fermer cette fiche")]] },
         { titre: qsTr("Canapé, à la télécommande"), lignes: [

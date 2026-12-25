@@ -60,6 +60,7 @@ Item {
     Connections { target: bibliotheque; function onMarquageChanged() { if (page.visible) page.relire() } }
     Connections {
         target: fiches
+        enabled: page.visible           // cachée, elle se relit en revenant ; les fiches arrivent deux fois par seconde
         function onChange() { page.relire() }
     }
 

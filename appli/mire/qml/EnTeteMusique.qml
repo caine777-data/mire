@@ -12,12 +12,15 @@ Column {
     property var stations: []
     property alias rangee: rangee                  // atteinte depuis la grille par Haut
     property alias boutonLireAlbum: boutonLireAlbum
-    function relire() { stations = enAlbum ? [] : bibliotheque.stationsMusique() }
+    readonly property bool enMusique: hote.vue === "Musique"
+    // L'en-tête existe dans tous les rayons, caché : sans cette garde, ouvrir Films composait les stations (0,4 s à 92 000 titres).
+    function relire() { if (enMusique) stations = enAlbum ? [] : bibliotheque.stationsMusique() }
     // Au lancement aucun rayon n'est ouvert : composer les stations lirait tous les morceaux pour rien, au moment le
     // plus chargé. Le premier rayon ouvert change « nombre » et les fait composer.
     Component.onCompleted: if (modeleRayon.nombre > 0) relire()
     Connections { target: modeleRayon; function onNombreChanged() { enTete.relire() } }
     onEnAlbumChanged: relire()
+    onEnMusiqueChanged: relire()         // deux rayons du même compte de titres ne changeraient pas « nombre »
     readonly property bool utile: enAlbum || stations.length > 0
     spacing: 0.6 * Jetons.u
     width: liste.width

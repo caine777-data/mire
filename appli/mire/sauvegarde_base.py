@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from mire import playlists, sauvegarde, schema
+from mire.constantes import FICHE_CHOISIE, FICHE_TROUVEE
 from mire.fichiers import remplacer_texte
 from mire.langue import tr
 from mire.schema import REVISION_COURANTE
@@ -113,6 +114,23 @@ def reprendre_reglages(biblio: "Bibliotheque", texte: str) -> bool:
     return True
 
 
+def _oublier_images_absentes(base: sqlite3.Connection) -> None:
+    """Les images que ce poste n'a pas (la sauvegarde vient d'un autre) sont à refaire ; les autres restent.
+
+    Une image tirée du fichier revient par la sonde. Une jaquette de TMDB, elle, ne revient qu'avec sa fiche : sans effacer
+    la date de celle-ci, films et séries restaient sans jaquette jusqu'au rafraîchissement, des mois plus tard.
+    Une affiche posée près de la vidéo (« affiche = 1 ») se relit au parcours : elle n'est pas touchée.
+    """
+    refaire_la_fiche = f"fiche_le = CASE WHEN fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) THEN 0 ELSE fiche_le END"
+    for colonne, condition, suite in (("vignette", "affiche = 0", f"sonde = 0, {refaire_la_fiche}"), ("affiche_serie", "1", refaire_la_fiche)):
+        images = [i for (i,) in base.execute(f"SELECT DISTINCT {colonne} FROM medias WHERE {condition} AND {colonne} != ''")]
+        # Par une table et non image par image : sur un autre poste elles manquent toutes, et chacune relirait toute la base.
+        base.execute("CREATE TEMP TABLE images_absentes (image TEXT PRIMARY KEY)")
+        base.executemany("INSERT INTO images_absentes VALUES (?)", [(image,) for image in images if not Path(image).is_file()])
+        base.execute(f"UPDATE medias SET {colonne} = '', {suite} WHERE {condition} AND {colonne} IN (SELECT image FROM images_absentes)")
+        base.execute("DROP TABLE images_absentes")
+
+
 def reprendre_base(biblio: "Bibliotheque", fichier_base: Path, fichier_reglages: Path | None, autre_poste: bool) -> str:
     """Recopie une base sauvegardée par-dessus la base ouverte, puis relit tout. Rend un message pour l'écran.
 
@@ -149,8 +167,7 @@ def reprendre_base(biblio: "Bibliotheque", fichier_base: Path, fichier_reglages:
         return tr("sauvegarde_base", "La sauvegarde a été recopiée mais n'a pas pu être mise à niveau ({}). "
                                      "Revenez au moment d'avant la restauration, dans Réglages, Bibliothèque.").format(erreur)
     if autre_poste:
-        # Les vignettes de la sauvegarde pointent peut-être vers un autre poste : on les refait.
-        biblio._base.execute("UPDATE medias SET vignette = '', sonde = 0 WHERE affiche = 0")
+        _oublier_images_absentes(biblio._base)
     biblio._base.commit()
     for ligne in biblio._base.execute("SELECT chemin FROM medias WHERE sonde = 0").fetchall():
         biblio._file_sondes.put(ligne["chemin"])

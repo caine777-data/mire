@@ -12,6 +12,8 @@ Item {
     property string rayonCible: "Films"
     property var sources: []
     property var postes: []
+    readonly property bool surMac: Qt.platform.os === "osx"
+    readonly property bool partagesOfferts: Qt.platform.os === "windows" || surMac       // sous Linux, Mire ne sait ni les lister ni les ouvrir
     property string posteVu: ""
     property var partages: []
     property string etatReseau: ""
@@ -161,7 +163,9 @@ Item {
         function onPartagesTrouves(poste, noms) {
             page.posteVu = poste
             page.partages = noms
-            page.etatReseau = noms.length ? "" : Jetons.phrase(qsTr("Aucun partage visible sur « %1 ». Vérifiez le nom, ou ouvrez-le une fois dans l'Explorateur pour vous y identifier."), poste)
+            page.etatReseau = noms.length ? "" : Jetons.phrase(page.surMac
+                ? qsTr("Aucun partage visible sur « %1 ». Vérifiez le nom, ou ouvrez-le une fois dans le Finder pour vous y identifier.")
+                : qsTr("Aucun partage visible sur « %1 ». Vérifiez le nom, ou ouvrez-le une fois dans l'Explorateur pour vous y identifier."), poste)
         }
     }
 
@@ -356,11 +360,12 @@ Item {
                     spacing: 0.6 * Jetons.u
                     Bouton { texte: qsTr("Choisir un dossier"); principal: true; encre: Jetons.rayon(page.rayonCible).encre; surEncre: Jetons.rayon(page.rayonCible).surEncre
                         onClique: page.demanderDossier(page.rayonCible, "") }
-                    Bouton { texte: qsTr("Chercher sur le réseau"); onClique: { page.etatReseau = qsTr("Recherche en cours…"); reseau.chercherPostes() } }
+                    Bouton { visible: page.partagesOfferts; texte: qsTr("Chercher sur le réseau"); onClique: { page.etatReseau = qsTr("Recherche en cours…"); reseau.chercherPostes() } }
                 }
 
-                Rubrique { text: qsTr("NAS ou autre poste") }
+                Rubrique { visible: page.partagesOfferts; text: qsTr("NAS ou autre poste") }
                 Flow {
+                    visible: page.partagesOfferts
                     width: parent.width
                     spacing: 0.6 * Jetons.u
                     TextField {
@@ -392,13 +397,13 @@ Item {
                         required property string modelData
                         width: corps.width; height: 3.6 * Jetons.u
                         Texte { anchors { left: parent.left; right: ouvrir.left; rightMargin: Jetons.u; verticalCenter: parent.verticalCenter }
-                            text: "\\\\" + page.posteVu + "\\" + partage.modelData }
+                            text: page.surMac ? "smb://" + page.posteVu + "/" + partage.modelData : "\\\\" + page.posteVu + "\\" + partage.modelData }
                         Bouton { id: ouvrir; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            texte: qsTr("Y choisir un dossier"); onClique: { page.etatReseau = Qt.platform.os === "osx" ? qsTr("Montage du partage…") : ""; page.partageDemande = { poste: page.posteVu, partage: partage.modelData }; reseau.ouvrirPartage(page.posteVu, partage.modelData) } }
+                            texte: qsTr("Y choisir un dossier"); onClique: { page.etatReseau = page.surMac ? qsTr("Montage du partage…") : ""; page.partageDemande = { poste: page.posteVu, partage: partage.modelData }; reseau.ouvrirPartage(page.posteVu, partage.modelData) } }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
                     }
                 }
-                Note { width: parent.width; text: qsTr("Si un partage demande un identifiant, c'est le système qui le garde dans son trousseau, jamais Mire. Le réveil d'un poste endormi demande que le « réveil par le réseau » soit activé sur ce poste.") }
+                Note { visible: page.partagesOfferts; width: parent.width; text: qsTr("Si un partage demande un identifiant, c'est le système qui le garde dans son trousseau, jamais Mire. Le réveil d'un poste endormi demande que le « réveil par le réseau » soit activé sur ce poste.") }
 
                 Rubrique { text: qsTr("Nouveaux fichiers") }
                 Flow {
@@ -477,7 +482,9 @@ Item {
                         Texte { width: parent.width; text: qsTr("Piloter Mire depuis un téléphone"); wrapMode: Text.WordWrap; elide: Text.ElideNone }
                         Texte {
                             width: parent.width; color: Jetons.texte2; taille: 0.87 * Jetons.u; wrapMode: Text.WordWrap; elide: Text.ElideNone
-                            text: qsTr("Le téléphone ouvre une page servie par ce poste, sur votre réseau seulement. Ni compte ni application à installer. Au premier usage, Windows peut demander d'autoriser Mire sur le réseau privé.")
+                            text: Qt.platform.os === "windows"
+                                ? qsTr("Le téléphone ouvre une page servie par ce poste, sur votre réseau seulement. Ni compte ni application à installer. Au premier usage, Windows peut demander d'autoriser Mire sur le réseau privé.")
+                                : qsTr("Le téléphone ouvre une page servie par ce poste, sur votre réseau seulement. Ni compte ni application à installer.")
                         }
                     }
                     Choix {

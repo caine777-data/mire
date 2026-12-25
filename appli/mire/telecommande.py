@@ -94,6 +94,14 @@ ETAT_VIDE = {"titre": "", "sousTitre": "", "enLecture": False, "enPause": False,
              "soiree": False, "aSuivre": 0, "finProgrammes": 0}
 
 
+def message_sans_reseau() -> str:
+    return tr("telecommande", "Ce poste n'est relié à aucun réseau.")
+
+
+def message_sans_port() -> str:
+    return tr("telecommande", "Aucun port libre pour la télécommande.")
+
+
 def adresse_locale() -> str:
     """L'adresse de ce poste sur le réseau local, ou « "" » s'il n'est relié à rien."""
     try:
@@ -466,7 +474,7 @@ class Telecommande(QObject):
         self._etat = dict(ETAT_VIDE)
         self._suite: list[str] = []     # la file « À suivre », telle que l'interface l'a publiée en dernier
         self._adresse = ""
-        self._erreur = ""
+        self._erreur = None
         self._recue.connect(self._executer)
         self._question.connect(self._repondre_liste)
         # Qui sait dresser chaque liste (« chaines », « recherche ») : posé par le lanceur, appelé sur le fil d'interface.
@@ -610,11 +618,11 @@ class Telecommande(QObject):
     # --- Marche et arrêt ---
 
     def _demarrer(self) -> None:
-        self._erreur = ""
+        self._erreur = None
         self._adresse = ""
         hote = self._hote_impose or adresse_locale()
         if not hote:
-            self._erreur = tr("telecommande", "Ce poste n'est relié à aucun réseau.")
+            self._erreur = message_sans_reseau
             return
         for port in PORTS:
             try:
@@ -629,7 +637,7 @@ class Telecommande(QObject):
                 self._nouveau_code()
             threading.Thread(target=serveur.serve_forever, name="Telecommande", daemon=True).start()
             return
-        self._erreur = tr("telecommande", "Aucun port libre pour la télécommande.")
+        self._erreur = message_sans_port
 
     def _arreter(self) -> None:
         if self._serveur is not None:
@@ -678,6 +686,7 @@ class Telecommande(QObject):
     actif = Property(bool, lambda self: self._serveur is not None, notify=change)
     adresse = Property(str, lambda self: self._adresse, notify=change)
     code = Property(str, lambda self: self._code, notify=change)
-    erreur = Property(str, lambda self: self._erreur, notify=change)
+    # Écrite à la lecture : Mire a pu changer de langue depuis (lancer.py redit « change » à ce moment-là).
+    erreur = Property(str, lambda self: self._erreur() if self._erreur else "", notify=change)
     appareils = Property(int, lambda self: len(self._appareils), notify=change)
     qr = Property(str, _get_qr, notify=change)

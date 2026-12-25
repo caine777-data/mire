@@ -57,6 +57,11 @@ class FauxTmdb(http.server.BaseHTTPRequestHandler):
             corps = {"genres": [{"id": 27, "name": "Horreur"}]}
         else:
             numero = int(chemin.split("/")[2])
+            if numero not in FILMS:         # numéro retiré par TMDB
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             titre, realisateur, saga, image = FILMS[numero]
             equipe = {"crew": [{"job": "Director", "name": realisateur}]}
             corps = equipe if chemin.endswith("/credits") else {"id": numero, "title": titre, "release_date": "1979-05-25", "belongs_to_collection": saga,
@@ -135,6 +140,30 @@ def main() -> None:
     controler("jaquette coupée en route ou démesurée : la fiche est gardée, sans image",
               [(ligne(t)["fiche_etat"], ligne(t)["vignette"]) for t in ("Deux", "Trois")] == [(fiches.TROUVEE, "")] * 2)
     controler("et rien d'incomplet ne reste sur le disque", [f.name for f in (donnees / "affiches").iterdir()] == ["348.jpg"])
+
+    print("Fiches retirées par TMDB")
+    demandes.clear()
+    ajouter("Choisi")
+    ajouter("SansSaga")
+    ajouter("SansRealisateur")
+    biblio.base.execute("UPDATE medias SET fiche_etat = ?, fiche_id = 901, fiche_le = 0, titre_fiche = 'Mon choix', resume = 'Gardé', realisateur = 'X', saga_id = 0 "
+                        "WHERE titre = 'Choisi'", (fiches.CHOISIE,))
+    connue = (fiches.TROUVEE, time.time())
+    biblio.base.execute("UPDATE medias SET fiche_etat = ?, fiche_le = ?, fiche_id = 902, titre_fiche = 'S', realisateur = 'Y' WHERE titre = 'SansSaga'", connue)
+    biblio.base.execute("UPDATE medias SET fiche_etat = ?, fiche_le = ?, fiche_id = 903, titre_fiche = 'R', saga_id = 0 WHERE titre = 'SansRealisateur'", connue)
+    ajouter("Alien 2")
+    biblio.base.execute("UPDATE medias SET titre = 'Alien' WHERE titre = 'Alien 2'")      # celui-ci existe : il attend derrière les disparus
+    service.relancer()
+    attendre(lambda: service.restant() == 0)
+    controler("le film suivant a bien sa fiche", biblio.base.execute("SELECT fiche_etat FROM medias WHERE chemin = 'f/Alien 2.mkv'").fetchone()[0] == fiches.TROUVEE)
+    controler("aucune panne n'est annoncée", service.etat() == "")
+    choisi = ligne("Choisi")
+    controler("la fiche choisie à la main reste telle quelle", (choisi["fiche_etat"], choisi["fiche_id"], choisi["titre_fiche"], choisi["resume"]) == (fiches.CHOISIE, 901, "Mon choix", "Gardé"))
+    demandes.clear()
+    service.relancer()
+    time.sleep(0.2)
+    attendre(lambda: service.restant() == 0)
+    controler(f"et rien n'est redemandé au lancement suivant ({dict(demandes)})", not demandes)
 
     print("Panne et relance")
     entree, panne, reprise = threading.Event(), threading.Event(), threading.Event()

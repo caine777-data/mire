@@ -19,6 +19,7 @@ import threading
 import time
 from collections.abc import Callable
 from datetime import date
+from itertools import islice
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot
@@ -868,6 +869,9 @@ class Bibliotheque(QObject):
     def noter_fiche(self, cible: str, fiche: dict) -> None:
         fiches_base.noter_fiche(self, cible, fiche)
 
+    def garder_la_fiche(self, cible: str, langue: str) -> None:
+        fiches_base.garder_la_fiche(self, cible, langue)
+
     def sans_saga(self) -> list[tuple[str, int]]:
         return fiches_base.sans_saga(self)
 
@@ -1122,15 +1126,34 @@ class Bibliotheque(QObject):
         film = self._base.execute(f"SELECT realisateur FROM presents WHERE chemin = ? AND {A_FICHES_DE_FILM}", (chemin,)).fetchone()
         if film is None:
             return {"titre": "", "cartes": []}
-        autres = [dict(a) for a in self._base.execute(
-            f"SELECT chemin, titre, annee, vignette, realisateur FROM presents WHERE {A_FICHES_DE_FILM} AND chemin != ? ORDER BY annee, titre COLLATE NOCASE", (chemin,))]
+
+        def autres(condition: str, *valeurs: str) -> list[dict]:
+            return [dict(a) for a in self._base.execute(
+                f"SELECT chemin, titre, annee, vignette, realisateur FROM presents WHERE {condition} AND chemin != ? "
+                "ORDER BY annee, titre COLLATE NOCASE", (*valeurs, chemin))]
+
         # NULL tant que la fiche n'a pas été demandée (voir schema.py) : c'est le cas de tous les films sans fiches en ligne.
         realisateurs = set((film["realisateur"] or "").split(SEPARATEUR_NOMS)) - {""}
-        du_meme = [a for a in autres if realisateurs & set((a["realisateur"] or "").split(SEPARATEUR_NOMS))]
-        if du_meme:
-            return {"titre": tr("bibliotheque", "Du même réalisateur"), "cartes": du_meme[:LIES_MAX]}
-        dossier = Path(chemin).parent
-        voisins = [a for a in autres if Path(a["chemin"]).parent == dossier]
+        if realisateurs:
+            # Les rayons nommés un à un font prendre leur index : un « NOT IN » relisait toute la musique à chaque fiche ouverte.
+            des_films = f"rayon IN (SELECT DISTINCT rayon FROM medias WHERE {A_FICHES_DE_FILM})"
+            # « Jean R. » se trouve aussi dans « Jean R. Martin » : les noms entiers sont comparés ensuite.
+            proches = autres(f"{des_films} AND (" + " OR ".join(["instr(realisateur, ?) > 0"] * len(realisateurs)) + ")", *realisateurs)
+            du_meme = [a for a in proches if realisateurs & set(a["realisateur"].split(SEPARATEUR_NOMS))]
+            if du_meme:
+                return {"titre": tr("bibliotheque", "Du même réalisateur"), "cartes": du_meme[:LIES_MAX]}
+        # Le dossier avec sa barre, telle qu'elle est écrite en base ; un film posé plus bas dans un sous-dossier n'est pas un voisin.
+        dossier = chemin[:max(chemin.rfind("/"), chemin.rfind("\\")) + 1]
+        dedans, bornes = f"{A_FICHES_DE_FILM} AND chemin >= ? AND chemin < ?", (dossier, dossier + FIN_DE_PREFIXE)
+
+        def direct(voisin: str) -> bool:
+            return "/" not in (reste := voisin[len(dossier):]) and "\\" not in reste
+
+        # Un dossier de trois mille films s'écarte sans les lire tous.
+        directs = (c for (c,) in self._base.execute(f"SELECT chemin FROM presents WHERE {dedans}", bornes) if c != chemin and direct(c))
+        if len(list(islice(directs, DOSSIER_PARLANT_MAX + 1))) > DOSSIER_PARLANT_MAX:
+            return {"titre": "", "cartes": []}
+        voisins = [a for a in autres(dedans, *bornes) if direct(a["chemin"])]
         if 0 < len(voisins) <= DOSSIER_PARLANT_MAX:
             return {"titre": tr("bibliotheque", "Dans le même dossier"), "cartes": voisins[:LIES_MAX]}
         return {"titre": "", "cartes": []}

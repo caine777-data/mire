@@ -39,7 +39,8 @@ def sans_fiche(biblio: "Bibliotheque", avant: float, langue: str = LANGUE_D_ORIG
     # Une fiche rangée avant que Mire ne garde son titre est redemandée une fois, pour le recevoir.
     sans_titre = f"(fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND titre_fiche = '')"
     # Seule la langue a changé : le film est déjà reconnu, sa fiche se redemande par son numéro, sans risque de se tromper.
-    a_redire = f"CASE WHEN fiche_etat = {FICHE_TROUVEE} AND fiche_langue != :langue THEN fiche_id ELSE 0 END"
+    # De même une fiche sans date : la restauration sur un autre poste l'efface pour retrouver la jaquette (sauvegarde_base.py).
+    a_redire = f"CASE WHEN fiche_etat = {FICHE_TROUVEE} AND (fiche_langue != :langue OR fiche_le = 0) THEN fiche_id ELSE 0 END"
     films = biblio._base.execute(f"SELECT chemin, titre, annee, fiche_etat, {a_redire} AS a_redire, fiche_id FROM presents WHERE {A_FICHES_DE_FILM} AND ({attente} OR {sans_titre})",
                                  {"avant": avant, "langue": langue})
     cibles = [(f["chemin"], f["titre"], f["annee"], False, f["fiche_id"] if f["fiche_etat"] == FICHE_CHOISIE else f["a_redire"], f["fiche_etat"] == FICHE_CHOISIE)
@@ -154,6 +155,15 @@ def noter_fiche(biblio: "Bibliotheque", cible: str, fiche: dict) -> None:
     else:
         biblio._rafraichir_media(cible)
     biblio.ficheNotee.emit()
+
+
+def garder_la_fiche(biblio: "Bibliotheque", cible: str, langue: str) -> None:
+    """TMDB n'a plus cette fiche choisie à la main : elle reste telle quelle, datée d'aujourd'hui, et ne se redemande plus avant des mois."""
+    ou, qui = ("rayon = ? AND serie = ?", (RAYON_SERIES, cible[len(PREFIXE_SERIE):])) if cible.startswith(PREFIXE_SERIE) else ("chemin = ?", (cible,))
+    # Sans titre de fiche, un film est redemandé à chaque lancement (voir sans_fiche) : celui du fichier en tient lieu.
+    biblio._base.execute(f"UPDATE medias SET fiche_le = ?, fiche_langue = ?, titre_fiche = CASE WHEN titre_fiche = '' THEN titre ELSE titre_fiche END "
+                         f"WHERE {ou} AND fiche_etat = {FICHE_CHOISIE}", (time.time(), langue, *qui))
+    biblio._valider_bientot()
 
 
 def sans_saga(biblio: "Bibliotheque") -> list[tuple[str, int]]:

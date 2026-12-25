@@ -2547,6 +2547,10 @@
         <translation>No se ha podido conectar la carpeta compartida. Comprueba que el equipo está encendido.</translation>
     </message>
     <message>
+        <source>Aucun partage visible sur « %1 ». Vérifiez le nom, ou ouvrez-le une fois dans le Finder pour vous y identifier.</source>
+        <translation>Ninguna carpeta compartida visible en «%1». Comprueba el nombre, o ábrelo una vez en el Finder para identificarte.</translation>
+    </message>
+    <message>
         <source>Aucun partage visible sur « %1 ». Vérifiez le nom, ou ouvrez-le une fois dans l&apos;Explorateur pour vous y identifier.</source>
         <translation>Ninguna carpeta compartida visible en «%1». Comprueba el nombre, o ábrelo una vez en el Explorador para identificarte.</translation>
     </message>
@@ -2907,6 +2911,10 @@
     <message>
         <source>Le téléphone ouvre une page servie par ce poste, sur votre réseau seulement. Ni compte ni application à installer. Au premier usage, Windows peut demander d&apos;autoriser Mire sur le réseau privé.</source>
         <translation>El móvil abre una página servida por este equipo, solo en tu red. Sin cuenta ni aplicación que instalar. La primera vez, Windows puede pedir que autorices Mire en la red privada.</translation>
+    </message>
+    <message>
+        <source>Le téléphone ouvre une page servie par ce poste, sur votre réseau seulement. Ni compte ni application à installer.</source>
+        <translation>El móvil abre una página servida por este equipo, solo en tu red. Sin cuenta ni aplicación que instalar.</translation>
     </message>
     <message>
         <source>Regarder sur le téléphone ou la tablette</source>
