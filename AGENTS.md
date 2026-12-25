@@ -2921,3 +2921,4 @@ Suite des constats D-I1, I2, C3, C4. Images : `etudes/maquette_0.96.0_*.png`.
 - Corrigé dans les essais seulement ; un cas contrôle maintenant l'absence de ces boutons sous Linux.
 - **À retenir** : `Qt.platform.os` ne se simule pas ; `FAUX_SYSTEME` ne trompe que le tour de départ. Une rubrique propre à un système se contrôle sur une copie du code où sa condition est forcée, avant de publier.
 - **Vu, non traité** : la page Réglages garde sa position de défilement en passant d'une section à l'autre.
+- **Publiée le 2026-12-25** (exécution 51842022357, code `e6ce22c`) : v0.96.0 visible, `version.json` à jour, empreinte de l'installeur identique. Dernière version publiée avant elle : 0.90.0.
