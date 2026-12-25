@@ -398,6 +398,7 @@ Item {
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Jetons.trait }
         }
 
+        FondusVerticaux { defilant: liste; z: 1 }
         ListView {
             id: liste
             anchors { left: parent.left; right: parent.right; top: heures.bottom; bottom: parent.bottom; margins: 1; topMargin: 0 }

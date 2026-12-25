@@ -2892,4 +2892,17 @@ Rapports : `etudes/AUDIT_DETAILLE_0.95.0.md` (D) et `etudes/AUDIT_PLATEFORMES_0.
 
 **Vérifié** : 101 essais joués ; deux ont échoué pendant que la machine était saturée (`test_depuis_le_debut`, `test_fiche_sans_affiche`), puis sont passés joués seuls, le premier aussi bien sur la 0.95.0 que sur la 0.95.1. Partages relevés sur le NAS. **NON vérifié** : tout ce qui concerne le Mac et Linux (écrit et essayé ici avec un système joué), les nouvelles étapes de `build.yml`, l'installeur 0.95.1.
 
-**En attente de Cédric** : quatre changements d'écran, montrés avant/après (`etudes/maquette_0.96.0_*.png`), prêts dans `etudes/maquette_0.96.0.patch` (`git apply`, non suivi par git) : colonne des playlists qui défile avec la création toujours visible, première playlist ouverte d'office, annonce et voile de mise à jour tenus par la télécommande, repères de défilement (Chaînes, sommaire des Réglages). Le rang de la langue, au tour de départ, y est aussi borné en largeur : rien ne se voit avec quatre langues.
+**Quatre changements d'écran** : validés le 2026-12-25, codés dans la 0.96.0 (ci-dessous).
+
+## Playlists, mise à jour et repères de défilement (0.96.0, 2026-12-25, maquettes validées par Cédric)
+
+Suite des constats D-I1, I2, C3, C4. Images : `etudes/maquette_0.96.0_*.png`.
+
+- **Colonne des playlists** (`PagePlaylists.qml`) : la liste défile (`defileColonne`), la création (`creation`) la suit tant que tout tient, puis reste en bas. Une playlist créée hors de vue est ramenée à l'écran (`montrerLaChoisie`).
+- **À l'ouverture de la page**, la première playlist s'ouvre, ou les extraits s'il n'y a qu'eux. Après une suppression, on revient à « Choisissez une playlist ».
+- **Annonce d'une version** : en Canapé elle prend la télécommande comme `Decouverte.qml` (Retour la ferme), dans la zone que le téléviseur ne rogne pas et au-dessus de la barre de musique. **Mise à jour obligatoire** : le premier bouton du voile a le focus, au Bureau aussi. L'ordre est dans `Principal.rendreFocusALaPage` : voile, puis annonce, puis le reste.
+- **Repères** (`FondusVerticaux`) sur la grille des Chaînes et sur le sommaire des Réglages.
+- **`Navigation.montrerEntier`** ne défile plus au-delà de la fin : après la dernière ligne d'une zone, il fallait appuyer deux fois sur Bas.
+- **Tour de départ** : le choix de la langue est borné en largeur ; rien ne se voit avec quatre langues.
+- **Écart avec la maquette** : au Bureau, 1,5 `u` de marge sous les boutons de création, qui touchaient le bord.
+- **Essai** : `test_telecommande_annonces.py` (deux Mire en même temps, `MIRE_ESSAI_ETAT`). **NON vérifié** : vraie télécommande, vrai téléviseur.

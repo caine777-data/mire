@@ -784,7 +784,7 @@ ApplicationWindow {
     readonly property bool profilEnfant: profil.enfant === true
     property bool quiRegardeOuvert: false
     // Un écran plein cadre est ouvert (tour de départ, choix du profil) : l'interface dessous ne prend ni focus ni Retour.
-    readonly property bool voileOuvert: voileSurTout || enEcoute || panneauRadio.enMain || decouverte.enMain
+    readonly property bool voileOuvert: voileSurTout || enEcoute || panneauRadio.enMain || decouverte.enMain || annonceVersion.enMain || suspendue
     // Les mêmes sans « En écoute » ni « Ajouter une radio », qui peuvent rester ouverts sous l'un d'eux.
     readonly property bool voileSurTout: nomPlaylist.ouverte || cartouche.ouverte || panneauCorriger.ouverte || depot.ouverte || departOuvert || visiteOuverte || quiRegardeOuvert || enAttente || guideOuvert || finAffichee || eteint
     // --- Cartouche d'un titre (voir Cartouche.qml) ---
@@ -812,9 +812,11 @@ ApplicationWindow {
     // cadre (mire de fin, Guide, « Pas de signal »...) a pu s'ouvrir et prendre le focus ; le lui retirer enverrait OK
     // à la page cachée dessous.
     function rendreFocusALaPage() {
+        if (suspendue) { colonneVoile.prendre(); return }
         if (!Jetons.canape || videoOuverte || voileSurTout || panneLecture) return
         if (enEcoute) enEcouteEcran.entrer()
         else if (rendreChamp()) return
+        else if (annonceVersion.enMain) choixAnnonce.reprendreFocus()
         else if (decouverte.enMain) decouverte.reprendreFocus()
         else if (panneauRadio.enMain) panneauRadio.reprendreFocus()
         else if (ficheOuverte !== "") ficheTitre.reprendreFocus()
@@ -1557,7 +1559,13 @@ ApplicationWindow {
         z: 3
         // Un téléchargement en cours garde l'annonce à l'écran, même par-dessus un film : Mire va se fermer.
         visible: veille.miseAJour.version !== undefined && !fenetre.suspendue && ((!fenetre.videoOuverte && !fenetre.annonceFermee) || veille.etatInstallation === "telechargement" || veille.etatInstallation === "lancement")
-        anchors { right: parent.right; bottom: parent.bottom; margins: 1.5 * Jetons.u }
+        // Un téléviseur rogne les bords : en Canapé, les marges sont celles de la page, au-dessus de la barre de musique.
+        anchors { right: parent.right; bottom: parent.bottom; rightMargin: Jetons.canape ? fenetre.marge : 1.5 * Jetons.u; bottomMargin: (Jetons.canape ? fenetre.margeV : 1.5 * Jetons.u) + pied.height }
+        // En Canapé, l'annonce tient la télécommande : aucune flèche ne l'atteignait depuis la page.
+        // Pendant le téléchargement elle n'a plus de bouton : la page reprend la télécommande, et la rend si l'envoi échoue.
+        readonly property bool enMain: Jetons.canape && visible && !fenetre.videoOuverte && !choixAnnonce.occupe
+        onEnMainChanged: Qt.callLater(fenetre.rendreFocusALaPage)
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: molette => { molette.accepted = true } }
         width: annonce.width + 2 * Jetons.u
         height: annonce.height + 1.6 * Jetons.u
         color: Jetons.surface
@@ -1569,7 +1577,13 @@ ApplicationWindow {
             spacing: 0.6 * Jetons.u
             Texte { graisse: 600; text: Jetons.phrase(qsTr("Mire %1 est disponible"), veille.miseAJour.version) }
             Texte { visible: text !== ""; width: Math.min(implicitWidth, 28 * Jetons.u); color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: { langues.code; return veille.miseAJour.notes || "" } }
-            ActionsMiseAJour { libelleRefus: qsTr("Plus tard"); onRefuse: fenetre.annonceFermee = true }
+            ActionsMiseAJour {
+                id: choixAnnonce
+                hote: fenetre
+                libelleRefus: qsTr("Plus tard")
+                onRefuse: fenetre.annonceFermee = true
+                onTouche: event => { if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back || event.key === Qt.Key_Backspace) { refuse(); event.accepted = true } }
+            }
         }
     }
 
@@ -1610,8 +1624,13 @@ ApplicationWindow {
                 text: veille.bloquee ? qsTr("L'utilisation de l'application est suspendue.")
                     : Jetons.phrase(qsTr("Cette version de Mire ne peut plus être utilisée. Installez la version %1 pour continuer. Votre bibliothèque et vos réglages sont conservés."), veille.miseAJour.version)
             }
-            ActionsMiseAJour { visible: !veille.bloquee; libelleRefus: qsTr("Quitter"); onRefuse: fenetre.close() }
-            Bouton { visible: veille.bloquee; texte: qsTr("Quitter"); onClique: fenetre.close() }
+            ActionsMiseAJour { id: choixVoile; hote: fenetre; visible: !veille.bloquee; libelleRefus: qsTr("Quitter"); onRefuse: fenetre.close() }
+            Bouton { id: quitterVoile; visible: veille.bloquee; texte: qsTr("Quitter"); onClique: fenetre.close() }
+            // Rien d'autre ne se choisit sous le voile : son premier bouton prend le focus.
+            id: colonneVoile
+            readonly property bool enMain: fenetre.suspendue
+            onEnMainChanged: Qt.callLater(enMain ? prendre : fenetre.rendreFocusALaPage)
+            function prendre() { if (veille.bloquee) quitterVoile.forceActiveFocus(); else choixVoile.reprendreFocus() }
         }
     }
 

@@ -52,7 +52,11 @@ QtObject {
             const haut = element.mapToItem(parent, 0, 0).y
             const marge = 2 * Jetons.u
             if (haut - marge < defilant.contentY) defilant.contentY = Math.max(0, haut - marge)
-            else if (haut + element.height + marge > defilant.contentY + defilant.height) defilant.contentY = haut + element.height + marge - defilant.height
+            else if (haut + element.height + marge > defilant.contentY + defilant.height) {
+                // Pas au-delà de la fin : après la dernière ligne, le « Bas » suivant ne faisait que revenir de ce trop-plein.
+                const fin = defilant.originY + defilant.contentHeight + defilant.bottomMargin - defilant.height
+                defilant.contentY = Math.max(defilant.contentY, Math.min(fin, haut + element.height + marge - defilant.height))
+            }
             return
         }
     }

@@ -216,6 +216,7 @@ Item {
     }
 
     // Rien ne disait qu'une section continuait sous le bas de l'écran (audit expert, C6). Même signe que dans la colonne de gauche.
+    FondusVerticaux { defilant: sommaire; visible: sommaire.visible; z: 1 }
     FondusVerticaux { defilant: zoneSection; visible: zoneSection.visible; z: 1 }
 
     // --- Section visible ---

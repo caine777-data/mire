@@ -27,7 +27,7 @@ Item {
     function relireExtraits() { extraits = bibliotheque.extraits(); if (surExtraits && extraits.length === 0) choisie = 0 }
     Connections { target: bibliotheque; function onExtraitsChanged() { vuePlaylists.relireExtraits() } function onParcoursFini() { vuePlaylists.relireExtraits() } }
     function relirePhrase() { phrase = choisie > 0 ? bibliotheque.phrasePlaylist(choisie) : [] }
-    onChoisieChanged: { renommage = false; refus = ""; aConfirmer = false; relirePhrase() }
+    onChoisieChanged: { renommage = false; refus = ""; aConfirmer = false; relirePhrase(); Qt.callLater(montrerLaChoisie) }
     Connections { target: bibliotheque; function onPlaylistChanged() { vuePlaylists.relirePhrase() } function onEtiquettesChanged() { vuePlaylists.relirePhrase() } }
     // Ni playlist ni extrait : pas de colonne, la mire porte le champ du nom et les deux créations
     // (audit designer 0.61, I11 : le même mot trois fois et la même action deux fois).
@@ -45,7 +45,20 @@ Item {
     property bool aConfirmer: false     // « Supprimer » attend un second appui
     readonly property int delaiConfirmationMs: 6000     // comme pour retirer une source, dans les réglages
     Timer { id: finConfirmation; interval: vuePlaylists.delaiConfirmationMs; onTriggered: vuePlaylists.aConfirmer = false }
-    onVisibleChanged: if (!visible) { renommage = false; aConfirmer = false }
+    onVisibleChanged: if (!visible) { renommage = false; aConfirmer = false } else Qt.callLater(ouvrirLaPremiere)
+    // Une playlist créée se range à sa place dans l'ordre des noms, peut-être hors de la partie visible de la colonne.
+    function montrerLaChoisie() {
+        lignesColonne.forceLayout()     // une ligne neuve n'a sa place qu'à l'image suivante
+        for (let rang = 0; rang < listePlaylists.count; rang++) {
+            const ligne = listePlaylists.itemAt(rang)
+            if (ligne && ligne.identifiant === choisie) { hote.montrerEntier(ligne); return }
+        }
+    }
+    // La page s'ouvrait sur une moitié vide : la première ligne de la colonne s'ouvre avec elle.
+    function ouvrirLaPremiere() {
+        if (!visible || choisie !== 0) return
+        if (listePlaylists.count > 0) listePlaylists.itemAt(0).ouvrir(); else if (extraits.length > 0) ligneExtraits.ouvrir()
+    }
     function finirRenommage() { renommage = false; refus = ""; boutonRenommer.forceActiveFocus() }
     function renommer() {
         refus = bibliotheque.renommerPlaylist(choisie, champNom.text)
@@ -137,72 +150,94 @@ Item {
     visible: hote.vue === "playlists"
     anchors { left: parent.left; right: parent.right; top: barreOutils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; rightMargin: hote.marge; topMargin: 1.2 * Jetons.u }
 
-    Column {
+    Item {
         id: colonnePlaylists
         visible: !vuePlaylists.vide
         width: visible ? 17 * Jetons.u : 0
-        spacing: 0.5 * Jetons.u
-        Titre { text: qsTr("Playlists"); taille: 1.05 * Jetons.u; bottomPadding: 0.4 * Jetons.u }
-        Rectangle {
-            id: ligneExtraits
-            visible: vuePlaylists.extraits.length > 0
-            width: parent.width
-            height: 3.2 * Jetons.u
-            color: vuePlaylists.surExtraits ? Jetons.surface2 : "transparent"
-            activeFocusOnTab: true
-            border.width: activeFocus ? 0.2 * Jetons.u : 1
-            border.color: activeFocus ? Jetons.crete : Jetons.trait
-            function ouvrir() { vuePlaylists.choisie = vuePlaylists.cleExtraits; vuePlaylists.nomChoisie = qsTr("Extraits") }
-            Keys.onReturnPressed: ouvrir()
-            Keys.onEnterPressed: ouvrir()
-            Texte { x: 0.8 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.6 * Jetons.u; text: qsTr("Extraits"); graisse: 600 }
-            Texte { x: 0.8 * Jetons.u; y: 1.7 * Jetons.u; text: qsTr("%n extrait(s)", "", vuePlaylists.extraits.length); color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u }
-            HoverHandler { cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: ligneExtraits.ouvrir() }
-        }
-        Repeater {
-            id: listePlaylists
-            model: modelePlaylists
-            Rectangle {
-                id: lignePlaylist
-                required property int identifiant
-                required property string nom
-                required property int nombre
-                required property bool parRegles
-                readonly property bool actif: vuePlaylists.choisie === identifiant
+        // En Canapé, les boutons restent dans la partie que le téléviseur ne rogne pas.
+        anchors { top: parent.top; bottom: parent.bottom; bottomMargin: Jetons.canape ? hote.margeV : 1.5 * Jetons.u }
+        Titre { id: titreColonne; text: qsTr("Playlists"); taille: 1.05 * Jetons.u; bottomPadding: 0.9 * Jetons.u }
+        FondusVerticaux { defilant: defileColonne; z: 1 }
+        // La création suit la liste tant que tout tient, puis reste en bas pendant que la liste défile : à douze playlists
+        // (cinq en Canapé), elle sortait de l'écran avec les dernières.
+        Flickable {
+            id: defileColonne
+            anchors { left: parent.left; right: parent.right; top: titreColonne.bottom }
+            height: Math.min(contentHeight, parent.height - titreColonne.height - creation.height - 0.5 * Jetons.u)
+            contentHeight: lignesColonne.height
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            Column {
+                id: lignesColonne
                 width: parent.width
-                height: 3.2 * Jetons.u
-                color: actif ? Jetons.surface2 : "transparent"
-                activeFocusOnTab: true
-                border.width: activeFocus ? 0.2 * Jetons.u : 1
-                border.color: activeFocus ? Jetons.crete : Jetons.trait
-                function ouvrir() { vuePlaylists.choisie = identifiant; vuePlaylists.nomChoisie = nom; bibliotheque.ouvrirPlaylist(identifiant) }
-                Keys.onReturnPressed: ouvrir()
-                Keys.onEnterPressed: ouvrir()
-                Texte { x: 0.8 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.6 * Jetons.u; text: lignePlaylist.nom; graisse: 600 }
-                Texte { x: 0.8 * Jetons.u; y: 1.7 * Jetons.u; text: lignePlaylist.parRegles ? qsTr("Par règles · %n élément(s)", "", lignePlaylist.nombre) : qsTr("%n élément(s)", "", lignePlaylist.nombre); color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u }
-                HoverHandler { cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: { vuePlaylists.choisie = lignePlaylist.identifiant; vuePlaylists.nomChoisie = lignePlaylist.nom; bibliotheque.ouvrirPlaylist(lignePlaylist.identifiant) } }
+                spacing: 0.5 * Jetons.u
+                Rectangle {
+                    id: ligneExtraits
+                    visible: vuePlaylists.extraits.length > 0
+                    width: parent.width
+                    height: 3.2 * Jetons.u
+                    color: vuePlaylists.surExtraits ? Jetons.surface2 : "transparent"
+                    activeFocusOnTab: true
+                    border.width: activeFocus ? 0.2 * Jetons.u : 1
+                    border.color: activeFocus ? Jetons.crete : Jetons.trait
+                    function ouvrir() { vuePlaylists.choisie = vuePlaylists.cleExtraits; vuePlaylists.nomChoisie = qsTr("Extraits") }
+                    Keys.onReturnPressed: ouvrir()
+                    Keys.onEnterPressed: ouvrir()
+                    Texte { x: 0.8 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.6 * Jetons.u; text: qsTr("Extraits"); graisse: 600 }
+                    Texte { x: 0.8 * Jetons.u; y: 1.7 * Jetons.u; text: qsTr("%n extrait(s)", "", vuePlaylists.extraits.length); color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: ligneExtraits.ouvrir() }
+                }
+                Repeater {
+                    id: listePlaylists
+                    model: modelePlaylists
+                    Rectangle {
+                        id: lignePlaylist
+                        required property int identifiant
+                        required property string nom
+                        required property int nombre
+                        required property bool parRegles
+                        readonly property bool actif: vuePlaylists.choisie === identifiant
+                        width: parent.width
+                        height: 3.2 * Jetons.u
+                        color: actif ? Jetons.surface2 : "transparent"
+                        activeFocusOnTab: true
+                        border.width: activeFocus ? 0.2 * Jetons.u : 1
+                        border.color: activeFocus ? Jetons.crete : Jetons.trait
+                        function ouvrir() { vuePlaylists.choisie = identifiant; vuePlaylists.nomChoisie = nom; bibliotheque.ouvrirPlaylist(identifiant) }
+                        Keys.onReturnPressed: ouvrir()
+                        Keys.onEnterPressed: ouvrir()
+                        Texte { x: 0.8 * Jetons.u; y: 0.4 * Jetons.u; width: parent.width - 1.6 * Jetons.u; text: lignePlaylist.nom; graisse: 600 }
+                        Texte { x: 0.8 * Jetons.u; y: 1.7 * Jetons.u; text: lignePlaylist.parRegles ? qsTr("Par règles · %n élément(s)", "", lignePlaylist.nombre) : qsTr("%n élément(s)", "", lignePlaylist.nombre); color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.8) * Jetons.u }
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: { vuePlaylists.choisie = lignePlaylist.identifiant; vuePlaylists.nomChoisie = lignePlaylist.nom; bibliotheque.ouvrirPlaylist(lignePlaylist.identifiant) } }
+                    }
+                }
             }
         }
-        TextField {
-            id: nomPlaylist
-            width: parent.width
-            height: 2.9 * Jetons.u
-            placeholderText: qsTr("Nouvelle playlist")
-            font.family: Jetons.policeTexte
-            font.pixelSize: Jetons.u
-            color: Jetons.texte
-            leftPadding: 0.8 * Jetons.u
-            background: Rectangle { color: Jetons.surface; border.width: 1; border.color: nomPlaylist.activeFocus ? Jetons.crete : Jetons.traitChamp }
-            onAccepted: creer.clique()
+        Column {
+            id: creation
+            anchors { left: parent.left; right: parent.right; top: defileColonne.bottom; topMargin: 0.5 * Jetons.u }
+            spacing: 0.5 * Jetons.u
+            TextField {
+                id: nomPlaylist
+                width: parent.width
+                height: 2.9 * Jetons.u
+                placeholderText: qsTr("Nouvelle playlist")
+                font.family: Jetons.policeTexte
+                font.pixelSize: Jetons.u
+                color: Jetons.texte
+                leftPadding: 0.8 * Jetons.u
+                background: Rectangle { color: Jetons.surface; border.width: 1; border.color: nomPlaylist.activeFocus ? Jetons.crete : Jetons.traitChamp }
+                onAccepted: creer.clique()
+            }
+            Bouton {
+                id: creer
+                texte: qsTr("Créer la playlist")
+                onClique: vuePlaylists.creer(false)
+            }
+            Bouton { texte: qsTr("Créer une playlist par règles"); largeurMax: colonnePlaylists.width; surDeuxLignes: true; onClique: vuePlaylists.creer(true) }
         }
-        Bouton {
-            id: creer
-            texte: qsTr("Créer la playlist")
-            onClique: vuePlaylists.creer(false)
-        }
-        Bouton { texte: qsTr("Créer une playlist par règles"); largeurMax: colonnePlaylists.width; surDeuxLignes: true; onClique: vuePlaylists.creer(true) }
     }
 
     Item {

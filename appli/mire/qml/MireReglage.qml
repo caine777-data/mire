@@ -223,9 +223,12 @@ Rectangle {
                     onChoisi: v => Jetons.canape = v
                 }
                 Row {
+                    id: rangLangue
+                    width: parent.width
                     spacing: Jetons.u
-                    Texte { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Langue · Language") }
-                    Choix { options: langues.disponibles; valeur: langues.code; onChoisi: v => langues.choisir(v) }
+                    Texte { id: motLangue; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Langue · Language") }
+                    // Bornée : une cinquième langue passerait à la ligne au lieu de sortir de l'écran.
+                    Choix { width: Math.min(implicitWidth, rangLangue.width - motLangue.width - rangLangue.spacing); options: langues.disponibles; valeur: langues.code; onChoisi: v => langues.choisir(v) }
                 }
             }
 
