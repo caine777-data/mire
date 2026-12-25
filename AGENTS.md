@@ -2851,7 +2851,7 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Ajouter une langue** : `langue.LANGUES`, `fiches.CODES_TMDB`, `langues_pistes.POUR_MPV`, `tri._ARTICLES_DE_LA_LANGUE`, `build.yml` (trois endroits), `RIEN_A_TRADUIRE` de `test_textes_python.py`, puis `outils/langues.py`. `test_langue_telephone.py` passe seul dans chaque langue livrée ; `test_debordements.py --langue xx` se lance à la main.
 - **Limites** : aucun relecteur de langue maternelle. Les titres de chapitres allemands (« Vorspann ») ne signalent pas un générique ; il est trouvé par le son.
 
-## Multilingue, livraison 8 : espagnol (2026-12-25, branche `langues-8`, fusion en attente de l'accord de Cédric ; version 0.95.0)
+## Multilingue, livraison 8 : espagnol (2026-12-25, fusionnée dans `main` avec l'accord de Cédric ; version 0.95.0)
 
 - **Espagnol d'Espagne**, tutoiement (« tú »), « equipo » pour le poste, « móvil » pour le téléphone. « Mire » est au féminin (la aplicación). Textes et maquettes validés avec ceux de l'allemand.
 - **Vocabulaire** : rayon = sección, chaîne = canal, Guide = la guía, fiche = ficha, saga = saga, étiquette = etiqueta, à suivre = Después, Fin des programmes = despedida y cierre, modes Escritorio et Sofá.
