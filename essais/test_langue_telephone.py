@@ -100,9 +100,9 @@ def essai_a_l_ecran(application, photos: Path | None) -> None:
         with page:
             def regarder(nom: str) -> None:
                 page.patienter(0.3)
-                controler(f"{nom} : rien ne dépasse sur un petit écran", page.evaluer(DEPASSENT), [])
+                controler(f"{langue.courante()}, {nom} : rien ne dépasse sur un petit écran", page.evaluer(DEPASSENT), [])
                 if photos:
-                    page.photographier(photos / f"telephone_en_{nom}.png")
+                    page.photographier(photos / f"telephone_{langue.courante()}_{nom}.png")
 
             def lire(selecteur: str) -> str:
                 return page.evaluer(f"document.querySelector({selecteur!r}).textContent.trim()")
@@ -145,9 +145,28 @@ def essai_a_l_ecran(application, photos: Path | None) -> None:
             restes = [t for t in telephone_textes.TEXTES if re.search(r"[À-ÖØ-öø-ÿ]| (?:de|du|le|la|les|ce|ne) ", t) and t in page.evaluer(TOUT_LE_TEXTE)]
             controler("aucun texte français ne reste", restes, [])
 
+            # Les autres langues livrées, dans la page restée ouverte : elle se recharge seule.
+            for code in set(langue.LANGUES) - {langue.LANGUE_D_ORIGINE, "en"}:
+                langue.charger(application, code)
+                # « ?. » : pendant le rechargement, la page n'a pas encore ses éléments.
+                page.attendre(f"document.documentElement?.lang === '{code}' && document.querySelector('main')?.hidden === false"
+                              " && !!document.querySelector('#libelle-suite')?.textContent.includes('3')")
+                regarder("touches")
+                for onglet, arrive in (("chaines", "[data-chaine]"), ("suite", "[data-onglet=suite]"), ("bibliotheque", "[data-rayon=Films]")):
+                    page.toucher(f"[data-onglet={onglet}]")
+                    page.attendre(f"!!document.querySelector('{arrive}')")
+                    regarder(onglet)
+                page.toucher("[data-rayon=Films]")
+                page.attendre("!!document.querySelector('[data-titre=k0]')")
+                page.toucher("[data-titre=k0]")
+                page.attendre("!!document.querySelector('#fiche h2')")
+                regarder("fiche")
+                restes = [t for t in telephone_textes.TEXTES if re.search(r"[À-ÖØ-öø-ÿ]| (?:de|du|le|la|les|ce|ne) ", t) and t in page.evaluer(TOUT_LE_TEXTE)]
+                controler(f"{code} : aucun texte français ne reste", restes, [])
+
             langue.charger(application, "fr")
-            controler("Mire repasse en français : la page ouverte suit", page.attendre("document.documentElement.lang === 'fr'"))
-            page.attendre("!document.querySelector('main').hidden && document.querySelector('#etat-lecture').textContent === 'En lecture'")
+            controler("Mire repasse en français : la page ouverte suit", page.attendre("document.documentElement?.lang === 'fr'"))
+            page.attendre("document.querySelector('main')?.hidden === false && document.querySelector('#etat-lecture')?.textContent === 'En lecture'")
             controler("... sans redonner le code, et entière", (page.evaluer("document.querySelector('#appairage').hidden"), lire("[data-onglet=chaines]"), lire("#soiree")),
                       (True, "Chaînes", "Soirée"))
             controler("le navigateur ne reproche rien à la page", [p for p in page.plaintes() if "/favicon.ico" not in p], [])

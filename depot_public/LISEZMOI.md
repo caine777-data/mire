@@ -7,7 +7,7 @@ Mire est un lecteur vidéo et audio gratuit pour Windows et Mac, qui transforme 
 - Des chaînes, un guide des programmes et un film chaque soir, composés avec vos fichiers.
 - Une bibliothèque avec affiches, séries réunies et reprise de lecture, pour les dossiers de l'ordinateur ou du NAS. Rien n'est déplacé.
 - Un mode Canapé pour la télé, et le téléphone comme télécommande, depuis son navigateur.
-- Ni serveur, ni compte, ni publicité. En français et en anglais.
+- Ni serveur, ni compte, ni publicité. En français, en anglais et en allemand.
 
 ## Télécharger
 

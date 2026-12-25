@@ -97,6 +97,15 @@ CAS = [
     ("S01E02", ("Saison 1", "Engrenages"), "Engrenages", None, 1, 2, ""),
     ("Episode 7", ("Saison 3", "Dix pour cent (2015)"), "Dix pour cent", 2015, 3, 7, ""),
     ("Kaamelott Saison 1 Episode 12", (), "Kaamelott", None, 1, 12, ""),
+    # En allemand et en espagnol, quelle que soit la langue de Mire.
+    ("Folge 01", ("Staffel 2", "Dark"), "Dark", None, 2, 1, ""),
+    ("Dark Staffel 1 Folge 3", (), "Dark", None, 1, 3, ""),
+    ("Dark S01E03 Folge 3 - Gestern und heute", ("Dark Staffel 1",), "Dark", None, 1, 3, "Gestern und heute"),
+    ("Episodio 02", ("Temporada 1", "El Ministerio del Tiempo (2015)"), "El Ministerio del Tiempo", 2015, 1, 2, ""),
+    ("El Ministerio del Tiempo Temporada 1 Capítulo 4", (), "El Ministerio del Tiempo", None, 1, 4, ""),
+    ("Capitulo 5", ("El Ministerio del Tiempo Temporada 3",), "El Ministerio del Tiempo", None, 3, 5, ""),
+    # Le mot seul, sans dossier de saison ni numéro de saison, reste un titre.
+    ("Die Folge 7", ("Filme",), "Die Folge 7", None, None, None, ""),
     # Le dossier de saison répète le nom de la série : il ne fait pas une série par saison.
     ("S02E03 Retour vers le Futur", ("Code Quantum Saison 02", "Quantum Leap (1989) {tmdb-4018}"), "Code Quantum", None, 2, 3, "Retour vers le Futur"),
     ("Episode 4", ("Dallas - Season 3", "Series"), "Dallas", None, 3, 4, ""),

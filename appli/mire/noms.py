@@ -56,20 +56,23 @@ _EDITIONS = re.compile(r"\b(?:version[ ._](?:cin[ée]ma|longue|courte|int[ée]gr
 _PARTIE = re.compile(r"[ ._](?:partie|part)[ ._]+\d(?![A-Za-z\d])", re.I)               # « Autant en emporte le vent Partie 1 1939 »
 # « TheExorcistMULTi », « WarrenLight » : étiquette collée à la fin d'un mot du titre.
 _ETIQUETTE_COLLEE = re.compile(r"(?<=[a-z])(?:MULTi|MULTI|Light|LiGHT|TRUEFRENCH|FRENCH|VOSTFR)\b")
+# Les mots qui disent la saison et l'épisode, en français, en anglais, en allemand et en espagnol. Tous sont compris quelle que soit
+# la langue de Mire : c'est le fichier qui est nommé ainsi. episodes.py s'en sert aussi.
+MOT_SAISON = r"(?:saison|season|staffel|temporada)"
+MOT_EPISODE = r"(?:[ée]pisode|folge|episodio|cap[íi]tulo)"
 _SERIE = [
     # S01E02, s1 e2 ; collé à la suite aussi (« S01E01WEB », « S06E01Episode 01 », « S09E19E20 », relevés sur de vrais fichiers).
     re.compile(r"\bs(\d{1,2})[ .x_-]*e(\d{1,3})(?!\d)", re.I),
     re.compile(r"\b(\d{1,2})x(\d{2,3})\b", re.I),                           # 1x02, 8X03
-    re.compile(r"\bsaison[ ._-]*(\d{1,2})[ ._-]*[ée]pisode[ ._-]*(\d{1,3})\b", re.I),
-    re.compile(r"\bseason[ ._-]*(\d{1,2})[ ._-]*episode[ ._-]*(\d{1,3})\b", re.I),
+    re.compile(rf"\b{MOT_SAISON}[ ._-]*(\d{{1,2}})[ ._-]*{MOT_EPISODE}[ ._-]*(\d{{1,3}})\b", re.I),
 ]
-_EPISODE_REPETE = re.compile(r"^[ ._-]*(?:[ée]pisode|ep|e)[ ._-]*\d{1,3}(?!\d)[ ._-]*", re.I)     # « S06E01Episode 01 - Le Cercle Arctique », « S09E19E20 »
+_EPISODE_REPETE = re.compile(rf"^[ ._-]*(?:{MOT_EPISODE}|ep|e)[ ._-]*\d{{1,3}}(?!\d)[ ._-]*", re.I)     # « S06E01Episode 01 - Le Cercle Arctique », « S09E19E20 »
 _SAISON_ABREGEE_EN_FIN = re.compile(r"[ ._-]+s(\d{1,2})$", re.I)                        # dossier « Man.Vs.Wild.S06 »
-_EPISODE_SEUL = re.compile(r"\b(?:[ée]pisode|episode|ep|e)[ ._-]*(\d{1,3})\b", re.I)
-_DOSSIER_SAISON = re.compile(r"^(?:saison|season|s)[ ._-]*(\d{1,2})$", re.I)
+_EPISODE_SEUL = re.compile(rf"\b(?:{MOT_EPISODE}|ep|e)[ ._-]*(\d{{1,3}})\b", re.I)
+_DOSSIER_SAISON = re.compile(rf"^(?:{MOT_SAISON}|s)[ ._-]*(\d{{1,2}})$", re.I)
 # « Code Quantum Saison 02 » : un dossier de saison qui répète le nom de la série. Le « s » seul n'est pas
 # accepté ici : derrière un nom, il finirait de vrais titres (« Apollo S13 »).
-_SAISON_EN_FIN = re.compile(r"[ ._-]+(?:saison|season)[ ._-]*(\d{1,2})$", re.I)
+_SAISON_EN_FIN = re.compile(rf"[ ._-]+{MOT_SAISON}[ ._-]*(\d{{1,2}})$", re.I)
 
 
 def titre_depuis_fichier(chemin: Path) -> str:
@@ -331,7 +334,7 @@ _IDENTIFIANT = re.compile(r"[\[{](tmdb|tvdb|imdb)(?:id)?[-=](?:tt)?(\d+)[\]}]", 
 
 # « X-files.1993.S01.x265 », « Man.Vs.Wild.S01.FRENCH.DVDRiP » : la saison au milieu des étiquettes. Trop large pour nommer une
 # série (« Apollo S13 »), suffisant pour savoir qu'il faut regarder le dossier du dessus.
-_SAISON_DANS_LE_NOM = re.compile(r"(?<![^\W_])(?:saison|season|s)[ ._-]*\d{1,2}(?![^\W_])", re.I)
+_SAISON_DANS_LE_NOM = re.compile(rf"(?<![^\W_])(?:{MOT_SAISON}|s)[ ._-]*\d{{1,2}}(?![^\W_])", re.I)
 
 
 @lru_cache(maxsize=4096)

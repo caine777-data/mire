@@ -39,7 +39,7 @@ RIEN_A_TRADUIRE = {
     "fiches": {"Director", "Authorization", "Accept", "Bearer {}"},                     # les échanges avec TMDB
     "generiques": {"générique", "crédits", "[a-zà-ÿ]+"},                                # des titres de chapitres à reconnaître
     "guide": {"ambiance:Détente"},                                                      # la clé d'une station
-    "langue": {"Français", "English", "QTranslator | None"},                                                          # chaque langue se nomme dans la sienne
+    "langue": {"Français", "English", "Deutsch", "QTranslator | None"},                                                          # chaque langue se nomme dans la sienne
     "maj": {"Version d'essai.", "Test version.", "Accept", "Mire"},                                                        # essais seulement ; la vraie vient de version.json
     "musique": {"préchargement des morceaux"},
     "noms": {"intégrale"},                                                              # un mot à reconnaître dans un nom de fichier

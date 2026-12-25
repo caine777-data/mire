@@ -51,6 +51,10 @@ def essai_des_noms() -> None:
     controler("deux saisons, numéros seuls", lus([f"{SERIES}\\Love\\Saison {s}\\{n:02d}.mkv" for s in (1, 2) for n in (1, 2, 3)]),
               [("Love", s, n) for s in (1, 2) for n in (1, 2, 3)])
     controler("épisodes spéciaux", lus([f"{SERIES}\\Love\\Saison 0\\{n:02d}.mkv" for n in (1, 2, 3)]), [("Love", 0, n) for n in (1, 2, 3)])
+    controler("saisons allemandes et espagnoles", [lus([f"{SERIES}\\Love\\{dossier}\\{n:02d}.mkv" for n in (1, 2, 3)]) for dossier in ("Staffel 2", "Love Temporada 2")],
+              [[("Love", 2, n) for n in (1, 2, 3)]] * 2)
+    controler("... et leurs épisodes, au rayon des séries", lus([f"{SERIES}\\Love\\{mot} {n}.mkv" for n, mot in ((1, "Folge"), (2, "Episodio"), (3, "Capítulo"))]),
+              [("Love", 1, n) for n in (1, 2, 3)])
     controler("saison dans le nom", lus([f"{SERIES}\\Love\\Love Saison 2 - {n:02d}.mkv" for n in (1, 2, 3)]), [("Love", 2, n) for n in (1, 2, 3)])
     controler("un nombre fait partie du titre", lus([f"{SERIES}\\The 100\\The 100 {n:02d}.mkv" for n in (1, 2, 3)]), [("The 100", 1, n) for n in (1, 2, 3)])
     controler("rangés à la racine de la source", lus([f"{SERIES}\\Ashes of Love {n:02d}.mkv" for n in (1, 2, 3)]), [("Ashes of Love", 1, n) for n in (1, 2, 3)])

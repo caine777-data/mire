@@ -10,13 +10,19 @@ Le tri par titre ignore les accents (« Écluse » à E, SQLite les rangeait apr
 import re
 import unicodedata
 
+from mire import langue
+
 # Ordres proposés dans la barre du rayon ; le premier est celui d'usine.
 ORDRES = ("titre", "ajout", "annee", "duree")
 ORDRE_PAR_DEFAUT = ORDRES[0]
 
-# Articles de tête, en français et en anglais (les deux langues des noms de fichiers rencontrés).
+# Articles de tête, en français et en anglais (les deux langues des noms de fichiers rencontrés), ignorés dans toutes les langues de Mire.
 # « l' » et « d' » se collent au mot : on les retire avec l'apostrophe, droite ou typographique.
-_ARTICLE = re.compile(r"^(?:(?:le|la|les|un|une|des|the|a|an)\s+|l['’]\s*)", re.IGNORECASE)
+_ARTICLES = "le|la|les|un|une|des|the|a|an"
+# Ceux-ci ne le sont que si Mire est dans cette langue : « Die Hard » irait sinon à H chez un Français.
+_ARTICLES_DE_LA_LANGUE = {"de": "der|die|das|ein|eine"}
+_ARTICLE = {code: re.compile(rf"^(?:(?:{_ARTICLES}{'|' + propres if propres else ''})\s+|l['’]\s*)", re.IGNORECASE)
+            for code, propres in ({code: "" for code in langue.LANGUES} | _ARTICLES_DE_LA_LANGUE).items()}
 # Ce qui précède la première lettre ou le premier chiffre : guillemets, tirets, points (« ...Et pour quelques dollars »).
 _PONCTUATION_DE_TETE = re.compile(r"^[^\w]+")
 LETTRE_AUTRE = "#"   # chiffres et signes : une seule case en tête de réglette
@@ -36,7 +42,7 @@ def cle_titre(titre: str) -> str:
     # L'article se repère AVANT de retirer les accents : « À bout de souffle » ne doit pas perdre son « À »
     # comme le « A » anglais de « A Star Is Born ».
     simple = _PONCTUATION_DE_TETE.sub("", (titre or "").casefold().strip())
-    sans_article = _PONCTUATION_DE_TETE.sub("", _ARTICLE.sub("", simple, count=1))
+    sans_article = _PONCTUATION_DE_TETE.sub("", _ARTICLE.get(langue.courante(), _ARTICLE[langue.LANGUE_D_ORIGINE]).sub("", simple, count=1))
     return sans_accents(sans_article or simple)
 
 

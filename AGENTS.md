@@ -2840,6 +2840,17 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Vérifié** : page dans un vrai navigateur à 360 points de large, script de l'installeur compilé sur le poste autour d'un faux programme (jamais lancé), annonce à l'écran. **NON vérifié** : installeur réel dans les deux langues, workflow (`gh workflow run`), vrai téléphone, vrai Mac (version minimale et chemin de l'avertissement écrits dans les README).
 - **Limites** : les types de fichiers montrés par le Mac et les README du dépôt privé et du serveur restent en français.
 
+## Multilingue, livraison 7 : allemand (2026-12-25, branche `langues-7`, fusion en attente de l'accord de Cédric ; version 0.94.0)
+
+- **Textes et maquettes validés** : `etudes/LANGUES_7_TEXTES.md`, `etudes/maquette_langues_7_*.png`. L'allemand vouvoie (« Sie »). L'espagnol suit, dans une livraison à part, et tutoiera.
+- **Vocabulaire allemand** : rayon = Bereich, chaîne = Sender, Guide = das Programm, fiche = Infos, saga = Filmreihe, poste = Gerät (« Computer » vu du téléphone), étiquette = Schlagwort, à suivre = Danach (« Als Nächstes » est coupé sur le téléphone), modes Schreibtisch et Sofa.
+- **Séries** : `noms.MOT_SAISON` et `noms.MOT_EPISODE` portent les mots des quatre langues (Staffel, Folge, Temporada, Episodio, Capítulo), compris quelle que soit la langue de Mire. `episodes.py` s'en sert aussi. Ne pas récrire ces mots ailleurs.
+- **Tri** : `tri._ARTICLES_DE_LA_LANGUE` : « der, die, das, ein, eine » ne sont ignorés que si Mire est en allemand, sinon « Die Hard » irait à H.
+- **Phrase des playlists par règles** : en allemand, des couples « Genre beliebig », « Dauer unter 30 Min. » plutôt qu'une phrase accordée.
+- **Installeur et annonce** : une langue de plus dans `[Languages]` et `[CustomMessages]`, champ `notes_de`. GitHub accepte 25 champs par lancement depuis décembre 2025 (10 avant).
+- **Ajouter une langue** : `langue.LANGUES`, `fiches.CODES_TMDB`, `langues_pistes.POUR_MPV`, `tri._ARTICLES_DE_LA_LANGUE`, `build.yml` (trois endroits), `RIEN_A_TRADUIRE` de `test_textes_python.py`, puis `outils/langues.py`. `test_langue_telephone.py` passe seul dans chaque langue livrée ; `test_debordements.py --langue xx` se lance à la main.
+- **Limites** : aucun relecteur de langue maternelle. Les titres de chapitres allemands (« Vorspann ») ne signalent pas un générique ; il est trouvé par le son.
+
 ## Faire connaître Mire : ordre validé et marche à suivre
 
 État au 2026-12-24 : vidéo validée, maquette de l'Atelier validée, adresse choisie, **rien en ligne**. Chaque mise en ligne se redemande à Cédric.

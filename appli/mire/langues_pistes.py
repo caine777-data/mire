@@ -16,7 +16,7 @@ CODES = {
     "ru": "ru", "rus": "ru", "zh": "zh", "chi": "zh", "zho": "zh", "ko": "ko", "kor": "ko", "ar": "ar", "ara": "ar",
 }
 # Ce que mpv cherche parmi les pistes, dans l'ordre (options « alang » et « slang »).
-POUR_MPV = {"fr": "fr,fre,fra,french", "en": "en,eng,english", DU_FICHIER: ""}
+POUR_MPV = {"fr": "fr,fre,fra,french", "en": "en,eng,english", "de": "de,ger,deu,german", DU_FICHIER: ""}
 
 
 def nom(code: str) -> str:

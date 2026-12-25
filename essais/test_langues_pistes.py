@@ -70,6 +70,10 @@ def main() -> int:
     controler("le son laissé au fichier : c'est la langue de Mire qui compte", [sous_titres(p, langue_son="fichier") for p in ("eng", "fre")], [False, True])
     controler("« Toujours » et « Jamais » ne regardent pas la langue", [sous_titres("eng", st_afficher=v) for v in ("toujours", "jamais")], [True, False])
 
+    langue.charger(application, "de")
+    controler("Mire en allemand : l'allemand d'abord", pistes(), ("de,ger,deu,german",) * 2)
+    controler("... et des sous-titres si le son n'est pas en allemand", [sous_titres(p) for p in ("ger", "de-AT", "deu", "eng", "")], [False, False, False, True, True])
+
     print(f"\n{sum(RESULTATS)} contrôles réussis sur {len(RESULTATS)}.")
     return 0 if all(RESULTATS) else 1
 

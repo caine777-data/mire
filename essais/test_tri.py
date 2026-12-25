@@ -19,7 +19,7 @@ sys.path.insert(0, str(RACINE / "appli"))
 
 from PySide6.QtCore import QCoreApplication  # noqa: E402
 
-from mire import tri  # noqa: E402
+from mire import langue, tri  # noqa: E402
 from mire.bibliotheque import Bibliotheque  # noqa: E402
 
 echecs: list[str] = []
@@ -41,6 +41,13 @@ def essais_purs() -> None:
     verifier(tri.cle_titre("« Lacombe Lucien »").startswith("lacombe"), "ponctuation de tête ignorée")
     verifier(tri.cle_titre("Lebowski") == "lebowski", "« Le » collé au mot n'est pas un article")
     verifier(tri.lettre_de("2001, l'odyssée") == "#" and tri.lettre_de("Écluse") == "E", "lettres de la réglette")
+
+    application = QCoreApplication.instance() or QCoreApplication(sys.argv)
+    langue.charger(application, "de")
+    verifier([tri.cle_titre(t) for t in ("Das Boot", "Die Brücke", "Le Samouraï", "The Thing", "Derrick")] == ["boot", "brucke", "samourai", "thing", "derrick"],
+             "Mire en allemand : ses articles ignorés, les autres aussi")
+    langue.charger(application, "fr")
+    verifier(tri.lettre_de("Die Hard") == "D", "Mire en français : « Die Hard » reste à D")
 
     cartes = [{"titre": "Le Bac", "ajoute": 30, "annee": 2015, "duree": 4900},
               {"titre": "Écluse", "ajoute": 10, "annee": 0, "duree": 6600},

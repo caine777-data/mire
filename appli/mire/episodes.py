@@ -18,7 +18,7 @@ from mire.albums import dossier_de
 from mire.bonus import DOSSIERS_DE_BONUS
 from mire.constantes import FICHE_A_CHERCHER, FICHE_CHOISIE, RAYON_FILMS, RAYON_SERIES
 from mire.fiches_base import image_tiree
-from mire.noms import Identite, analyser, est_un_dossier_de_saison, normaliser, saison_en_fin, sans_marques, titre_et_annee
+from mire.noms import MOT_EPISODE, MOT_SAISON, Identite, analyser, est_un_dossier_de_saison, normaliser, saison_en_fin, sans_marques, titre_et_annee
 
 if TYPE_CHECKING:
     from mire.bibliotheque import Bibliotheque
@@ -30,7 +30,7 @@ NUMEROS_MIN_MARQUES, NUMEROS_MIN_NUS = 2, 3
 NUMEROS_MIN_AU_RAYON_FILMS = 10
 SAISON_UNIQUE = 1
 # « E01 », « EP.01 », « Episode 1 », « 第01集 » : le repère peut être collé à la suite (« E01VOSTFR »), jamais à un autre chiffre.
-_MARQUE = re.compile(r"(?:(?<![^\W_])(?:[ée]pisode|ep|e)[ ._-]*|第)(\d{1,3})(?!\d)", re.I)
+_MARQUE = re.compile(rf"(?:(?<![^\W_])(?:{MOT_EPISODE}|ep|e)[ ._-]*|第)(\d{{1,3}})(?!\d)", re.I)
 # Un nombre à lui seul, entre deux séparateurs ; « 01v2 » est une version corrigée de l'épisode 1.
 _NOMBRE_NU = re.compile(r"(?<![^\s._-])(\d{1,3})(?:v\d)?(?![^\s._-])", re.I)
 _SAISON_COLLEE = re.compile(r"[ ._-]+s(\d{1,2})[ ._-]*$", re.I)     # « Ashes of Love S2 - 01 »
@@ -51,7 +51,7 @@ def _identite(chemin: str, debut: str, numero: int, suite: str, racines: frozens
     if m := _SAISON_COLLEE.search(debut):
         debut, saison = debut[:m.start()], int(m.group(1))
     elif (dite := saison_en_fin(debut.rstrip(" ._-"))) is not None:
-        debut, saison = re.sub(r"[ ._-]+(?:saison|season).*$", "", debut, flags=re.I), dite
+        debut, saison = re.sub(rf"[ ._-]+{MOT_SAISON}.*$", "", debut, flags=re.I), dite
     titre, annee = titre_et_annee(debut)
     if not titre:
         # « 01.mkv » : c'est le dossier de la série qui la nomme. Une source (« A:/Serie ») n'est le nom d'aucune série.
@@ -61,7 +61,7 @@ def _identite(chemin: str, debut: str, numero: int, suite: str, racines: frozens
             dossier, nom = dossier_de(dossier), lointain
         if dossier.casefold() in racines:
             return None
-        titre, annee = titre_et_annee(_SAISON_COLLEE.sub("", re.sub(r"[ ._-]+(?:saison|season)[ ._-]*\d{1,2}$", "", nom, flags=re.I)))
+        titre, annee = titre_et_annee(_SAISON_COLLEE.sub("", re.sub(rf"[ ._-]+{MOT_SAISON}[ ._-]*\d{{1,2}}$", "", nom, flags=re.I)))
     return Identite(titre, annee, SAISON_UNIQUE if saison is None else saison, numero, titre_et_annee(suite)[0]) if titre else None
 
 
