@@ -9,7 +9,7 @@ import json
 import os
 import sys
 import tempfile
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 ICI = Path(__file__).parent
@@ -24,7 +24,9 @@ from mire.reglages import Reglages  # noqa: E402
 
 RESULTATS = []
 NOEL = date(2023, 12, 25)
-TOURNE_LE = 1703511000.0        # une vidéo au nom d'appareil : Mire lui donne un titre daté, donc traduit
+# Une vidéo au nom d'appareil : Mire lui donne un titre daté, donc traduit. 14 h 30 à l'heure du poste, quel que soit son
+# fuseau : les machines de GitHub sont à l'heure universelle.
+TOURNE_LE = datetime(2023, 12, 25, 14, 30).timestamp()
 
 
 def controler(quoi: str, obtenu, attendu) -> None:
