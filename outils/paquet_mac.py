@@ -19,8 +19,9 @@ RACINE = Path(__file__).parent.parent
 TEXTE_LGPL = RACINE / "appli" / "licences" / "LGPL-2.1.txt"
 # Ce qu'un programme peut chercher hors de son paquet : le système. Tout autre chemin absolu n'existe que sur cette machine.
 DU_SYSTEME = ("/usr/lib/", "/System/")
-# Homebrew donne une licence par paquet ; la bibliothèque qu'on en tire a parfois la sienne.
-LICENCES_PROPRES = {"libintl": "LGPL-2.1-or-later"}
+# Homebrew donne une licence par paquet ; la bibliothèque qu'on en tire a parfois la sienne. Pour fribidi, seuls des
+# fichiers de son programme en ligne de commande (bin/getopt*) sont sous GPL : lu dans les sources 1.0.18, 2026-12-25.
+LICENCES_PROPRES = {"libintl": "LGPL-2.1-or-later", "libfribidi": "LGPL-2.1-or-later"}
 _GPL = re.compile(r"\bGPL-")        # « LGPL- » n'y répond pas : le L touche le G
 
 

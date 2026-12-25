@@ -2906,3 +2906,11 @@ Suite des constats D-I1, I2, C3, C4. Images : `etudes/maquette_0.96.0_*.png`.
 - **Tour de départ** : le choix de la langue est borné en largeur ; rien ne se voit avec quatre langues.
 - **Écart avec la maquette** : au Bureau, 1,5 `u` de marge sous les boutons de création, qui touchaient le bord.
 - **Essai** : `test_telecommande_annonces.py` (deux Mire en même temps, `MIRE_ESSAI_ETAT`). **NON vérifié** : vraie télécommande, vrai téléviseur.
+
+### Première compilation Mac avec les nouveaux contrôles (2026-12-25)
+
+- **Vérifié sur la machine de GitHub** (exécution 51778325593, code `84a37fd`) : 325 fichiers contrôlés, aucun lien hors du paquet ; Mire s'ouvre sans Homebrew ; `LICENCES.txt` écrit, 30 bibliothèques.
+- **Bloquée une heure, puis arrêtée** : l'étape « Contrôler le journal de plantage » lançait `MIRE_PLANTER=1` sans `MIRE_ESSAI=1`. L'appli compilée ignore alors les leviers d'essai et reste ouverte. Corrigé, attente bornée à une minute, et `test_paquet_mac.py` refuse désormais cet oubli dans `build.yml`.
+- **libfribidi** signalée GPL par Homebrew : la bibliothèque est LGPL-2.1-or-later, seuls des fichiers de `bin/`, non livrés, sont GPL (sources 1.0.18). Exception dans `LICENCES_PROPRES`.
+- **NON vérifié** : `plantage.log` sur Mac, et le `.dmg`, que cette exécution n'a pas produit.
+- **Vu, non traité** : sur la machine Mac, « mpv n'a pas pu être arrêté proprement (délai dépassé) » à la fermeture. À regarder sur un vrai Mac.

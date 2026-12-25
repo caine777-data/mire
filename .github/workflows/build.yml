@@ -624,7 +624,14 @@ jobs:
       # Mire doit écrire où elle s'est arrêtée quand elle plante (voir journal.py) ; le même contrôle que sous Windows.
       - name: Contrôler le journal de plantage
         run: |
-          MIRE_PLANTER=1 MIRE_DONNEES="$RUNNER_TEMP/plantage" dist/Mire.app/Contents/MacOS/Mire || true
+          # MIRE_ESSAI=1 : sans lui, l'appli compilée ignore MIRE_PLANTER, s'ouvre pour de bon et ne rend jamais la main.
+          MIRE_ESSAI=1 MIRE_PLANTER=1 MIRE_DONNEES="$RUNNER_TEMP/plantage" dist/Mire.app/Contents/MacOS/Mire &
+          appli=$!
+          for _ in $(seq 60); do
+            kill -0 $appli 2>/dev/null || break
+            sleep 1
+          done
+          if kill -9 $appli 2>/dev/null; then echo "::error::Mire n'est pas tombée avec MIRE_PLANTER=1."; exit 1; fi
           test -s "$RUNNER_TEMP/plantage/journal/plantage.log" || { echo "::error::plantage.log est vide : un plantage ne laisserait aucune trace."; exit 1; }
 
       # Les licences se lisent aussi sans ouvrir le paquet de l'appli.
