@@ -2912,5 +2912,5 @@ Suite des constats D-I1, I2, C3, C4. Images : `etudes/maquette_0.96.0_*.png`.
 - **Vérifié sur la machine de GitHub** (exécution 51778325593, code `84a37fd`) : 325 fichiers contrôlés, aucun lien hors du paquet ; Mire s'ouvre sans Homebrew ; `LICENCES.txt` écrit, 30 bibliothèques.
 - **Bloquée une heure, puis arrêtée** : l'étape « Contrôler le journal de plantage » lançait `MIRE_PLANTER=1` sans `MIRE_ESSAI=1`. L'appli compilée ignore alors les leviers d'essai et reste ouverte. Corrigé, attente bornée à une minute, et `test_paquet_mac.py` refuse désormais cet oubli dans `build.yml`.
 - **libfribidi** signalée GPL par Homebrew : la bibliothèque est LGPL-2.1-or-later, seuls des fichiers de `bin/`, non livrés, sont GPL (sources 1.0.18). Exception dans `LICENCES_PROPRES`.
-- **NON vérifié** : `plantage.log` sur Mac, et le `.dmg`, que cette exécution n'a pas produit.
+- **Relancée après correction** (exécution 51831353083, code `bf74bf0`) : tout passe, `plantage.log` se remplit, `.dmg` produit (85 Mo, gardé jusqu'au 28/12). **NON vérifié** : ouverture de ce `.dmg` sur un vrai Mac.
 - **Vu, non traité** : sur la machine Mac, « mpv n'a pas pu être arrêté proprement (délai dépassé) » à la fermeture. À regarder sur un vrai Mac.
