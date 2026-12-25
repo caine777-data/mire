@@ -6,7 +6,7 @@ sauf si l'utilisateur l'a choisie, pour un titre ou pour tout un dossier. Ce son
 Films et Séries. Une catégorie personnelle n'en a pas : son contenu est déjà un choix de l'utilisateur.
 
 La règle est écrite une seule fois, en SQL (`regle`) : les rayons comptent et filtrent des dizaines de milliers de titres.
-Ses noms de genres sont ceux que TMDB rend en français (voir fiches.LANGUE), déjà lus par les filtres du rayon.
+Ses noms de genres sont ceux que TMDB rend en français (voir genres.py), déjà lus par les filtres du rayon.
 """
 
 import sqlite3

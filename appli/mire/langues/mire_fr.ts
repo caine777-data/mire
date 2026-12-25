@@ -2456,6 +2456,10 @@
         <translation type="unfinished" />
     </message>
     <message>
+        <source>Si le son n'est pas en %1</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
         <source>Mire lit deux petits fichiers publics de son éditeur : le numéro de la dernière version, et un interrupteur qui permet à l'éditeur de suspendre Mire sur tous les postes, en cas de défaut grave. Les lire n'envoie rien vous concernant.</source>
         <translation type="unfinished" />
     </message>
@@ -2544,6 +2548,22 @@
     </message>
     <message>
         <source>Réglages</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Fiches des films et séries</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Titres, résumés et jaquettes venus d'Internet. Mire les redemande quand la langue change.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Comme Mire</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ces réglages ne valent que pour ce poste : vos autres postes gardent leur langue.</source>
         <translation type="unfinished" />
     </message>
     <message>
@@ -2776,10 +2796,6 @@
         <translation type="unfinished" />
     </message>
     <message>
-        <source>Français d'abord</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
         <source>Celle du fichier</source>
         <translation type="unfinished" />
     </message>
@@ -2814,10 +2830,6 @@
     </message>
     <message>
         <source>Les dates et les heures suivent la région de votre ordinateur.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <source>Ce réglage ne vaut que pour ce poste : vos autres postes gardent leur langue.</source>
         <translation type="unfinished" />
     </message>
     <message>
@@ -2952,23 +2964,11 @@
         <translation type="unfinished" />
     </message>
     <message>
-        <source>Si le son n'est pas en français</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
         <source>Jamais</source>
         <translation type="unfinished" />
     </message>
     <message>
         <source>Langue</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <source>Français</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <source>Anglais</source>
         <translation type="unfinished" />
     </message>
     <message>

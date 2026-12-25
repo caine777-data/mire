@@ -2456,6 +2456,10 @@
         <translation>Old film</translation>
     </message>
     <message>
+        <source>Si le son n&apos;est pas en %1</source>
+        <translation>If the audio is not in %1</translation>
+    </message>
+    <message>
         <source>Mire lit deux petits fichiers publics de son éditeur : le numéro de la dernière version, et un interrupteur qui permet à l&apos;éditeur de suspendre Mire sur tous les postes, en cas de défaut grave. Les lire n&apos;envoie rien vous concernant.</source>
         <translation>Mire reads two small public files from its publisher: the number of the latest version, and a switch that lets the publisher suspend Mire on every computer in case of a serious fault. Reading them sends nothing about you.</translation>
     </message>
@@ -2545,6 +2549,22 @@
     <message>
         <source>Réglages</source>
         <translation>Settings</translation>
+    </message>
+    <message>
+        <source>Fiches des films et séries</source>
+        <translation>Movie and show info</translation>
+    </message>
+    <message>
+        <source>Titres, résumés et jaquettes venus d&apos;Internet. Mire les redemande quand la langue change.</source>
+        <translation>Titles, summaries and posters from the internet. Mire fetches them again when the language changes.</translation>
+    </message>
+    <message>
+        <source>Comme Mire</source>
+        <translation>Same as Mire</translation>
+    </message>
+    <message>
+        <source>Ces réglages ne valent que pour ce poste : vos autres postes gardent leur langue.</source>
+        <translation>These settings apply to this device only: your other devices keep their own language.</translation>
     </message>
     <message>
         <source>Où sont vos fichiers</source>
@@ -2776,10 +2796,6 @@
         <translation>When the file has several tracks.</translation>
     </message>
     <message>
-        <source>Français d&apos;abord</source>
-        <translation>French first</translation>
-    </message>
-    <message>
         <source>Celle du fichier</source>
         <translation>The file&apos;s own</translation>
     </message>
@@ -2815,10 +2831,6 @@
     <message>
         <source>Les dates et les heures suivent la région de votre ordinateur.</source>
         <translation>Dates and times follow your computer&apos;s region.</translation>
-    </message>
-    <message>
-        <source>Ce réglage ne vaut que pour ce poste : vos autres postes gardent leur langue.</source>
-        <translation>This setting applies to this device only: your other devices keep their own language.</translation>
     </message>
     <message>
         <source>Processeur</source>
@@ -2952,24 +2964,12 @@
         <translation>Show them</translation>
     </message>
     <message>
-        <source>Si le son n&apos;est pas en français</source>
-        <translation>If the audio is not in French</translation>
-    </message>
-    <message>
         <source>Jamais</source>
         <translation>Never</translation>
     </message>
     <message>
         <source>Langue</source>
         <translation>Language</translation>
-    </message>
-    <message>
-        <source>Français</source>
-        <translation>French</translation>
-    </message>
-    <message>
-        <source>Anglais</source>
-        <translation>English</translation>
     </message>
     <message>
         <source>Taille</source>

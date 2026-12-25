@@ -174,13 +174,13 @@ def main() -> int:
     biblio.base.execute("DELETE FROM medias WHERE serie = 'Ninjago'")
     service = fiches.Fiches.__new__(fiches.Fiches)
     service._cle = "cle"
-    vrai_details, fiches.details = fiches.details, lambda identifiant, _serie, _cle: {"id": identifiant}
-    controler("l'identifiant donne la fiche", service._par_identifiant(2985, True) == {"id": 2985})
+    vrai_details, fiches.details = fiches.details, lambda identifiant, _serie, _cle, **_options: {"id": identifiant}
+    controler("l'identifiant donne la fiche", service._par_identifiant(2985, True, "fr") == {"id": 2985})
 
-    def inconnu(*_):
+    def inconnu(*_, **_options):
         raise fiches.ErreurIntrouvable("HTTP 404")
     fiches.details = inconnu
-    controler("un identifiant faux laisse chercher le titre", service._par_identifiant(1, True) is None)
+    controler("un identifiant faux laisse chercher le titre", service._par_identifiant(1, True, "fr") is None)
     fiches.details = vrai_details
     biblio.base.execute("DELETE FROM medias WHERE serie = 'Andromeda'")
 

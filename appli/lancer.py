@@ -261,7 +261,7 @@ def main() -> int:
         try:
             services.__dict__.update(relier_services(moteur.rootContext(), dossier_journal, ouvreur))
             langues = choix_langue.ChoixLangue(application, services.reglages, moteur, code_langue)
-            langues.a_redire.append(services.bibliotheque.changer_de_langue)
+            langues.a_redire += [services.bibliotheque.changer_de_langue, services.fiches.suivre_la_langue]
             moteur.rootContext().setContextProperty("langues", langues)
             services.langues = langues       # le QML ne le garde pas en vie
         except SystemExit as sortie:

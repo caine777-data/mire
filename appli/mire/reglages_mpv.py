@@ -10,6 +10,8 @@ non par les options d'image de mpv : c'est ce qui permet de ne l'appliquer
 qu'à la moitié gauche pendant la comparaison avec l'image d'origine.
 """
 
+from mire.langues_pistes import pour_mpv
+
 # Un « regard » est un ensemble de corrections d'image nommé, plus parlant que cinq curseurs.
 # Unités des curseurs « Affiner » : -100 à 100 (contraste, couleur, luminosité), 0 à 100 (netteté, grain).
 REGARDS = {
@@ -51,7 +53,6 @@ STYLES_SOUS_TITRES = {
     "jaune": {"sub-color": "#E4CF1C", "sub-border-size": 3, "sub-back-color": "#00000000"},
     "bandeau": {"sub-color": "#FFFFFF", "sub-border-size": 0, "sub-back-color": "#D0000000"},
 }
-LANGUES = {"fr": "fr,fre,fra,french", "en": "en,eng,english", "fichier": ""}
 
 _OMBRAGE = """//!HOOK OUTPUT
 //!BIND HOOKED
@@ -121,8 +122,8 @@ def options_mpv(reglages: dict, ombrage: str = "", en_direct: bool = False) -> d
         "deband": "yes" if regard["deband"] else "no",
         "hwdec": "no" if reglages.get("decodage") == "processeur" else "auto-safe",
         "deinterlace": "auto" if reglages.get("desentrelacer") == "seule" else "no",
-        "alang": LANGUES.get(reglages.get("langue_son"), ""),
-        "slang": LANGUES.get(reglages.get("st_langue"), ""),
+        "alang": pour_mpv(reglages.get("langue_son")),
+        "slang": pour_mpv(reglages.get("st_langue")),
         "sub-font-size": TAILLES_SOUS_TITRES.get(reglages.get("st_taille"), TAILLES_SOUS_TITRES["moyenne"]),
         # Dans la bande noire : mpv place les sous-titres sous l'image quand il y a de la place.
         "sub-use-margins": "yes" if reglages.get("st_position") == "bande" else "no",

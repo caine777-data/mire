@@ -61,6 +61,8 @@ Item {
     // Recherche des fiches en ligne : tenus à jour par le signal « avance » de fiches.py.
     property int fichesRestantes: fiches.restant()
     property string etatFiches: fiches.etat()
+    // À part des options qui la montrent : refaites à chaque réglage, elles perdraient le focus du clavier.
+    readonly property string siSonEtranger: { reglages.version; langues.code; return Jetons.phrase(qsTr("Si le son n'est pas en %1"), langues.duSpectateur(reglages.valeur("langue_son"))) }
     property bool fichesActives: fiches.actives()
     // La clé TMDB : refusée par TMDB (il en faut une autre), ou saisie par l'utilisateur. La clé elle-même ne vient jamais ici.
     property bool cleRefusee: fiches.cleRefusee()
@@ -236,8 +238,12 @@ Item {
                     options: [{ v: "auto", t: qsTr("Automatique") }].concat(langues.disponibles)
                     enregistrer: v => langues.choisir(v)
                 }
+                LigneReglage {
+                    titre: qsTr("Fiches des films et séries"); aide: qsTr("Titres, résumés et jaquettes venus d'Internet. Mire les redemande quand la langue change."); cle: "langue_fiches"
+                    options: [{ v: "mire", t: qsTr("Comme Mire") }].concat(langues.disponibles)
+                }
                 Note { width: parent.width; text: (langues.suitLaRegion ? qsTr("Les dates et les heures suivent la région de votre ordinateur.") + " " : "")
-                                                  + qsTr("Ce réglage ne vaut que pour ce poste : vos autres postes gardent leur langue.") }
+                                                  + qsTr("Ces réglages ne valent que pour ce poste : vos autres postes gardent leur langue.") }
             }
 
             // ---------- Sources ----------
@@ -416,7 +422,7 @@ Item {
                     options: [{ v: "oui", t: qsTr("Oui") }, { v: "non", t: qsTr("Non") }] }
                 LigneReglage { titre: qsTr("Saut en arrière"); cle: "saut_arriere"; options: [5, 10, 30].map(page.enSecondes) }
                 LigneReglage { titre: qsTr("Saut en avant"); cle: "saut_avant"; options: [15, 30, 60].map(page.enSecondes) }
-                LigneReglage { titre: qsTr("Langue du son"); aide: qsTr("Quand le fichier a plusieurs pistes."); cle: "langue_son"; options: [{ v: "fr", t: qsTr("Français d'abord") }, { v: "fichier", t: qsTr("Celle du fichier") }] }
+                LigneReglage { titre: qsTr("Langue du son"); aide: qsTr("Quand le fichier a plusieurs pistes."); cle: "langue_son"; options: [{ v: "mire", t: qsTr("Comme Mire") }].concat(langues.pistes, [{ v: "fichier", t: qsTr("Celle du fichier") }]) }
                 LigneReglage { titre: qsTr("Décodage"); aide: qsTr("La carte graphique soulage le processeur. Si une image s'affiche mal, passez au processeur."); cle: "decodage"
                     options: [{ v: "auto", t: qsTr("Automatique") }, { v: "processeur", t: qsTr("Processeur") }] }
                 // Windows ne laisse pas une appli se choisir elle-même : Mire ouvre la page où l'utilisateur le fait.
@@ -556,8 +562,8 @@ Item {
                     }
                 }
                 Item { width: 1; height: 0.6 * Jetons.u }
-                LigneReglage { titre: qsTr("Les afficher"); cle: "st_afficher"; options: [{ v: "toujours", t: qsTr("Toujours") }, { v: "si_etranger", t: qsTr("Si le son n'est pas en français") }, { v: "jamais", t: qsTr("Jamais") }] }
-                LigneReglage { titre: qsTr("Langue"); cle: "st_langue"; options: [{ v: "fr", t: qsTr("Français") }, { v: "en", t: qsTr("Anglais") }] }
+                LigneReglage { titre: qsTr("Les afficher"); cle: "st_afficher"; options: [{ v: "toujours", t: qsTr("Toujours") }, { v: "si_etranger", t: page.siSonEtranger }, { v: "jamais", t: qsTr("Jamais") }] }
+                LigneReglage { titre: qsTr("Langue"); cle: "st_langue"; options: [{ v: "mire", t: qsTr("Comme Mire") }].concat(langues.pistes) }
                 LigneReglage { titre: qsTr("Taille"); cle: "st_taille"; options: [{ v: "petite", t: qsTr("Petite") }, { v: "moyenne", t: qsTr("Moyenne") }, { v: "grande", t: qsTr("Grande") }, { v: "tres_grande", t: qsTr("Très grande") }] }
                 LigneReglage { titre: qsTr("Style"); cle: "st_style"; options: [{ v: "blanc", t: qsTr("Blanc bordé") }, { v: "jaune", t: qsTr("Jaune") }, { v: "bandeau", t: qsTr("Sur bandeau noir") }] }
                 LigneReglage { titre: qsTr("Position"); cle: "st_position"; options: [{ v: "image", t: qsTr("En bas de l'image") }, { v: "bande", t: qsTr("Dans la bande noire") }] }

@@ -385,7 +385,8 @@ def reporter_fiche_manuelle(biblio: "Bibliotheque", ancienne: dict, nouveau: str
         return
     fiche = {"etat": ancienne["fiche_etat"]}
     if ancienne["fiche_etat"] == FICHE_CHOISIE:
-        fiche |= {"identifiant": ancienne["fiche_id"], "resume": ancienne["resume"], "genres": ancienne["genres"], "langue": ancienne["langue"]}
+        fiche |= {"identifiant": ancienne["fiche_id"], "resume": ancienne["resume"], "genres": ancienne["genres"], "langue": ancienne["langue"],
+                  "fiche_langue": ancienne["fiche_langue"]}
     if ancienne["recoit_fiche_de_film"] and neuve["recoit_fiche_de_film"]:
         if ancienne["fiche_etat"] == FICHE_CHOISIE:
             fiche |= {"titre": ancienne["titre_fiche"], "realisateur": ancienne["realisateur"], "saga_id": ancienne["saga_id"], "saga": ancienne["saga"],

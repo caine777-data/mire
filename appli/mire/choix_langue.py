@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Property, QCoreApplication, QLocale, QObject, Signal, Slot
 
-from mire import langue
+from mire import langue, langues_pistes
 
 if TYPE_CHECKING:
     from PySide6.QtQml import QQmlEngine
@@ -91,6 +91,18 @@ class ChoixLangue(QObject):
     def disponibles(self) -> list[dict]:
         """Les langues livrées, prêtes pour un Choix : chacune se nomme dans sa propre langue."""
         return [{"v": code, "t": nom} for code, nom in langue.LANGUES.items()]
+
+    @Property("QVariantList", notify=change)
+    def pistes(self) -> list[dict]:
+        """Les mêmes, pour le son et les sous-titres : nommées, elles, dans la langue de l'interface."""
+        noms = ((code, langues_pistes.nom(code)) for code in langue.LANGUES if code in langues_pistes.CODES)
+        return [{"v": code, "t": nom[0].upper() + nom[1:]} for code, nom in noms]
+
+    @Slot(str, result=str)
+    def duSpectateur(self, reglage_du_son: str) -> str:
+        """Le nom de la langue qui se passe de sous-titres, pour ce réglage du son (« français »)."""
+        code = langues_pistes.du_spectateur(reglage_du_son)
+        return langues_pistes.nom(code) if code in langues_pistes.CODES else langue.LANGUES[code]
 
     @Slot(str)
     def choisir(self, valeur: str) -> None:

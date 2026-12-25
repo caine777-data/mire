@@ -33,8 +33,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal, Slot
 
-from . import genres as noms_de_genres
-from .langue import tr
+from . import genres as noms_de_genres, langue as langue_de_mire
+from .langue import LANGUE_D_ORIGINE, tr
 from .noms import normaliser  # noqa: F401  (déplacée dans noms.py : sagas.py s'en sert sans dépendre d'ici)
 from .bibliotheque import FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE, PREFIXE_SERIE, Bibliotheque
 from .cadence import Cadence
@@ -43,7 +43,10 @@ from .reglages import Reglages
 
 ADRESSE_API = "https://api.themoviedb.org/3"
 ADRESSE_IMAGES = "https://image.tmdb.org/t/p/w500"     # taille donnée en exemple par la documentation
-LANGUE = "fr-FR"
+# La langue et le pays demandés à TMDB, pour chaque langue de Mire. Le pays choisit entre deux traductions, et la jaquette.
+CODES_TMDB = {"fr": "fr-FR", "en": "en-US"}
+# Un titre que la langue des fiches ne fait pas reconnaître est recherché dans celles-ci : ce sont celles des noms de fichiers.
+LANGUES_DES_FICHIERS = ("fr", "en")
 DELAI_S = 10
 IMAGE_MAX_OCTETS = 10 * 1024 * 1024      # une jaquette « w500 » pèse environ 100 Ko : au-delà, ce n'en est pas une
 VARIABLE_CLE = "MIRE_CLE_TMDB"
@@ -56,6 +59,7 @@ FORME_CLE = re.compile(r"[A-Za-z0-9._-]{20,1000}")
 CODE_INTROUVABLE = 404                  # l'identifiant demandé n'existe pas (ou plus)
 CODES_CLE_REFUSEE = (401,)              # TMDB répond 401 à une clé inconnue, révoquée ou mal recopiée
 CLE_REGLAGE = "fiches_en_ligne"
+CLE_LANGUE = "langue_fiches"
 RAYON_FILMS = "Films"
 # TMDB interdit de garder ses données plus de six mois : on redemande au bout de cinq.
 RAFRAICHIR_APRES_S = 150 * 24 * 3600
@@ -127,6 +131,11 @@ def lire_cle(dossier_donnees: Path | None = None) -> str:
         if cle:
             return cle
     return _lire_fichier_cle(Path(__file__).parent / FICHIER_CLE)
+
+
+def code_tmdb(langue: str) -> str:
+    """La langue telle que TMDB la nomme ; une langue qu'il ne connaîtrait pas lui est donnée telle quelle."""
+    return CODES_TMDB.get(langue, langue)
 
 
 def _proche(cherche: str, trouve: str) -> bool:
@@ -225,14 +234,27 @@ def variantes(titre: str) -> list[str]:
     return list(dict.fromkeys(a for a in autres if a and a != titre))       # sans doublon, dans l'ordre
 
 
-def chercher(titre: str, annee: int, est_une_serie: bool, cle: str, appel=demander, replis: bool = True) -> dict | None:
+def chercher_partout(titre: str, annee: int, est_une_serie: bool, cle: str, langue: str) -> dict | None:
+    """Cherche dans la langue des fiches, puis dans celles des noms de fichiers ; rend la fiche dans la langue demandée.
+
+    TMDB rend les titres dans la langue de la demande, et c'est ce titre qu'on compare à celui du fichier : en anglais seul,
+    « Les Dents de la mer » ne ressemble plus à « Jaws ».
+    """
+    for essayee in dict.fromkeys((langue, *LANGUES_DES_FICHIERS)):
+        retenu = chercher(titre, annee, est_une_serie, cle, langue=essayee)
+        if retenu is not None:
+            return retenu if essayee == langue else details(retenu["id"], est_une_serie, cle, langue=langue)
+    return None
+
+
+def chercher(titre: str, annee: int, est_une_serie: bool, cle: str, appel=demander, replis: bool = True, langue: str = LANGUE_D_ORIGINE) -> dict | None:
     """Cherche un film ou une série et rend le résultat retenu (None si rien de sûr).
 
     Sans résultat sûr, les variantes du titre sont essayées à leur tour (une demande de plus chacune), sauf si replis est faux.
 
     « appel » est la fonction qui parle à TMDB : les essais la remplacent par des réponses écrites d'avance.
     """
-    parametres = {"query": titre, "language": LANGUE, "include_adult": "false"}
+    parametres = {"query": titre, "language": code_tmdb(langue), "include_adult": "false"}
     if annee:
         parametres["first_air_date_year" if est_une_serie else "year"] = annee
     resultats = appel("/search/tv" if est_une_serie else "/search/movie", parametres, cle).get("results", [])
@@ -243,13 +265,13 @@ def chercher(titre: str, annee: int, est_une_serie: bool, cle: str, appel=demand
     retenu = choisir(resultats, titre, annee, est_une_serie, strict=not replis)
     if retenu is None and replis:
         for autre in variantes(titre):
-            retenu = chercher(autre, annee, est_une_serie, cle, appel, replis=False)
+            retenu = chercher(autre, annee, est_une_serie, cle, appel, replis=False, langue=langue)
             # La variante n'est plus tout à fait le titre lu : si l'on connaît l'année, elle doit concorder
             # (« Tortue ninja » 1990 n'est pas le « Tortue Ninja » de 2025).
             if retenu is not None and (not annee or _annee_concorde(retenu, annee, est_une_serie)):
                 return retenu
         # Les résultats du titre entier, en tout dernier : cette règle ne peut que trouver une série jusque-là introuvable.
-        return _chercher_raccourci(titre, annee, est_une_serie, cle, appel) or (choisir_serie_abregee(resultats, titre) if est_une_serie else None)
+        return _chercher_raccourci(titre, annee, est_une_serie, cle, appel, langue) or (choisir_serie_abregee(resultats, titre) if est_une_serie else None)
     return retenu
 
 
@@ -285,7 +307,7 @@ def _annee_concorde(resultat: dict, annee: int, est_une_serie: bool) -> bool:
     return an.isdigit() and abs(int(an) - annee) <= ECART_ANNEE
 
 
-def _chercher_raccourci(titre: str, annee: int, est_une_serie: bool, cle: str, appel) -> dict | None:
+def _chercher_raccourci(titre: str, annee: int, est_une_serie: bool, cle: str, appel, langue: str) -> dict | None:
     """Dernier recours pour un titre encombré (« Kiss Kiss Bang Bang Shane Black », « Conan 3 Kalidor La Légende Du Talisman ») :
     on redemande sans ses derniers mots, puis sans ses premiers. Comme la demande n'est plus le titre lu, on est plus exigeant :
     le titre trouvé doit être exactement la demande, et l'année concorder quand on la connaît. Sans année, un seul mot ne
@@ -300,7 +322,7 @@ def _chercher_raccourci(titre: str, annee: int, est_une_serie: bool, cle: str, a
         if len(gardes) < (1 if annee else 2) or any(mot.isdigit() for mot in mots[len(mots) - fin:] if fin):
             continue
         demande = normaliser(" ".join(gardes))
-        parametres = {"query": " ".join(gardes), "language": LANGUE, "include_adult": "false"}
+        parametres = {"query": " ".join(gardes), "language": code_tmdb(langue), "include_adult": "false"}
         if annee:
             parametres["first_air_date_year" if est_une_serie else "year"] = annee
         for r in appel("/search/tv" if est_une_serie else "/search/movie", parametres, cle).get("results", [])[:RESULTATS_APPROCHES]:
@@ -311,12 +333,12 @@ def _chercher_raccourci(titre: str, annee: int, est_une_serie: bool, cle: str, a
     return None
 
 
-def details(identifiant: int, est_une_serie: bool, cle: str, appel=demander) -> dict:
+def details(identifiant: int, est_une_serie: bool, cle: str, appel=demander, langue: str = LANGUE_D_ORIGINE) -> dict:
     """La fiche d'un film ou d'une série dont on connaît l'identifiant TMDB. Celle d'un film porte aussi son équipe."""
     if est_une_serie:
-        return appel(f"/tv/{identifiant}", {"language": LANGUE}, cle)
+        return appel(f"/tv/{identifiant}", {"language": code_tmdb(langue)}, cle)
     # « append_to_response » joint l'équipe à la même réponse : un appel au lieu de deux par film.
-    return appel(f"/movie/{identifiant}", {"language": LANGUE, "append_to_response": "credits"}, cle)
+    return appel(f"/movie/{identifiant}", {"language": code_tmdb(langue), "append_to_response": "credits"}, cle)
 
 
 def saga_de(film: dict) -> dict:
@@ -346,7 +368,7 @@ def realisateurs_dans(credits: dict) -> str:
 
 def realisateur_de(identifiant: int, cle: str, appel=demander) -> str:
     """Les réalisateurs d'un film dont on n'a besoin de rien d'autre."""
-    return realisateurs_dans(appel(f"/movie/{identifiant}/credits", {"language": LANGUE}, cle))
+    return realisateurs_dans(appel(f"/movie/{identifiant}/credits", {}, cle))
 
 
 def message_arret() -> str:
@@ -389,6 +411,7 @@ class Fiches(QObject):
         self._dossier_donnees = dossier_donnees
         self._cle = lire_cle(dossier_donnees)
         self._cle_refusee = False
+        self._langue = self._langue_voulue()        # lue aussi par le fil de fond
         self._dossier_affiches = dossier_donnees / "affiches"
         self._dossier_affiches.mkdir(parents=True, exist_ok=True)
         self._file: queue.Queue[tuple[str, str, int, bool, int]] = queue.Queue()
@@ -408,7 +431,26 @@ class Fiches(QObject):
         # Seul l'interrupteur des fiches en ligne relance la recherche : s'abonner à tous les réglages
         # balayait la bibliothèque à chaque écriture.
         reglages.regle.connect(lambda cle: self.relancer() if cle in (CLE_REGLAGE, "") else None)
+        reglages.regle.connect(lambda cle: self.suivre_la_langue() if cle in (CLE_LANGUE, "") else None)
         threading.Thread(target=self._travailler, daemon=True).start()
+        self.relancer()
+
+    def _langue_voulue(self) -> str:
+        voulue = langue_de_mire.resolue(self._reglages.valeur(CLE_LANGUE))
+        return voulue if voulue in langue_de_mire.LANGUES else langue_de_mire.courante()
+
+    def suivre_la_langue(self) -> None:
+        """La langue des fiches a pu changer, par son réglage ou avec celle de Mire : redemande celles qui sont dans une autre.
+
+        Chacune reste affichée jusqu'à l'arrivée de la nouvelle. La base retient la langue de chaque fiche : interrompue,
+        la reprise se termine au lancement suivant.
+        """
+        voulue = self._langue_voulue()
+        if voulue == self._langue:
+            return
+        self._langue = voulue
+        # Ce qui attendait était demandé pour l'ancienne langue : revenu à la première, on redemanderait tout pour rien.
+        self._vider_la_file()
         self.relancer()
 
     @property
@@ -482,7 +524,7 @@ class Fiches(QObject):
         self._cle_refusee = False           # « Relancer » réessaie : si la clé est toujours refusée, TMDB le redira
         if self.disponible:
             limite = time.time() - RAFRAICHIR_APRES_S
-            demandes = self._bibliotheque.sans_fiche(limite)
+            demandes = self._bibliotheque.sans_fiche(limite, self._langue)
             # Après les fiches, les films rangés avant que Mire ne garde leur saga ou leur réalisateur : un appel chacun.
             # La demande de saga rapporte aussi le réalisateur : un film à qui il manque les deux n'est demandé qu'une fois.
             sans_saga = self._bibliotheque.sans_saga()
@@ -535,21 +577,21 @@ class Fiches(QObject):
             self._genres[est_une_serie] = {g["id"]: g["name"] for g in reponse.get("genres", [])}
         return self._genres[est_une_serie]
 
-    def _fiche_de(self, resultat: dict, est_une_serie: bool, etat: int) -> dict:
+    def _fiche_de(self, resultat: dict, est_une_serie: bool, etat: int, langue: str) -> dict:
         """Met un résultat de TMDB sous la forme que range la bibliothèque, et télécharge sa jaquette.
 
         Les genres se rangent d'après leur numéro (voir genres.py) : leur nom changerait avec la langue des fiches.
         """
         genres = noms_de_genres.a_ranger(resultat, lambda: self._noms_des_genres(est_une_serie))
         fiche = {"etat": etat, "identifiant": resultat["id"], "resume": resultat.get("overview") or "", "genres": ", ".join(genres),
-                 "langue": resultat.get("original_language") or "", "affiche": ""}
+                 "langue": resultat.get("original_language") or "", "affiche": "", "fiche_langue": langue}
         if est_une_serie:
             # L'année de première diffusion : c'est elle qui permet de filtrer les séries par décennie.
             annee = (resultat.get("first_air_date") or "")[:4]
             fiche["annee"] = int(annee) if annee.isdigit() else 0
         else:
             # Saga et réalisateur ne sont donnés que par la fiche complète : un résultat de recherche ne les porte pas.
-            complete = resultat if "credits" in resultat else details(resultat["id"], False, self._cle)
+            complete = resultat if "credits" in resultat else details(resultat["id"], False, self._cle, langue=langue)
             fiche["realisateur"] = self._realisateur_lu(complete, resultat["id"])
             fiche.update(saga_de(complete))
             # Le titre de la fiche remplace à l'affichage celui tiré du nom du fichier (casse, accents, ponctuation).
@@ -557,7 +599,9 @@ class Fiches(QObject):
         image = resultat.get("poster_path")
         if image:
             # Films et séries ont chacun leur numérotation chez TMDB : le préfixe évite qu'une jaquette en écrase une autre.
-            destination = self._dossier_affiches / f"{'tv_' if est_une_serie else ''}{resultat['id']}.jpg"
+            # La langue aussi : sous le même nom, l'écran garderait en mémoire l'image de l'ancienne langue jusqu'au lancement suivant.
+            suffixe = "" if langue == LANGUE_D_ORIGINE else f"_{langue}"
+            destination = self._dossier_affiches / f"{'tv_' if est_une_serie else ''}{resultat['id']}{suffixe}.jpg"
             if telecharger_image(image, destination):
                 fiche["affiche"] = str(destination)
         return fiche
@@ -567,12 +611,12 @@ class Fiches(QObject):
         credits = complete.get("credits")
         return realisateurs_dans(credits) if isinstance(credits, dict) else realisateur_de(identifiant, self._cle)
 
-    def _par_identifiant(self, identifiant: int, est_une_serie: bool) -> dict | None:
+    def _par_identifiant(self, identifiant: int, est_une_serie: bool, langue: str) -> dict | None:
         """La fiche que désigne le dossier, ou None s'il n'en désigne pas ou se trompe : le titre est alors cherché."""
         if not identifiant:
             return None
         try:
-            return details(identifiant, est_une_serie, self._cle)
+            return details(identifiant, est_une_serie, self._cle, langue=langue)
         except ErreurIntrouvable:
             # Surtout pas une panne du réseau : elle viderait la file, et ce dossier bloquerait toutes les autres fiches.
             return None
@@ -581,6 +625,7 @@ class Fiches(QObject):
         """Fil de fond : une recherche après l'autre. Au premier échec du réseau, il abandonne la file et attend une relance."""
         while True:
             cible, titre, annee, est_une_serie, identifiant, choisie = self._file.get()
+            langue = self._langue       # la même du début à la fin de cette fiche, même si le réglage change pendant ce temps
             if not self.disponible:
                 self._sortir_de_la_file(cible)
                 continue
@@ -589,16 +634,16 @@ class Fiches(QObject):
                     self._realisateur_trouve.emit(cible[len(PREFIXE_REALISATEUR):], realisateur_de(identifiant, self._cle))
                     continue
                 if cible.startswith(PREFIXE_COLLECTION):
-                    chemin, complete = cible[len(PREFIXE_COLLECTION):], details(identifiant, False, self._cle)
+                    chemin, complete = cible[len(PREFIXE_COLLECTION):], details(identifiant, False, self._cle, langue=langue)
                     self._realisateur_trouve.emit(chemin, self._realisateur_lu(complete, identifiant))
                     self._saga_trouvee.emit(chemin, saga_de(complete))
                     continue
                 if choisie:
                     # Fiche choisie à la main : on la redemande telle quelle, sans refaire de recherche.
-                    fiche = self._fiche_de(details(identifiant, est_une_serie, self._cle), est_une_serie, CHOISIE)
+                    fiche = self._fiche_de(details(identifiant, est_une_serie, self._cle, langue=langue), est_une_serie, CHOISIE, langue)
                 else:
-                    resultat = self._par_identifiant(identifiant, est_une_serie) or chercher(titre, annee, est_une_serie, self._cle)
-                    fiche = {"etat": INTROUVABLE} if resultat is None else self._fiche_de(resultat, est_une_serie, TROUVEE)
+                    resultat = self._par_identifiant(identifiant, est_une_serie, langue) or chercher_partout(titre, annee, est_une_serie, self._cle, langue)
+                    fiche = {"etat": INTROUVABLE, "fiche_langue": langue} if resultat is None else self._fiche_de(resultat, est_une_serie, TROUVEE, langue)
                 self._trouvee.emit(cible, fiche)
             except ErreurReseau as erreur:
                 # Inutile d'essayer les suivantes sans réseau : on vide la file, rien n'est marqué, tout se redemandera.
@@ -612,6 +657,8 @@ class Fiches(QObject):
         # « change » fait relire aux pages le compte des titres sans fiche (30 ms à 90 000 titres) : regroupé en rafale.
         self._annonce.demander()
         self.avance.emit()
+        if fiche.get("fiche_langue", self._langue) != self._langue:
+            self.relancer()         # partie avant le changement de langue : elle est déjà à redire
 
     @Slot(str, str)
     def _ranger_realisateur(self, chemin: str, realisateur: str) -> None:
@@ -648,7 +695,7 @@ class Fiches(QObject):
                         continue
                     demande = " ".join(mots[debut:len(mots) - fin])
                     resultats = demander("/search/tv" if est_une_serie else "/search/movie",
-                                         {"query": demande, "language": LANGUE, "include_adult": "false"}, self._cle).get("results", [])
+                                         {"query": demande, "language": code_tmdb(self._langue), "include_adult": "false"}, self._cle).get("results", [])
                     if resultats:
                         break
             except ErreurReseau as erreur:
@@ -666,9 +713,12 @@ class Fiches(QObject):
         """Remplace la fiche du film (ou de la série) par celle que l'utilisateur a désignée."""
         est_une_serie = chemin.startswith(PREFIXE_SERIE)
 
+        langue = self._langue
+
         def remplacer() -> None:
             try:
-                self._trouvee.emit(chemin, self._fiche_de(details(identifiant, est_une_serie, self._cle), est_une_serie, CHOISIE))
+                complete = details(identifiant, est_une_serie, self._cle, langue=langue)
+                self._trouvee.emit(chemin, self._fiche_de(complete, est_une_serie, CHOISIE, langue))
             except ErreurReseau as erreur:
                 self.propositions.emit(chemin, [], _message_d_echec(erreur))
 

@@ -39,7 +39,8 @@ REVISION_VERSIONS_A_PART = 4
 REVISION_SERIE_DES_SEANCES = 5
 REVISION_FAMILLES = 6
 REVISION_CORRECTIONS_DATEES = 7
-REVISION_COURANTE = REVISION_CORRECTIONS_DATEES
+REVISION_LANGUE_DES_FICHES = 8
+REVISION_COURANTE = REVISION_LANGUE_DES_FICHES
 DATE_INCONNUE = 1.0         # plus vieille que tout geste daté, sans être « jamais »
 # Index posés au lancement, sur les bases existantes aussi. Les séries se comparent sans la casse : l'index aussi,
 # sinon SQLite ne s'en sert pas. Les étiquettes n'en ont pas besoin : leur clé (chemin, nom) commence par le chemin.
@@ -105,6 +106,8 @@ COLONNES_AJOUTEES = {
     # Fiche en ligne (voir fiches.py) : identifiant TMDB, état (0 à chercher, 1 trouvée, 2 introuvable), date de la réponse.
     "fiche_id": "INTEGER NOT NULL DEFAULT 0", "fiche_etat": "INTEGER NOT NULL DEFAULT 0", "fiche_le": "REAL NOT NULL DEFAULT 0",
     "resume": "TEXT NOT NULL DEFAULT ''", "genres": "TEXT NOT NULL DEFAULT ''",
+    # Langue dans laquelle cette fiche a été demandée. Celles d'avant cette colonne l'ont toutes été en français.
+    "fiche_langue": "TEXT NOT NULL DEFAULT 'fr'",
     # Titre donné par la fiche en ligne d'un film ; vide tant qu'il n'y a pas de fiche (ou qu'elle date d'avant cette colonne).
     "titre_fiche": "TEXT NOT NULL DEFAULT ''",
     # Jaquette en ligne de la série, répétée sur chacun de ses épisodes (leur propre vignette reste l'image de l'épisode).
@@ -249,7 +252,8 @@ def reprendre_donnees(biblio: "Bibliotheque") -> None:
                 (REVISION_VERSIONS_A_PART, lambda: None),
                 (REVISION_SERIE_DES_SEANCES, lambda: seances.completer_series(biblio._base)),
                 (REVISION_FAMILLES, lambda: redemander_langue_des_series(biblio)),
-                (REVISION_CORRECTIONS_DATEES, lambda: dater_les_corrections(biblio)))
+                (REVISION_CORRECTIONS_DATEES, lambda: dater_les_corrections(biblio)),
+                (REVISION_LANGUE_DES_FICHES, lambda: None))
     revision = biblio._base.execute("PRAGMA user_version").fetchone()[0]
     for numero, reprise in reprises:
         if revision >= numero:

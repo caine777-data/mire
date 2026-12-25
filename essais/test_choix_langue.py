@@ -97,10 +97,10 @@ def essai_de_la_restauration(dossier: Path) -> None:
     class Poste:
         _dossier_donnees = dossier
 
-    reglages_neufs(dossier, {"langue": "en", "canape": "non"})
-    sauvegarde_base.reprendre_reglages(Poste, json.dumps({"general": {"langue": "fr", "canape": "oui"}, "titres": {"a": {}}}))
-    controler("une restauration rend les réglages, sauf la langue de ce poste", json.loads((dossier / "reglages.json").read_text(encoding="utf-8")),
-              {"general": {"langue": "en", "canape": "oui"}, "titres": {"a": {}}})
+    reglages_neufs(dossier, {"langue": "en", "langue_fiches": "fr", "canape": "non"})
+    sauvegarde_base.reprendre_reglages(Poste, json.dumps({"general": {"langue": "fr", "langue_fiches": "en", "canape": "oui"}, "titres": {"a": {}}}))
+    controler("une restauration rend les réglages, sauf les langues de ce poste", json.loads((dossier / "reglages.json").read_text(encoding="utf-8")),
+              {"general": {"langue": "en", "langue_fiches": "fr", "canape": "oui"}, "titres": {"a": {}}})
     sauvegarde_base.reprendre_reglages(Poste, "{abîmé")
     controler("des réglages abîmés passent tels quels", (dossier / "reglages.json").read_text(encoding="utf-8"), "{abîmé")
 

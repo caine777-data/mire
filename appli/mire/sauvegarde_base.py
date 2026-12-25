@@ -87,13 +87,14 @@ def lire_reglages(fichier: Path | None) -> str | None:
 
 
 def _avec_la_langue_du_poste(texte: str, en_cours: str | None) -> str:
-    """Ces réglages, avec la langue de ce poste : une sauvegarde faite ailleurs, ou avant un changement de langue, ne la défait pas."""
+    """Ces réglages, avec la langue de ce poste et celle de ses fiches : une sauvegarde faite ailleurs, ou avant un changement de langue, ne les défait pas."""
     try:
         repris, actuels = json.loads(texte), json.loads(en_cours or "{}")
         general = repris.setdefault("general", {})
-        general.pop("langue", None)
-        if "langue" in actuels.get("general", {}):
-            general["langue"] = actuels["general"]["langue"]
+        for cle in ("langue", "langue_fiches"):
+            general.pop(cle, None)
+            if cle in actuels.get("general", {}):
+                general[cle] = actuels["general"][cle]
     except (ValueError, AttributeError):        # réglages abîmés : Reglages les mettra de côté à la relecture
         return texte
     return json.dumps(repris, ensure_ascii=False, indent=1)

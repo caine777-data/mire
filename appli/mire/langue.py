@@ -26,6 +26,7 @@ DOSSIER = Path(__file__).parent / "langues"
 # Une même langue écrit l'heure et la date de deux façons : « 8:50 PM, December 22 » aux États-Unis, « 20:50, 22 December » en
 # Grande-Bretagne. Pour celles-ci on suit la région du poste ; les autres n'ont qu'un usage, celui de leur traduction.
 LANGUES_SELON_LA_REGION = ("en",)
+COMME_MIRE = "mire"                 # la valeur d'un réglage de langue (fiches, son, sous-titres) qui suit celle de l'interface
 SANS_NOMBRE = -1                    # la valeur par laquelle Qt reconnaît un texte sans pluriel
 
 # « %n épisode(s) » : la marque du pluriel, entre parenthèses et collée à son mot, comme Qt la demande dans le texte d'origine.
@@ -46,6 +47,7 @@ class Region:
 _traduire: Callable[[str, str, str, int], str] | None = None
 _traducteur: "QTranslator | None" = None
 _region = Region()
+_code = LANGUE_D_ORIGINE
 
 
 def en_francais(texte: str, nombre: int = SANS_NOMBRE) -> str:
@@ -79,6 +81,16 @@ def region() -> Region:
     return _region
 
 
+def courante() -> str:
+    """Le code de la langue de l'interface."""
+    return _code
+
+
+def resolue(valeur: object) -> str:
+    """La langue que désigne un réglage : « Comme Mire » devient celle de l'interface, le reste se rend tel quel."""
+    return _code if valeur == COMME_MIRE else str(valeur or "")
+
+
 def en_chaque_langue(contexte: str, texte: str) -> set[str]:
     """Ce texte dans toutes les langues livrées, le français compris : de quoi reconnaître un nom réservé dans n'importe laquelle."""
     from PySide6.QtCore import QTranslator
@@ -96,10 +108,10 @@ def charger(application: "QCoreApplication", code: str, region_du_poste: Region 
 
     À appeler avant le premier écran ; un second appel remplace la langue (voir choix_langue.py, qui fait relire les écrans). Le français a son fichier lui aussi : sans lui, `qsTr` écrirait « 3 épisode(s) ».
     """
-    global _traduire, _traducteur, _region
+    global _traduire, _traducteur, _region, _code
     from PySide6.QtCore import QCoreApplication, QTranslator
 
-    _traduire, _region = None, Region()
+    _traduire, _region, _code = None, Region(), LANGUE_D_ORIGINE
     if _traducteur is not None:
         # Sinon un texte absent de la nouvelle langue ressortirait dans l'ancienne.
         application.removeTranslator(_traducteur)
@@ -110,7 +122,7 @@ def charger(application: "QCoreApplication", code: str, region_du_poste: Region 
     if not traducteur.load(str(DOSSIER / f"mire_{code}.qm")):
         return LANGUE_D_ORIGINE
     application.installTranslator(traducteur)
-    _traducteur = traducteur
+    _traducteur, _code = traducteur, code
     if code in LANGUES_SELON_LA_REGION and region_du_poste is not None:
         _region = region_du_poste
     # Le français de Python se passe de Qt : c'est le texte d'origine, et ses pluriels sont réglés par en_francais.

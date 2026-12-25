@@ -17,6 +17,7 @@ from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
 DEFAUTS = {
     "langue": "auto",             # auto (celle du système) | fr | en : l'interface de ce poste, jamais synchronisée (voir choix_langue.py)
+    "langue_fiches": "mire",      # mire (celle de l'interface) | fr | en : titres, résumés et jaquettes de TMDB, propre au poste (voir fiches.py)
     # Ordre de la grille d'un rayon, retenu par rayon (« tri@Films ») : titre | ajout | annee | duree (voir tri.py)
     "tri": "titre",
     # Lecture
@@ -41,11 +42,11 @@ DEFAUTS = {
     "neige_zapping": "oui",       # oui | non : neige et souffle d'un poste à tube en changeant de chaîne (qml/NeigeZapping.qml)
     "antenne_jeunesse": "",       # "" (toute la journée) ou « 08:00-19:30 » : heures d'antenne de la chaîne Jeunesse
     "ouverture": "complete",      # complete | reduite | aucune : l'animation jouée au lancement (voir lancer.py)
-    "langue_son": "fr",            # fr | fichier
+    "langue_son": "mire",          # mire (celle de l'interface) | fr | en | fichier (voir langues_pistes.py)
     "decodage": "auto",            # auto | processeur
     # Sous-titres
     "st_afficher": "si_etranger",  # toujours | si_etranger | jamais
-    "st_langue": "fr",
+    "st_langue": "mire",           # mire | fr | en
     "st_taille": "moyenne",
     "st_style": "blanc",
     "st_position": "image",

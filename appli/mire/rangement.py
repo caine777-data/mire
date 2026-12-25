@@ -54,7 +54,7 @@ HORS_SAISON = 0
 # Tout ce qu'une correction peut changer d'une ligne : c'est ce qu'« Annuler » rend. Ni la position ni « vu », qui ont pu avancer.
 COLONNES_RENDUES = (
     "rayon", "titre", "sous_titre", "annee", "serie", "saison", "episode", "vignette", "affiche", "affiche_serie", "fiche_etat", "fiche_id", "fiche_le",
-    "resume", "genres", "langue", "titre_fiche", "realisateur", "saga_id", "saga", "sortie", "bonus_de", "version_de", "versions", "version_choisie",
+    "fiche_langue", "resume", "genres", "langue", "titre_fiche", "realisateur", "saga_id", "saga", "sortie", "bonus_de", "version_de", "versions", "version_choisie",
     "forme", "famille_choisie", "forme_le", "famille_le", "fiche_choisie_le")
 
 
@@ -227,7 +227,7 @@ def _en_bonus(biblio: "Bibliotheque", chemin: str, cible: str) -> None:
 
 def _prendre_la_fiche(biblio: "Bibliotheque", chemin: str, serie: str) -> None:
     """Tous les épisodes d'une série portent la même fiche : celui qui la rejoint la reçoit, refus et famille choisie compris."""
-    champs = ("fiche_etat", "fiche_id", "fiche_le", "resume", "genres", "langue", "affiche_serie", "annee", "famille_choisie", "famille_le", "fiche_choisie_le")
+    champs = ("fiche_etat", "fiche_id", "fiche_le", "fiche_langue", "resume", "genres", "langue", "affiche_serie", "annee", "famille_choisie", "famille_le", "fiche_choisie_le")
     modele = biblio._base.execute(f"SELECT {', '.join(champs)} FROM medias WHERE rayon = ? AND serie = ? COLLATE NOCASE AND chemin != ? AND fiche_etat != {FICHE_A_CHERCHER} LIMIT 1",
                                   (RAYON_SERIES, serie, chemin)).fetchone()
     if modele is not None:

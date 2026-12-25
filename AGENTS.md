@@ -2809,7 +2809,22 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Page Playlists avec une playlist ouverte** (scène « Playlists, par règles », accord de Cédric du 2026-12-24) : le champ dit « Nouvelle playlist », et le bouton « Créer une playlist par règles » passe sur deux lignes quand sa colonne est trop étroite (`Bouton.surDeuxLignes`, à poser avec `largeurMax`). Le français et l'anglais y tiennent sur une ligne.
 - **Canapé** : douze entrées dépassent dans les Réglages, « À propos » passe sous le bas de la liste (maquette validée) ; `test_places_ecran.py` contrôle que la télécommande y mène et la montre en entier.
 - **Vérifié** (Windows, écran factice) : 97 essais sur 97 ; aucun débordement en anglais (12 710 textes) ; captures en français inchangées hors de la ligne « Langue ». **NON vérifié** : appli compilée, Mac, Linux, vraie bibliothèque, lecteur d'écran, relecture par un anglophone.
-- **Limites** : « Langue du son » et sous-titres ne proposent encore que « Français d'abord », même en anglais ; la page du téléphone garde ses propres mots en français (livraison 6) ; les fiches TMDB restent en français (livraison 5) ; Windows donne ses noms de sorties audio dans sa langue.
+- **Limites** : la page du téléphone garde ses propres mots en français (livraison 6) ; Windows donne ses noms de sorties audio dans sa langue.
+
+## Multilingue, livraison 5 : fiches, son et sous-titres (2026-12-25, branche `langues-5`, fusion en attente de l'accord de Cédric ; version 0.92.0)
+
+- **Trois réglages, « Comme Mire » par défaut** (maquettes validées, `etudes/maquette_langues_5_*.png`) : `langue_fiches` (page Langue), `langue_son` (Lecture), `st_langue` (Sous-titres). `langue.resolue` traduit « mire » en langue de l'interface. Une valeur déjà réglée à la main est gardée ; une Mire en français lit comme avant.
+- **`langue_fiches` est propre au poste**, comme `langue` : une sauvegarde reprise ne la change pas.
+- **Révision 8 de la base** : colonne `fiche_langue`, la langue de chaque fiche (« fr » pour toutes celles d'avant). Une Mire d'avant la 0.92.0 refuse la base. Prochain changement de schéma : numéro 9. **Tout code qui recopie une fiche d'une ligne à l'autre doit recopier `fiche_langue`.**
+- **Changement de langue des fiches** (`Fiches.suivre_la_langue`) : les fiches trouvées ou choisies se redemandent par leur numéro, l'ancienne reste affichée en attendant, et une reprise interrompue finit au lancement suivant. **Les titres introuvables ne sont pas redemandés** : 791 films chez Cédric, une dizaine de demandes chacun.
+- **Recherche** (`chercher_partout`) : langue des fiches, puis français et anglais, celles des noms de fichiers. La comparaison se fait sur le titre rendu par TMDB, qui est dans la langue demandée.
+- **Jaquettes** : `348.jpg` en français, `348_en.jpg` en anglais. Sous le même nom, l'écran garderait l'ancienne en mémoire.
+- **`mire/langues_pistes.py`** : codes des pistes, options de mpv, et « la langue du spectateur » : celle voulue pour le son, ou celle de Mire si le son est laissé au fichier. Les sous-titres s'affichent quand le son est dans une autre ; le libellé « Si le son n'est pas en … » la nomme.
+- **Ajouter une langue** : aussi une ligne dans `fiches.CODES_TMDB` et dans `langues_pistes.POUR_MPV` (deux essais le réclament).
+- **Essais** : `test_langue_des_fiches.py` (faux TMDB bilingue sur le poste), `test_langues_pistes.py`.
+- **Vérifié** (Windows, écran factice) : copie de la vraie base passée en révision 8, 15 859 titres intacts, 990 fiches à redemander en anglais, aucune en français ; aucun débordement. **NON vérifié** : le vrai TMDB en anglais, une vraie lecture à plusieurs pistes, appli compilée, Mac, Linux.
+- **`test_page_telephone.py` est instable sous charge**, avant cette livraison déjà : `main` c7d1a7b échoue aussi, processeur occupé (« doigt levé : un seul saut », obtenu vide). Un contrôle sur 47 lâche, pas toujours le même. Seul sur le poste, il passe. À réparer : délais trop serrés, pas la page.
+- **Limites** : le nom d'une série vient de ses fichiers, il ne se traduit pas ; les jaquettes de l'autre langue restent sur le disque.
 
 ## Faire connaître Mire : ordre validé et marche à suivre
 

@@ -22,7 +22,7 @@ from PySide6.QtGui import QOpenGLContext
 from PySide6.QtOpenGL import QOpenGLFramebufferObject
 from PySide6.QtQuick import QQuickFramebufferObject
 
-from mire import constats, generiques, niveaux
+from mire import constats, generiques, langues_pistes, niveaux
 from mire.guide import FOND_MORCEAUX_MAX
 from mire.langue import tr
 from mire.radios import est_une_adresse
@@ -101,12 +101,6 @@ class RenduMpv(QQuickFramebufferObject.Renderer):
         )
 
 
-# Codes de langue rencontrés dans les fichiers (ISO 639-1 et 639-2), ramenés à celui que _nom_de_langue sait dire.
-LANGUES = {
-    "fr": "fr", "fre": "fr", "fra": "fr", "en": "en", "eng": "en", "de": "de", "ger": "de", "deu": "de", "es": "es", "spa": "es",
-    "it": "it", "ita": "it", "pt": "pt", "por": "pt", "ja": "ja", "jpn": "ja", "nl": "nl", "dut": "nl", "nld": "nl",
-    "ru": "ru", "rus": "ru", "zh": "zh", "chi": "zh", "zho": "zh", "ko": "ko", "kor": "ko", "ar": "ar", "ara": "ar",
-}
 VITESSE_NORMALE = 1.0
 # Le fil du téléphone glissé jusqu'au bout s'arrête là, avant la fin : sur un petit écran, le doigt dépasse facilement
 # l'instant visé, et il reste le temps de revenir.
@@ -114,13 +108,6 @@ MARGE_FIN_TELEPHONE_S = 10
 SANS_PISTE = "no"               # « aucun sous-titre », retenu comme un choix (le mot de mpv)
 MARQUE_DE_RANG = "#"            # « #2 » : la deuxième piste, quand le fichier ne dit pas sa langue
 RANG_DU_SECOND = 1              # « main-selection » de mpv : 0 pour le sous-titre principal, 1 pour le deuxième
-
-
-def _nom_de_langue(code: str) -> str:
-    """Le nom d'une langue de LANGUES, comme on le dit dans une phrase."""
-    return {"fr": tr("lecteur", "français"), "en": tr("lecteur", "anglais"), "de": tr("lecteur", "allemand"), "es": tr("lecteur", "espagnol"),
-            "it": tr("lecteur", "italien"), "pt": tr("lecteur", "portugais"), "ja": tr("lecteur", "japonais"), "nl": tr("lecteur", "néerlandais"),
-            "ru": tr("lecteur", "russe"), "zh": tr("lecteur", "chinois"), "ko": tr("lecteur", "coréen"), "ar": tr("lecteur", "arabe")}[LANGUES[code]]
 
 
 def _canaux_dits(nombre: int | None) -> str:
@@ -135,7 +122,7 @@ def libelle_de_piste(piste: dict, rang: int, total: int) -> str:
     il ne renseigne personne devant un film. Un code de langue inconnu de la table est écrit tel quel.
     """
     code = str(piste.get("lang") or "").lower()
-    langue = _nom_de_langue(code) if code in LANGUES else code if code != "und" else ""
+    langue = langues_pistes.nom(code) if code in langues_pistes.CODES else code if code != "und" else ""
     parties = [langue or tr("lecteur", "piste {rang} sur {total}").format(rang=rang, total=total)]
     if piste.get("type") == "audio" and (canaux := _canaux_dits(piste.get("demux-channel-count"))):
         parties.append(canaux)
@@ -413,9 +400,10 @@ class LecteurMpv(QQuickFramebufferObject):
         """Applique la règle d'affichage des sous-titres au fichier qui vient de s'ouvrir."""
         regle = self._reglages.get("st_afficher", "toujours")
         if regle == "si_etranger":
-            # Son déjà en français : pas de sous-titres. Langue inconnue ou étrangère : on les montre.
+            # Son déjà dans la langue du spectateur : pas de sous-titres. Langue inconnue ou étrangère : on les montre.
             langue_son = next((p.get("lang") or "" for p in pistes if p["type"] == "audio" and p.get("selected")), "")
-            regle = "jamais" if langue_son.lower().startswith("fr") else "toujours"
+            comprise = langues_pistes.du_spectateur(self._reglages.get("langue_son"))
+            regle = "jamais" if langues_pistes.est_en(langue_son, comprise) else "toujours"
         self._poser("sid", "no" if regle == "jamais" else "auto")
 
     def _appliquer_pistes_voulues(self, pistes: list[dict]) -> None:

@@ -34,7 +34,7 @@ from mire.cadence import Cadence
 from mire.constantes import (
     A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_TROUVEE, FIN_DE_PREFIXE,
     GENRE_RADIO, PREFIXE_SAISON, PREFIXE_SERIE, RAYON_FILMS, RAYON_MUSIQUE, RAYON_PERSO, RAYON_SERIES, SEPARATEUR_NOMS, SEUIL_REPRISE_S, SOUS_DOSSIER)
-from mire.langue import tr
+from mire.langue import LANGUE_D_ORIGINE, tr
 from mire.modeles import ModeleMedias, ModelePlaylists
 from mire.schema import REVISION_COURANTE, BaseTropRecente
 # Noms sortis de ce module au découpage (0.65.2) et encore importés depuis lui par lancer.py ou les essais.
@@ -355,12 +355,12 @@ class Bibliotheque(QObject):
         anciens = {e["chemin"]: e["serie"] for e in episodes}
         for chemin, retenu in changements.items():
             modele = self._base.execute(
-                "SELECT fiche_etat, fiche_id, fiche_le, resume, genres, langue, famille_choisie, affiche_serie, annee FROM medias WHERE rayon = ? AND serie = ? LIMIT 1",
+                "SELECT fiche_etat, fiche_id, fiche_le, fiche_langue, resume, genres, langue, famille_choisie, affiche_serie, annee FROM medias WHERE rayon = ? AND serie = ? LIMIT 1",
                 (RAYON_SERIES, retenu)).fetchone()
             # Personne ne porte encore ce nom (des saisons réunies sous un nom neuf) : la fiche est à chercher.
-            fiche = tuple(modele) if modele is not None else (FICHE_A_CHERCHER, 0, 0.0, "", "", "", "", "", 0)
+            fiche = tuple(modele) if modele is not None else (FICHE_A_CHERCHER, 0, 0.0, LANGUE_D_ORIGINE, "", "", "", "", "", 0)
             self._base.execute(
-                "UPDATE medias SET serie = ?, sous_titre = ?, fiche_etat = ?, fiche_id = ?, fiche_le = ?, resume = ?, genres = ?, langue = ?, "
+                "UPDATE medias SET serie = ?, sous_titre = ?, fiche_etat = ?, fiche_id = ?, fiche_le = ?, fiche_langue = ?, resume = ?, genres = ?, langue = ?, "
                 # Une famille choisie à la main n'est pas perdue parce que la série change de nom.
                 "famille_choisie = COALESCE(NULLIF(?, ''), famille_choisie), affiche_serie = ?, annee = COALESCE(NULLIF(?, 0), annee) WHERE chemin = ?", (retenu, retenu, *fiche, chemin))
             # Le générique repéré pour l'ancien nom suit, sauf si le nouveau nom a déjà le sien pour cette saison.
@@ -854,8 +854,8 @@ class Bibliotheque(QObject):
 
     # --- Fiches en ligne (voir fiches.py) ---
 
-    def sans_fiche(self, avant: float) -> list[tuple[str, str, int, bool, int, bool]]:
-        return fiches_base.sans_fiche(self, avant)
+    def sans_fiche(self, avant: float, langue: str = LANGUE_D_ORIGINE) -> list[tuple[str, str, int, bool, int, bool]]:
+        return fiches_base.sans_fiche(self, avant, langue)
 
     @Slot(result="QVariantList")
     def titresSansFiche(self) -> list[dict]:
