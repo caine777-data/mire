@@ -29,6 +29,8 @@ DEPART_MS, PAS_MS = 5000, 600
 # manque au relevé. Une partie en échec est donc rejouée seule, tout ralenti d'autant : les mêmes attentes, plus de temps.
 RALENTI = 2
 ATTENTE_REPONSE_PAS = 3         # la réponse du faux réseau (0,3 s) et sa mise en page
+# FAUX_SYSTEME ne trompe que le tour de départ : la page Réglages, elle, lit le vrai système.
+SOUS_LINUX = sys.platform.startswith("linux")
 VERS_CHERCHER = ("touche:Left", "touche:Left", "touche:Return")     # depuis « Plus tard », focus d'arrivée
 
 
@@ -178,14 +180,22 @@ def reglages_quittes(dossier: Path) -> list[tuple]:
     return [("page Réglages quittée : aucun sélecteur ne s'ouvre ailleurs", (p.fin["vue"], p.suite_de("selecteur")), ("accueil", [("",)]))]
 
 
+def reglages_sous_linux(dossier: Path) -> list[tuple]:
+    p = Partie(dossier, 0, ("bouton:Chercher sur le réseau", "bouton:Voir ses partages", "bouton:Choisir un dossier", "attendre:2"), FAUX_RESEAU="trouve", MIRE_VUE="reglages")
+    return [("page Réglages sous Linux : pas de bouton sans effet, le choix d'un dossier reste",
+             [f"{libelle} : {etat}" in p.sortie for libelle, etat in (("Chercher sur le réseau", "ABSENT"), ("Voir ses partages", "ABSENT"), ("Choisir un dossier", "trouvé"))],
+             [True] * 3),
+            ("page Réglages sous Linux : aucune erreur QML", p.sans_erreur_qml(), True)]
+
+
 def linux(dossier: Path) -> list[tuple]:
     p = Partie(dossier, 2, ("touche:Left", "touche:Left", "bouton:Chercher sur le réseau"), FAUX_RESEAU="trouve", FAUX_SYSTEME="linux")
     return [("Linux : pas de bouton sans effet", (p.fin["focus"], "Chercher sur le réseau : ABSENT" in p.sortie), ("Choisir le dossier des films", True))]
 
 
 def main() -> int:
-    parties = [films, le_reste, reponse_tardive, rien_sans_clic, mot_de_passe, retour_apres_etape, un_seul_selecteur, selecteur_des_reglages, linux,
-               partage_abandonne, reglages_deux_partages, reglages_quittes]
+    parties = [films, le_reste, reponse_tardive, rien_sans_clic, mot_de_passe, retour_apres_etape, un_seul_selecteur, linux, partage_abandonne]
+    parties += [reglages_sous_linux] if SOUS_LINUX else [selecteur_des_reglages, reglages_deux_partages, reglages_quittes]
     parties += [lambda d, g=geste: retour(d, g) for geste in ("clavier:Escape", "clavier:Backspace", "telecommande:retour")]
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as racine, ThreadPoolExecutor(EN_MEME_TEMPS) as groupe:
         taches = [groupe.submit(partie, Path(racine) / str(rang)) for rang, partie in enumerate(parties)]

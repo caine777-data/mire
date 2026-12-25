@@ -2914,3 +2914,10 @@ Suite des constats D-I1, I2, C3, C4. Images : `etudes/maquette_0.96.0_*.png`.
 - **libfribidi** signalée GPL par Homebrew : la bibliothèque est LGPL-2.1-or-later, seuls des fichiers de `bin/`, non livrés, sont GPL (sources 1.0.18). Exception dans `LICENCES_PROPRES`.
 - **Relancée après correction** (exécution 51831353083, code `bf74bf0`) : tout passe, `plantage.log` se remplit, `.dmg` produit (85 Mo, gardé jusqu'au 28/12). **NON vérifié** : ouverture de ce `.dmg` sur un vrai Mac.
 - **Vu, non traité** : sur la machine Mac, « mpv n'a pas pu être arrêté proprement (délai dépassé) » à la fermeture. À regarder sur un vrai Mac.
+
+### Publication de la 0.96.0 : premier essai arrêté par Linux (2026-12-25)
+
+- Exécution 51838071368 : Windows et Mac compilés, 2 essais en échec sous Linux, rien de publié. L'appli était juste : depuis la 0.95.1, la page Réglages n'offre pas les partages sous Linux, et `test_depart_reseau` et `test_clics_traversants` y cherchaient encore leurs boutons.
+- Corrigé dans les essais seulement ; un cas contrôle maintenant l'absence de ces boutons sous Linux.
+- **À retenir** : `Qt.platform.os` ne se simule pas ; `FAUX_SYSTEME` ne trompe que le tour de départ. Une rubrique propre à un système se contrôle sur une copie du code où sa condition est forcée, avant de publier.
+- **Vu, non traité** : la page Réglages garde sa position de défilement en passant d'une section à l'autre.

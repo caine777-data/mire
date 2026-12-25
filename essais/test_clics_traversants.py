@@ -208,9 +208,13 @@ class Souris:
 
     def defile_depuis(self, element) -> bool:
         """Vrai si glisser depuis cet élément fait défiler la liste ou la page qui le porte."""
+        from PySide6.QtTest import QTest
         liste = element
         while liste.property("contentY") is None:
             liste = liste.parentItem()
+        # Depuis le haut : déjà au bout (la page garde sa position d'une section à l'autre), elle ne pourrait plus défiler.
+        liste.setProperty("contentY", 0)
+        QTest.qWait(REPOS_MS)
         avant = liste.property("contentY")
         self.glisser(element, GLISSE_PX)
         return liste.property("contentY") > avant + GLISSE_PX / 3
@@ -234,10 +238,13 @@ def gestes_des_reglages(sonde: Sonde) -> dict[str, bool]:
     from PySide6.QtTest import QTest
     page = sonde.du_type("PageReglages")
     souris = Souris(sonde, page)
+    # « Choisir un dossier » existe partout ; les boutons des partages, voisins, ne sont pas offerts sous Linux.
     # Une fenêtre basse : à la taille des autres essais, ces sections tiennent en entier et rien ne défile.
-    sonde.fenetre.resize(1200, 600)
+    # Celle des dossiers est plus courte sous Linux, et tient à 600 px ; à 420, l'option de l'autre sort de la vue.
+    sonde.fenetre.resize(1200, 420)
     QTest.qWait(REPOS_MS)
-    releve = {"glisser depuis un bouton fait défiler les Réglages": souris.defile_depuis(souris.bouton("Bouton", "Voir ses partages"))}
+    releve = {"glisser depuis un bouton fait défiler les Réglages": souris.defile_depuis(souris.bouton("Bouton", "Choisir un dossier"))}
+    sonde.fenetre.resize(1200, 600)
     page.setProperty("section", "image-son")
     QTest.qWait(REPOS_MS)
     return releve | {"glisser depuis une option fait défiler les Réglages": souris.defile_depuis(souris.bouton("Choix", rang=1))}
