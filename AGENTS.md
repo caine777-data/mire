@@ -2840,7 +2840,7 @@ Rien de codé, aucune maquette. Cédric y réfléchit : à ne reprendre que s'il
 - **Vérifié** : page dans un vrai navigateur à 360 points de large, script de l'installeur compilé sur le poste autour d'un faux programme (jamais lancé), annonce à l'écran. **NON vérifié** : installeur réel dans les deux langues, workflow (`gh workflow run`), vrai téléphone, vrai Mac (version minimale et chemin de l'avertissement écrits dans les README).
 - **Limites** : les types de fichiers montrés par le Mac et les README du dépôt privé et du serveur restent en français.
 
-## Multilingue, livraison 7 : allemand (2026-12-25, branche `langues-7`, fusion en attente de l'accord de Cédric ; version 0.94.0)
+## Multilingue, livraison 7 : allemand (2026-12-25, fusionnée dans `main` avec l'accord de Cédric ; version 0.94.0)
 
 - **Textes et maquettes validés** : `etudes/LANGUES_7_TEXTES.md`, `etudes/maquette_langues_7_*.png`. L'allemand vouvoie (« Sie »). L'espagnol suit, dans une livraison à part, et tutoiera.
 - **Vocabulaire allemand** : rayon = Bereich, chaîne = Sender, Guide = das Programm, fiche = Infos, saga = Filmreihe, poste = Gerät (« Computer » vu du téléphone), étiquette = Schlagwort, à suivre = Danach (« Als Nächstes » est coupé sur le téléphone), modes Schreibtisch et Sofa.
