@@ -96,6 +96,7 @@ from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
 # Seulement ce qu'il faut pour montrer la fenêtre : les services s'importent dans relier_services, pendant l'ouverture.
 from mire import allumage as mise_en_route  # noqa: E402
 from mire import choix_langue, journal, langue, ouvrir_fichier  # noqa: E402
+from mire.fichiers import dossier_inscriptible, message_dossier_refuse  # noqa: E402
 from mire.lecteur import LecteurMpv  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
 from mire.version import VERSION  # noqa: E402
@@ -224,6 +225,16 @@ def prevenir_et_quitter(message: str) -> None:
     sys.exit(1)
 
 
+def refuser_le_dossier(application: QCoreApplication) -> None:
+    """Dit que le dossier de données ne s'écrit pas, puis quitte. La langue n'est pas encore chargée à ce stade."""
+    try:
+        code = choix_langue.au_lancement(reglages_du_lancement(), deja_installee=True)
+    except OSError:
+        code = langue.LANGUE_D_ORIGINE      # les réglages ne se lisent même pas
+    langue.charger(application, code, choix_langue.region_du_poste())
+    prevenir_et_quitter(message_dossier_refuse(DOSSIER_DONNEES))
+
+
 def main() -> int:
     # Avant tout le reste : ce qui échoue au démarrage est ce qu'on a le plus besoin de lire (voir mire/journal.py).
     dossier_journal = journal.installer(DOSSIER_DONNEES / "journal", VERSION)
@@ -257,12 +268,18 @@ def main() -> int:
     qmlRegisterType(LecteurMpv, "Mire", 1, 0, "LecteurMpv")
     qmlRegisterType(mise_en_route.Amorce, "Mire", 1, 0, "Amorce")
 
-    DOSSIER_DONNEES.mkdir(parents=True, exist_ok=True)
+    try:
+        DOSSIER_DONNEES.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        refuser_le_dossier(application)
     verrou = QLockFile(str(DOSSIER_DONNEES / NOM_VERROU))
     verrou.setStaleLockTime(0)        # jamais périmé par l'âge : Qt reconnaît seul le verrou d'un programme mort
     demande = ouvrir_fichier.lire_arguments(sys.argv[1:])
+    place_prise = not verrou.tryLock(0)
+    if place_prise and not dossier_inscriptible(DOSSIER_DONNEES):
+        refuser_le_dossier(application)     # aucune autre Mire à attendre : c'est le verrou qui n'a pas pu s'écrire
     # Mire est déjà ouverte : elle se montre et lit ces fichiers. Si elle se fermait, celle-ci prend sa place et continue.
-    if not verrou.tryLock(0) and not ouvrir_fichier.remettre_ou_remplacer(CANAL_REVEIL, demande.chemins, lambda: verrou.tryLock(0)):
+    if place_prise and not ouvrir_fichier.remettre_ou_remplacer(CANAL_REVEIL, demande.chemins, lambda: verrou.tryLock(0)):
         journal.fermer()
         sys.exit(0)
     # Avant tout écran, et avant la bibliothèque : ses vues SQL écrivent des textes affichés.
