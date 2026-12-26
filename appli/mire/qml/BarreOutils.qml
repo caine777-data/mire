@@ -10,7 +10,7 @@ Row {
     property alias champ: saisie
     property alias boutonCanape: bascule
     // Où mène Bas, depuis les deux boutons : le premier de ces éléments qui est à l'écran.
-    readonly property var sousLaBarre: [rayonPage.hautDePage, rayonPage.boutonSansFiche, rayonPage.descendreAuContenu]
+    readonly property var sousLaBarre: rayonPage.enTeteRetire ? [rayonPage.descendreAuContenu] : [rayonPage.hautDePage, rayonPage.boutonSansFiche, rayonPage.descendreAuContenu]
     spacing: 0.6 * Jetons.u
     // Le texte présent est choisi : la première lettre tapée le remplace.
     function prendreChamp() { saisie.forceActiveFocus(); saisie.selectAll() }
@@ -48,7 +48,29 @@ Row {
         }
         Timer { id: rechercheDifferee; interval: 250; onTriggered: outils.hote.aller("recherche") }
     }
-    Item { width: parent.width - saisie.width - bascule.width - boutonEcran.width - 3 * parent.spacing; height: 1 }
+    Item {
+        id: entreDeux
+        width: parent.width - saisie.width - bascule.width - boutonEcran.width - 3 * parent.spacing
+        height: saisie.height
+        // L'en-tête du rayon est rangé (voir PageRayon.enTeteRetire) : cette ligne dit encore où l'on est. Elle n'arrive
+        // qu'à mi-course, une fois le titre parti : les deux noms ne se lisent jamais ensemble.
+        Row {
+            opacity: Math.max(0, 2 * outils.rayonPage.retrait - 1)
+            visible: opacity > 0 && outils.rayonPage.visible      // la fiche d'un film dit elle-même où l'on est
+            x: 0.6 * Jetons.u
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 0.5 * Jetons.u
+            Rectangle { id: carreRayon; width: 0.8 * Jetons.u; height: width; color: outils.hote.rayonCourant.encre; anchors.verticalCenter: parent.verticalCenter }
+            // Le nom d'une catégorie personnelle est libre : c'est lui qui se coupe, pas le nombre.
+            Texte {
+                width: Math.min(implicitWidth, entreDeux.width - carreRayon.width - nombreDuRayon.width - (lettreDuRayon.visible ? lettreDuRayon.width + parent.spacing : 0) - 3 * parent.spacing)
+                text: outils.hote.rayonCourant.nom; graisse: 600
+            }
+            Texte { id: nombreDuRayon; text: "· " + outils.rayonPage.reperes; graisse: 600 }
+            // Largeur fixe : un I après un M ne fait pas bouger la ligne.
+            Texte { id: lettreDuRayon; visible: text !== ""; width: Jetons.u; text: outils.rayonPage.lettreChoisie; graisse: 700; color: Jetons.texte2 }
+        }
+    }
     // Un seul bouton pour les deux modes (voir BoutonBascule.qml). Les pages y renvoient le focus par « boutonCanape ».
     BoutonBascule {
         id: bascule

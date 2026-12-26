@@ -296,6 +296,8 @@ La maquette fait foi ; ces règles précisent ou remplacent ce qui précède.
 - L'encre de rayon se pose là où les contenus sont mêlés (Reprendre, playlists, recherche), pas dans la grille d'un rayon. Les signets ne portent pas d'encre.
 - Jauge de reprise toujours claire.
 - Canapé : la zone sûre de 5 % couvre aussi le rail et la barre du bas.
+- Canapé, dans un rayon : l'en-tête (titre, boutons, onglets, filtres) s'efface dès la deuxième rangée ; le champ de recherche garde sa place et sa taille, et la barre d'outils dit le rayon, le nombre et la lettre. La rangée choisie se cale en haut.
+- « Qui regarde ? » : cases de 14 rem au plus, serrées pour tenir à six ; dessous, l'heure et le film du soir, l'heure seule dès qu'un profil enfant existe.
 - Pictogrammes à bouts carrés et jointures en onglet. Titre d'écran à 2,6 rem, interligne 1,12.
 
 ## Ajouts du 2026-12-12

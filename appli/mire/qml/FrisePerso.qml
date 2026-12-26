@@ -9,6 +9,27 @@ Item {
     property real marge: 0
     property string ouvert: ""          // clé (AAAA-MM-JJ) du moment ouvert, vide si aucun
     property Item dernierFocus: null    // où reposer le focus au retour d'une lecture
+    readonly property bool aLeFocus: dernierFocus !== null && dernierFocus.activeFocus
+    // L'en-tête du rayon s'efface en Canapé quand on descend (voir PageRayon.enTeteRetire), et les filtres avec lui.
+    // « descendue » suit la carte choisie, pas le défilement : la frise s'agrandit quand l'en-tête part, donc défile
+    // moins, et un seuil sur le défilement ferait battre l'en-tête.
+    property real retrait: 0
+    property bool descendue: false
+    property string anneeChoisie: ""
+    onDernierFocusChanged: {
+        if (!dernierFocus) return
+        const y = dernierFocus.mapToItem(liste.contentItem, 0, 0).y
+        // Au-dessus d'une hauteur d'image, il n'y a que « Ce jour-là » ou la première rangée de la première année.
+        descendue = y - liste.originY > largeurMoment * 9 / 16
+        let rang = liste.indexAt(liste.width / 2, y)
+        while (rang > 0 && donnees.lignes[rang].type !== "annee") rang--
+        anneeChoisie = rang >= 0 ? donnees.lignes[rang].titre : ""
+    }
+    function revenirAuDebut() {
+        dernierFocus = null
+        liste.positionViewAtBeginning()
+        entrer()
+    }
     readonly property color encre: Jetons.rayon("Vidéos perso").encre
     readonly property real largeurMoment: (Jetons.canape ? 15 : 13) * Jetons.u
     readonly property real largeurClip: (Jetons.canape ? 11 : 9) * Jetons.u
@@ -70,6 +91,8 @@ Item {
         readonly property var choix: [{ nom: qsTr("Toutes"), valeur: "" }].concat(frise.filtres.map(e => ({ nom: e.nom, valeur: e.nom })),
                                                                              [{ nom: qsTr("Sans étiquette"), valeur: frise.sansEtiquette }])
         visible: frise.filtres.length > 0
+        enabled: frise.retrait === 0
+        opacity: Math.max(0, 1 - 1.6 * frise.retrait); transform: Translate { y: -frise.retrait * (barreFiltres.height + Jetons.u) }
         anchors { left: parent.left; right: parent.right; top: parent.top; rightMargin: frise.marge }
         height: visible ? 2.9 * Jetons.u : 0
         orientation: ListView.Horizontal
@@ -97,7 +120,7 @@ Item {
     ListView {
         id: liste
         property Item premiereCarte: null
-        anchors { fill: parent; topMargin: barreFiltres.visible ? barreFiltres.height + Jetons.u : 0 }
+        anchors { fill: parent; topMargin: barreFiltres.visible ? (1 - frise.retrait) * (barreFiltres.height + Jetons.u) : 0 }
         clip: true
         // Assez de marge hors écran pour que les flèches trouvent la ligne voisine déjà construite.
         cacheBuffer: Math.max(0, height * 2)
