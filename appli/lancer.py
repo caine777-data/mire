@@ -34,6 +34,7 @@ import logging
 import os
 import subprocess
 import sys
+import threading
 import time
 
 DEBUT = time.perf_counter()
@@ -122,6 +123,9 @@ DOSSIER_DONNEES = dossier_donnees()
 
 # Temps laissé à Qt et à mpv pour se défaire proprement à la fermeture ; au-delà, on quitte quand même.
 DELAI_FERMETURE_MS = 2000
+# Une sortie son bloquée (HDMI éteint, casque perdu) retient l'arrêt de mpv sur le fil d'interface, et le délai ci-dessus avec
+# lui. Celui-ci court dans un fil à part ; plus long, il ne sert que si l'autre n'a pas pu.
+DELAI_ARRET_FORCE_S = 3
 
 # La dernière version d'OpenGL que macOS sait fournir.
 OPENGL_MAC = (4, 1)
@@ -401,6 +405,13 @@ def relier_services(contexte: QQmlContext, dossier_journal: Path, ouvreur: ouvri
             "chaines": chaines, "fiches": fiches, "radios": radios, "telecommande": telecommande, "partage": partage, "seances": seances}
 
 
+def arreter_de_force() -> None:
+    """Dernier recours, depuis un fil à part : le fil d'interface ne répond plus. Ce qui compte est déjà enregistré."""
+    logging.getLogger(__name__).warning("Fermeture : mpv ne rend pas la main, arrêt forcé.")
+    journal.fermer()
+    os._exit(0)
+
+
 def animer(application: QGuiApplication, verrou: QLockFile, allumage: mise_en_route.Allumage, services: SimpleNamespace,
            ouvreur: ouvrir_fichier.Ouvreur) -> int:
     """Branche la fenêtre construite sur les services, fait vivre l'appli, puis ferme le tout dans l'ordre."""
@@ -473,10 +484,21 @@ def animer(application: QGuiApplication, verrou: QLockFile, allumage: mise_en_ro
     fenetre.sceneGraphInvalidated.connect(lecteur.liberer_rendu, Qt.ConnectionType.DirectConnection)
     lecteur.ferme.connect(application.quit)
 
+    arret_force = threading.Timer(DELAI_ARRET_FORCE_S, arreter_de_force)
+    arret_force.daemon = True
+
     def surveiller_fermeture() -> None:
         if not fenetre.isVisible():
             ouvreur.fermer()
             QTimer.singleShot(DELAI_FERMETURE_MS, application.quit)
+            if arret_force.is_alive():
+                return
+            try:
+                # Avant que mpv ne s'arrête, et non après : un arrêt forcé ne perd alors ni réglage ni position.
+                reglages.vider()
+                bibliotheque._valider()
+            finally:
+                arret_force.start()
 
     fenetre.visibleChanged.connect(surveiller_fermeture)
 
@@ -493,6 +515,7 @@ def animer(application: QGuiApplication, verrou: QLockFile, allumage: mise_en_ro
 
     ouvreur.fenetre_prete(fenetre)
     code = application.exec()
+    arret_force.cancel()      # mpv a rendu la main : la suite (synchronisation comprise) prend le temps qu'il lui faut
     # La position de reprise a été notée à la fermeture de la fenêtre (onClosing).
     reglages.vider()      # le volume s'écrit avec un temps de retard : ne pas perdre le dernier
     telecommande.fermer()
