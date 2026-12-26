@@ -3,13 +3,14 @@ Essai du suivi des fichiers disparus, revenus, déplacés ou renommés (suivi_fi
 
 De petits fichiers de tailles différentes tiennent lieu de vidéos : rien ici ne les ouvre, seuls leur
 chemin, leur taille et leur date comptent. Contrôle qu'un fichier supprimé est masqué puis oublié, qu'un
-dossier injoignable ne fait rien disparaître, qu'un renommage garde l'historique et qu'une disparition
-massive attend une confirmation.
+dossier injoignable ne fait rien disparaître, qu'un renommage garde l'historique, qu'une disparition
+massive attend une confirmation, et (sous Windows) que les jonctions ne faussent pas le relevé.
 Lancement : python test_disparus.py   (code de sortie 1 si un contrôle échoue)
 """
 
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -33,6 +34,43 @@ def controler(nom: str, condition: bool) -> None:
     print(("  ok   " if condition else "  ÉCHEC ") + nom)
     if not condition:
         echecs.append(nom)
+
+
+def controler_jonctions() -> None:
+    """Les raccourcis de dossiers de Windows : ceux de « Documents » refusent l'accès, d'autres bouclent, d'autres sont voulus."""
+    racine = Path(tempfile.mkdtemp(prefix="mire_jonctions_"))
+    source, autre_disque = racine / "Documents", racine / "Autre disque"
+    (source / "Vacances").mkdir(parents=True)
+    autre_disque.mkdir()
+    (source / "Vacances" / "plage.mp4").write_bytes(b"x")
+    (autre_disque / "film.mkv").write_bytes(b"x")
+
+    def joindre(lien: Path, cible: Path) -> Path:
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(lien), str(cible)], check=True, capture_output=True)
+        return lien
+
+    def noms() -> list[str]:
+        return sorted(Path(chemin).name for chemin in relever(str(source))[0])
+
+    # « Ma musique » : Windows y refuse la lecture à tout le monde, sur la jonction et non sur sa cible.
+    refusee = joindre(source / "Ma musique", autre_disque)
+    subprocess.run(["icacls", str(refusee), "/deny", "*S-1-1-0:(RD)", "/L"], check=True, capture_output=True)
+    vus, complet = relever(str(source))
+    controler(f"une jonction refusée par Windows ne rend pas le relevé incomplet ({len(vus)} fichier)", complet and len(vus) == 1)
+
+    # Une à la fois : suivies ensemble, des boucles se multiplieraient, et un défaut ferait durer l'essai des minutes.
+    for quoi, lien, cible in (("la source", source / "Vacances" / "retour", source), ("un dossier de la source", source / "raccourci", source / "Vacances")):
+        joindre(lien, cible)
+        controler(f"une jonction vers {quoi} ne crée pas de doublon ({len(noms())} fichier)", noms() == ["plage.mp4"])
+        lien.rmdir()
+
+    # Un second disque monté dans un dossier est aussi une jonction : ses films restent dans Mire.
+    joindre(source / "Disque 2", autre_disque)
+    joindre(autre_disque / "boucle", autre_disque)
+    controler(f"une jonction vers un autre disque est suivie, une fois ({noms()})", noms() == ["film.mkv", "plage.mp4"])
+    autre_disque.rename(racine / "Débranché")
+    controler("ce disque absent rend le relevé incomplet : ses films ne disparaissent pas", not relever(str(source))[1])
+    shutil.rmtree(racine, ignore_errors=True)
 
 
 def main() -> int:
@@ -161,6 +199,8 @@ def main() -> int:
 
     biblio.fermer()
     shutil.rmtree(racine, ignore_errors=True)
+    if sys.platform == "win32":
+        controler_jonctions()
     print(f"\n{len(echecs)} échec(s)" if echecs else "\nTout passe.")
     return 1 if echecs else 0
 
