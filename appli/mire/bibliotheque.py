@@ -26,6 +26,7 @@ from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
 from mire import albums, bonus, categories, constats, ecoute_fond, episodes, etiquettes, generiques, genres, morceaux, profils, sagas, sauvegarde, series, sonde, stations, vus
+from mire.base_surveillee import BaseSurveillee
 from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
@@ -178,6 +179,8 @@ class Bibliotheque(QObject):
     mediaMesure = Signal()                          # la durée d'un fichier vient d'être lue : les chaînes sont à recomposer
     ficheNotee = Signal()                           # genres ou réalisateur viennent de changer : les chaînes qui en vivent aussi
     _morceaux_lus = Signal(object)                   # (jalon, époque, morceaux), émis par le fil de préchargement
+    # Une écriture vient d'être refusée (disque plein, dossier protégé). Repart à chaque refus : l'interface ne le dit qu'une fois.
+    enregistrementImpossible = Signal()
     lettresChanged = Signal()                       # la grille d'un rayon vient d'être relue : la réglette des lettres aussi (voir tri.py)
 
     def __init__(self, dossier_donnees: Path, parent=None, sondes_retenues: bool = False,
@@ -189,7 +192,8 @@ class Bibliotheque(QObject):
         self._dossier_vignettes = dossier_donnees / "vignettes"
         self._dossier_vignettes.mkdir(parents=True, exist_ok=True)
         deja_la = (dossier_donnees / "mire.sqlite").is_file()
-        self._base = sqlite3.connect(dossier_donnees / "mire.sqlite")
+        self._base = sqlite3.connect(dossier_donnees / "mire.sqlite", factory=BaseSurveillee)
+        self._base.sur_refus = self.enregistrementImpossible.emit
         # Avant toute écriture : une version plus ancienne ne sait pas ce que la plus récente a rangé.
         revision = self._base.execute("PRAGMA user_version").fetchone()[0]
         if revision > REVISION_COURANTE:

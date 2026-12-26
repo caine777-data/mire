@@ -9,11 +9,14 @@ dans reglages_mpv.py.
 """
 
 import json
+import logging
 import os
 from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
+
+journal = logging.getLogger(__name__)
 
 DEFAUTS = {
     "langue": "auto",             # auto (celle du système) | fr | en : l'interface de ce poste, jamais synchronisée (voir choix_langue.py)
@@ -86,6 +89,7 @@ class Reglages(QObject):
     # options du lecteur, sortie du son) s'y branchent et filtrent : s'abonner à « change » les relançait
     # tous à chaque écriture, quelle qu'elle soit.
     regle = Signal(str)
+    enregistrementImpossible = Signal()     # le fichier n'a pas pu être écrit (disque plein, dossier protégé)
 
     def __init__(self, fichier: Path, rayon_de: Callable[[str], str], parent=None) -> None:
         super().__init__(parent)
@@ -122,8 +126,13 @@ class Reglages(QObject):
     def _ecrire(self) -> None:
         # Écriture dans un fichier voisin puis remplacement : une coupure ne laisse jamais un fichier à moitié écrit.
         provisoire = self._fichier.with_suffix(".tmp")
-        provisoire.write_text(json.dumps(self._donnees, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(provisoire, self._fichier)
+        try:
+            provisoire.write_text(json.dumps(self._donnees, ensure_ascii=False, indent=1), encoding="utf-8")
+            os.replace(provisoire, self._fichier)
+        except OSError as erreur:
+            # Le réglage vaut pour cette séance : l'erreur ne remonte pas, sans quoi l'écran ne suivrait même plus le geste.
+            journal.warning("Réglages non enregistrés : %s", erreur)
+            self.enregistrementImpossible.emit()
 
     def _annoncer(self, cle: str) -> None:
         self._version += 1
