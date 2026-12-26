@@ -85,7 +85,7 @@ Rectangle {
                                 required property var modelData
                                 width: groupe.width
                                 spacing: Jetons.u
-                                Texte { width: 11 * Jetons.u; graisse: 600; wrapMode: Text.WordWrap; text: ligne.modelData[0]; Accessible.name: text }
+                                NomDeTouche { width: 11 * Jetons.u; wrapMode: Text.WordWrap; mots: ligne.modelData[0] }
                                 Texte { width: parent.width - 12 * Jetons.u; color: Jetons.texte2; wrapMode: Text.WordWrap; text: ligne.modelData[1]; Accessible.name: text }
                             }
                         }

@@ -204,7 +204,7 @@ Item {
                         id: ligne
                         required property var modelData
                         width: parent.width
-                        Texte { width: 7 * Jetons.u; graisse: 600; text: ligne.modelData[0] }
+                        NomDeTouche { width: 7 * Jetons.u; mots: ligne.modelData[0] }
                         Note { width: parent.width - 7 * Jetons.u; text: ligne.modelData[1] }
                     }
                 }
