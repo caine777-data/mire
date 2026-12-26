@@ -96,7 +96,7 @@ Item {
     Timer { id: recontrole; interval: 20000; onTriggered: page.verifierSources() }
     // Toutes les pages sont créées au lancement : relever les fichiers à vérifier (fil d'interface, des dizaines de
     // millisecondes sur une grande bibliothèque) et interroger chaque source attend que celle-ci s'ouvre vraiment.
-    function relireTout() { sauvegardesAuto = bibliotheque.sauvegardesAuto(); relireSources() }
+    function relireTout() { sauvegardesAuto = bibliotheque.sauvegardesAuto(); relireSources(); telecommande.verifierAdresse() }
     Component.onCompleted: if (visible) relireTout()
     onVisibleChanged: { if (visible) relireTout(); else { aVerifierOuvert = false; oublierPartage() } }
     // Page fermée, seule une source nouvelle est interrogée : l'adresse qui permettra de réveiller son poste ne se

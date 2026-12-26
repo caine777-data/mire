@@ -18,6 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "appli"))
 from PySide6.QtCore import QCoreApplication  # noqa: E402
 
+from mire import telecommande as module_telecommande  # noqa: E402
 from mire.telecommande import (  # noqa: E402
     DELAI_SOCKET_S,
     ESSAIS_MAX,
@@ -55,14 +56,17 @@ class ReglagesFactices:
 
 # Statut rendu par demander() quand le serveur a coupé la connexion sans que la réponse soit lue.
 CONNEXION_COUPEE = 0
+ARRET_MAX_S = 0.1
 
 
-def demander(adresse: str, chemin: str, corps: dict | bytes | None = None, jeton: str = "") -> tuple[int, bytes]:
+def demander(adresse: str, chemin: str, corps: dict | bytes | None = None, jeton: str = "", origine: str = "") -> tuple[int, bytes]:
     """Une requête comme en fait la page : rend (statut, corps)."""
     donnees = corps if isinstance(corps, bytes) else json.dumps(corps).encode() if corps is not None else None
     requete = urllib.request.Request(adresse + chemin, data=donnees, method="POST" if donnees is not None else "GET")
     if jeton:
         requete.add_header("Authorization", "Bearer " + jeton)
+    if origine:
+        requete.add_header("Origin", origine)
     try:
         with urllib.request.urlopen(requete, timeout=5) as reponse:
             return reponse.status, reponse.read()
@@ -114,6 +118,58 @@ def essayer_les_hotes(dossier: Path) -> None:
     refuses = ("", "attaquant.example", "attaquant.example:8765", "[attaquant.example]", "[::1].attaquant.example", "[::1", "192.168.1.5:80:80", "192.168.1.5:abc")
     controler("adresses acceptées en mode serveur", [h for h in permis if not serveur.hote_permis(h)], [])
     controler("noms et écritures bancales refusés", [h for h in refuses if serveur.hote_permis(h)], [])
+
+
+def essayer_l_adresse(dossier: Path) -> None:
+    """Mire ouverte avant le Wi-Fi, poste qui change d'adresse, réseau privé allumé par-dessus : l'adresse montrée suit, le jeton reste."""
+    vraies = module_telecommande.adresse_locale, module_telecommande.adresse_du_poste
+    controler("une adresse du poste est reconnue, une autre non", [vraies[1](a) for a in ("127.0.0.1", "192.0.2.1")], [True, False])
+    trouvee, encore_au_poste = [""], [True]
+    module_telecommande.adresse_locale = lambda: trouvee[0]
+    module_telecommande.adresse_du_poste = lambda _adresse: encore_au_poste[0]
+    telecommande = Telecommande(dossier, DOSSIER_APPLI, ReglagesFactices())
+    annonces: list[str] = []
+    telecommande.change.connect(lambda: annonces.append(telecommande.adresse))
+    try:
+        controler("sans réseau au lancement : inactive", (telecommande.actif, telecommande.erreur != ""), (False, True))
+        telecommande.verifierAdresse()
+        controler("toujours sans réseau : rien n'est annoncé", annonces, [])
+        trouvee[0] = "127.0.0.1"
+        telecommande.verifierAdresse()
+        premiere = telecommande.adresse
+        controler("le réseau arrive : active, sans rien toucher", (telecommande.actif, telecommande.erreur, premiere.startswith("http://127.0.0.1:"), len(annonces)), (True, "", True, 1))
+        jeton = json.loads(demander(premiere, "/api/relier", {"code": telecommande.code})[1])["jeton"]
+        serveur, code = telecommande._serveur, telecommande.code
+        annonces.clear()
+        for quoi, adresse in (("la même adresse", "127.0.0.1"), ("un réseau privé passé devant, l'ancienne adresse toujours bonne", "127.0.0.2"), ("réseau coupé un instant", "")):
+            trouvee[0] = adresse
+            telecommande.verifierAdresse()
+            controler(f"{quoi} : le téléphone relié n'est pas dérangé", (telecommande._serveur is serveur, telecommande.adresse, telecommande.code, annonces), (True, premiere, code, []))
+        trouvee[0], encore_au_poste[0] = "127.0.0.2", False
+        telecommande.verifierAdresse()
+        nouvelle = telecommande.adresse
+        controler("le poste a changé d'adresse : elle est annoncée", (nouvelle.startswith("http://127.0.0.2:"), annonces), (True, [nouvelle]))
+        controler("le téléphone relié garde son jeton à la nouvelle adresse", demander(nouvelle, "/api/etat", jeton=jeton)[0], 200)
+        telecommande.activer(False)
+        trouvee[0] = "127.0.0.1"
+        telecommande.verifierAdresse()
+        controler("éteinte par l'utilisateur, elle le reste", telecommande.actif, False)
+    finally:
+        telecommande.fermer()
+        module_telecommande.adresse_locale, module_telecommande.adresse_du_poste = vraies
+
+
+def essayer_l_arret(dossier: Path) -> None:
+    """Couper la télécommande se fait sur le fil d'interface : le meilleur de trois arrêts, la machine peut être chargée."""
+    telecommande = Telecommande(dossier, DOSSIER_APPLI, ReglagesFactices())
+    durees = []
+    for _ in range(3):
+        telecommande.activer(True)
+        time.sleep(0.05)            # le serveur s'est mis à attendre
+        debut = time.perf_counter()
+        telecommande.activer(False)
+        durees.append(time.perf_counter() - debut)
+    controler(f"l'arrêt ne fige pas l'interface ({min(durees) * 1000:.0f} ms)", min(durees) < ARRET_MAX_S, True)
 
 
 def main() -> int:
@@ -179,8 +235,15 @@ def main() -> int:
             statut_intrus = erreur.code
         controler("un autre nom d'hôte est refusé", statut_intrus, 421)
 
+        # Un site ouvert sur un poste du réseau ne lit pas la réponse, mais il pouvait user les essais et fermer l'appairage à tous.
+        controler("code venu d'un autre site : refusé", [demander(adresse, "/api/relier", {"code": faux}, origine=o)[0] for o in ("http://attaquant.example", "null") for _ in range(ESSAIS_MAX)],
+                  [403] * 2 * ESSAIS_MAX)
+        controler("et sans user les essais", telecommande._essais, 0)
+        for essai, bancal in enumerate(("é123", "", "٠١٢٣٤٥"), 1):
+            controler(f"code qui n'est pas six chiffres ({bancal!r}) : refusé, et compté", (demander(adresse, "/api/relier", {"code": bancal})[0], telecommande._essais), (403, essai))
+
         code = telecommande.code
-        statut, corps = demander(adresse, "/api/relier", {"code": code})
+        statut, corps = demander(adresse, "/api/relier", {"code": code}, origine=adresse)
         jeton = json.loads(corps).get("jeton", "") if statut == 200 else ""
         controler("le bon code relie le téléphone", (statut, len(jeton) > 20), (200, True))
         controler("le code ne sert qu'une fois", (telecommande.code != code, demander(adresse, "/api/relier", {"code": code})[0]), (True, 403))
@@ -227,6 +290,9 @@ def main() -> int:
 
         essayer_les_hotes(Path(dossier))
         essayer_le_plafond()
+        essayer_l_arret(Path(dossier))
+        with tempfile.TemporaryDirectory() as autre_dossier:
+            essayer_l_adresse(Path(autre_dossier))
         telecommande.oublierAppareils()
         controler("un téléphone oublié n'est plus reconnu", demander(adresse, "/api/etat", jeton=jeton)[0], 401)
         telecommande.activer(False)
