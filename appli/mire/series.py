@@ -73,16 +73,20 @@ def est_commence(episode: Mapping) -> bool:
 def a_voir(episodes: Sequence[Mapping]) -> tuple[Mapping, str] | None:
     """L'épisode à voir et le geste qui va avec : REPRENDRE, SUIVRE, COMMENCER ou REVOIR.
 
-    On part du dernier épisode regardé : commencé, on le reprend ; fini, on propose le premier pas encore vu
-    après lui. Quelqu'un qui suit la saison 3 n'est donc pas renvoyé à un épisode sauté de la saison 1.
+    On part du dernier épisode lancé : commencé, on le reprend ; à peine essayé, on le propose encore ; fini, on propose
+    le premier pas encore vu après lui. Quelqu'un qui suit la saison 3 n'est donc pas renvoyé à un épisode sauté de la saison 1.
     """
     ordonnes = dans_l_ordre(episodes)
     if not ordonnes:
         return None
+    # Pour un épisode à lire depuis son début : la série est déjà entamée, ou pas.
+    geste_du_debut = SUIVRE if any(e["vu"] for e in ordonnes) else COMMENCER
     dernier = max(ordonnes, key=lambda e: e["lu_le"])
     if dernier["lu_le"] > 0:
         if est_commence(dernier):
             return dernier, REPRENDRE
+        if not dernier["vu"]:
+            return dernier, geste_du_debut
         rang = ordonnes.index(dernier)
         suite = next((e for e in ordonnes[rang + 1:] if not e["vu"]), None)
         if suite is not None:
@@ -92,7 +96,7 @@ def a_voir(episodes: Sequence[Mapping]) -> tuple[Mapping, str] | None:
         return ordonnes[0], REVOIR
     if est_commence(non_vu):
         return non_vu, REPRENDRE
-    return non_vu, SUIVRE if any(e["vu"] for e in ordonnes) else COMMENCER
+    return non_vu, geste_du_debut
 
 
 def nom_de_saison(saison: int) -> str:
