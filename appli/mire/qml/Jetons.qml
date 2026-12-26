@@ -30,6 +30,8 @@ QtObject {
     // Blanc de crête : réservé à ce qui joue et au focus.
     readonly property color crete: "#f6f6f0"
 
+    // Le voile posé sur la page sous un panneau : le noir d'antenne à 72 %, le même pour tous.
+    readonly property color voile: "#b80c0c0c"
     // Une encre par rayon, jamais employée comme décor.
     readonly property var rayons: [
         { cle: "accueil", nom: qsTr("Accueil"), encre: "#bdbdb6", surEncre: "#0c0c0c" },

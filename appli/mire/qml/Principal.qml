@@ -1312,6 +1312,29 @@ ApplicationWindow {
         // Au retour, le focus revient dans le contenu : sans cela la télécommande n'aurait plus rien sous la main.
         onClosed: if (Jetons.canape) Qt.callLater(fenetre.entrerContenu)
     }
+    // Panneau « Ajouter une radio » : hors de la page, que son voile couvre et met en sommeil (voir « appli »). Une vidéo
+    // lancée du téléphone le cache sans le fermer.
+    Item {
+        parent: scene
+        z: 2
+        visible: !fenetre.videoOuverte
+        anchors.fill: parent
+        Rectangle {
+            visible: panneauRadio.visible
+            anchors.fill: parent
+            color: Jetons.voile
+            MouseArea { anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.AllButtons; onClicked: panneauRadio.fermer(); onWheel: molette => molette.accepted = true }
+        }
+        PanneauRadio {
+            id: panneauRadio
+            hote: fenetre
+            // Au milieu de la page, colonne et barre de musique non comprises.
+            anchors { centerIn: parent; horizontalCenterOffset: rail.width / 2; verticalCenterOffset: -pied.height / 2 }
+            // En différé, comme rendreFocusALaPage : la rangée des radios vient peut-être d'en gagner une, et la tuile
+            // « Ajouter une radio », qui a ouvert le panneau, n'est plus à la même place.
+            onFerme: if (Jetons.canape) Qt.callLater(fenetre.quitterPanneauRadio)
+        }
+    }
     // ================= Interface de la bibliothèque =================
     Rectangle {
         id: appli
@@ -1408,16 +1431,6 @@ ApplicationWindow {
 
             // ---------- Playlists ----------
             PagePlaylists { id: vuePlaylists; hote: fenetre; barreOutils: outils }
-
-            PanneauRadio {
-                id: panneauRadio
-                hote: fenetre
-                z: 6
-                anchors.centerIn: parent
-                // En différé, comme rendreFocusALaPage : la rangée des radios vient peut-être d'en gagner une, et la tuile
-                // « Ajouter une radio », qui a ouvert le panneau, n'est plus à la même place.
-                onFerme: if (Jetons.canape) Qt.callLater(fenetre.quitterPanneauRadio)
-            }
 
             // ---------- Volet de dépôt : apparaît pendant qu'on glisse une carte ----------
             Rectangle {

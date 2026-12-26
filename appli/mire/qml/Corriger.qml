@@ -98,7 +98,7 @@ FocusScope {
     visible: ouverte
     Accessible.role: Accessible.Dialog
     Accessible.name: Jetons.phrase(qsTr("Corriger %1"), titre.titre)
-    Rectangle { anchors.fill: parent; color: "#b80c0c0c" }
+    Rectangle { anchors.fill: parent; color: Jetons.voile }
     MouseArea { anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.AllButtons; onClicked: if (!panneau.entamee) panneau.fermer(); onWheel: molette => molette.accepted = true }
     Keys.onPressed: event => {
         const champ = hote.activeFocusItem

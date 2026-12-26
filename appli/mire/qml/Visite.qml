@@ -103,7 +103,7 @@ Item {
 
     // --- Le voile : quatre bandes autour de l'endroit montré. ---
     component Glisse: Behavior { enabled: visite.ouverte && visite.encadre && !application.mouvementReduit; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-    component Bande: Rectangle { color: "#c70c0c0c" }
+    component Bande: Rectangle { color: Jetons.voile }
     Item {
         id: fenetreClaire
         x: visite.cadre.x; y: visite.cadre.y; width: visite.cadre.width; height: visite.cadre.height
