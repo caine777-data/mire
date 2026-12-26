@@ -47,6 +47,7 @@ RIEN_A_TRADUIRE = {
     "partage": {"chemin, titre, sous_titre, rayon, genre, duree, position, vu, vignette, annee, serie, saison, episode"},
     # Des erreurs que leur appelant journalise : l'écran dit autre chose.
     "radios": {"réponse de plus de {} octets"}, "reglages": {"les réglages ne sont pas un dictionnaire"},
+    "recherche": {"æ"},                                                                 # une lettre à remplacer
     "reseau": {"Adresse matérielle invalide : {}", "on run argv", "mount volume (item 1 of argv)", "end run"},
     "sauvegarde": {"la copie du jour est mise de côté ({})"},
     "sauvegarde_base": {"Sauvegarde Mire"},                                             # un dossier : la restauration le cherche sous ce nom
