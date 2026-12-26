@@ -95,7 +95,10 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
 .cases span.courante { border-color: var(--crete); }
 .saisie input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; -webkit-user-select: text; user-select: text; }
 .saisie:focus-within { outline: 2px solid var(--crete); outline-offset: 4px; }
-#appairage p#erreur { min-height: 2.6rem; margin: 0 0 1rem; color: var(--rouge); font-size: .95rem; }
+#appairage p#erreur { min-height: 2.6rem; margin: 0 0 1rem; color: var(--crete); font-size: .95rem; }
+/* Une erreur se dit par la forme, jamais par une couleur : chaque encre nomme un rayon, et le rouge est celui des playlists.
+   Écrit deux fois : la seconde forme, que les anciens navigateurs ignorent, tait le signe aux lecteurs d'écran. */
+#erreur:not(:empty)::before, #bandeau::before { content: "!"; content: "!" / ""; display: inline-block; width: 1.3rem; margin-right: .5rem; border: 1px solid var(--crete); color: var(--crete); font-size: .85rem; font-weight: 700; line-height: 1.2rem; text-align: center; }
 #relier { width: 100%; }
 
 /* Titre de page : les pages Chaînes et Recherche partagent l'esprit de la maquette. */
@@ -137,8 +140,8 @@ h1 { font-family: "Unbounded", system-ui, sans-serif; font-weight: 700; font-siz
 #onglets button[aria-current="page"] { color: var(--crete); border-top-color: var(--crete); font-weight: 700; }
 
 /* Bandeau discret quand le poste ne répond plus : il ne masque aucune touche. */
-#bandeau, #attente { position: fixed; z-index: 2; left: 0; right: 0; bottom: calc(3.8rem + env(safe-area-inset-bottom)); padding: .5rem 1rem; text-align: center; font-size: .85rem; background: var(--surface-2); color: var(--texte); border-top: 1px solid var(--rouge); }
-/* Même place que le bandeau de panne, visible même au milieu d'une longue liste ; le rouge reste à la panne. */
+#bandeau, #attente { position: fixed; z-index: 2; left: 0; right: 0; bottom: calc(3.8rem + env(safe-area-inset-bottom)); padding: .5rem 1rem; text-align: center; font-size: .85rem; background: var(--surface-2); color: var(--texte); border-top: 1px solid var(--crete); }
+/* Même place que le bandeau de panne, visible même au milieu d'une longue liste ; le filet blanc et le signe restent à la panne. */
 #attente { border-top-color: var(--trait); color: var(--texte-2); }
 
 /* --- Bibliothèque --- */

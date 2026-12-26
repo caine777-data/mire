@@ -77,6 +77,24 @@ def fournisseurs(vignette: Path) -> dict:
             "recherche": lambda _t: {"resultats": []}}
 
 
+def essayer_les_erreurs(page: navigateur.Navigateur, adresse: str, photos: Path | None) -> None:
+    """Une erreur et une panne se disent par un signe et le blanc de crête : le rouge nomme les playlists (C3 de l'audit 0.96.1)."""
+    page.ouvrir(adresse)
+    page.attendre("!document.querySelector('#appairage').hidden")
+    signe = "getComputedStyle(document.querySelector('{}'), '::before').content.startsWith('\"!\"')"
+    controler("sans erreur, pas de signe", page.evaluer(signe.format("#erreur")), False)
+    page.evaluer("document.querySelector('#code').value = '12'; document.querySelector('#relier').click(); 0")
+    page.attendre("document.querySelector('#erreur').textContent !== ''")
+    if photos:
+        page.photographier(photos / "telephone_erreur.png")
+    page.evaluer("document.querySelector('#bandeau').hidden = false; document.querySelector('main').hidden = false; 0")
+    if photos:
+        page.photographier(photos / "telephone_panne.png")
+    for quoi, selecteur, propriete in (("l'erreur du code", "#erreur", "color"), ("le bandeau de panne", "#bandeau", "borderTopColor")):
+        controler(f"{quoi} porte un signe", page.evaluer(signe.format(selecteur)))
+        controler(f"{quoi} est en blanc de crête", page.evaluer(f"getComputedStyle(document.querySelector('{selecteur}')).{propriete}"), "rgb(246, 246, 240)")
+
+
 def essayer_les_touches(page: navigateur.Navigateur, telecommande: Telecommande, recues: list[str]) -> None:
     """Une touche éteinte ne réagit pas : ni vibration, ni effet d'appui, ni requête (I4)."""
     page.evaluer("window.vibrations = 0; navigator.vibrate = () => { window.vibrations++; return true; };"
@@ -278,6 +296,7 @@ def main() -> int:
             print(f"Navigateur inutilisable ici, essai passé : {panne}")
             return 0
         with page:
+            essayer_les_erreurs(page, telecommande.adresse, photos)
             # L'adresse même que porte le QR code (voir Telecommande._get_qr).
             page.ouvrir(f"{telecommande.adresse}/?code={telecommande.code}")
             controler("le QR code relie sans rien demander", page.attendre("document.querySelector('#appairage').hidden && !document.querySelector('main').hidden", 5))
