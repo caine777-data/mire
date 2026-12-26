@@ -6,7 +6,7 @@ import QtQuick
 Texte {
     id: nom
     property string mots
-    readonly property bool deCote: mots === "←  →"
+    readonly property bool deCote: mots.includes("←")
     text: deCote ? "" : mots
     graisse: 600
     // Sans texte, la ligne garde sa hauteur.
