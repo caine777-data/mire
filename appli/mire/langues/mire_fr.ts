@@ -218,6 +218,14 @@
         <source>Effacer la recherche</source>
         <translation type="unfinished" />
     </message>
+    <message>
+        <source>Quitter le plein écran</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Plein écran</source>
+        <translation type="unfinished" />
+    </message>
 </context>
 <context>
     <name>BoutonBascule</name>
@@ -1384,6 +1392,10 @@
     </message>
     <message>
         <source>Après cet épisode</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Quitter le plein écran</source>
         <translation type="unfinished" />
     </message>
     <message numerus="yes">

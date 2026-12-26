@@ -39,7 +39,7 @@ Item {
         // En plein écran, Échap en sort d'abord et la vidéo continue ; un second appui arrête la lecture.
         // Le panneau « fin après N épisodes » ouvert, Échap le referme seulement (audit 0.61, C5).
         onActivated: hote.choixFinOuvert ? hote.choixFinOuvert = false
-                   : hote.visibility === Window.FullScreen ? hote.basculerPleinEcran() : hote.arreterLecture() }
+                   : hote.enPleinEcran ? hote.basculerPleinEcran() : hote.arreterLecture() }
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: !hote.aideOuverte && !hote.panneLecture && (hote.videoOuverte && Jetons.canape); onActivated: hote.retourLecteur() }
     Shortcut { sequence: "Left"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !voletImage.visible; onActivated: hote.focusBarre(-1) }
     Shortcut { sequence: "Right"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !voletImage.visible; onActivated: hote.focusBarre(1) }

@@ -446,7 +446,8 @@ Item {
             }
             BoutonPicto { id: boutonSoiree; picto: "soiree"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; texte: hote.soiree ? qsTr("Soirée : en service") : qsTr("Soirée"); actif: hote.soiree; onClique: hote.soiree = !hote.soiree }
             BoutonPicto { id: boutonImageSon; picto: "image_son"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; texte: qsTr("Image et son"); actif: voletReglages.visible; onClique: { voletSuite.ouvert = false; voletReglages.visible = !voletReglages.visible } }
-            BoutonPicto { picto: "plein_ecran"; calage: "droite"; ecartBulle: barreLecture.leveeBulle; texte: qsTr("Plein écran"); onClique: hote.basculerPleinEcran() }
+            BoutonPicto { picto: hote.enPleinEcran ? "quitter_plein_ecran" : "plein_ecran"; calage: "droite"; ecartBulle: barreLecture.leveeBulle
+                texte: hote.enPleinEcran ? qsTr("Quitter le plein écran") : qsTr("Plein écran"); onClique: hote.basculerPleinEcran() }
         }
     }
 }

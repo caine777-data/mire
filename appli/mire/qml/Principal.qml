@@ -813,7 +813,10 @@ ApplicationWindow {
     // à la page cachée dessous.
     function rendreFocusALaPage() {
         if (suspendue) { colonneVoile.prendre(); return }
-        if (!Jetons.canape || videoOuverte || voileSurTout || panneLecture) return
+        // Au Bureau, la page n'a pas à être choisie, mais un écran refermé gardait le clavier : caché, le Guide avalait
+        // encore Échap.
+        if (!Jetons.canape) { if (activeFocusItem && !activeFocusItem.visible) scene.forceActiveFocus(); return }
+        if (videoOuverte || voileSurTout || panneLecture) return
         if (enEcoute) enEcouteEcran.entrer()
         else if (rendreChamp()) return
         else if (annonceVersion.enMain) choixAnnonce.reprendreFocus()
@@ -1142,11 +1145,12 @@ ApplicationWindow {
     // et c'est ici seulement qu'il est appliqué (sans effet si la sortie est déjà la bonne).
     // Clé vide : tout a pu changer (restauration d'une sauvegarde).
     Connections { target: reglages; function onRegle(cle) { if (cle === "sortie_son" || cle === "") lecteur.choisirSortieSon(reglages.valeur("sortie_son")) } }
-    // --- Plein écran : F11, double-clic sur l'image, bouton de la barre de lecture ---
+    // --- Plein écran : F11, double-clic sur l'image, bouton de la barre de lecture et de la barre d'outils, Échap pour en sortir ---
+    readonly property bool enPleinEcran: visibility === Window.FullScreen
     // L'état d'avant (fenêtre ordinaire ou agrandie) : on y revient en sortant, une fenêtre agrandie ne rétrécit pas.
     property int avantPleinEcran: Window.Windowed
     function basculerPleinEcran() {
-        if (visibility === Window.FullScreen) { visibility = avantPleinEcran; return }
+        if (enPleinEcran) { visibility = avantPleinEcran; return }
         avantPleinEcran = visibility === Window.Maximized ? Window.Maximized : Window.Windowed
         visibility = Window.FullScreen
         // Windows ne range sa barre des tâches que devant une fenêtre active qui couvre tout l'écran. Si le
@@ -1205,7 +1209,19 @@ ApplicationWindow {
 
     // --- Vidéo : dessinée sous toute l'interface ---
     // Racine de la scène : sert aussi aux captures d'essai (la fenêtre elle-même ne se capture pas depuis QML).
-    Item { id: scene; anchors.fill: parent }
+    Item {
+        id: scene
+        anchors.fill: parent
+        // Hors lecture, Échap sort du plein écran quand personne d'autre n'en a voulu : une touche remonte jusqu'ici si
+        // aucun panneau, champ ou raccourci ne l'a prise. Un Shortcut, lui, passerait devant eux. En Canapé, Échap est
+        // la touche Retour de la télécommande : elle ne touche pas à la fenêtre.
+        Keys.onEscapePressed: event => {
+            if (fenetre.enPleinEcran && !Jetons.canape) fenetre.basculerPleinEcran()
+            else event.accepted = false
+        }
+    }
+    // Sans élément choisi, Qt donne les touches au fond de la fenêtre, au-dessus de la scène : elles n'y passeraient pas.
+    Connections { target: fenetre; enabled: !Jetons.canape; function onActiveFocusItemChanged() { if (fenetre.activeFocusItem === fenetre.contentItem) scene.forceActiveFocus() } }
 
     LecteurMpv {
         id: lecteur
@@ -1323,6 +1339,7 @@ ApplicationWindow {
             BarreOutils {
                 id: outils
                 hote: fenetre; rayonPage: pageRayon
+                z: 1        // au-dessus des pages : les bulles de ses boutons passaient sous « Ajouter un dossier »
                 anchors { left: parent.left; right: parent.right; top: bandeau.bottom; leftMargin: 2.2 * Jetons.u; rightMargin: fenetre.marge; topMargin: fenetre.margeV }
             }
 

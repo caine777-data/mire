@@ -2927,5 +2927,15 @@ Suite des constats D-I1, I2, C3, C4. Images : `etudes/maquette_0.96.0_*.png`.
 
 - Les 12 sections partagent une seule zone qui défile ; la suivante gardait la hauteur de la précédente. `PageReglages.onSectionChanged` remet la zone en haut et coupe l'élan d'un glissé.
 - **Essai** : `test_sections_reglages.py`, au clic et à Entrée ; sur la 0.96.0 il échoue pour 8 sections sur 12.
-- **À décider par Cédric** : bouton de plein écran en haut à droite de toutes les pages (hors lecture, seule F11 en sort). Maquette : `etudes/maquette_0.97.0_plein_ecran.png`.
 - **Audits lancés le 2026-12-26**, en lecture seule : `etudes/AUDIT_ESTHETIQUE_0.96.1.md`, `AUDIT_ERGONOMIE_0.96.1.md`, `AUDIT_CODE_0.96.1.md`. Rien n'est corrigé avant que Cédric ait choisi.
+
+## Sortir du plein écran sans connaître F11 (0.97.0, 2026-12-26, maquette validée par Cédric)
+
+Image : `etudes/maquette_0.97.0_plein_ecran.png`.
+
+- **Bouton** à droite du bouton Bureau/Canapé (`BarreOutils.qml`), donc sur toutes les pages. Pictogramme `quitter_plein_ecran` et libellé inversé en plein écran, dans le lecteur vidéo aussi (`Principal.enPleinEcran`).
+- **Échap au Bureau**, hors lecture : traité par `Keys` sur `scene`, tout en bas de la remontée des touches, donc seulement si aucun panneau, champ ou raccourci ne l'a pris. **Ne pas en faire un `Shortcut`** : il passerait devant les panneaux qui lisent Échap par `Keys`, et deux `Shortcut` actifs sur la même touche s'annulent.
+- **En Canapé**, Échap reste la touche Retour ; le bouton s'atteint par Droite depuis « Bureau ».
+- **Trouvé en route** : au Bureau, un écran refermé (le Guide) gardait le clavier alors qu'il était caché. `rendreFocusALaPage` rend maintenant les touches à la scène.
+- **Bulles** : celles des deux boutons passaient sous « Ajouter un dossier » (`z: 1` sur la barre d'outils).
+- **Essai** : `test_plein_ecran.py` (Bureau et Canapé en même temps). **NON vérifié** : vrai plein écran sous Windows et sur Mac avec ce bouton (essai sans fenêtre visible).

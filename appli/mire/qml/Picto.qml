@@ -117,6 +117,11 @@ Canvas {
             ligne(ctx, [[4, 9], [4, 4], [9, 4]], false); ligne(ctx, [[15, 4], [20, 4], [20, 9]], false)
             ligne(ctx, [[20, 15], [20, 20], [15, 20]], false); ligne(ctx, [[9, 20], [4, 20], [4, 15]], false)
             break
+        // Les mêmes coins, tournés vers le centre.
+        case "quitter_plein_ecran":
+            ligne(ctx, [[9, 3], [9, 9], [3, 9]], false); ligne(ctx, [[15, 3], [15, 9], [21, 9]], false)
+            ligne(ctx, [[21, 15], [15, 15], [15, 21]], false); ligne(ctx, [[3, 15], [9, 15], [9, 21]], false)
+            break
         case "retour": ligne(ctx, [[14, 5], [7, 12], [14, 19]], false); break
         }
     }

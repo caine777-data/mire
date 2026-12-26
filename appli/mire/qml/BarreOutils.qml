@@ -1,4 +1,4 @@
-// Barre d'outils en tête de la bibliothèque, sortie de Principal.qml : la recherche et le mode d'affichage.
+// Barre d'outils en tête de la bibliothèque, sortie de Principal.qml : la recherche, le mode d'affichage et le plein écran.
 import QtQuick
 import QtQuick.Controls.Basic
 import Mire
@@ -9,6 +9,8 @@ Row {
     required property Item rayonPage
     property alias champ: saisie
     property alias boutonCanape: bascule
+    // Où mène Bas, depuis les deux boutons : le premier de ces éléments qui est à l'écran.
+    readonly property var sousLaBarre: [rayonPage.hautDePage, rayonPage.boutonSansFiche, rayonPage.descendreAuContenu]
     spacing: 0.6 * Jetons.u
 
     TextField {
@@ -37,12 +39,22 @@ Row {
         }
         Timer { id: rechercheDifferee; interval: 250; onTriggered: outils.hote.aller("recherche") }
     }
-    Item { width: parent.width - saisie.width - bascule.width - 2 * parent.spacing; height: 1 }
+    Item { width: parent.width - saisie.width - bascule.width - boutonEcran.width - 3 * parent.spacing; height: 1 }
     // Un seul bouton pour les deux modes (voir BoutonBascule.qml). Les pages y renvoient le focus par « boutonCanape ».
     BoutonBascule {
         id: bascule
         onClique: Jetons.canape = !Jetons.canape
-        Keys.onPressed: event => outils.hote.toucheVoisins(event, { gauche: outils.hote.focusRail,
-            bas: [outils.rayonPage.hautDePage, outils.rayonPage.boutonSansFiche, outils.rayonPage.descendreAuContenu] })
+        Keys.onPressed: event => outils.hote.toucheVoisins(event, { gauche: outils.hote.focusRail, droite: boutonEcran, bas: outils.sousLaBarre })
+    }
+    // Hors lecture, seule la touche F11 sortait du plein écran : il faut un bouton, sur toutes les pages.
+    BoutonPicto {
+        id: boutonEcran
+        cote: bascule.height
+        calage: "droite"
+        bulleDessous: true
+        picto: outils.hote.enPleinEcran ? "quitter_plein_ecran" : "plein_ecran"
+        texte: outils.hote.enPleinEcran ? qsTr("Quitter le plein écran") : qsTr("Plein écran")
+        onClique: outils.hote.basculerPleinEcran()
+        Keys.onPressed: event => outils.hote.toucheVoisins(event, { gauche: bascule, bas: outils.sousLaBarre })
     }
 }

@@ -218,6 +218,14 @@
         <source>Effacer la recherche</source>
         <translation>Suche löschen</translation>
     </message>
+    <message>
+        <source>Quitter le plein écran</source>
+        <translation>Vollbild verlassen</translation>
+    </message>
+    <message>
+        <source>Plein écran</source>
+        <translation>Vollbild</translation>
+    </message>
 </context>
 <context>
     <name>BoutonBascule</name>
@@ -1408,6 +1416,10 @@
     <message>
         <source>Plein écran</source>
         <translation>Vollbild</translation>
+    </message>
+    <message>
+        <source>Quitter le plein écran</source>
+        <translation>Vollbild verlassen</translation>
     </message>
 </context>
 <context>
