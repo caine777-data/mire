@@ -1239,7 +1239,8 @@ ApplicationWindow {
         // Un autre panneau a pu s'ouvrir, une vidéo se lancer, ou le focus être déjà rendu.
         const actif = activeFocusItem
         if (!appli.enabled || !appli.visible || (actif && actif !== scene && actif !== contentItem && actif.visible)) return
-        if (dernierSurLaPage && dernierSurLaPage.visible) dernierSurLaPage.forceActiveFocus()
+        // En Canapé, la page a sa propre règle : elle rend la carte d'où l'on vient, même après avoir changé de vue.
+        if (!Jetons.canape && dernierSurLaPage && dernierSurLaPage.visible) dernierSurLaPage.forceActiveFocus()
         else rendreFocusALaPage()
     }
 
