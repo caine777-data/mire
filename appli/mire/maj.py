@@ -22,6 +22,7 @@ automatique.
 """
 
 import hashlib
+import http.client
 import json
 import logging
 import os
@@ -48,6 +49,7 @@ ADRESSE_VERSION = f"https://raw.githubusercontent.com/{DEPOT_PUBLIC}/main/versio
 ADRESSE_ETAT = f"https://raw.githubusercontent.com/{DEPOT_PUBLIC}/main/etat.json"
 ADRESSE_TELECHARGEMENT = f"https://github.com/{DEPOT_PUBLIC}/releases/latest"
 DELAI_S = 5
+JSON_MAX_OCTETS = 1024 * 1024               # version.json et etat.json pèsent quelques kilo-octets : au-delà, ce n'est pas eux
 # --- Installation en un clic ---
 NOM_INSTALLEUR = "Mire-Windows-Setup.exe"
 DOSSIER_INSTALLEUR = "maj"                  # sous le dossier des données : toujours inscriptible, vidé à chaque essai
@@ -95,8 +97,12 @@ def telecharger_json(adresse: str, delai: float = DELAI_S) -> dict | None:
     requete = urllib.request.Request(adresse, headers={"User-Agent": "Mire", "Accept": "application/json"})
     try:
         with urllib.request.urlopen(requete, timeout=delai, context=contexte_tls()) as reponse:
-            donnees = json.loads(reponse.read().decode("utf-8", "replace"))
-    except (urllib.error.URLError, OSError, ValueError) as erreur:
+            # Un octet de plus que la borne suffit à savoir qu'elle est dépassée, sans rien lire au-delà.
+            brut = reponse.read(JSON_MAX_OCTETS + 1)
+        if len(brut) > JSON_MAX_OCTETS:
+            raise ValueError(f"réponse de plus de {JSON_MAX_OCTETS} octets")
+        donnees = json.loads(brut.decode("utf-8", "replace"))
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as erreur:
         journal.warning("Vérification impossible (%s) : %s", adresse.rsplit("/", 1)[-1], erreur)
         return None
     return donnees if isinstance(donnees, dict) else None
@@ -194,10 +200,13 @@ def telecharger_installeur(adresse: str, empreinte: str, destination: Path, avan
                 fichier.write(bloc)
                 if attendu:
                     avancer(min(1.0, recu / attendu))
+        # Lue par blocs, une réponse coupée en route ne lève rien. À dire avant l'empreinte, qui accuserait le fichier publié.
+        if recu < attendu:
+            raise http.client.IncompleteRead(b"", attendu - recu)
         if calcul.hexdigest() != empreinte:
             raise ErreurInstallation(tr("maj", "Le fichier téléchargé n'est pas celui qui a été publié. Rien n'a été installé."))
         provisoire.replace(destination)
-    except (urllib.error.URLError, OSError, ValueError) as erreur:
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as erreur:
         provisoire.unlink(missing_ok=True)
         journal.warning("Téléchargement de la mise à jour impossible : %s", erreur)
         raise ErreurInstallation(tr("maj", "Le téléchargement n'a pas abouti. Vérifiez la connexion, puis réessayez.")) from erreur

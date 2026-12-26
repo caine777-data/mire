@@ -10,6 +10,7 @@ Contenu : `est_une_adresse`, `genre_lu`, `stations_lues` (tri de la réponse de 
 `chercher` (l'appel réseau) et `Radios`, l'objet offert à l'interface.
 """
 
+import http.client
 import json
 import threading
 import urllib.error
@@ -99,7 +100,7 @@ def chercher(texte: str) -> list[dict]:
         if len(brut) > REPONSE_MAX_OCTETS:
             raise ErreurAnnuaire(f"réponse de plus de {REPONSE_MAX_OCTETS} octets")
         return stations_lues(json.loads(brut.decode("utf-8")))
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as erreur:
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, ValueError) as erreur:
         raise ErreurAnnuaire(str(erreur)) from erreur
 
 
