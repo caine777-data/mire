@@ -2942,7 +2942,7 @@ Image : `etudes/maquette_0.97.0_plein_ecran.png`.
 
 ## Trois audits de la 0.96.1 (2026-12-26) : à trier par Cédric
 
-Rapports dans `etudes/` : `AUDIT_CODE_0.96.1.md`, `AUDIT_ERGONOMIE_0.96.1.md`, `AUDIT_ESTHETIQUE_0.96.1.md`. Les numéros se répètent d'un rapport à l'autre : toujours dire lequel. **Lot 1 corrigé (0.97.1, ci-dessous) ; lots 2 à 5 confiés le 2026-12-26 à quatre discussions** (2 et 3 : branches `lot2-solidite` et `lot3-finitions`, à réunir ici ; 4 et 5 : maquettes seulement). Lots :
+Rapports dans `etudes/` : `AUDIT_CODE_0.96.1.md`, `AUDIT_ERGONOMIE_0.96.1.md`, `AUDIT_ESTHETIQUE_0.96.1.md`. Les numéros se répètent d'un rapport à l'autre : toujours dire lequel. **Lot 1 corrigé en 0.97.1 ; lots 2, 3, 4 et une partie du 5 réunis en 0.98.0** (sections ci-dessous). **Reste du lot 5, maquettes prêtes, à décider par Cédric** : P2, P3, I7 de l'esthétique (`etudes/maquette_lot5_*.png`). Lots :
 
 1. **Impasses et pertes de données**, sans choix à faire. Ergonomie B1, B2, B3, I2, I3, I6, I10, I15 ; code I1, I5.
 2. **Solidité**, sans choix à faire. Code I2, I3, I4, I6, I7, I8, I9, I10, C1 à C4, C7, C9.
@@ -2966,3 +2966,58 @@ Relu dans le code avant de le retenir : code B1, I1, I5. Le reste est à reprodu
 - **Essais** : `test_sources_voisines.py`, `test_impasses.py`, un cas de plus dans `test_ecritures_sures.py`. Chacun échouait avant la correction. Suite complète : 106 conformes sur 106.
 - **NON vérifié** : vraie télécommande et téléviseur, vraie vidéo pour Échap et le retour sur l'accueil (essais sans fenêtre visible), vrai NAS avec deux sources l'une dans l'autre.
 - **Reste, hors lots** : ergonomie C5 (même défaut de Retour dans « Nouvelle playlist » et « + Catégorie »).
+
+## Quatre lots réunis (0.98.0, 2026-12-26, réunion demandée par Cédric)
+
+Lots 2 à 5 des audits de la 0.96.1, codés chacun sur sa branche, puis réunis par `reunion-0.98`.
+
+- **Réunion** : le seul conflit de fond était `suivi_fichiers.relever`. Une source donnée à part et une jonction de Windows y sont écartées ensemble, avant de suivre la jonction. Dans `PageRayon.qml`, la place du contour vient du lot 3 et le calage de la grille du lot 5.
+- **Vérifié** : suite complète sur les quatre lots réunis (`--de-front 4 --tout-jouer`), 114 conformes sur 114, dont `test_langue_des_fiches` au second passage. Captures regardées sur les lots réunis : rayon en Canapé (première et deuxième rangée), panneau des radios, « Qui regarde ? », message en bas de page, raccourcis, Guide, À propos.
+- **Deux essais instables** : `test_clics_traversants` (jusqu'à douze Mire à la fois, 170 s au plus chacune) et `test_langue_a_chaud` échouent parfois quand le poste est chargé, sur la 0.97.1 aussi. Les rejouer seuls avant d'accuser le code. Cause du blocage du premier non trouvée (figé dans un `QTest.mouseRelease`).
+
+### Solidité (lot 2)
+
+- **Files de fond** (code I2) : une erreur imprévue n'arrête plus ni les fiches ni la sonde ; le titre est abandonné sans rien noter en base, et repris plus tard. **Jaquette non reçue** (I7) : la fiche est rangée sans date (`fiche_le = 0`), donc redemandée.
+- **Fermeture** (I4) : réglages et base enregistrés dès que la fenêtre se cache, puis arrêt forcé au bout de 3 s, depuis un fil à part, si mpv bloque.
+- **Jonctions** (I6) : `relever` les suit si elles mènent hors de la source, une fois par cible. Celles que Windows interdit de lire (« Ma musique ») ne rendent pas le relevé incomplet.
+- **Réseau** (I3) : `http.client.HTTPException` rattrapée dans `maj.py` et `radios.py`. Elle n'hérite pas d'`OSError` : à penser pour tout nouvel appel.
+- **Télécommande** (I8, C3, C4, C7) : l'adresse est revue toutes les 30 s et à l'ouverture des Réglages ; appairage refusé depuis une page d'un autre site (`Origin`), sans compter un essai.
+- **Écriture impossible** (I9, C1) : `BaseSurveillee` couvre toute écriture en base, le bandeau le dit une fois par séance ; un dossier de données protégé se dit au lancement, avant d'attendre une autre Mire.
+- **Synchronisation** (C2) : nombres bornés des deux côtés. **Ombrage** (C9) : si le disque refuse, l'image reste telle quelle.
+- **Essais** (I10) : `essais/petite_video.py` fabrique ses vidéos ; `tout.py --tout-jouer`, employé par `build.yml`, compte un essai passé comme un échec.
+- **NON vérifié** : `build.yml` sur GitHub, vraie sortie son bloquée, vrai changement de Wi-Fi avec un téléphone.
+
+### Finitions (lot 3)
+
+- **Un seul voile** : `Jetons.voile`. **Contour des cartes** : `Jetons.placeDuContour(cote)` donne la place à laisser au bord d'une liste qui rogne. **Flèches de côté** : `NomDeTouche.qml`, « ← → » manquant aux polices de Mire.
+- **Clavier sous un panneau** : `appli.enabled` dépend de `voileSurTout` et du panneau des radios. La fiche F1 prend elle-même le clavier et avale les touches. Au Bureau, un panneau refermé rend le clavier à `dernierSurLaPage` ; en Canapé, `rendreFocusALaPage` reste la règle.
+- **Lecteur au Bureau** : la barre effacée rend le clavier ; Tab la ramène sur le bouton quitté. **Ctrl + F** mène à la recherche ; Droite, dans la colonne, entre dans la page.
+- **Mire de départ, étape 2** : le focus est sur « Choisir le dossier des films » tant qu'il n'y en a pas. « OK, OK, OK traverse le tour » ne vaut plus.
+- **Recherche** : ni accents ni casse. Toute nouvelle requête passe par `recherche.porte()` et `recherche.parametres()` (LIKE trie, Python confirme). Un film trouvé ouvre sa page. **Limites** : sur 92 000 titres, « si » passe de 146 à 305 ms ; les accents rares (ğ, ť) ne se trouvent que tapés.
+- **Série** : un épisode à peine essayé se repropose, au lieu du suivant ; une série dont rien n'est vu n'entre pas dans « Reprendre » avant 30 s.
+- **Essais** : `test_finitions.py`, `test_clavier_seul.py`. **NON vérifié** : vraie télécommande, vrai téléphone, lecteur d'écran, Mac, Linux.
+
+### Bibliothèque abîmée, gestes à la souris, messages (lot 4)
+- **Bibliothèque abîmée** (code B1) : `appli/mire/secours.py` et `qml/BibliothequeAbimee.qml`. `lancer.relier_ou_secourir` rattrape SQLITE_CORRUPT et SQLITE_NOTADB seulement : une base verrouillée ou un disque plein ne sont pas une base abîmée. L'écran se pose dans la fenêtre née avant l'interface. Proposée : la sauvegarde la plus récente que cette version sait lire. L'ancien fichier va dans `sauvegardes/bibliotheque-abimee-AAAA-MM-JJ.sqlite`, jamais écrasé ni effacé. La croix vaut « Quitter » ; Retour ne fait rien.
+- **Guide** (ergonomie I8) : au Bureau, « Retour » et deux chevrons autour du compteur. **Lecteur** (I9) : sur une chaîne, touches CH à la place de Précédent et Suivant (la version en lettres a été écartée).
+- **À propos** (I14, C2) : version remise à plus tard, bouton « Raccourcis ». **Profil enfant** (I11) : une phrase quand aucun rayon n'est choisi.
+- **Messages** (esthétique I2) : en bas à gauche de la page, au-dessus de la barre de musique et de « Marqué comme vu », et avant l'annonce d'une version ; en haut et centrés pendant une vidéo. **Mise à jour obligatoire** : `MireService`, état « calme », `marque: true`.
+- **Essais** : `test_bibliotheque_abimee.py` (17 contrôles), `test_messages_et_souris.py` (26).
+- **NON vérifié** : vraie souris, vraie télécommande, téléviseur ; touches CH sur une vraie vidéo ; Mac et Linux ; message d'échec quand le disque refuse la remise en état.
+
+### En-tête qui s'efface et « Qui regarde ? » (lot 5, P1 et C5, 2026-12-26, maquettes validées par Cédric)
+
+
+- **En-tête** (`PageRayon.enTeteRetire`) : en Canapé, dans un rayon, le titre, les boutons, les onglets et les filtres s'effacent dès que la carte choisie quitte la première rangée. Au Bureau, dans une série, une saga ou un album ouverts, rien ne change. Le champ de recherche ne bouge pas ; la barre d'outils dit « Films · 37 D » (en frise, l'année).
+- **Pas dès la première rangée**, comme le proposait l'audit : les filtres disparaîtraient en entrant dans la page.
+- **Retour** remonte d'abord en haut du rayon, puis mène à la colonne (`remonterEnHaut`).
+- **La grille se cale elle-même** (`grilleTitres.caler`). Ne pas revenir à `ApplyRange` : changer son étendue pendant un déplacement l'annule, la grille reste une rangée en arrière.
+- **Les rangées se comptent depuis `originY`** (plus la hauteur de l'en-tête de la grille), pas depuis zéro : GridView déplace son origine quand elle se refait, au passage du Bureau au Canapé.
+- **Retour d'une série** : le rang choisi n'a pas changé, donc `onCurrentIndexChanged` ne dit rien ; `onSuitLaRangeeChanged` relance le calage.
+- **`reglette.utile`, pas `reglette.visible`** : cachée avec la page par une fiche, la réglette rendait sa largeur à la grille, qui se refaisait et repartait du haut au retour.
+- **Rang d'un rayon à l'autre** : la grille gardait le rang choisi dans le rayon d'avant (7e série, donc 7e album). En Canapé, chaque rayon s'ouvre à son début.
+- **Tout ce qui montre un élément de l'en-tête** passe d'abord par `pageRayon.montrerLeDebut()` (la visite guidée le fait).
+- **« Qui regarde ? »** : cases de 14 u au plus, serrées pour tenir à six ; l'heure et le film du soir, l'heure seule dès qu'un profil enfant existe. La ligne a une hauteur fixe : les cases ne bougent pas quand le film arrive.
+- **Essai** : `test_entete_canape.py`, 37 contrôles. Il écarte nommément une plainte déjà là en 0.97.1 (`Cartouche.qml:256`, boucle de liaison sur `height` au passage Bureau/Canapé) : retirer `PLAINTE_CONNUE` quand elle sera corrigée.
+- **NON vérifié** : retour d'une saga (même code que l'album, non joué), vraie télécommande, vrai téléviseur, vraie vidéo, grande bibliothèque.
+- **Vu, non traité** : à l'arrivée sur la frise, la liste est descendue de quelques pixels (déjà le cas en 0.97.1).
