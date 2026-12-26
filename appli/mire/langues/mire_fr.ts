@@ -851,6 +851,10 @@
         <translation type="unfinished" />
     </message>
     <message>
+        <source>Montrer la barre du lecteur, puis passer d'un bouton à l'autre</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
         <source>Entrée</source>
         <translation type="unfinished" />
     </message>
@@ -908,6 +912,14 @@
     </message>
     <message>
         <source>Bibliothèque</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Ctrl + F</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Aller au champ de recherche</source>
         <translation type="unfinished" />
     </message>
     <message>
@@ -991,10 +1003,6 @@
     </message>
     <message>
         <source>Vu</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <source>Retour au rayon %1</source>
         <translation type="unfinished" />
     </message>
     <message>
