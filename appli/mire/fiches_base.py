@@ -39,7 +39,8 @@ def sans_fiche(biblio: "Bibliotheque", avant: float, langue: str = LANGUE_D_ORIG
     # Une fiche rangée avant que Mire ne garde son titre est redemandée une fois, pour le recevoir.
     sans_titre = f"(fiche_etat IN ({FICHE_TROUVEE}, {FICHE_CHOISIE}) AND titre_fiche = '')"
     # Seule la langue a changé : le film est déjà reconnu, sa fiche se redemande par son numéro, sans risque de se tromper.
-    # De même une fiche sans date : la restauration sur un autre poste l'efface pour retrouver la jaquette (sauvegarde_base.py).
+    # De même une fiche sans date : la restauration sur un autre poste l'efface pour retrouver la jaquette (sauvegarde_base.py),
+    # et noter_fiche ne la pose pas quand la jaquette n'est pas arrivée.
     a_redire = f"CASE WHEN fiche_etat = {FICHE_TROUVEE} AND (fiche_langue != :langue OR fiche_le = 0) THEN fiche_id ELSE 0 END"
     films = biblio._base.execute(f"SELECT chemin, titre, annee, fiche_etat, {a_redire} AS a_redire, fiche_id FROM presents WHERE {A_FICHES_DE_FILM} AND ({attente} OR {sans_titre})",
                                  {"avant": avant, "langue": langue})
@@ -97,7 +98,10 @@ def noter_fiche(biblio: "Bibliotheque", cible: str, fiche: dict) -> None:
         ou, qui = ("rayon = ? AND serie = ?", (RAYON_SERIES, cible[len(PREFIXE_SERIE):])) if cible.startswith(PREFIXE_SERIE) else ("chemin = ? AND rayon != ?", (cible, RAYON_SERIES))
         biblio._base.execute(f"UPDATE medias SET fiche_choisie_le = ? WHERE {ou} AND (fiche_etat != ? OR (fiche_etat = {FICHE_CHOISIE} AND fiche_id != ?))",
                              (time.time(), *qui, etat, fiche.get("identifiant", 0)))
-    valeurs = (etat, fiche.get("identifiant", 0), time.time(), fiche.get("resume", ""), fiche.get("genres", ""), fiche.get("langue", ""),
+    # Une fiche sans date se redemande par son numéro à la prochaine relance (voir sans_fiche) : c'est ce qu'il faut à celle
+    # dont la jaquette n'est pas arrivée. Datée d'aujourd'hui, elle restait cinq mois sans image.
+    datee_du = 0 if fiche.get("image_manquee") else time.time()
+    valeurs = (etat, fiche.get("identifiant", 0), datee_du, fiche.get("resume", ""), fiche.get("genres", ""), fiche.get("langue", ""),
                fiche.get("fiche_langue", LANGUE_D_ORIGINE))
     if cible.startswith(PREFIXE_SERIE):
         affiche = fiche.get("affiche", "")

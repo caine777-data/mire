@@ -1,6 +1,7 @@
 """
 Essais de la sonde (appli/mire/sonde.py) sur de vrais fichiers audio fabriqués ici, sans ffmpeg : combien de fois
-chaque morceau est ouvert, en combien de temps, ce qui en est tiré, et la fermeture de mpv à la fin de la file.
+chaque morceau est ouvert, en combien de temps, ce qui en est tiré, la fermeture de mpv à la fin de la file, et une
+image que le disque refuse de ranger.
 
 Lancement : python test_sonde.py   (code de sortie 1 si un contrôle échoue)
 """
@@ -135,6 +136,37 @@ def sonder(dossier: Path) -> list[dict]:
     return lus
 
 
+def controler_refus(dossier: Path) -> None:
+    """Disque plein ou antivirus : la première pochette ne peut pas être rangée. Les morceaux suivants le sont quand même."""
+    file: queue.Queue = queue.Queue()
+    for nom in (AVEC, SANS, "autre.mp3"):
+        file.put(str(dossier / nom))
+    file.put(None)
+    shutil.copy(dossier / AVEC, dossier / "autre.mp3")
+    vignettes = dossier / "vignettes du refus"
+    vignettes.mkdir()
+    lus: list[tuple[str, bool]] = []
+    abandons: list[str] = []
+    deplacer, refus = shutil.move, [OSError(28, "Plus de place sur le disque")]
+
+    def deplacer_ou_refuser(source, destination):
+        if refus:
+            raise refus.pop()
+        return deplacer(source, destination)
+
+    shutil.move = deplacer_ou_refuser
+    try:
+        sonde.sonder(file, vignettes, EXTENSIONS_AUDIO, au_debut=lambda: None, sur_morceau=lambda *_: None, sur_tournage=lambda *_: None,
+                     sur_fin=lambda chemin, vignette, _duree, _constat: lus.append((Path(chemin).name, bool(vignette))),
+                     sur_abandon=lambda chemin: abandons.append(Path(chemin).name))
+    except OSError as erreur:
+        print(f"         la sonde s'est arrêtée : {erreur}")
+    finally:
+        shutil.move = deplacer
+    controler(f"une image refusée par le disque n'arrête pas les suivantes ({lus})", lus == [(SANS, False), ("autre.mp3", True)])
+    controler("le fichier manqué est rendu à part, pour être repris au lancement suivant", abandons == [AVEC])
+
+
 def main() -> int:
     dossier = Path(tempfile.mkdtemp(prefix="mire_sonde_"))
     vrai_mpv, mpv.MPV = mpv.MPV, MpvEspionne
@@ -164,6 +196,7 @@ def main() -> int:
         controler("mpv est fermé à la fin de la file", espion.fermee)
         espion.terminate()      # sans effet si la sonde l'a fait ; sinon lit « ytdl » pour le contrôle suivant
         controler("la sonde n'appelle pas youtube-dl", espion.ytdl_a_la_fin is False)
+        controler_refus(dossier)
     finally:
         mpv.MPV = vrai_mpv
         shutil.rmtree(dossier, ignore_errors=True)

@@ -30,6 +30,19 @@ RETRAIT_MASSIF_MIN = 10          # ... sauf pour une poignée de titres : vider 
 MIS_DE_COTE = "mire:mis-de-cote:"   # début du chemin provisoire d'un titre pendant un échange de noms ; aucun fichier ne commence ainsi
 
 
+def jonction_a_suivre(lien: str, source: str, suivies: set[str]) -> bool:
+    """Vrai si une jonction de Windows (« mklink /J », ou disque monté dans un dossier) mène à des fichiers qu'on ne verrait pas sans elle.
+
+    Une cible déjà suivie, un dossier de la source ou l'un de ses parents donneraient les mêmes fichiers une seconde fois, sans
+    fin s'ils bouclent. « suivies » retient les cibles d'un même relevé.
+    """
+    cible, racine = (os.path.normcase(os.path.join(os.path.realpath(chemin), "")) for chemin in (lien, source))
+    if cible in suivies or cible.startswith(racine) or racine.startswith(cible):
+        return False
+    suivies.add(cible)
+    return True
+
+
 def relever(dossier: str, a_part: frozenset[str] = frozenset()) -> tuple[dict[str, tuple[int, float]], bool]:
     """Fil de fond : taille et date de chaque fichier lisible sous un dossier, et si le relevé est complet.
 
@@ -41,6 +54,8 @@ def relever(dossier: str, a_part: frozenset[str] = frozenset()) -> tuple[dict[st
     vus: dict[str, tuple[int, float]] = {}
     complet = True
     a_voir = [dossier]
+    jonctions: set[str] = set()     # celles où l'on est entré, et leurs cibles
+    cibles: set[str] = set()
     while a_voir:
         courant = a_voir.pop()
         try:
@@ -49,8 +64,13 @@ def relever(dossier: str, a_part: frozenset[str] = frozenset()) -> tuple[dict[st
                     try:
                         if entree.is_dir():
                             # Comme os.walk : on n'entre pas dans un lien, qui peut mener hors du dossier ou boucler.
-                            if not entree.is_symlink() and sources.normal(entree.path) not in a_part:
-                                a_voir.append(entree.path)
+                            if entree.is_symlink() or sources.normal(entree.path) in a_part:
+                                continue
+                            if entree.is_junction():
+                                if not jonction_a_suivre(entree.path, dossier, cibles):
+                                    continue
+                                jonctions.add(entree.path)
+                            a_voir.append(entree.path)
                             continue
                         if Path(entree.name).suffix.lower() not in EXTENSIONS_VIDEO | EXTENSIONS_AUDIO:
                             continue
@@ -59,6 +79,10 @@ def relever(dossier: str, a_part: frozenset[str] = frozenset()) -> tuple[dict[st
                         complet = False
                         continue
                     vus[entree.path] = (etat.st_size, etat.st_mtime)
+        except PermissionError:
+            # « Ma musique », « Mes vidéos »... : Windows place dans « Documents » des jonctions que personne n'a le droit de lire.
+            # Rien n'y a jamais été vu, rien n'en a donc disparu : elles ne rendent pas le relevé incomplet.
+            complet = complet and courant in jonctions
         except OSError:
             complet = False
     return vus, complet

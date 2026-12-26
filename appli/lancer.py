@@ -35,6 +35,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 
 DEBUT = time.perf_counter()
@@ -96,6 +97,7 @@ from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
 # Seulement ce qu'il faut pour montrer la fenêtre : les services s'importent dans relier_services, pendant l'ouverture.
 from mire import allumage as mise_en_route  # noqa: E402
 from mire import choix_langue, journal, langue, ouvrir_fichier  # noqa: E402
+from mire.fichiers import dossier_inscriptible, message_dossier_refuse  # noqa: E402
 from mire.lecteur import LecteurMpv  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
 from mire.version import VERSION  # noqa: E402
@@ -123,6 +125,9 @@ DOSSIER_DONNEES = dossier_donnees()
 
 # Temps laissé à Qt et à mpv pour se défaire proprement à la fermeture ; au-delà, on quitte quand même.
 DELAI_FERMETURE_MS = 2000
+# Une sortie son bloquée (HDMI éteint, casque perdu) retient l'arrêt de mpv sur le fil d'interface, et le délai ci-dessus avec
+# lui. Celui-ci court dans un fil à part ; plus long, il ne sert que si l'autre n'a pas pu.
+DELAI_ARRET_FORCE_S = 3
 
 # La dernière version d'OpenGL que macOS sait fournir.
 OPENGL_MAC = (4, 1)
@@ -221,6 +226,16 @@ def prevenir_et_quitter(message: str) -> None:
     sys.exit(1)
 
 
+def refuser_le_dossier(application: QCoreApplication) -> None:
+    """Dit que le dossier de données ne s'écrit pas, puis quitte. La langue n'est pas encore chargée à ce stade."""
+    try:
+        code = choix_langue.au_lancement(reglages_du_lancement(), deja_installee=True)
+    except OSError:
+        code = langue.LANGUE_D_ORIGINE      # les réglages ne se lisent même pas
+    langue.charger(application, code, choix_langue.region_du_poste())
+    prevenir_et_quitter(message_dossier_refuse(DOSSIER_DONNEES))
+
+
 def main() -> int:
     # Avant tout le reste : ce qui échoue au démarrage est ce qu'on a le plus besoin de lire (voir mire/journal.py).
     dossier_journal = journal.installer(DOSSIER_DONNEES / "journal", VERSION)
@@ -254,12 +269,18 @@ def main() -> int:
     qmlRegisterType(LecteurMpv, "Mire", 1, 0, "LecteurMpv")
     qmlRegisterType(mise_en_route.Amorce, "Mire", 1, 0, "Amorce")
 
-    DOSSIER_DONNEES.mkdir(parents=True, exist_ok=True)
+    try:
+        DOSSIER_DONNEES.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        refuser_le_dossier(application)
     verrou = QLockFile(str(DOSSIER_DONNEES / NOM_VERROU))
     verrou.setStaleLockTime(0)        # jamais périmé par l'âge : Qt reconnaît seul le verrou d'un programme mort
     demande = ouvrir_fichier.lire_arguments(sys.argv[1:])
+    place_prise = not verrou.tryLock(0)
+    if place_prise and not dossier_inscriptible(DOSSIER_DONNEES):
+        refuser_le_dossier(application)     # aucune autre Mire à attendre : c'est le verrou qui n'a pas pu s'écrire
     # Mire est déjà ouverte : elle se montre et lit ces fichiers. Si elle se fermait, celle-ci prend sa place et continue.
-    if not verrou.tryLock(0) and not ouvrir_fichier.remettre_ou_remplacer(CANAL_REVEIL, demande.chemins, lambda: verrou.tryLock(0)):
+    if place_prise and not ouvrir_fichier.remettre_ou_remplacer(CANAL_REVEIL, demande.chemins, lambda: verrou.tryLock(0)):
         journal.fermer()
         sys.exit(0)
     # Avant tout écran, et avant la bibliothèque : ses vues SQL écrivent des textes affichés.
@@ -429,6 +450,13 @@ def relier_services(contexte: QQmlContext, dossier_journal: Path, ouvreur: ouvri
             "chaines": chaines, "fiches": fiches, "radios": radios, "telecommande": telecommande, "partage": partage, "seances": seances}
 
 
+def arreter_de_force() -> None:
+    """Dernier recours, depuis un fil à part : le fil d'interface ne répond plus. Ce qui compte est déjà enregistré."""
+    logging.getLogger(__name__).warning("Fermeture : mpv ne rend pas la main, arrêt forcé.")
+    journal.fermer()
+    os._exit(0)
+
+
 def animer(application: QGuiApplication, verrou: QLockFile, allumage: mise_en_route.Allumage, services: SimpleNamespace,
            ouvreur: ouvrir_fichier.Ouvreur) -> int:
     """Branche la fenêtre construite sur les services, fait vivre l'appli, puis ferme le tout dans l'ordre."""
@@ -501,10 +529,21 @@ def animer(application: QGuiApplication, verrou: QLockFile, allumage: mise_en_ro
     fenetre.sceneGraphInvalidated.connect(lecteur.liberer_rendu, Qt.ConnectionType.DirectConnection)
     lecteur.ferme.connect(application.quit)
 
+    arret_force = threading.Timer(DELAI_ARRET_FORCE_S, arreter_de_force)
+    arret_force.daemon = True
+
     def surveiller_fermeture() -> None:
         if not fenetre.isVisible():
             ouvreur.fermer()
             QTimer.singleShot(DELAI_FERMETURE_MS, application.quit)
+            if arret_force.is_alive():
+                return
+            try:
+                # Avant que mpv ne s'arrête, et non après : un arrêt forcé ne perd alors ni réglage ni position.
+                reglages.vider()
+                bibliotheque._valider()
+            finally:
+                arret_force.start()
 
     fenetre.visibleChanged.connect(surveiller_fermeture)
 
@@ -525,6 +564,7 @@ def animer(application: QGuiApplication, verrou: QLockFile, allumage: mise_en_ro
         decouverte.connect(lambda: QMetaObject.invokeMethod(fenetre, "dire", Q_ARG("QVariant", services.a_dire)))
     ouvreur.fenetre_prete(fenetre)
     code = application.exec()
+    arret_force.cancel()      # mpv a rendu la main : la suite (synchronisation comprise) prend le temps qu'il lui faut
     # La position de reprise a été notée à la fermeture de la fenêtre (onClosing).
     reglages.vider()      # le volume s'écrit avec un temps de retard : ne pas perdre le dernier
     telecommande.fermer()

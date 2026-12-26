@@ -3757,6 +3757,10 @@
         <translation>Fragmento rechazado: el final debe ir después del inicio. Vuelve a empezar por el inicio.</translation>
     </message>
     <message>
+        <source>Mire n&apos;arrive plus à enregistrer : le disque est peut-être plein ou protégé. Libérez de la place, sinon vos reprises et vos réglages seront perdus à la fermeture.</source>
+        <translation>Mire ya no puede guardar: es posible que el disco esté lleno o protegido. Libera espacio; de lo contrario, tus posiciones de reproducción y tus ajustes se perderán al cerrar.</translation>
+    </message>
+    <message>
         <source>Générique oublié pour cet épisode.</source>
         <translation>Intro olvidada para este episodio.</translation>
     </message>
@@ -4976,6 +4980,17 @@
     <message>
         <source>Aucun film ne porte ce titre sur TMDB.</source>
         <translation>Ninguna película tiene ese título en TMDB.</translation>
+    </message>
+</context>
+<context>
+    <name>fichiers</name>
+    <message>
+        <source>Mire ne peut pas écrire dans son dossier de données : {dossier}
+
+Vérifiez les droits de ce dossier et la place libre sur le disque, puis relancez Mire.</source>
+        <translation>Mire no puede escribir en su carpeta de datos: {dossier}
+
+Comprueba los permisos de esta carpeta y el espacio libre en el disco, y vuelve a abrir Mire.</translation>
     </message>
 </context>
 <context>

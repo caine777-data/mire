@@ -386,6 +386,15 @@ ApplicationWindow {
     // La dernière seconde est exclue : le bouton ne doit pas clignoter au moment où l'on arrive à la fin.
     readonly property bool dansGenerique: videoOuverte && generique.fin !== undefined && lecteur.position >= generique.debut && lecteur.position < generique.fin - 1
     function dire(message) { messageAlerte = message; effacerAlerte.restart() }
+    // Disque plein : chaque reprise, chaque réglage est refusé. Le dire une fois suffit, le répéter toutes les cinq secondes gênerait.
+    property bool refusDit: false
+    function direRefus() {
+        if (refusDit) return
+        refusDit = true
+        dire(qsTr("Mire n'arrive plus à enregistrer : le disque est peut-être plein ou protégé. Libérez de la place, sinon vos reprises et vos réglages seront perdus à la fermeture."))
+    }
+    Connections { target: bibliotheque; function onEnregistrementImpossible() { fenetre.direRefus() } }
+    Connections { target: reglages; function onEnregistrementImpossible() { fenetre.direRefus() } }
     function passerGenerique() {
         lecteur.allerA(generique.fin)
         habillage.montrer()

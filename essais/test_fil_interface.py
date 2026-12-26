@@ -64,6 +64,22 @@ def essayer_les_ombrages(lecteur: LecteurMpv) -> None:
     controler(len(restants) == OMBRAGES_GARDES, f"{len(restants)} ombrages gardés au lieu de {OMBRAGES_GARDES}")
 
 
+def essayer_un_dossier_temporaire_plein(lecteur: LecteurMpv) -> None:
+    """L'ombrage ne s'écrit pas : l'image reste telle quelle, mais les autres réglages du titre s'appliquent."""
+    normal = module_lecteur.DOSSIER_OMBRAGES
+    un_fichier = normal / "un fichier"
+    un_fichier.write_text("x", encoding="utf-8")
+    module_lecteur.DOSSIER_OMBRAGES = un_fichier / "ombrages"
+    try:
+        lecteur.appliquer({"image": "naturelle", "affiner": {"contraste": 33}, "decalage_son_ms": 250})
+    except OSError as erreur:
+        controler(False, f"Ombrage refusé par le disque : {type(erreur).__name__} remonte")
+    controler(lecteur._options_posees["audio-delay"] == 0.25, "Ombrage refusé par le disque : le décalage du son n'est pas appliqué")
+    controler(lecteur._options_posees["glsl-shaders"] == "", "Ombrage refusé par le disque : mpv en reçoit quand même un")
+    module_lecteur.DOSSIER_OMBRAGES = normal
+    lecteur.appliquer({})
+
+
 def main() -> None:
     appli = QGuiApplication(sys.argv)
     lecteur = LecteurMpv()
@@ -100,6 +116,7 @@ def main() -> None:
         lecteur.basculerPause()
         lecteur.allerA(12)      # appel surveillé seulement : mpv ne sait pas sauter dans un son fabriqué (voir test_lecteur.py)
         essayer_les_ombrages(lecteur)
+        essayer_un_dossier_temporaire_plein(lecteur)
         QTimer.singleShot(REPIT_MS, apres_les_gestes)
 
     def apres_les_gestes() -> None:
@@ -131,7 +148,7 @@ def main() -> None:
     def conclure() -> None:
         controler(lecteur.volume == 35, f"Un volume changé par mpv n'est pas suivi : {lecteur.volume}")
         controler(lu_par_mpv("pause") is True, "Deux bascules de pause rapprochées ne se sont pas annulées")
-        controler(len(refus) == 1 and "option-qui-n-existe-pas" in refus[0], f"Refus au journal : {refus}")
+        controler(len(refus) == 2 and "Ombrage" in refus[0] and "option-qui-n-existe-pas" in refus[1], f"Refus au journal : {refus}")
         controler(not appels, "Appels bloquants du fil d'interface : " + ", ".join(sorted(set(appels))))
         appli.quit()
 

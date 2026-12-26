@@ -21,8 +21,9 @@ from PySide6.QtCore import QCoreApplication, QUrl  # noqa: E402
 from mire.bibliotheque import Bibliotheque  # noqa: E402
 from mire.reglages import Reglages  # noqa: E402
 from mire.synchro import Synchro, cle_portable, integrer, sources_suivies  # noqa: E402
+from petite_video import petite_video  # noqa: E402
 
-ECHANTILLON = ICI / "echantillons" / "cas_01.mkv"
+ECHANTILLON = petite_video(Path(tempfile.mkdtemp(prefix="mire_video_")) / "essai.mkv")
 FILMS = ["Alien (1979).mkv", "Amélie/Le Fabuleux Destin (2001).mkv"]
 ATTENTE_MAX_S = 60
 ECART_S = 1.2     # plus que la tolérance de la synchronisation : deux lectures successives doivent se départager

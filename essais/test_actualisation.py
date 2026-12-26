@@ -20,8 +20,9 @@ os.environ["PATH"] = str(ICI.parent / "banc_qml" / "libmpv") + os.pathsep + os.e
 from PySide6.QtCore import QCoreApplication, QUrl  # noqa: E402
 
 from mire.bibliotheque import REPOS_FICHIER_S, Bibliotheque  # noqa: E402
+from petite_video import petite_video  # noqa: E402
 
-ECHANTILLON = ICI / "echantillons" / "cas_01.mkv"
+ECHANTILLON = petite_video(Path(tempfile.mkdtemp(prefix="mire_video_")) / "essai.mkv")
 ATTENTE_MAX_S = 20
 echecs: list[str] = []
 

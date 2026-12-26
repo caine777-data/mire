@@ -5,14 +5,16 @@ Joue chaque essais/test_*.py dans son propre processus (un essai qui plante ou
 laisse traîner un fil n'entraîne pas les autres), avec un délai limite, puis
 affiche un résumé. Sert au poste de développement et à la CI.
 
-Les essais qui lisent un fichier d'essais/echantillons/ sont passés quand ce
-dossier manque : il n'est pas dans le dépôt (vidéos trop lourdes).
+Un essai qui lit un fichier d'essais/echantillons/ est passé quand ce dossier
+manque : il n'est pas dans le dépôt (vidéos trop lourdes). Un essai qui a
+seulement besoin d'une vidéo la fabrique (voir petite_video.py). Sur GitHub,
+--tout-jouer refuse les passés : un contrôle sauté là-bas ne se voyait pas.
 
 Lancement : python essais/tout.py            (tous)
             python essais/tout.py accueil    (ceux dont le nom contient « accueil »)
             python essais/tout.py --de-front 4    (quatre à la fois, deux à trois fois plus vite)
 De front, un essai en échec est rejoué seul avant d'être compté : une machine chargée en fait échouer sans raison.
-Code de sortie : 0 si aucun échec, 1 sinon.
+Code de sortie : 0 si aucun échec (ni aucun essai passé, avec --tout-jouer), 1 sinon.
 """
 
 import argparse
@@ -76,6 +78,7 @@ def main() -> int:
     options = argparse.ArgumentParser(description="Joue les essais de Mire.")
     options.add_argument("filtre", nargs="?", default="")
     options.add_argument("--de-front", type=int, default=1, metavar="N")
+    options.add_argument("--tout-jouer", action="store_true", help="échouer si un essai est passé")
     choix = options.parse_args()
     filtre = choix.filtre
     essais = sorted(e for e in ICI.glob("test_*.py") if filtre in e.stem)
@@ -100,6 +103,9 @@ def main() -> int:
     print(f"\n{joues - len(echecs)} conforme(s) sur {joues} joué(s), {len(passes)} passé(s).")
     if echecs:
         print("En échec : " + ", ".join(echecs))
+    if passes and choix.tout_jouer:
+        print("Passés, alors que tout devait être joué : " + ", ".join(essai.stem for essai in passes))
+        return 1
     return 1 if echecs else 0
 
 

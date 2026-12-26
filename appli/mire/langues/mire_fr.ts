@@ -3757,6 +3757,10 @@
         <translation type="unfinished" />
     </message>
     <message>
+        <source>Mire n'arrive plus à enregistrer : le disque est peut-être plein ou protégé. Libérez de la place, sinon vos reprises et vos réglages seront perdus à la fermeture.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
         <source>Générique oublié pour cet épisode.</source>
         <translation type="unfinished" />
     </message>
@@ -4975,6 +4979,15 @@
     </message>
     <message>
         <source>Aucun film ne porte ce titre sur TMDB.</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>fichiers</name>
+    <message>
+        <source>Mire ne peut pas écrire dans son dossier de données : {dossier}
+
+Vérifiez les droits de ce dossier et la place libre sur le disque, puis relancez Mire.</source>
         <translation type="unfinished" />
     </message>
 </context>

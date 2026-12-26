@@ -26,13 +26,14 @@ import socket
 import sys
 import threading
 import time
+import urllib.parse
 from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import segno
-from PySide6.QtCore import Property, QCoreApplication, QEvent, QObject, Qt, Signal, Slot
+from PySide6.QtCore import Property, QCoreApplication, QEvent, QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QKeyEvent
 
 from mire import categories, langue, telephone_textes, temps
@@ -56,6 +57,9 @@ CONNEXIONS_MAX = 96
 REFUS_COMPLET = b"HTTP/1.0 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 TAILLE_MAX_REQUETE = 1024          # octets ; une commande tient en quelques dizaines
 ADRESSE_DE_SONDAGE = ("192.0.2.1", 9)   # adresse réservée à la documentation : sert à savoir par quelle carte on sort, rien n'est envoyé
+PERIODE_ADRESSE_MS = 30_000         # Wi-Fi arrivé après Mire, adresse changée après une veille : l'adresse montrée suit
+# L'arrêt du serveur attend la fin d'un tour d'écoute, sur le fil d'interface : au demi-seconde d'usine, Mire se figeait.
+TOUR_D_ECOUTE_S = 0.05
 POLICES = ("Unbounded.ttf", "SchibstedGrotesk.ttf")
 ECHELLE_QR = 8                      # pixels par module ; l'interface réduit ensuite l'image à sa place
 MARGE_QR = 2
@@ -111,6 +115,16 @@ def adresse_locale() -> str:
             return prise.getsockname()[0]
     except OSError:
         return ""
+
+
+def adresse_du_poste(adresse: str) -> bool:
+    """Vrai si l'une des cartes du poste porte encore cette adresse, même quand une autre sert à sortir (réseau privé allumé)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as prise:
+            prise.bind((adresse, 0))        # rien n'est envoyé ; le système refuse une adresse qui n'est pas la sienne
+            return True
+    except OSError:
+        return False
 
 
 def empreinte(jeton: str) -> str:
@@ -343,6 +357,11 @@ class _Requete(BaseHTTPRequestHandler):
         self._repondre(HTTPStatus.MISDIRECTED_REQUEST)
         return True
 
+    def _vient_d_un_autre_site(self) -> bool:
+        """Vrai si le navigateur dit que la requête part d'une page qui n'est pas la nôtre (en-tête Origin)."""
+        origine = self.headers.get("Origin")
+        return origine is not None and urllib.parse.urlsplit(origine).netloc != self.headers.get("Host", "")
+
     def do_GET(self) -> None:  # noqa: N802  (nom imposé par http.server)
         if self._hote_refuse():
             return
@@ -372,6 +391,9 @@ class _Requete(BaseHTTPRequestHandler):
         donnees = self._corps()
         if donnees is None:
             self._repondre(HTTPStatus.BAD_REQUEST)
+        elif self.path == "/api/relier" and self._vient_d_un_autre_site():
+            # Sans user un essai : une page étrangère fermerait sinon l'appairage à tous, sans même lire nos réponses.
+            self._json(HTTPStatus.FORBIDDEN, {"erreur": "origine"})
         elif self.path == "/api/relier":
             jeton, trop_d_essais = telecommande.relier(str(donnees.get("code", "")))
             if jeton:
@@ -474,11 +496,16 @@ class Telecommande(QObject):
         self._etat = dict(ETAT_VIDE)
         self._suite: list[str] = []     # la file « À suivre », telle que l'interface l'a publiée en dernier
         self._adresse = ""
+        self._hote = ""             # l'adresse de ce poste sur laquelle le serveur écoute
         self._erreur = None
         self._recue.connect(self._executer)
         self._question.connect(self._repondre_liste)
         # Qui sait dresser chaque liste (« chaines », « recherche ») : posé par le lanceur, appelé sur le fil d'interface.
         self.fournisseurs: dict = {}
+        if not hote:
+            suivi = QTimer(self, interval=PERIODE_ADRESSE_MS)
+            suivi.timeout.connect(self.verifierAdresse)
+            suivi.start()
         if reglages.valeur("telecommande") == "oui":
             self._demarrer()
 
@@ -515,7 +542,8 @@ class Telecommande(QObject):
         with self._verrou:
             if self.horloge() < self._verrou_jusqu_a:
                 return "", True
-            juste = bool(self._code) and hmac.compare_digest(code, self._code)
+            # En octets : sur un texte accentué, la comparaison lève une erreur au lieu de répondre non.
+            juste = bool(self._code) and hmac.compare_digest(code.encode("utf-8", "replace"), self._code.encode())
             if juste:
                 jeton = secrets.token_urlsafe(32)
                 self._appareils.append(empreinte(jeton))
@@ -632,10 +660,11 @@ class Telecommande(QObject):
             serveur.telecommande = self
             serveur.dossier = self._dossier_appli
             self._serveur = serveur
+            self._hote = hote
             self._adresse = f"http://{hote}:{port}"
             with self._verrou:
                 self._nouveau_code()
-            threading.Thread(target=serveur.serve_forever, name="Telecommande", daemon=True).start()
+            threading.Thread(target=serveur.serve_forever, args=(TOUR_D_ECOUTE_S,), name="Telecommande", daemon=True).start()
             return
         self._erreur = message_sans_port
 
@@ -659,6 +688,24 @@ class Telecommande(QObject):
         if oui:
             self._demarrer()
         self.change.emit()
+
+    @Slot()
+    def verifierAdresse(self) -> None:
+        """Suit l'adresse du poste : démarre le serveur quand le réseau arrive, le déplace quand son adresse n'est plus la nôtre.
+
+        Les téléphones reliés gardent leur jeton. Tant que l'adresse montrée est encore celle d'une carte du poste, rien ne
+        bouge : la changer perdrait un téléphone qui marche. Sans réseau non plus, elle reviendra peut-être telle quelle.
+        """
+        if self._hote_impose or self._reglages.valeur("telecommande") != "oui":
+            return
+        trouvee = adresse_locale()
+        if not trouvee or (self._serveur is not None and (trouvee == self._hote or adresse_du_poste(self._hote))):
+            return
+        avant = (self._adresse, self._erreur)
+        self._arreter()
+        self._demarrer()
+        if (self._adresse, self._erreur) != avant:
+            self.change.emit()
 
     @Slot()
     def changerCode(self) -> None:

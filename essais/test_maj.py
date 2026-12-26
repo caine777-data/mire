@@ -9,16 +9,18 @@ import functools
 import hashlib
 import http.server
 import json
+import socketserver
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "appli"))
 
 from PySide6.QtCore import QCoreApplication  # noqa: E402
 
-from mire import langue, maj  # noqa: E402
+from mire import langue, maj, radios  # noqa: E402
 from mire.maj import (ErreurInstallation, Veille, adresse_installeur, comparer_versions, etat_blocage, etat_mise_a_jour,  # noqa: E402
                       notes_dites, telecharger_installeur, telecharger_json, versions_annoncees)
 
@@ -26,6 +28,68 @@ from mire.maj import (ErreurInstallation, Veille, adresse_installeur, comparer_v
 DELAI_ESSAI_S = 2
 
 PUBLIEE = {"version": "1.4.0", "notes": "Chaînes thématiques.", "version_minimale": "1.2.0", "obligatoire": True}
+
+
+# Ce qu'un proxy ou une box fait d'une réponse. « coupée » : la taille annoncée n'est pas atteinte.
+REPONSES_DEFORMEES = {
+    "coupée": b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\n" + b"x" * 400,
+    "aux morceaux invalides": b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n400\r\n" + b"x" * 100,
+    "qui n'est pas du HTTP": b"Bienvenue sur votre box\r\n\r\n",
+}
+MESSAGE_COUPURE = "Le téléchargement n'a pas abouti. Vérifiez la connexion, puis réessayez."
+ATTENTE_MAX_S = 10
+
+
+class ReponseDeformee(socketserver.BaseRequestHandler):
+    """Répond toujours par « octets », puis raccroche."""
+
+    octets = b""
+
+    def handle(self) -> None:
+        self.request.recv(65536)
+        self.request.sendall(self.octets)
+
+
+def controler_reponses_deformees(application: QCoreApplication, verifier) -> None:
+    """Mise à jour et annuaire des radios : une réponse déformée se dit, et ne laisse ni fil mort ni fichier."""
+    serveur = socketserver.ThreadingTCPServer(("127.0.0.1", 0), ReponseDeformee)
+    threading.Thread(target=serveur.serve_forever, daemon=True).start()
+    adresse = f"http://127.0.0.1:{serveur.server_address[1]}/"
+    vraie_adresse, maj.adresse_installeur = maj.adresse_installeur, lambda _version: adresse
+    radios.ADRESSE_ANNUAIRE = adresse
+
+    def attendre(condition) -> None:
+        fin = time.monotonic() + ATTENTE_MAX_S
+        while not condition() and time.monotonic() < fin:
+            application.processEvents()
+            time.sleep(0.01)
+
+    for nom, octets in REPONSES_DEFORMEES.items():
+        ReponseDeformee.octets = octets
+        with tempfile.TemporaryDirectory() as dossier:
+            veille = Veille.__new__(Veille)
+            # Construite sans son __init__, qui interrogerait le dépôt public : on ne pose que ce que l'installation lit.
+            super(Veille, veille).__init__()
+            veille._mise_a_jour, veille._essai_installable = {"version": "9.9.9", "sha256": "0" * 64}, True
+            veille._etat_installation, veille._dossier_installeur = maj.ETAT_REPOS, Path(dossier)
+            veille._avance.connect(veille._noter_avancement)
+            veille._telecharge.connect(veille._finir_telechargement)
+            veille.installer()
+            attendre(lambda: veille.etatInstallation != maj.ETAT_TELECHARGEMENT)      # noqa: B023 (attendu dans ce tour)
+            verifier(f"installeur, réponse {nom}", (veille.etatInstallation, veille.erreurInstallation), (maj.ETAT_ERREUR, MESSAGE_COUPURE))
+            verifier(f"installeur, réponse {nom} : rien ne reste sur le disque", [p.name for p in Path(dossier).iterdir()], [])
+        try:
+            verifier(f"version.json, réponse {nom}", telecharger_json(adresse), None)
+        except Exception as erreur:  # noqa: BLE001  (l'essai dit laquelle, et passe à la suite)
+            verifier(f"version.json, réponse {nom}", repr(erreur), None)
+        recus = []
+        annuaire = radios.Radios(None)
+        annuaire.resultats.connect(lambda _texte, stations, message: recus.append((stations, bool(message))))      # noqa: B023
+        annuaire.chercher("jazz")
+        attendre(lambda: recus)      # noqa: B023
+        verifier(f"annuaire des radios, réponse {nom}", recus, [([], True)])
+    maj.adresse_installeur = vraie_adresse
+    serveur.shutdown()
 
 
 def main() -> int:
@@ -79,6 +143,8 @@ def main() -> int:
         verifier("etat.json lu", etat_blocage(telecharger_json(adresse + "/etat.json")), True)
         verifier("fichier absent", telecharger_json(adresse + "/absent.json"), None)
         verifier("fichier abîmé", telecharger_json(adresse + "/abime.json"), None)
+        (Path(dossier) / "demesure.json").write_text(json.dumps(PUBLIEE) + " " * maj.JSON_MAX_OCTETS, encoding="utf-8")
+        verifier("fichier démesuré", telecharger_json(adresse + "/demesure.json"), None)
         # Installation en un clic : l'installeur n'est rendu que si son empreinte est celle qui a été publiée.
         contenu = bytes(range(256)) * 4096          # un mégaoctet : plusieurs blocs de lecture
         (Path(dossier) / "Setup.exe").write_bytes(contenu)
@@ -104,6 +170,8 @@ def main() -> int:
             verifier("installeur, serveur arrêté", "accepté", "refusé")
         except ErreurInstallation:
             pass
+
+    controler_reponses_deformees(application, verifier)
 
     bonne_publiee = "ab" * 32
     verifier("empreinte publiée gardée", etat_mise_a_jour("1.3.0", {**PUBLIEE, "sha256": bonne_publiee.upper()})["sha256"], bonne_publiee)

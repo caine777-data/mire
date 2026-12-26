@@ -26,6 +26,7 @@ from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
 from mire import albums, bonus, categories, constats, ecoute_fond, episodes, etiquettes, generiques, genres, morceaux, profils, sagas, sauvegarde, series, sonde, stations, vus
+from mire.base_surveillee import BaseSurveillee
 from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_date
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
@@ -161,6 +162,7 @@ class Bibliotheque(QObject):
     restauree = Signal()                            # une sauvegarde vient d'être relue : les réglages sont à relire
     _fichiers_trouves = Signal(str, str, list, bool, object)    # dossier, rayon, fichiers décrits, parcours léger (nouveautés seules), relevé (vus, complet)
     _sonde_finie = Signal(str, str, float, str)     # chemin, vignette, durée, constat (voir constats.py)
+    _sonde_abandonnee = Signal(str)     # chemin d'un fichier qu'une erreur imprévue a empêché de sonder
     constatsChanged = Signal()                      # un fichier entre dans la page « Fichiers à vérifier », ou en sort
     _tournage_lu = Signal(str, float)               # chemin, date de tournage inscrite dans le fichier
     _morceau_lu = Signal(str, dict)                 # chemin, étiquettes du morceau (voir morceaux.py)
@@ -177,6 +179,8 @@ class Bibliotheque(QObject):
     mediaMesure = Signal()                          # la durée d'un fichier vient d'être lue : les chaînes sont à recomposer
     ficheNotee = Signal()                           # genres ou réalisateur viennent de changer : les chaînes qui en vivent aussi
     _morceaux_lus = Signal(object)                   # (jalon, époque, morceaux), émis par le fil de préchargement
+    # Une écriture vient d'être refusée (disque plein, dossier protégé). Repart à chaque refus : l'interface ne le dit qu'une fois.
+    enregistrementImpossible = Signal()
     lettresChanged = Signal()                       # la grille d'un rayon vient d'être relue : la réglette des lettres aussi (voir tri.py)
 
     def __init__(self, dossier_donnees: Path, parent=None, sondes_retenues: bool = False,
@@ -188,7 +192,8 @@ class Bibliotheque(QObject):
         self._dossier_vignettes = dossier_donnees / "vignettes"
         self._dossier_vignettes.mkdir(parents=True, exist_ok=True)
         deja_la = (dossier_donnees / "mire.sqlite").is_file()
-        self._base = sqlite3.connect(dossier_donnees / "mire.sqlite")
+        self._base = sqlite3.connect(dossier_donnees / "mire.sqlite", factory=BaseSurveillee)
+        self._base.sur_refus = self.enregistrementImpossible.emit
         # Avant toute écriture : une version plus ancienne ne sait pas ce que la plus récente a rangé.
         revision = self._base.execute("PRAGMA user_version").fetchone()[0]
         if revision > REVISION_COURANTE:
@@ -267,6 +272,7 @@ class Bibliotheque(QObject):
         self._minuterie_validation.timeout.connect(self._valider)
         self._fichiers_trouves.connect(self._ranger_fichiers)
         self._sonde_finie.connect(self._noter_sonde)
+        self._sonde_abandonnee.connect(self._abandonner_sonde)
         # Le jour que suit « Ce jour-là » : le lanceur le remplace par l'horloge des chaînes, qu'un essai peut figer.
         self.aujourdhui = date.today
         self._tournage_lu.connect(self._noter_tournage)
@@ -708,6 +714,7 @@ class Bibliotheque(QObject):
             self._file_sondes, self._dossier_vignettes, EXTENSIONS_AUDIO,
             au_debut=lambda: setattr(self, "_sonde_occupee", True),
             sur_morceau=self._morceau_lu.emit, sur_tournage=self._tournage_lu.emit, sur_fin=self._sonde_finie.emit,
+            sur_abandon=self._sonde_abandonnee.emit,
         )
 
     @Slot(str, float)
@@ -1289,6 +1296,12 @@ class Bibliotheque(QObject):
                                (debut, fin, GENERIQUE_SON if fin > debut else "", chemin, GENERIQUE_SON))
         self._base.commit()
         self.ecouteChanged.emit()
+
+    @Slot(str)
+    def _abandonner_sonde(self, _chemin: str) -> None:
+        """Rien n'est noté dans la base : le fichier reste à sonder, et repassera au prochain lancement."""
+        self._sonde_occupee = False
+        self.activiteChanged.emit()
 
     @Slot()
     def _apres_ecoute(self) -> None:

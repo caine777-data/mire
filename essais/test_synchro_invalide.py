@@ -4,7 +4,8 @@ Essai de la synchronisation face à un fichier de poste abîmé ou mal daté (au
 Un « mire-*.json » fabriqué est déposé dans un dossier, lu par lire_etats puis intégré à une base vide de fichiers :
 - une playlist ou une étiquette datée dans le futur est ignorée, sinon elle l'emporterait pour toujours ;
 - une entrée mal formée n'emporte pas les bonnes qui l'accompagnent ;
-- une playlist d'ici qu'une date folle avait verrouillée redevient modifiable par les autres postes.
+- une playlist d'ici qu'une date folle avait verrouillée redevient modifiable par les autres postes ;
+- un nombre démesuré ou infini n'entre pas dans la base, et n'empêche pas la suite d'être reprise.
 
 Lancement : python test_synchro_invalide.py
 """
@@ -21,8 +22,9 @@ sys.path.insert(0, str(ICI.parent / "appli"))
 
 from PySide6.QtCore import QCoreApplication  # noqa: E402
 
+from mire import synchro  # noqa: E402
 from mire.bibliotheque import Bibliotheque  # noqa: E402
-from mire.synchro import integrer, lire_etats  # noqa: E402
+from mire.synchro import integrer, integrer_rangement, lire_etats  # noqa: E402
 
 DIX_ANS_S = 10 * 365 * 24 * 3600
 FILM = "F:/Films/Alien.mkv"
@@ -49,6 +51,10 @@ def playlists(biblio: Bibliotheque) -> dict[str, str]:
 
 def playlist(cle: str, nom: str, modifie, **autres) -> dict:
     return {"cle": cle, "nom": nom, "modifie": modifie, "titres": [CLE_FILM], "regle": "", **autres}
+
+
+def depasser(*_arguments):
+    raise OverflowError("Python int too large to convert to SQLite INTEGER")
 
 
 def main() -> None:
@@ -101,6 +107,42 @@ def main() -> None:
     base.execute("UPDATE playlists SET modifie = ? WHERE cle = 'p1'", (maintenant + DIX_ANS_S,))
     recevoir(biblio, partage, playlists_retirees={"p1": maintenant + 10})
     verifier("p1" not in playlists(biblio), "et se laisse supprimer")
+
+    # 6. Des nombres qu'aucune lecture ne donne. JSON les écrit, Python les lit, SQLite les refuse ou les garde pour toujours.
+    infini, demesure = float("inf"), 10**30
+    base.execute("UPDATE medias SET position = 0, duree = 5400, vu = 0, lu_le = 0")
+    base.commit()
+    folles = {"« vu » démesuré": [600.0, 5400.0, demesure, maintenant], "position infinie": [infini, 5400.0, 0, maintenant], "position au-delà de la fin": [9000.0, 5400.0, 0, maintenant],
+              "position démesurée, durée inconnue": [demesure, 0, 0, maintenant], "durée infinie": [600.0, infini, 0, maintenant], "durée démesurée": [600.0, demesure, 0, maintenant],
+              "position qui n'est pas un nombre": [float("nan"), 5400.0, 0, maintenant], "date infinie": [600.0, 5400.0, 0, infini]}
+    for nom, entree in folles.items():
+        try:
+            recevoir(biblio, partage, positions={CLE_FILM: entree}, playlists=[playlist("folle", nom, maintenant + 20)])
+        except OverflowError as erreur:
+            base.rollback()
+            verifier(False, f"{nom} : {erreur}")
+            continue
+        lu = base.execute("SELECT position, vu, lu_le FROM medias").fetchone()
+        verifier(tuple(lu) == (0, 0, 0) and not base.in_transaction, f"{nom} : ignorée ({tuple(lu)})")
+        verifier(playlists(biblio).get("folle") == nom, "... et la playlist qui l'accompagne est reprise")
+        base.execute("DELETE FROM playlists WHERE cle = 'folle'")
+    recevoir(biblio, partage, positions={CLE_FILM: [600, 5400, 0, maintenant]})
+    verifier(base.execute("SELECT position FROM medias").fetchone()[0] == 600, "une position ordinaire est reprise, même en nombres entiers")
+
+    # 7. Une erreur de nombre que rien n'aurait écartée annule la reprise de ce poste, sans laisser d'écriture en suspens.
+    vraie_validite, synchro._position_valide = synchro._position_valide, lambda _entree: True
+    base.execute("UPDATE medias SET lu_le = 0")
+    base.commit()
+    contenu = {"playlists": [playlist("folle", "En suspens", maintenant)], "positions": {CLE_FILM: [600.0, 5400.0, demesure, maintenant]}}
+    for nom, essai in (("lecture", lambda: recevoir(biblio, partage, **contenu)), ("correction", lambda: integrer_rangement(biblio, {"rangement": {}}))):
+        if nom == "correction":
+            synchro.rangement_partage.integrer = depasser
+        try:
+            verifier(essai() == 0 and not base.in_transaction, f"nombre démesuré dans une {nom} : rien n'est repris, rien ne reste en suspens")
+        except OverflowError as erreur:
+            base.rollback()
+            verifier(False, f"nombre démesuré dans une {nom} : {erreur}")
+    synchro._position_valide = vraie_validite
 
     print("\n" + ("Tout est conforme." if not echecs else f"{len(echecs)} écart(s)."))
     sys.stdout.flush()

@@ -8,6 +8,7 @@ Elle dit aussi ce qui cloche dans le fichier (rien de lisible, pas de son, pas d
 """
 
 import hashlib
+import logging
 import queue
 import shutil
 from collections.abc import Callable
@@ -18,6 +19,8 @@ import mpv
 from mire import constats, morceaux
 from mire.dates import date_dans_metadonnees
 from mire.reglages_mpv import couper_ytdl
+
+journal = logging.getLogger(__name__)
 
 LARGEUR_VIGNETTE = 480
 DELAI_MAX_VIGNETTE_S = 20     # un NAS endormi ou un fichier abîmé ne doit pas bloquer la file
@@ -56,12 +59,15 @@ def sonder(
     file: queue.Queue, dossier_vignettes: Path, extensions_audio: set[str], *,
     au_debut: Callable[[], None], sur_morceau: Callable[[str, dict], None],
     sur_tournage: Callable[[str, float], None], sur_fin: Callable[[str, str, float, str], None],
+    sur_abandon: Callable[[str], None] = lambda _chemin: None,
 ) -> None:
     """Ouvre un à un les fichiers de la file, jusqu'à y lire None.
 
     Pour chacun : au_debut(), puis sur_morceau(chemin, étiquettes) ou sur_tournage(chemin, date) selon le cas, et
     toujours sur_fin(chemin, vignette, durée, constat) en dernier ; la vignette est vide et la durée nulle si rien
     n'a pu être lu, et le constat dit alors pourquoi. Écrit les vignettes dans dossier_vignettes.
+    Une erreur imprévue (disque plein, image tenue par l'antivirus) remplace sur_fin(...) par sur_abandon(chemin) : le
+    fichier n'est pas en cause, il reste à sonder, et la file continue.
     """
     dossier_sortie = dossier_vignettes / DOSSIER_EN_COURS
     dossier_sortie.mkdir(exist_ok=True)
@@ -74,7 +80,7 @@ def sonder(
     couper_ytdl(sonde)
     try:
         _sonder_la_file(sonde, file, dossier_vignettes, extensions_audio, au_debut=au_debut, sur_morceau=sur_morceau,
-                        sur_tournage=sur_tournage, sur_fin=sur_fin)
+                        sur_tournage=sur_tournage, sur_fin=sur_fin, sur_abandon=sur_abandon)
     finally:
         # Dans le fil de fond, jamais dans celui de l'interface : si mpv attend encore un disque, l'appli n'attend pas.
         sonde.terminate()
@@ -84,6 +90,7 @@ def _sonder_la_file(
     sonde: mpv.MPV, file: queue.Queue, dossier_vignettes: Path, extensions_audio: set[str], *,
     au_debut: Callable[[], None], sur_morceau: Callable[[str, dict], None],
     sur_tournage: Callable[[str, float], None], sur_fin: Callable[[str, str, float, str], None],
+    sur_abandon: Callable[[str], None],
 ) -> None:
     """La boucle de sonder(), une fois mpv ouvert ; sonder() le referme quoi qu'il arrive."""
     dossier_sortie = dossier_vignettes / DOSSIER_EN_COURS
@@ -117,8 +124,15 @@ def _sonder_la_file(
             reste.unlink(missing_ok=True)
         return str(destination)
 
-    while (chemin := file.get()) is not None:
-        au_debut()
+    def oublier_les_images() -> None:
+        """Vide le dossier d'attente : l'image du fichier manqué ne doit pas devenir la vignette du suivant."""
+        for image in dossier_sortie.glob("*.jpg"):
+            try:
+                image.unlink(missing_ok=True)
+            except OSError as erreur:
+                journal.warning("Image en attente non effacée : %s", erreur)
+
+    def sonder_un_fichier(chemin: str) -> None:
         durees["valeur"] = 0.0
         metadonnees["valeur"] = {}
         pistes["valeur"] = []
@@ -138,7 +152,7 @@ def _sonder_la_file(
             vignette = garder_image(chemin)
             sur_morceau(chemin, morceaux.lire_etiquettes(metadonnees["valeur"]))
             sur_fin(chemin, vignette, durees["valeur"], constater(chemin, True, vignette))
-            continue
+            return
         # Image prise à 10 % du film ; certains conteneurs (TS, M2TS) ne savent pas s'y
         # rendre sans durée connue : on retente alors depuis le début.
         for depart in ("10%", "0"):
@@ -154,3 +168,12 @@ def _sonder_la_file(
         if tournage:
             sur_tournage(chemin, tournage)
         sur_fin(chemin, vignette, durees["valeur"], constater(chemin, False, vignette))
+
+    while (chemin := file.get()) is not None:
+        au_debut()
+        try:
+            sonder_un_fichier(chemin)
+        except Exception:  # noqa: BLE001  (disque plein, antivirus : un seul fichier ne doit pas arrêter tous les suivants)
+            journal.exception("Fichier non sondé, il sera repris au prochain lancement")
+            oublier_les_images()
+            sur_abandon(chemin)

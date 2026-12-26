@@ -3,7 +3,7 @@ Essai de la bibliothèque sur une arborescence fabriquée : noms chargés d'éti
 épisodes à regrouper, affiche posée dans un dossier.
 
 Lancement : python test_bibliotheque.py   (code de sortie 1 si un contrôle échoue)
-Utilise un échantillon du banc de compatibilité comme faux film.
+Une courte vidéo fabriquée tient lieu de film (voir petite_video.py).
 """
 
 import shutil
@@ -23,8 +23,9 @@ from PySide6.QtCore import QCoreApplication, QTimer, QUrl  # noqa: E402
 from mire import seances  # noqa: E402
 from mire.bibliotheque import RAYON_PERSO, REVISION_COURANTE, BaseTropRecente, Bibliotheque  # noqa: E402
 from mire.constantes import FICHE_CHOISIE, FICHE_TROUVEE  # noqa: E402
+from petite_video import petite_video  # noqa: E402
 
-ECHANTILLON = ICI / "echantillons" / "cas_01.mkv"
+ECHANTILLON = petite_video(Path(tempfile.mkdtemp(prefix="mire_video_")) / "essai.mkv")
 FICHIERS = [
     "Films/Blade.Runner.2049.2017.MULTi.2160p.UHD.BluRay.x265-EQUIPE.mkv",
     "Films/Alien (1979) [1080p] [BluRay].mkv",
