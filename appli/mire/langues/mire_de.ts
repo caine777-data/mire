@@ -3686,6 +3686,10 @@
         <translation>Ausschnitt abgelehnt: Das Ende muss nach dem Anfang liegen. Beginnen Sie noch einmal mit dem Anfang.</translation>
     </message>
     <message>
+        <source>Mire n&apos;arrive plus à enregistrer : le disque est peut-être plein ou protégé. Libérez de la place, sinon vos reprises et vos réglages seront perdus à la fermeture.</source>
+        <translation>Mire kann nicht mehr speichern: Der Datenträger ist möglicherweise voll oder schreibgeschützt. Schaffen Sie Platz, sonst gehen Ihre Wiedergabepositionen und Einstellungen beim Schließen verloren.</translation>
+    </message>
+    <message>
         <source>Générique oublié pour cet épisode.</source>
         <translation>Intro für diese Folge vergessen.</translation>
     </message>
@@ -4905,6 +4909,17 @@
     <message>
         <source>Aucun film ne porte ce titre sur TMDB.</source>
         <translation>Kein Film auf TMDB trägt diesen Titel.</translation>
+    </message>
+</context>
+<context>
+    <name>fichiers</name>
+    <message>
+        <source>Mire ne peut pas écrire dans son dossier de données : {dossier}
+
+Vérifiez les droits de ce dossier et la place libre sur le disque, puis relancez Mire.</source>
+        <translation>Mire kann nicht in seinen Datenordner schreiben: {dossier}
+
+Prüfen Sie die Zugriffsrechte dieses Ordners und den freien Speicherplatz und starten Sie Mire dann neu.</translation>
     </message>
 </context>
 <context>

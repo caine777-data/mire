@@ -3686,6 +3686,10 @@
         <translation>Excerpt refused: the end must come after the start. Begin again with the start.</translation>
     </message>
     <message>
+        <source>Mire n&apos;arrive plus à enregistrer : le disque est peut-être plein ou protégé. Libérez de la place, sinon vos reprises et vos réglages seront perdus à la fermeture.</source>
+        <translation>Mire can no longer save: the disk may be full or protected. Free up some space, otherwise your playback positions and settings will be lost when Mire closes.</translation>
+    </message>
+    <message>
         <source>Générique oublié pour cet épisode.</source>
         <translation>Intro forgotten for this episode.</translation>
     </message>
@@ -4905,6 +4909,17 @@
     <message>
         <source>Aucun film ne porte ce titre sur TMDB.</source>
         <translation>No movie has this title on TMDB.</translation>
+    </message>
+</context>
+<context>
+    <name>fichiers</name>
+    <message>
+        <source>Mire ne peut pas écrire dans son dossier de données : {dossier}
+
+Vérifiez les droits de ce dossier et la place libre sur le disque, puis relancez Mire.</source>
+        <translation>Mire cannot write to its data folder: {dossier}
+
+Check the permissions of this folder and the free space on the disk, then restart Mire.</translation>
     </message>
 </context>
 <context>
