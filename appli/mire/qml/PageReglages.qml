@@ -31,6 +31,7 @@ Item {
     signal demanderDossier(string rayon, string depart)
     signal demanderDepart()           // rejouer la mire de réglage du premier lancement
     signal demanderVisite()           // et la visite guidée qui la suit
+    signal demanderRaccourcis()       // la fiche des raccourcis, pour qui ne connaît pas F1
     property var sortiesSon: []       // [{ v, t }] : les sorties audio du poste, relues à l'ouverture de « Image et son »
 
     readonly property var sections: [
@@ -732,6 +733,8 @@ Item {
                                 }
                             }
                         }
+                        Texte { visible: ligneProfil.modelData.enfant && ligneProfil.modelData.rayons.length === 0; width: parent.width
+                            wrapMode: Text.WordWrap; elide: Text.ElideNone; bottomPadding: 0.3 * Jetons.u; text: qsTr("Aucun rayon choisi : ce profil ne verra rien.") }
                         Rectangle { width: parent.width; height: 1; color: Jetons.trait }
                     }
                 }
@@ -1049,11 +1052,28 @@ Item {
                         Note { width: parent.width; topPadding: 0.2 * Jetons.u; text: qsTr("Édité par Icare & Dédale") }
                     }
                 }
+                // Une version annoncée puis remise à plus tard se retrouve ici ; rien quand Mire est à jour.
+                Column {
+                    visible: veille.miseAJour.version !== undefined
+                    width: parent.width
+                    topPadding: 1.2 * Jetons.u
+                    spacing: 0.6 * Jetons.u
+                    Rectangle { width: parent.width; height: 1; color: Jetons.trait }
+                    Item { width: 1; height: 0.2 * Jetons.u }
+                    Texte { graisse: 600; text: Jetons.phrase(qsTr("Mire %1 est disponible"), veille.miseAJour.version) }
+                    Texte { visible: text !== ""; width: parent.width; color: Jetons.texte2; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: { langues.code; return veille.miseAJour.notes || "" } }
+                    // Sans « hote » : dans la page, les flèches vont d'elles-mêmes d'un bouton à l'autre.
+                    ActionsMiseAJour { }
+                    Item { width: 1; height: 0.2 * Jetons.u }
+                    Rectangle { width: parent.width; height: 1; color: Jetons.trait }
+                }
                 Item { width: 1; height: 0.8 * Jetons.u }
-                Row {
+                Flow {
+                    width: parent.width
                     spacing: 0.6 * Jetons.u
                     Bouton { texte: qsTr("Refaire les réglages de départ"); onClique: { page.oublierPartage(); page.demanderDepart() } }
                     Bouton { texte: qsTr("Revoir la visite"); onClique: { page.oublierPartage(); page.demanderVisite() } }
+                    Bouton { texte: qsTr("Raccourcis"); onClique: page.demanderRaccourcis() }
                 }
                 Rubrique { text: qsTr("En cas de problème") }
                 Note { width: parent.width; topPadding: 0; text: qsTr("Mire note ses erreurs dans un journal, sur ce poste. Il n'est jamais envoyé nulle part. Il peut contenir des noms de vos fichiers : relisez-le avant de le transmettre à quelqu'un.") }

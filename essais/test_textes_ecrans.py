@@ -28,8 +28,9 @@ VALEURS_DE_BASE = {"Films", "Séries", "Musique", "Vidéos perso"}        # des 
 NOMS_PROPRES = {"Mire", "Mire ", "mpv (libmpv)", "FFmpeg", "libass, libplacebo, dav1d", "segno, certifi", "python-mpv", "TMDB", "Radio Browser",
                 "Unbounded, Schibsted Grotesk", "ISC, LGPL 2.1, BSD", "LGPL 3", "BSD, MPL 2.0"}
 # Écrit tel quel sur le clavier, exemple de nom de fichier, lettres de la réglette.
+# « CH » : le mot écrit sur la touche des télécommandes, gardé partout.
 # « AM » et « PM » : les heures sur douze heures n'existent qu'en anglais.
-AUTRES = {"OK", "AM", "PM", "F11", "ctrl ⌘ F", "F1  ?", "M", "Abyss (1989).mkv", "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+AUTRES = {"OK", "AM", "PM", "CH", "F11", "ctrl ⌘ F", "F1  ?", "M", "Abyss (1989).mkv", "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
           "%1, %2", "%1"}
 # L'origine d'une séance est rangée dans le journal des lectures, en base : elle ne change pas avec la langue.
 RANGE_EN_BASE = {("Principal.qml", "Chaîne ")}

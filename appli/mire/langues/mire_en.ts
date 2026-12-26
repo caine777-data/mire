@@ -228,6 +228,41 @@
     </message>
 </context>
 <context>
+    <name>BibliothequeAbimee</name>
+    <message>
+        <source>Votre bibliothèque est abîmée</source>
+        <translation>Your library is damaged</translation>
+    </message>
+    <message>
+        <source>Mire n&apos;arrive plus à lire le fichier où sont rangés vos titres, vos reprises et vos playlists. Vos films, vos séries et votre musique n&apos;ont rien.</source>
+        <translation>Mire can no longer read the file that holds your titles, where you left off and your playlists. Your movies, shows and music are fine.</translation>
+    </message>
+    <message>
+        <source>La sauvegarde du %1 est en bon état. Ce que vous avez regardé ou rangé depuis ce jour-là sera à refaire.</source>
+        <translation>The backup from %1 is in good condition. Anything you watched or organized since that day will have to be redone.</translation>
+    </message>
+    <message>
+        <source>Il n&apos;y a pas de sauvegarde en bon état sur ce poste. Si vous en avez fait une ailleurs (NAS, clé USB), repartez d&apos;une bibliothèque vide, puis « Restaurer » dans Réglages, Sauvegarde et postes.</source>
+        <translation>There is no backup in good condition on this device. If you made one elsewhere (NAS, USB drive), start with an empty library, then choose “Restore” in Settings, Backup and devices.</translation>
+    </message>
+    <message>
+        <source>Dans tous les cas, l&apos;ancien fichier est gardé.</source>
+        <translation>Either way, the old file is kept.</translation>
+    </message>
+    <message>
+        <source>Reprendre la sauvegarde du %1</source>
+        <translation>Use the backup from %1</translation>
+    </message>
+    <message>
+        <source>Repartir d&apos;une bibliothèque vide</source>
+        <translation>Start with an empty library</translation>
+    </message>
+    <message>
+        <source>Quitter</source>
+        <translation>Quit</translation>
+    </message>
+</context>
+<context>
     <name>BoutonBascule</name>
     <message>
         <source>Bureau</source>
@@ -911,12 +946,12 @@
         <translation>Library</translation>
     </message>
     <message>
-        <source>Clic droit, appui long</source>
-        <translation>Right-click, long press</translation>
-    </message>
-    <message>
         <source>Ce qu&apos;on peut faire d&apos;une carte</source>
         <translation>What you can do with a card</translation>
+    </message>
+    <message>
+        <source>Clic droit, touche Menu, appui long</source>
+        <translation>Right-click, Menu key, long press</translation>
     </message>
     <message>
         <source>Déplacer l&apos;entrée de la colonne qui a le focus</source>
@@ -1301,6 +1336,10 @@
         <translation>%1 left, %2</translation>
     </message>
     <message>
+        <source>Chaîne −</source>
+        <translation>Channel −</translation>
+    </message>
+    <message>
         <source>Précédent</source>
         <translation>Previous</translation>
     </message>
@@ -1311,6 +1350,10 @@
     <message>
         <source>Avancer de %1 s</source>
         <translation>Forward %1 s</translation>
+    </message>
+    <message>
+        <source>Chaîne +</source>
+        <translation>Channel +</translation>
     </message>
     <message>
         <source>Suivant</source>
@@ -1508,6 +1551,10 @@
         <translation>Channel 0, the Guide. On air on channel %1, %2: %3, ends %4. Press Enter to watch.</translation>
     </message>
     <message>
+        <source>Retour</source>
+        <translation>Back</translation>
+    </message>
+    <message>
         <source>Le Guide</source>
         <translation>The Guide</translation>
     </message>
@@ -1526,6 +1573,14 @@
     <message>
         <source>%1 · commencé à %2 · fin à %3</source>
         <translation>%1 · started %2 · ends %3</translation>
+    </message>
+    <message>
+        <source>Chaîne présentée suivante</source>
+        <translation>Next featured channel</translation>
+    </message>
+    <message>
+        <source>Chaîne présentée précédente</source>
+        <translation>Previous featured channel</translation>
     </message>
     <message>
         <source>Aucune chaîne n&apos;émet ce soir.</source>
@@ -3175,6 +3230,10 @@
         <translation>Can see</translation>
     </message>
     <message>
+        <source>Aucun rayon choisi : ce profil ne verra rien.</source>
+        <translation>No section chosen: this profile won&apos;t see anything.</translation>
+    </message>
+    <message>
         <source>Prénom</source>
         <translation>First name</translation>
     </message>
@@ -3426,12 +3485,20 @@
         <translation>Published by Icare &amp; Dédale</translation>
     </message>
     <message>
+        <source>Mire %1 est disponible</source>
+        <translation>Mire %1 is available</translation>
+    </message>
+    <message>
         <source>Refaire les réglages de départ</source>
         <translation>Run the initial setup again</translation>
     </message>
     <message>
         <source>Revoir la visite</source>
         <translation>Take the tour again</translation>
+    </message>
+    <message>
+        <source>Raccourcis</source>
+        <translation>Shortcuts</translation>
     </message>
     <message>
         <source>En cas de problème</source>
@@ -5812,6 +5879,17 @@
     <message>
         <source>Souvenirs mêlés</source>
         <translation>Mixed Memories</translation>
+    </message>
+</context>
+<context>
+    <name>secours</name>
+    <message>
+        <source>Mire n&apos;a pas pu remettre votre bibliothèque en état : le disque est peut-être plein ou protégé. L&apos;ancien fichier et vos sauvegardes sont toujours là.</source>
+        <translation>Mire could not repair your library: the disk may be full or protected. The old file and your backups are still there.</translation>
+    </message>
+    <message>
+        <source>Sauvegarde du {} reprise. L&apos;ancien fichier est gardé.</source>
+        <translation>Backup from {} in use. The old file is kept.</translation>
     </message>
 </context>
 <context>

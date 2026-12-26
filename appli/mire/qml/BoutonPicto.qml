@@ -8,6 +8,8 @@ Rectangle {
     property string picto
     property string texte
     property string nombre: ""           // écrit au centre du pictogramme : les secondes d'un saut
+    property string mot: ""              // un mot court, à côté du chevron : « CH »
+    property real motDecale: 0           // sa place, en part du bouton : au-dessus du centre s'il est négatif
     property bool principal: false       // lecture et pause : le seul aplat blanc de la barre
     // Comme dans Bouton.qml : l'aplat cède quand le focus est sur un autre bouton, ici du même parent ou de « groupe ».
     property Item groupe: null
@@ -43,6 +45,13 @@ Rectangle {
         plein: bouton.principal
         width: (bouton.principal ? 0.45 : 0.52) * bouton.cote
         couleur: bouton.plein ? Jetons.fond : bouton.actif || bouton.cede ? Jetons.crete : Jetons.texte
+    }
+    Texte {
+        visible: bouton.mot !== ""
+        anchors.centerIn: parent
+        anchors.verticalCenterOffset: bouton.motDecale * bouton.cote
+        Accessible.ignored: true
+        text: bouton.mot; taille: 0.27 * bouton.cote; graisse: 700; color: dessin.couleur
     }
     Texte {
         visible: bouton.nombre !== ""

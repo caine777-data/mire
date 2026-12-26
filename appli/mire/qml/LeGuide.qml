@@ -103,8 +103,17 @@ Rectangle {
         id: entete
         anchors { left: parent.left; right: parent.right; top: filet.bottom; margins: guide.marge }
         height: Math.max(nomGuide.height, horloge.height + jour.height)
+        // À la souris seulement : la télécommande a sa touche Retour.
+        BoutonPicto {
+            id: retourGuide
+            visible: !Jetons.canape
+            anchors.verticalCenter: nomGuide.verticalCenter
+            picto: "retour"; texte: qsTr("Retour"); calage: "gauche"; bulleDessous: true
+            onClique: guide.quitter()
+        }
         Rectangle {
             id: pastille
+            x: retourGuide.visible ? retourGuide.width + 1.1 * Jetons.u : 0
             anchors.verticalCenter: nomGuide.verticalCenter
             width: 3 * Jetons.u; height: width; color: Jetons.crete
             Titre { anchors.centerIn: parent; text: "0"; color: Jetons.fond; taille: 1.8 * Jetons.u; graisse: 800 }
@@ -171,12 +180,27 @@ Rectangle {
                 }
                 Texte { id: reste; anchors { left: jauge.right; leftMargin: Jetons.u } color: Jetons.texte2; taille: 0.85 * Jetons.u
                     text: guide.presentee ? Jetons.resteDit(Math.max(1, guide.presentee.fin - guide.minute) * 60) : "" }
-                // Où l'on en est dans les chaînes présentées ; les flèches disent le geste (gauche, droite).
+                // Où l'on en est dans les chaînes présentées. En Canapé, les chevrons du texte disent le geste (gauche, droite) ;
+                // au Bureau, ce sont deux boutons.
+                BoutonPicto {
+                    id: chaineSuivante
+                    visible: !Jetons.canape && guide.presentees.length > 1
+                    anchors { right: parent.right; verticalCenter: reste.verticalCenter }
+                    picto: "avancer"; texte: qsTr("Chaîne présentée suivante"); calage: "droite"
+                    onClique: guide.presenter(1)
+                }
+                BoutonPicto {
+                    visible: chaineSuivante.visible
+                    anchors { right: compteur.left; rightMargin: 0.8 * Jetons.u; verticalCenter: reste.verticalCenter }
+                    picto: "retour"; texte: qsTr("Chaîne présentée précédente"); calage: "droite"
+                    onClique: guide.presenter(-1)
+                }
                 Titre {
                     id: compteur
-                    anchors { right: parent.right; verticalCenter: reste.verticalCenter }
+                    anchors { right: chaineSuivante.visible ? chaineSuivante.left : parent.right; rightMargin: chaineSuivante.visible ? 0.8 * Jetons.u : 0; verticalCenter: reste.verticalCenter }
                     taille: 1.1 * Jetons.u; graisse: 600; color: Jetons.crete; font.features: ({ "tnum": 1 })
-                    text: "‹  " + String(guide.rang + 1).padStart(2, "0") + " / " + String(guide.presentees.length).padStart(2, "0") + "  ›"
+                    readonly property string rang: String(guide.rang + 1).padStart(2, "0") + " / " + String(guide.presentees.length).padStart(2, "0")
+                    text: chaineSuivante.visible ? rang : "‹  " + rang + "  ›"
                 }
             }
         }

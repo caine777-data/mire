@@ -321,10 +321,13 @@ Item {
             id: commandesGauche
             anchors { left: filVideo.left; top: filVideo.bottom; topMargin: 2 * Jetons.u }
             spacing: barreLecture.ecart
-            BoutonPicto { picto: "precedent"; texte: qsTr("Précédent"); calage: "gauche"; ecartBulle: barreLecture.leveeBulle; visible: hote.file.length > 1; onClique: hote.precedent() }
+            // Sur une chaîne, le programme ne se choisit pas : à la place de Précédent et Suivant, les touches CH d'une télécommande.
+            BoutonPicto { picto: "chaine_moins"; mot: "CH"; motDecale: -0.12; texte: qsTr("Chaîne −"); calage: "gauche"; ecartBulle: barreLecture.leveeBulle; visible: hote.enChaine; onClique: hote.zapper(-1) }
+            BoutonPicto { picto: "precedent"; texte: qsTr("Précédent"); calage: "gauche"; ecartBulle: barreLecture.leveeBulle; visible: !hote.enChaine && hote.file.length > 1; onClique: hote.precedent() }
             BoutonPicto { picto: "arriere"; nombre: hote.sautArriere; texte: Jetons.phrase(qsTr("Reculer de %1 s"), hote.sautArriere); calage: "gauche"; ecartBulle: barreLecture.leveeBulle; onClique: lecteur.sauter(-hote.sautArriere) }
             BoutonPicto { picto: "avant"; nombre: hote.sautAvant; texte: Jetons.phrase(qsTr("Avancer de %1 s"), hote.sautAvant); calage: "gauche"; ecartBulle: barreLecture.leveeBulle; onClique: lecteur.sauter(hote.sautAvant) }
-            BoutonPicto { picto: "suivant"; texte: qsTr("Suivant"); calage: "gauche"; ecartBulle: barreLecture.leveeBulle; visible: hote.file.length > 1; onClique: hote.suivant() }
+            BoutonPicto { picto: "chaine_plus"; mot: "CH"; motDecale: 0.16; texte: qsTr("Chaîne +"); calage: "gauche"; ecartBulle: barreLecture.leveeBulle; visible: hote.enChaine; onClique: hote.zapper(1) }
+            BoutonPicto { picto: "suivant"; texte: qsTr("Suivant"); calage: "gauche"; ecartBulle: barreLecture.leveeBulle; visible: !hote.enChaine && hote.file.length > 1; onClique: hote.suivant() }
         }
         // Le seul aplat blanc de la barre, plus grand que les autres : le geste le plus fréquent.
         BoutonPicto {
