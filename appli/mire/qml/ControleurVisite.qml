@@ -45,7 +45,7 @@ QtObject {
             if (rayonPage.grille.count === 0) hote.aller("Films")
         }
         if (hote.vueRayon && rayonPage.enRangement) rayonPage.choisirOnglet(rayonPage.onglets.liste[0].cle)
-        rayonPage.grille.positionViewAtBeginning()
+        rayonPage.montrerLeDebut()      // en Canapé, plus bas, les endroits de l'en-tête seraient hors de vue
     }
     // Où il est à l'écran ; null tant qu'il n'y est pas. Relu plusieurs fois par seconde par la visite.
     function placeDe(lieu) {

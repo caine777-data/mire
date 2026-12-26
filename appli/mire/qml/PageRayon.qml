@@ -19,7 +19,7 @@ Item {
     property alias boutonSansFiche: boutonNonReconnus
     property alias boutonDossier: boutonAjouter
     property alias barreFiltres: filtresDuRayon
-    property alias frisePerso: frisePerso
+    property alias frisePerso: laFrise
     property alias resultats: resultats   // recherche : une rangée par rayon
     id: pageRayon
     visible: (hote.vueRayon || hote.vue === "recherche") && hote.ficheOuverte === "" && !hote.sansFicheOuverte
@@ -34,10 +34,50 @@ Item {
     property alias aRanger: pageARanger
     readonly property bool enRangement: ongletsDuRayon.visible && ongletsDuRayon.ouvert === "ranger"
     readonly property Item sousLeTitre: ongletsDuRayon.visible ? ongletsDuRayon : titreRayon
+    // --- L'en-tête qui s'efface, en Canapé (maquette du lot 5, P1) ---
+    // Dès que la carte choisie quitte la première rangée, le titre, les boutons, les onglets et les filtres montent hors de
+    // vue et la grille prend leur place : deux rangées d'affiches au lieu d'une. La barre d'outils ne bouge pas, et dit
+    // alors où l'on est (voir BarreOutils.qml). Sur la première rangée rien ne change : Haut mène toujours aux filtres.
+    readonly property bool enTeteRetire: Jetons.canape && hote.vueRayon && !sousPage && !enRangement
+        && (hote.enFrise ? laFrise.descendue : grilleTitres.count > 0 && grilleTitres.rangee > 0)
+    property real retrait: enTeteRetire ? 1 : 0       // de 0 (en place) à 1 (rangé)
+    Behavior on retrait { enabled: !application.mouvementReduit; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+    // Où commence le contenu quand l'en-tête est en place.
+    readonly property real hautDuContenu: (filtresDuRayon.visible ? filtresDuRayon.y + filtresDuRayon.height : sousLeTitre.y + sousLeTitre.height) + 1.2 * Jetons.u
+    readonly property real montee: -retrait * hautDuContenu
+    // Un élément de l'en-tête a disparu avant de toucher la barre d'outils : le plus haut s'efface donc le premier.
+    function effacement(element) { return Math.max(0, 1 - retrait * hautDuContenu / Math.max(1, element.y + element.height)) }
+    // Ce que dit la barre d'outils à la place de l'en-tête. L'onglet compte les titres ; filtrée, la grille montre moins que lui.
+    readonly property string reperes: {
+        if (hote.enFrise) return laFrise.anneeChoisie
+        const onglet = ongletsDuRayon.liste.find(o => o.cle === ongletsDuRayon.ouvert)
+        return String(onglet && filtresDuRayon.nombreActifs === 0 ? onglet.nombre : grilleTitres.count)
+    }
+    readonly property string lettreChoisie: !hote.enFrise && reglette.lettres.length > 2 ? reglette.courante : ""
+    // D'un coup, sans glisser : on peut venir de très bas.
+    function montrerLeDebut() {
+        grilleTitres.currentIndex = 0
+        grilleTitres.positionViewAtBeginning()
+    }
+    // Retour, en Canapé : d'abord le haut du rayon. Faux quand on y est déjà : la touche mène alors à la colonne.
+    function remonterEnHaut() {
+        if (!enTeteRetire || !(hote.enFrise ? laFrise.aLeFocus : grilleTitres.activeFocus)) return false
+        if (hote.enFrise) laFrise.revenirAuDebut()
+        else montrerLeDebut()
+        return true
+    }
+    // En arrivant sur un rayon on lit d'abord son nom. La grille gardait le rang choisi dans le rayon d'avant : le 7e album
+    // était choisi parce qu'on venait de la 7e série, et l'en-tête serait resté caché.
+    Connections {
+        target: hote
+        function onVueChanged() {
+            laFrise.descendue = false
+            if (Jetons.canape && hote.vueRayon) montrerLeDebut()
+        }
+    }
     function choisirOnglet(cle) {
         bibliotheque.montrerOnglet(cle)
-        grilleTitres.positionViewAtBeginning()
-        grilleTitres.currentIndex = 0
+        montrerLeDebut()
     }
     // Télécommande, dans l'ordre de l'écran : boutons du haut, onglets, barre des filtres et du tri (quand elle se montre), contenu.
     // On entre dans la barre par sa ligne la plus proche : la première en descendant, la dernière en montant.
@@ -48,7 +88,7 @@ Item {
     function monterAuxOnglets() { if (ongletsDuRayon.visible) ongletsDuRayon.entrer(); else monterAuxBoutons() }
     function monterDuContenu() { if (!filtresDuRayon.visible || !hote.premierFocus(filtresDuRayon, true)) monterAuxOnglets() }
     function descendreDesBoutons() { if (ongletsDuRayon.visible) ongletsDuRayon.entrer(); else descendreAuContenu() }
-    function descendreAuContenu() { if (!filtresDuRayon.visible || !hote.premierFocus(filtresDuRayon)) hote.entrerContenu() }
+    function descendreAuContenu() { if (enTeteRetire || !filtresDuRayon.visible || !hote.premierFocus(filtresDuRayon)) hote.entrerContenu() }
     function descendreDesFiltres() {
         const musique = hote.enTeteMusiqueVisible()      // les stations, entre la barre et les albums
         if (musique) musique.forceActiveFocus()
@@ -63,6 +103,7 @@ Item {
     }
     Titre {
         id: titreRayon
+        opacity: pageRayon.effacement(titreRayon); transform: Translate { y: pageRayon.montee }
         y: pageRayon.sousPage ? lienRayon.height + 0.5 * Jetons.u : 0
         width: Math.min(implicitWidth, (boutonNonReconnus.visible ? boutonNonReconnus.x : boutonFrise.visible ? boutonFrise.x : boutonAjouter.visible ? boutonAjouter.x : parent.width) - 1.2 * Jetons.u)
         text: hote.vue === "recherche" ? (champRecherche.text.trim() ? Jetons.phrase(qsTr("« %1 »"), champRecherche.text) : qsTr("Recherche")) : hote.serieOuverte || (hote.sagaOuverte ? hote.sagaDecrite.nom || "" : hote.albumOuvert ? hote.albumDecrit.nom || "" : hote.rayonCourant.nom)
@@ -74,6 +115,7 @@ Item {
     // Tant que des jaquettes arrivent, on le dit : sinon les cartes semblent changer toutes seules.
     Texte {
         visible: hote.fichesRestantes > 0 && (Jetons.aFiches(hote.vue) || hote.vue === "Séries")
+        opacity: titreRayon.opacity; transform: Translate { y: pageRayon.montee }
         anchors { left: titreRayon.right; leftMargin: 1.2 * Jetons.u; baseline: titreRayon.baseline }
         color: Jetons.texte2
         text: hote.fichesRestantes > 1 ? qsTr("Recherche des fiches : %n restante(s)", "", hote.fichesRestantes) : qsTr("Recherche des fiches : une restante")
@@ -87,6 +129,7 @@ Item {
     // Dans Films et Séries, ils sont dans l'onglet « À ranger ».
     Bouton {
         id: boutonNonReconnus
+        enabled: !pageRayon.enTeteRetire; opacity: pageRayon.effacement(boutonNonReconnus); transform: Translate { y: pageRayon.montee }
         Keys.onPressed: event => hote.toucheVoisins(event, { gauche: hote.focusRail, droite: boutonAjouter, haut: boutonCanape, bas: pageRayon.descendreDesBoutons })
         visible: hote.nombreSansFiche > 0 && !hote.serieOuverte && !hote.sagaOuverte && (Jetons.aFiches(hote.vue) || hote.vue === "Séries")
         anchors { right: boutonAjouter.left; rightMargin: 0.6 * Jetons.u; verticalCenter: titreRayon.verticalCenter }
@@ -95,6 +138,7 @@ Item {
     }
     Bouton {
         id: boutonAjouter
+        enabled: !pageRayon.enTeteRetire; opacity: pageRayon.effacement(boutonAjouter); transform: Translate { y: pageRayon.montee }
         Keys.onPressed: event => hote.toucheVoisins(event, { gauche: [boutonGrille, boutonNonReconnus, hote.focusRail], haut: boutonCanape,
             bas: [hote.boutonSerie(), pageRayon.descendreDesBoutons] })
         // « Ajouter un dossier » n'est pas proposé à un profil enfant. Une série, une saga ou un album ouverts : le retour est le lien au-dessus du titre.
@@ -106,6 +150,7 @@ Item {
     // Vidéos perso : les deux affichages du rayon, côte à côte comme un seul sélecteur.
     Bouton {
         id: boutonGrille
+        enabled: !pageRayon.enTeteRetire; opacity: pageRayon.effacement(boutonGrille); transform: Translate { y: pageRayon.montee }
         visible: boutonFrise.visible
         anchors { right: boutonAjouter.left; rightMargin: 0.6 * Jetons.u; verticalCenter: titreRayon.verticalCenter }
         texte: qsTr("Grille")
@@ -115,6 +160,7 @@ Item {
     }
     Bouton {
         id: boutonFrise
+        enabled: !pageRayon.enTeteRetire; opacity: pageRayon.effacement(boutonFrise); transform: Translate { y: pageRayon.montee }
         visible: hote.vue === "Vidéos perso" && grilleTitres.count > 0
         anchors { right: boutonGrille.left; rightMargin: -1; verticalCenter: titreRayon.verticalCenter }
         texte: qsTr("Frise")
@@ -124,6 +170,7 @@ Item {
     }
     Onglets {
         id: ongletsDuRayon
+        enabled: !pageRayon.enTeteRetire; opacity: pageRayon.effacement(ongletsDuRayon); transform: Translate { y: pageRayon.montee }
         visible: hote.vueRayon && !pageRayon.sousPage && liste.length > 0
         anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; topMargin: 0.9 * Jetons.u; rightMargin: hote.marge }
         encre: hote.rayonCourant.encre
@@ -149,6 +196,7 @@ Item {
     // Elle reste là quand un filtre ne laisse rien : c'est d'ici qu'on le retire.
     BarreFiltres {
         id: filtresDuRayon
+        enabled: !pageRayon.enTeteRetire; opacity: pageRayon.effacement(filtresDuRayon); transform: Translate { y: pageRayon.montee }
         visible: hote.vueRayon && !hote.serieOuverte && !hote.sagaOuverte && !hote.albumOuvert && !hote.enFrise && (grilleTitres.count > 0 || nombreActifs > 0 || perso)
         anchors { left: parent.left; right: parent.right; top: pageRayon.sousLeTitre.bottom; topMargin: 0.9 * Jetons.u; rightMargin: hote.marge }
         rayon: hote.vueRayon ? hote.vue : ""
@@ -160,12 +208,12 @@ Item {
         Keys.onPressed: event => hote.toucheSpatiale(event, filtresDuRayon, hote.focusRail, pageRayon.monterAuxOnglets, pageRayon.descendreDesFiltres)
     }
     FrisePerso {
-        id: frisePerso
+        id: laFrise
         visible: hote.enFrise && grilleTitres.count > 0
-        anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u }
-        marge: hote.marge
+        anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; topMargin: (1 - pageRayon.retrait) * pageRayon.hautDuContenu }
+        marge: hote.marge; retrait: pageRayon.retrait
         onLire: (chemins, rang) => hote.lire(chemins, rang, chemins.length > 1)
-        Keys.onPressed: event => hote.toucheSpatiale(event, frisePerso, hote.focusRail, () => boutonFrise.forceActiveFocus())
+        Keys.onPressed: event => hote.toucheSpatiale(event, laFrise, hote.focusRail, () => boutonFrise.forceActiveFocus())
         // Relue à l'arrivée sur le rayon, puis au fil des sondes : une durée ou une date vient d'être lue.
         function relire() {
             if (!visible) return
@@ -178,9 +226,9 @@ Item {
         onFiltreChanged: relire()
         onEtiqueter: (chemins, titre) => voletDesEtiquettes.ouvrir(chemins, titre)
         onVisibleChanged: relire()
-        Timer { id: relectureFrise; interval: 1500; onTriggered: frisePerso.relire() }
+        Timer { id: relectureFrise; interval: 1500; onTriggered: laFrise.relire() }
         Connections { target: bibliotheque; function onMediaMesure() { relectureFrise.start() } function onParcoursFini() { relectureFrise.start() }
-                      function onEtiquettesChanged() { frisePerso.relire() } }
+                      function onEtiquettesChanged() { laFrise.relire() } }
     }
     // Série ouverte : sa page remplace la grille (saisons, une ligne par épisode).
     PageSerie {
@@ -197,13 +245,47 @@ Item {
         readonly property bool paysage: hote.vue === "Vidéos perso"
         readonly property real largeurCarte: (paysage ? 16 : 10) * Jetons.u
         readonly property real retraitCarte: Jetons.placeDuContour(largeurCarte)
-        anchors { left: parent.left; right: parent.right; top: filtresDuRayon.visible ? filtresDuRayon.bottom : pageRayon.sousLeTitre.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u
-                  rightMargin: hote.marge - Jetons.u + (reglette.visible ? reglette.width + Jetons.u : 0)
+        readonly property int parRangee: Math.max(1, Math.floor(width / cellWidth))
+        readonly property int rangee: Math.floor(currentIndex / parRangee)      // celle de la carte choisie, 0 en haut
+        // --- Dans un rayon en Canapé, la grille suit la carte choisie à notre façon : sur la première rangée on voit le haut
+        // du rayon (stations comprises, dans Musique) ; au-delà, la rangée choisie se cale en haut, sans légendes coupées
+        // au-dessus d'elle. Le calage de GridView (ApplyRange) ne convient pas : changer son étendue pendant un
+        // déplacement l'annule, et la grille restait une rangée en arrière. ---
+        readonly property bool suitLaRangee: Jetons.canape && hote.vueRayon && !pageRayon.sousPage
+        highlightFollowsCurrentItem: !suitLaRangee
+        onCurrentIndexChanged: if (suitLaRangee) Qt.callLater(caler)
+        // Retour d'une série, d'un album ou d'une saga : la grille s'est refaite, mais le rang choisi peut être resté le même.
+        onSuitLaRangeeChanged: Qt.callLater(caler, true)
+        onMovementStarted: defilement.stop()      // la souris reprend la main
+        function caler(sansGlisser) {
+            if (!suitLaRangee || currentIndex < 0) return
+            // La hauteur visée, pas celle du moment : l'en-tête est peut-être encore en train de partir ou de revenir.
+            const hauteur = pageRayon.height - (pageRayon.enTeteRetire ? 0 : pageRayon.hautDuContenu)
+            forceLayout()
+            // Les rangées se comptent depuis la première, qui n'est pas toujours à zéro : GridView déplace son origine quand elle
+            // se refait autour de la carte choisie (passage du Bureau au Canapé), et l'en-tête de Musique est au-dessus.
+            const debut = originY + (headerItem ? headerItem.height : 0)
+            const voulu = debut + (rangee > 0 ? rangee * cellHeight : cellHeight - hauteur)
+            // La fin se compte en rangées : au retour d'une fiche, contentHeight date encore d'avant la mise en page.
+            const fin = debut + Math.ceil(count / parRangee) * cellHeight
+            const cible = Math.max(originY, Math.min(voulu, fin - hauteur))
+            defilement.stop()
+            if (sansGlisser === true || application.mouvementReduit) { contentY = cible; return }
+            defilement.to = cible
+            defilement.start()
+        }
+        function replacer() { if (suitLaRangee) caler(); else positionViewAtBeginning() }
+        NumberAnimation { id: defilement; target: grilleTitres; property: "contentY"; duration: 200; easing.type: Easing.OutCubic }
+        // La barre de musique arrive ou s'en va, la page revient à l'écran : la rangée reste calée.
+        Connections { target: pageRayon; function onHeightChanged() { Qt.callLater(grilleTitres.caler) } function onVisibleChanged() { if (pageRayon.visible) grilleTitres.caler(true) } }
+        anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; topMargin: (1 - pageRayon.retrait) * pageRayon.hautDuContenu
+                  rightMargin: hote.marge - Jetons.u + (reglette.utile ? reglette.width + Jetons.u : 0)
                   // Chaque carte laisse à sa gauche la place de son cadre de focus : la grille recule d'autant, et le bord
                   // des cartes tombe sous celui du titre du rayon.
                   leftMargin: -grilleTitres.retraitCarte }
         // Pendant une recherche, la grille garde les cartes trouvées (lecture à la suite) mais ce sont les rangées qui se voient.
-        visible: count > 0 && !hote.enFrise && hote.serieOuverte === "" && hote.vue !== "recherche"
+        readonly property bool montree: count > 0 && !hote.enFrise && hote.serieOuverte === "" && hote.vue !== "recherche"
+        visible: montree
         clip: true
         // Album ouvert : une piste par ligne, sur toute la largeur (audit designer 0.61, P3).
         readonly property bool enPistes: hote.albumOuvert !== ""
@@ -219,7 +301,7 @@ Item {
         model: modeleRayon
         activeFocusOnTab: true
         // L'en-tête change de hauteur avec le mode : sans ce retour en haut, la grille reste décalée dessous.
-        Connections { target: Jetons; function onCanapeChanged() { Qt.callLater(grilleTitres.positionViewAtBeginning) } }
+        Connections { target: Jetons; function onCanapeChanged() { Qt.callLater(grilleTitres.replacer) } }
         // Un film de la saga ouverte vient d'être vu, ou sa fiche d'arriver : son en-tête (compte des vus, film à lire) suit.
         Connections {
             target: modeleRayon
@@ -235,7 +317,7 @@ Item {
             readonly property bool enSaga: hote.sagaOuverte !== 0 && !!saga.films
             id: enTete
             // L'en-tête change de hauteur après coup : la grille ne suit pas d'elle-même et son haut resterait caché.
-            onHeightChanged: Qt.callLater(grilleTitres.positionViewAtBeginning)
+            onHeightChanged: Qt.callLater(grilleTitres.replacer)
             width: grilleTitres.width
             readonly property bool enMusique: hote.vue === "Musique" && hote.vueRayon && stationsEtAlbum.utile
             property alias enTeteMusique: stationsEtAlbum      // sa rangée de stations est atteinte depuis la grille par Haut
@@ -353,6 +435,22 @@ Item {
             else event.accepted = false
         }
     }
+    // En-tête rangé : la rangée entamée s'éteint au bord au lieu d'être tranchée. Un voile ne mord jamais sur la carte choisie.
+    component Voile: Rectangle {
+        property real place                        // du bord de la grille à la carte choisie
+        property bool enHaut: false
+        visible: pageRayon.retrait > 0 && grilleTitres.visible
+        anchors { left: grilleTitres.left; right: grilleTitres.right }
+        height: Math.max(0, Math.min((enHaut ? 2 : 1.6) * Jetons.u, place))
+        gradient: Gradient {
+            GradientStop { position: enHaut ? 0.2 : 0; color: enHaut ? Jetons.fond : Qt.alpha(Jetons.fond, 0) }
+            GradientStop { position: enHaut ? 1 : 0.75; color: enHaut ? Qt.alpha(Jetons.fond, 0) : Jetons.fond }
+        }
+    }
+    readonly property bool finDeGrille: grilleTitres.contentY + grilleTitres.height >= grilleTitres.originY + grilleTitres.contentHeight - 1
+    readonly property real hautDeLaCarte: grilleTitres.currentItem ? grilleTitres.currentItem.y - grilleTitres.contentY : 0
+    Voile { enHaut: true; anchors.top: grilleTitres.top; place: pageRayon.hautDeLaCarte }
+    Voile { opacity: pageRayon.finDeGrille ? 0 : 1; anchors.bottom: grilleTitres.bottom; place: grilleTitres.height - pageRayon.hautDeLaCarte - grilleTitres.cellHeight }
     ResultatsRecherche {
         id: resultats
         hote: pageRayon.hote
@@ -365,7 +463,10 @@ Item {
         id: reglette
         grille: grilleTitres
         // Une ou deux lettres ne valent pas une réglette : la grille se parcourt alors d'un coup d'œil.
-        visible: grilleTitres.visible && hote.vueRayon && !grilleTitres.enPistes && hote.sagaOuverte === 0 && lettres.length > 2
+        // « utile » et non « visible » : cachée avec la page par la fiche d'un film, elle rendait sa largeur à la grille, qui se
+        // refaisait et repartait du haut au retour.
+        readonly property bool utile: grilleTitres.montree && hote.vueRayon && !grilleTitres.enPistes && hote.sagaOuverte === 0 && lettres.length > 2
+        visible: utile
         anchors { right: parent.right; rightMargin: hote.marge - Jetons.u; top: grilleTitres.top; bottom: parent.bottom; bottomMargin: 1.2 * Jetons.u }
         onSortir: grilleTitres.forceActiveFocus()
         Connections { target: bibliotheque; function onLettresChanged() { reglette.lettres = bibliotheque.lettres() } }

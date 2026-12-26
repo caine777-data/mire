@@ -1143,7 +1143,7 @@ ApplicationWindow {
         else if (serieOuverte) { aller("Séries"); Qt.callLater(() => { pageRayon.grille.currentIndex = Math.min(rangSerieOuverte, pageRayon.grille.count - 1); entrerContenu() }) }
         else if (sagaOuverte) fermerSaga()
         else if (albumOuvert) fermerAlbum()
-        else focusRail()
+        else if (!pageRayon.remonterEnHaut()) focusRail()
     }
 
     function fermerFiche() {

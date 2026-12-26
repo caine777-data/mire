@@ -1,6 +1,7 @@
 // « Qui regarde ? » : le choix du profil, au lancement (dès qu'il y a deux profils) et depuis le bas de la colonne.
 // Chaque profil a ses reprises, ses « vus » et sa file (voir profils.py). Quitter un profil enfant pour un
 // profil d'adulte demande le code parental, s'il y en a un.
+// Sous les profils : l'heure d'antenne et le film du soir. Ils se lisent, ils ne se choisissent pas.
 // Elle attend dans « hote » la fenêtre principale (id « fenetre »), qui tient la liste des profils.
 import QtQuick
 import Mire
@@ -28,7 +29,38 @@ Rectangle {
         const tuile = tuiles.itemAt(rang)
         if (tuile) tuile.forceActiveFocus()
     }
-    onOuvertChanged: if (ouvert) { enAttente = null; Qt.callLater(prendreFocus) }
+    onOuvertChanged: if (ouvert) { enAttente = null; minute = chaines.minute(); relireAntenne(); Qt.callLater(prendreFocus) }
+
+    // --- Taille des cases : grandes à deux, elles se serrent pour qu'une famille nombreuse tienne sur une rangée ---
+    readonly property real coteMax: 14 * Jetons.u
+    readonly property real ecartCases: 1.4 * Jetons.u
+    readonly property real cote: {
+        const nombre = Math.max(1, hote.profils.length)
+        return Math.min(coteMax, (width - 2 * hote.marge - (nombre - 1) * ecartCases) / nombre)
+    }
+
+    // --- L'antenne : la même heure et le même film du soir que l'accueil ---
+    property real minute: chaines.minute()
+    property var rendezVous: ({})             // voir chaines.rendezVous ; vide hors de ses heures
+    property bool antenneEnAttente: false     // les chaînes se composent encore, au lancement
+    // Aucun titre de film devant un enfant : on ne sait pas encore qui tient la télécommande.
+    readonly property bool unEnfant: hote.profils.some(p => p.enfant)
+    readonly property real debutAnnonceMin: 18 * 60     // comme chaines.DEBUT_ANNONCE_S
+    function relireAntenne() {
+        antenneEnAttente = !unEnfant && minute >= debutAnnonceMin && !chaines.antennePrete()
+        rendezVous = unEnfant ? ({}) : chaines.rendezVous()
+    }
+    onUnEnfantChanged: if (ouvert) relireAntenne()
+    Timer {
+        interval: 1000; repeat: true
+        running: ecran.ouvert
+        onTriggered: {
+            const avant = Math.floor(ecran.minute)
+            ecran.minute = chaines.minute()
+            if (Math.floor(ecran.minute) !== avant) ecran.relireAntenne()
+        }
+    }
+    Connections { target: chaines; enabled: ecran.ouvert; function onChange() { ecran.relireAntenne() } }
 
     visible: ouvert
     color: Jetons.fond
@@ -43,11 +75,11 @@ Rectangle {
     Column {
         visible: ecran.enAttente === null
         anchors.centerIn: parent
-        spacing: 2.4 * Jetons.u
+        spacing: 2.6 * Jetons.u
         Titre { anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("Qui regarde ?"); taille: 2.6 * Jetons.u }
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 1.2 * Jetons.u
+            spacing: ecran.ecartCases
             Repeater {
                 id: tuiles
                 model: ecran.hote.profils
@@ -55,8 +87,8 @@ Rectangle {
                     id: tuile
                     required property var modelData
                     required property int index
-                    width: 9 * Jetons.u
-                    height: 11.5 * Jetons.u
+                    width: ecran.cote
+                    height: pastille.height + 6.4 * Jetons.u      // sous la pastille : le nom, puis « En cours » ou « Enfant »
                     color: survol.hovered || activeFocus ? Jetons.surface2 : Jetons.surface
                     border.width: activeFocus ? 0.2 * Jetons.u : 1
                     border.color: activeFocus ? Jetons.crete : Jetons.trait
@@ -67,14 +99,15 @@ Rectangle {
                     Rectangle {
                         id: pastille
                         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 1.3 * Jetons.u }
-                        width: 5.4 * Jetons.u; height: width
+                        width: 0.62 * ecran.cote; height: width
                         // Pas d'encre : chacune nomme un rayon, un profil « cyan » se lirait « Séries ».
                         color: Jetons.surface2
-                        Titre { anchors.centerIn: parent; text: tuile.modelData.nom.charAt(0).toUpperCase(); color: Jetons.crete; taille: 2.6 * Jetons.u; Accessible.ignored: true }
+                        Titre { anchors.centerIn: parent; text: tuile.modelData.nom.charAt(0).toUpperCase(); color: Jetons.crete; taille: 0.48 * pastille.width; Accessible.ignored: true }
                     }
                     Texte {
                         anchors { top: pastille.bottom; topMargin: 0.9 * Jetons.u; left: parent.left; right: parent.right; margins: 0.5 * Jetons.u }
                         horizontalAlignment: Text.AlignHCenter
+                        taille: Math.min(1.2 * Jetons.u, 0.13 * ecran.cote)
                         text: tuile.modelData.nom; graisse: tuile.modelData.actif ? 700 : 500
                         Accessible.ignored: true
                     }
@@ -87,7 +120,7 @@ Rectangle {
                     Texte {
                         anchors { bottom: parent.bottom; bottomMargin: 0.7 * Jetons.u; horizontalCenter: parent.horizontalCenter }
                         visible: text !== ""
-                        color: Jetons.texte2; taille: 0.8 * Jetons.u
+                        color: Jetons.texte2; taille: (Jetons.canape ? 1 : 0.9) * Jetons.u
                         text: tuile.modelData.actif ? qsTr("En cours") : tuile.modelData.enfant ? qsTr("Enfant") : ""
                         Accessible.ignored: true
                     }
@@ -100,6 +133,40 @@ Rectangle {
                     // Haut et bas sont pris : le focus ne doit pas glisser vers l'interface restée dessous.
                     Keys.onUpPressed: {}
                     Keys.onDownPressed: {}
+                }
+            }
+        }
+        // Hauteur fixe, avec ou sans film : les cases ne bougent pas quand l'annonce arrive ou s'efface. Pendant que les
+        // chaînes se composent, la ligne attend entière : l'heure seule se décalerait à l'arrivée du film.
+        Row {
+            id: antenne
+            readonly property real largeurMaxFilm: 36 * Jetons.u
+            anchors.horizontalCenter: parent.horizontalCenter
+            height: 5.3 * Jetons.u      // les trois lignes du film ; un élément caché n'a plus de hauteur, on ne peut pas la lui demander
+            spacing: 2.4 * Jetons.u
+            opacity: ecran.antenneEnAttente ? 0 : 1
+            Titre {
+                anchors.verticalCenter: parent.verticalCenter
+                text: Jetons.heureCourte(ecran.minute); taille: 3 * Jetons.u; graisse: 800; color: Jetons.crete
+                font.features: ({ "tnum": 1 })
+                Accessible.name: Jetons.heureDite(ecran.minute)
+            }
+            Item {
+                visible: ecran.rendezVous.titre !== undefined
+                width: filet.width + Jetons.u + textesSoir.width
+                height: parent.height
+                Accessible.role: Accessible.StaticText
+                Accessible.name: [ecran.rendezVous.surtitre, ecran.rendezVous.titre, ecran.rendezVous.detail].filter(Boolean).join(". ")
+                // Filet à l'encre des Films : le rendez-vous est toujours un film.
+                Rectangle { id: filet; width: 0.3 * Jetons.u; height: parent.height; color: Jetons.rayon("Films").encre }
+                Column {
+                    id: textesSoir
+                    x: filet.width + Jetons.u
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 0.25 * Jetons.u
+                    Texte { width: Math.min(implicitWidth, antenne.largeurMaxFilm); text: ecran.rendezVous.surtitre || ""; color: Jetons.texte2; Accessible.ignored: true }
+                    Titre { width: Math.min(implicitWidth, antenne.largeurMaxFilm); elide: Text.ElideRight; text: ecran.rendezVous.titre || ""; taille: 1.4 * Jetons.u; Accessible.ignored: true }
+                    Texte { width: Math.min(implicitWidth, antenne.largeurMaxFilm); text: ecran.rendezVous.detail || ""; color: Jetons.texte2; Accessible.ignored: true }
                 }
             }
         }
