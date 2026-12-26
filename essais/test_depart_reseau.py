@@ -32,6 +32,7 @@ ATTENTE_REPONSE_PAS = 3         # la réponse du faux réseau (0,3 s) et sa mise
 # FAUX_SYSTEME ne trompe que le tour de départ : la page Réglages, elle, lit le vrai système.
 SOUS_LINUX = sys.platform.startswith("linux")
 VERS_CHERCHER = ("touche:Left", "touche:Left", "touche:Return")     # depuis « Plus tard », focus d'arrivée
+VERS_CHERCHER_FILMS = ("touche:Right", "touche:Return")             # étape des films : on arrive sur « Choisir le dossier des films »
 
 
 class Partie:
@@ -88,7 +89,7 @@ class Partie:
 
 
 def films(dossier: Path) -> list[tuple]:
-    p = Partie(dossier, 2, VERS_CHERCHER + (f"attendre:{ATTENTE_REPONSE_PAS}", "touche:Down", "touche:Right", "touche:Up", "touche:Left", "touche:Return"),
+    p = Partie(dossier, 2, VERS_CHERCHER_FILMS + (f"attendre:{ATTENTE_REPONSE_PAS}", "touche:Down", "touche:Right", "touche:Up", "touche:Left", "touche:Return"),
                FAUX_RESEAU="trouve")
     focus = p.suite_de("liste", "focus", "ligne")
     return [
@@ -115,18 +116,18 @@ def le_reste(dossier: Path) -> list[tuple]:
 
 def reponse_tardive(dossier: Path) -> list[tuple]:
     # La réponse arrive deux secondes après la demande : on est déjà à l'étape suivante.
-    p = Partie(dossier, 2, VERS_CHERCHER + ("touche:Right", "touche:Right", "touche:Return", "attendre:5"), FAUX_RESEAU="trouve", FAUX_DELAI_S="2.5")
+    p = Partie(dossier, 2, VERS_CHERCHER_FILMS + ("touche:Right", "touche:Right", "touche:Return", "attendre:5"), FAUX_RESEAU="trouve", FAUX_DELAI_S="2.5")
     return [("réponse tardive : étape suivante ni changée ni privée de son focus",
              (p.fin["etape"], p.fin["liste"], p.fin["focus"], ("encours",) in p.suite_de("recherche")), (3, False, "Plus tard", True))]
 
 
 def rien_sans_clic(dossier: Path) -> list[tuple]:
-    p = Partie(dossier, 2, ("touche:Left", "touche:Left", "attendre:3"), FAUX_RESEAU="trouve")
+    p = Partie(dossier, 2, ("touche:Right", "attendre:3"), FAUX_RESEAU="trouve")
     return [("rien n'est cherché avant le clic", (p.fin["focus"], p.suite_de("recherche")), ("Chercher sur le réseau", [("",)]))]
 
 
 def mot_de_passe(dossier: Path) -> list[tuple]:
-    p = Partie(dossier, 2, VERS_CHERCHER + (f"attendre:{ATTENTE_REPONSE_PAS}", "touche:Return"), FAUX_RESEAU="ferme", FAUX_SYSTEME="windows")
+    p = Partie(dossier, 2, VERS_CHERCHER_FILMS + (f"attendre:{ATTENTE_REPONSE_PAS}", "touche:Return"), FAUX_RESEAU="ferme", FAUX_SYSTEME="windows")
     return [("mot de passe : demandé au système, puis « Chercher à nouveau »",
              ("MOT_DE_PASSE NAS-SALON" in p.sortie, p.fin["focus"], p.dossiers), (True, "Chercher à nouveau", []))]
 
@@ -189,7 +190,7 @@ def reglages_sous_linux(dossier: Path) -> list[tuple]:
 
 
 def linux(dossier: Path) -> list[tuple]:
-    p = Partie(dossier, 2, ("touche:Left", "touche:Left", "bouton:Chercher sur le réseau"), FAUX_RESEAU="trouve", FAUX_SYSTEME="linux")
+    p = Partie(dossier, 2, ("bouton:Chercher sur le réseau",), FAUX_RESEAU="trouve", FAUX_SYSTEME="linux")
     return [("Linux : pas de bouton sans effet", (p.fin["focus"], "Chercher sur le réseau : ABSENT" in p.sortie), ("Choisir le dossier des films", True))]
 
 
