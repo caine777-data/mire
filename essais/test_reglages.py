@@ -27,8 +27,9 @@ from mire.reglages_mpv import (  # noqa: E402
     FILTRES_DIALOGUES, FILTRES_EGALISEUR, FORMATS, REGARDS, STYLES_SOUS_TITRES, TAILLES_SOUS_TITRES,
     a_besoin_d_ombrage, options_mpv, regard_effectif, texte_ombrage,
 )
+from petite_video import petite_video  # noqa: E402
 
-ECHANTILLON = ICI / "echantillons" / "cas_01.mkv"
+ECHANTILLON = petite_video(Path(tempfile.mkdtemp(prefix="mire_video_")) / "essai.mkv")
 ATTENTE_SON_S = 8.0   # large : l'échantillon tourne en boucle et la chaîne de son se relance à chaque réglage
 echecs: list[str] = []
 
@@ -91,8 +92,8 @@ def essayer_regards() -> None:
 
 def essayer_mpv() -> None:
     refus = []
-    # Les plaintes du décodeur vidéo (« h264: mmco: unref short failure », vues une fois sur une série complète,
-    # machine chargée) disent un accroc de l'échantillon pendant que mpv relance sa chaîne, pas un réglage refusé.
+    # Une plainte du décodeur vidéo (vue une fois sur une série complète, machine chargée) dit un accroc du fichier
+    # pendant que mpv relance sa chaîne, pas un réglage refusé.
     lecteur = mpv.MPV(vo="null", ao="null", log_handler=lambda niveau, source, texte: refus.append(texte.strip())
                       if niveau in ("error", "fatal") and not str(source).startswith("ffmpeg/video") else None)
     lecteur.loop_file = "inf"

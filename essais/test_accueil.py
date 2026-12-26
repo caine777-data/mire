@@ -185,6 +185,24 @@ def main() -> int:
         except sqlite3.Error:
             fausse.close()
         assert len(sauvegarde.liste(rangement)) == nombre_garde, "la copie abîmée ne compte pas"
+        # Plus sournois : la base s'ouvre et se copie sans une plainte, seule une page du milieu est détruite.
+        # Le contrôle de la copie est alors le seul à le voir (la base ci-dessus, elle, ne se laisse même pas copier).
+        saine = sauvegarde.faire(base, donnees / "a_part", aujourdhui)
+        contenu = bytearray(saine.read_bytes())
+        page = int.from_bytes(contenu[16:18], "big") or 65536
+        milieu = len(contenu) // page // 2 * page
+        contenu[milieu:milieu + page] = b"\xa5" * page
+        saine.write_bytes(contenu)
+        fausse = sqlite3.connect(saine)
+        try:
+            sauvegarde.faire(fausse, rangement, aujourdhui + timedelta(days=1))
+            raise AssertionError("une copie dont une page est détruite a été gardée")
+        except sauvegarde.CopieAbimee:
+            pass
+        finally:
+            fausse.close()
+        assert sauvegarde.liste(rangement) == gardees, "la copie détruite n'est ni proposée, ni mise à la place d'une bonne"
+        assert (rangement / sauvegarde.NOM_COPIE_ABIMEE).is_file(), "la copie détruite est mise de côté"
         assert gardees[0]["jour"] == aujourdhui, "la plus récente d'abord"
         (rangement / "mire-brouillon.sqlite").write_text("pas une sauvegarde")
         assert len(sauvegarde.liste(rangement)) == nombre_garde, "un fichier sans date n'est pas pris"

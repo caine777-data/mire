@@ -186,7 +186,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           $env:PATH = "$PWD\libmpv;$env:PATH"
-          python essais/tout.py --de-front 3
+          python essais/tout.py --de-front 3 --tout-jouer
 
       # Clé TMDB de l'éditeur (secret TMDB_TOKEN, « API Read Access Token ») : elle n'est jamais dans le dépôt.
       # Sans le secret, le fichier est vide et Mire se passe des fiches en ligne.
@@ -440,11 +440,11 @@ jobs:
           python -m pip install pyinstaller==6.22.3
 
       # Tous les essais/test_*.py, chacun dans son processus (voir essais/tout.py), avant de compiler : une régression
-      # se voit ici plutôt que chez l'utilisateur. Ceux qui lisent une vidéo d'essai sont passés (elles ne sont pas
-      # dans le dépôt). Écran factice : plusieurs essais ouvrent Qt. La publication (job release) ne dépend que du
+      # se voit ici plutôt que chez l'utilisateur. --tout-jouer : un essai passé faute de fichier compte comme un
+      # échec, sinon personne ne le remarquerait. Écran factice : plusieurs essais ouvrent Qt. La publication (job release) ne dépend que du
       # build Windows : un échec ici se voit en rouge sans bloquer une publication.
       - name: Essais
-        run: xvfb-run -a python essais/tout.py --de-front 3
+        run: xvfb-run -a python essais/tout.py --de-front 3 --tout-jouer
 
       - name: Poser la clé TMDB
         env:

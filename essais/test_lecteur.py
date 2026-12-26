@@ -2,14 +2,15 @@
 Essai du lecteur sans fenêtre : ouverture, durée, note de position, fin de fichier.
 
 LecteurMpv est piloté tel quel, image coupée et son envoyé nulle part : seule
-compte ici la tenue de son état quand un titre en remplace un autre. Lit deux
-fichiers d'essais/echantillons/.
+compte ici la tenue de son état quand un titre en remplace un autre. Les deux
+vidéos sont fabriquées ici, de durées différentes (voir petite_video.py).
 
 Lancement : banc_qml/.venv/Scripts/python.exe essais/test_lecteur.py
 """
 
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
@@ -23,8 +24,8 @@ from PySide6.QtCore import QTimer  # noqa: E402
 from PySide6.QtGui import QGuiApplication  # noqa: E402
 
 from mire.lecteur import LecteurMpv, libelle_de_piste  # noqa: E402
+from petite_video import petite_video  # noqa: E402
 
-ECHANTILLONS = RACINE / "essais" / "echantillons"
 ATTENTE_MAX_MS = 30000
 PERIODE_MS = 50
 # Les rappels de mpv arrivent d'un autre fil : on laisse la boucle de Qt tourner un peu avant de conclure.
@@ -32,11 +33,8 @@ REPIT_MS = 400
 
 
 def main() -> int:
-    fichiers = sorted(str(f) for f in ECHANTILLONS.glob("cas_*.mkv"))[:2]
-    if len(fichiers) < 2:
-        print("Lecteur : il faut deux fichiers cas_*.mkv dans essais/echantillons.")
-        return 1
-    premier, second = fichiers
+    dossier = Path(tempfile.mkdtemp(prefix="mire_lecteur_"))
+    premier, second = (str(petite_video(dossier / f"{duree_s} secondes.mkv", duree_s)) for duree_s in (8, 12))
     appli = QGuiApplication(sys.argv)
     lecteur = LecteurMpv()
     lecteur.mpv["vid"] = "no"
@@ -99,7 +97,7 @@ def main() -> int:
         if lecteur.chemin != "" or lecteur.duree != 0:
             echecs.append("Après « arreter », il reste un titre ou une durée")
         # Le fond sonore du Guide est un autre mpv : lui non plus ne passe rien à youtube-dl. Fichier absent, donc aucun son.
-        lecteur.jouerFond([str(ECHANTILLONS / "absent.mp3")])
+        lecteur.jouerFond([str(dossier / "absent.mp3")])
         try:
             ytdl_actif = bool(lecteur._mpv_fond["ytdl"])
         except AttributeError:
