@@ -36,11 +36,12 @@ RIEN_A_TRADUIRE = {
     "chaines": {"composition des chaînes"},                                             # des noms de fils, ici et plus bas
     "choix_langue": {"Reglages"},                                                       # des types annoncés, ici et pour langue
     "essais_gestes": {"Ctrl", "Geste inconnu dans MIRE_GESTES : {}"},
-    "fiches": {"Director", "Authorization", "Accept", "Bearer {}"},                     # les échanges avec TMDB
+    # Les échanges avec TMDB, et une erreur qui ne va qu'au journal.
+    "fiches": {"Director", "Authorization", "Accept", "Bearer {}", "jaquette coupée en route"},
     "generiques": {"générique", "crédits", "[a-zà-ÿ]+"},                                # des titres de chapitres à reconnaître
     "guide": {"ambiance:Détente"},                                                      # la clé d'une station
     "langue": {"Français", "English", "Deutsch", "Español", "QTranslator | None"},                                                          # chaque langue se nomme dans la sienne
-    "maj": {"Version d'essai.", "Test version.", "Accept", "Mire"},                                                        # essais seulement ; la vraie vient de version.json
+    "maj": {"Version d'essai.", "Test version.", "Accept", "Mire", "réponse de plus de {} octets"},                                                        # essais seulement ; la vraie vient de version.json
     "musique": {"préchargement des morceaux"},
     "noms": {"intégrale"},                                                              # un mot à reconnaître dans un nom de fichier
     "pilote_graphique": {"préchargement du pilote graphique"},
@@ -52,7 +53,7 @@ RIEN_A_TRADUIRE = {
     "sauvegarde_base": {"Sauvegarde Mire"},                                             # un dossier : la restauration le cherche sous ce nom
     "stations": {"big band", "métal", "new wave", "hip hop", "électro", "opéra", "variété", "raï", "bande originale"},      # lus dans les fichiers
     "temps": {"{jour} {mois}", "{jour} {mois} {annee}", "{semaine} {jour} {mois}"},      # l'ordre des régions où le jour précède le mois
-    "telecommande": {"Mire", "Telecommande", "Authorization", "Cookie", "Range", "Host"},
+    "telecommande": {"Mire", "Telecommande", "Authorization", "Cookie", "Range", "Host", "Origin"},
 }
 
 
