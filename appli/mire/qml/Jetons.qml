@@ -32,6 +32,12 @@ QtObject {
 
     // Le voile posé sur la page sous un panneau : le noir d'antenne à 72 %, le même pour tous.
     readonly property color voile: "#b80c0c0c"
+    // Une carte choisie grandit, et son contour l'entoure : la place à lui laisser jusqu'au bord d'une liste qui rogne.
+    // « cote » : la largeur de la carte pour un bord de côté, sa hauteur pour le haut ; elle grandit pour moitié de chaque côté.
+    readonly property real agrandissementCarte: 1.05
+    readonly property real contourCarte: 0.35 * u
+    function placeDuContour(cote) { return contourCarte * agrandissementCarte + cote * (agrandissementCarte - 1) / 2 }
+
     // Une encre par rayon, jamais employée comme décor.
     readonly property var rayons: [
         { cle: "accueil", nom: qsTr("Accueil"), encre: "#bdbdb6", surEncre: "#0c0c0c" },

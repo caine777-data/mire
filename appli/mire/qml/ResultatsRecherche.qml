@@ -11,6 +11,11 @@ Flickable {
     required property var hote
     required property var boutonHaut          // au-dessus de la première rangée : le champ de recherche
     property var rangees: []
+    // La page déborde à gauche de la place du contour de la plus large de ses cartes : elle rogne ce qui en sort.
+    readonly property real largeurAffiche: 10 * Jetons.u
+    readonly property real largeurPaysage: 16 * Jetons.u
+    readonly property real reculDesCartes: 0.5 * Jetons.u        // comme les rangées de l'accueil
+    readonly property real debord: Jetons.placeDuContour(largeurPaysage)
     contentHeight: colonne.height + 2 * Jetons.u
     clip: true
     boundsBehavior: Flickable.StopAtBounds
@@ -53,7 +58,8 @@ Flickable {
 
     Column {
         id: colonne
-        width: resultats.width
+        x: resultats.debord - resultats.reculDesCartes
+        width: resultats.width - x
         spacing: 1.4 * Jetons.u
         Repeater {
             id: repeteur
@@ -75,14 +81,14 @@ Flickable {
                     id: rangeeDeCartes
                     Accessible.role: Accessible.List
                     Accessible.name: Jetons.nomDuRayon(rangee.modelData.rayon)
-                    readonly property real largeurCarte: rangee.format === "paysage" ? 16 * Jetons.u : 10 * Jetons.u
+                    readonly property real largeurCarte: rangee.format === "paysage" ? resultats.largeurPaysage : resultats.largeurAffiche
                     readonly property real hauteurImage: rangee.format === "paysage" ? largeurCarte * 9 / 16
                                                        : rangee.format === "carre" ? largeurCarte : largeurCarte * 1.5
                     width: parent.width
                     height: hauteurImage + (Jetons.canape ? 5.5 : 4.2) * Jetons.u
                     orientation: ListView.Horizontal
                     spacing: Jetons.u
-                    leftMargin: 0.5 * Jetons.u      // place du contour de focus, comme les rangées de l'accueil
+                    leftMargin: resultats.reculDesCartes
                     model: rangee.modelData.cartes
                     activeFocusOnTab: true
                     delegate: Carte {

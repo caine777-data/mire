@@ -59,7 +59,7 @@ Item {
 
     width: largeur
     height: jaquette.y + jaquette.height + legende.height + 0.5 * Jetons.u
-    scale: enFocus || survol.hovered ? 1.05 : 1
+    scale: enFocus || survol.hovered ? Jetons.agrandissementCarte : 1
     z: scale > 1 ? 2 : 0
     Behavior on scale { enabled: !application.mouvementReduit; NumberAnimation { duration: 120 } }
 
@@ -198,7 +198,7 @@ Item {
     }
     Rectangle {
         // Le contour de focus serre l'image et sa légende, pas le vide laissé au-dessus dans une rangée mêlée.
-        anchors { fill: parent; margins: -0.35 * Jetons.u; topMargin: jaquette.y - 0.35 * Jetons.u }
+        anchors { fill: parent; margins: -Jetons.contourCarte; topMargin: jaquette.y - Jetons.contourCarte }
         color: "transparent"
         border.width: 0.2 * Jetons.u
         border.color: Jetons.crete
