@@ -35,6 +35,9 @@ Item {
         return Qt.hsla(encre.hslHue, encre.hslSaturation * couleurGardeeEnPanne, encre.hslLightness * 0.8, 1)
     }
 
+    // Opaque sous les barres adoucies : posée sur la page (panne d'un morceau ou d'une radio, en Canapé), la mire laissait
+    // lire les titres au travers.
+    Rectangle { anchors.fill: parent; color: Jetons.fond }
     Row {
         id: barres
         anchors { left: parent.left; right: parent.right; top: parent.top; bottom: echelle.top }

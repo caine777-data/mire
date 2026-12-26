@@ -210,7 +210,7 @@ Item {
     }
 
     // --- Le voile : quatre bandes autour de la carte, qui reste éclairée. Au Bureau il est transparent. ---
-    component Bande: Rectangle { color: Jetons.canape ? "#b30c0c0c" : "transparent" }
+    component Bande: Rectangle { color: Jetons.canape ? Jetons.voile : "transparent" }
     Bande { width: parent.width; height: Math.max(0, contour.y) }
     Bande { y: contour.y + contour.height; width: parent.width; height: Math.max(0, parent.height - y) }
     Bande { y: contour.y; width: Math.max(0, contour.x); height: contour.height }

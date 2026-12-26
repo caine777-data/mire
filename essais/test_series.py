@@ -47,6 +47,9 @@ def essais_des_regles() -> None:
     controler("fin atteinte, un épisode sauté reste : on y va", trouve(episode(1, 1), episode(1, 2, 1, lu_le=9)) == (1, 1, series.SUIVRE))
     controler("tout est vu : on revoit depuis le début", trouve(episode(1, 1, 1, lu_le=3), episode(1, 2, 1, lu_le=9)) == (1, 1, series.REVOIR))
     controler("un vrai début ne compte qu'au-delà de trente secondes", trouve(episode(1, 1, position=10, lu_le=9)) == (1, 1, series.COMMENCER))
+    controler("un épisode à peine essayé se repropose, au lieu du suivant",
+              trouve(episode(1, 1, position=12, lu_le=9), episode(1, 2)) == (1, 1, series.COMMENCER)
+              and trouve(episode(1, 1, 1, lu_le=5), episode(1, 2, position=12, lu_le=9), episode(1, 3)) == (1, 2, series.SUIVRE))
     noms = [(s["nom"], s["nombre"], s["vus"]) for s in series.saisons([episode(0, 1), episode(2, 1), episode(1, 1, 1), episode(1, 2)])]
     controler("saisons comptées, hors saison à la fin", noms == [("Saison 1", 2, 1), ("Saison 2", 1, 0), ("Hors saison", 1, 0)])
 

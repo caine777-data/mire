@@ -40,7 +40,7 @@ Popup {
     padding: 1.6 * Jetons.u
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     background: Rectangle { color: Jetons.surface; border.width: 1; border.color: Jetons.trait }
-    Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.6) }
+    Overlay.modal: Rectangle { color: Jetons.voile }
     // Souris et clavier : le champ d'abord, on vient le plus souvent pour écrire. Télécommande : les étiquettes à cocher.
     onOpened: (Jetons.canape && puces.count > 0 ? puces.itemAt(0) : nouvelle).forceActiveFocus()
 

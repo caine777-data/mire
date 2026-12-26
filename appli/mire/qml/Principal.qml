@@ -945,7 +945,8 @@ ApplicationWindow {
             } else entrerContenu()
         })
     }
-    function ouvrirCarte(chemin, rang) {
+    // « rayon » : celui du titre, quand la page affichée en mêle plusieurs (la recherche).
+    function ouvrirCarte(chemin, rang, rayon) {
         if (chemin.startsWith("serie:")) {
             rangSerieOuverte = Math.max(0, rang)
             serieOuverte = chemin.slice(6); bibliotheque.montrerSerie(serieOuverte)
@@ -969,12 +970,13 @@ ApplicationWindow {
         // À la racine du rayon Séries, la grille mêle séries et vidéos isolées : on lit le titre seul.
         else if (vue === "Séries" && !serieOuverte) lire([chemin], 0)
         // Un film s'ouvre sur sa page : on y lit le résumé avant de le lancer.
-        else if (Jetons.aFiches(vue)) { rangFiche = rang; ficheOuverte = chemin }
+        else if (Jetons.aFiches(rayon || vue)) { rangFiche = rang; ficheOuverte = chemin }
         // La grille porte aussi des cartes qui ne sont pas des titres (stations) : on retrouve le titre par son chemin.
         else { const chemins = bibliotheque.cheminsRayon(); lire(chemins, Math.max(0, chemins.indexOf(chemin))) }
     }
     // --- Télécommande (mode canapé seulement) : la colonne de gauche, le passage au contenu, la touche Retour. ---
-    // La règle complète est dans AGENTS.md (« B1, règle de focus »). En mode bureau, ces fonctions ne font rien.
+    // La règle complète est dans AGENTS.md (« B1, règle de focus »). En mode bureau, seule Droite répond dans la colonne :
+    // sans elle, il fallait dix-huit Tab pour atteindre les affiches.
     function entreesRail() {
         const entrees = []
         for (let i = 0; i < rail.rayonsRail.count; i++) entrees.push(rail.rayonsRail.itemAt(i))
@@ -990,7 +992,8 @@ ApplicationWindow {
         if (courante) courante.forceActiveFocus()
     }
     function toucheRail(event, entree) {
-        if (!Jetons.canape) return
+        // Un nom de catégorie en cours de saisie garde ses flèches.
+        if (entree.saisieOuverte === true || (!Jetons.canape && event.key !== Qt.Key_Right)) return
         const entrees = entreesRail()
         const rang = entrees.indexOf(entree)
         if (event.key === Qt.Key_Up && rang > 0) entrees[rang - 1].forceActiveFocus()
@@ -1145,7 +1148,8 @@ ApplicationWindow {
 
     function fermerFiche() {
         ficheOuverte = ""
-        pageRayon.grille.forceActiveFocus()
+        if (pageRayon.resultats.visible) Qt.callLater(pageRayon.resultats.reprendre)
+        else pageRayon.grille.forceActiveFocus()
     }
     function choisirDossier(rayon, depart) {
         if (profilEnfant) return
@@ -1228,7 +1232,7 @@ ApplicationWindow {
     // Retour arrière sert aussi à corriger le code : il ne ferme que tant qu'on choisit encore.
     Shortcut { sequence: "Escape"; enabled: fenetre.quiRegardeOuvert && !fenetre.departOuvert && !fenetre.aideOuverte; onActivated: fenetre.changerProfil(fenetre.profil.id) }
     Shortcut { sequence: "Backspace"; enabled: fenetre.quiRegardeOuvert && quiRegarde.enAttente === null && !fenetre.departOuvert && !fenetre.aideOuverte; onActivated: fenetre.changerProfil(fenetre.profil.id) }
-    FicheRaccourcis { parent: scene; z: 50; anchors.fill: parent; ouverte: fenetre.aideOuverte; onFermer: fenetre.aideOuverte = false }
+    FicheRaccourcis { parent: scene; z: 50; anchors.fill: parent; hote: fenetre; ouverte: fenetre.aideOuverte; onFermer: fenetre.aideOuverte = false }
 
     // --- Vidéo : dessinée sous toute l'interface ---
     // Racine de la scène : sert aussi aux captures d'essai (la fenêtre elle-même ne se capture pas depuis QML).
@@ -1245,6 +1249,23 @@ ApplicationWindow {
     }
     // Sans élément choisi, Qt donne les touches au fond de la fenêtre, au-dessus de la scène : elles n'y passeraient pas.
     Connections { target: fenetre; enabled: !Jetons.canape; function onActiveFocusItemChanged() { if (fenetre.activeFocusItem === fenetre.contentItem) scene.forceActiveFocus() } }
+    // L'élément de la page qui avait le clavier en dernier : un panneau qui se ferme le lui rend.
+    property Item dernierSurLaPage: null
+    Connections {
+        target: fenetre
+        function onActiveFocusItemChanged() {
+            for (let element = fenetre.activeFocusItem; element; element = element.parent)
+                if (element === appli) { fenetre.dernierSurLaPage = fenetre.activeFocusItem; return }
+        }
+    }
+    function reprendreSousVoile() {
+        // Un autre panneau a pu s'ouvrir, une vidéo se lancer, ou le focus être déjà rendu.
+        const actif = activeFocusItem
+        if (!appli.enabled || !appli.visible || (actif && actif !== scene && actif !== contentItem && actif.visible)) return
+        // En Canapé, la page a sa propre règle : elle rend la carte d'où l'on vient, même après avoir changé de vue.
+        if (!Jetons.canape && dernierSurLaPage && dernierSurLaPage.visible) dernierSurLaPage.forceActiveFocus()
+        else rendreFocusALaPage()
+    }
 
     LecteurMpv {
         id: lecteur
@@ -1335,13 +1356,38 @@ ApplicationWindow {
         // Au retour, le focus revient dans le contenu : sans cela la télécommande n'aurait plus rien sous la main.
         onClosed: if (Jetons.canape) Qt.callLater(fenetre.entrerContenu)
     }
+    // Panneau « Ajouter une radio » : hors de la page, que son voile couvre et met en sommeil (voir « appli »). Une vidéo
+    // lancée du téléphone le cache sans le fermer.
+    Item {
+        parent: scene
+        z: 2
+        visible: !fenetre.videoOuverte
+        anchors.fill: parent
+        Rectangle {
+            visible: panneauRadio.visible
+            anchors.fill: parent
+            color: Jetons.voile
+            MouseArea { anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.AllButtons; onClicked: panneauRadio.fermer(); onWheel: molette => molette.accepted = true }
+        }
+        PanneauRadio {
+            id: panneauRadio
+            hote: fenetre
+            // Au milieu de la page, colonne et barre de musique non comprises.
+            anchors { centerIn: parent; horizontalCenterOffset: rail.width / 2; verticalCenterOffset: -pied.height / 2 }
+            // En différé, comme rendreFocusALaPage : la rangée des radios vient peut-être d'en gagner une, et la tuile
+            // « Ajouter une radio », qui a ouvert le panneau, n'est plus à la même place.
+            onFerme: if (Jetons.canape) Qt.callLater(fenetre.quitterPanneauRadio)
+        }
+    }
     // ================= Interface de la bibliothèque =================
     Rectangle {
         id: appli
         parent: scene
         z: 1
-        // Sous un voile, rien ne doit rester atteignable au clavier : Tab sortirait du panneau « Corriger » vers la page cachée.
-        enabled: !fenetre.suspendue && !panneauCorriger.ouverte && !depot.ouverte && !fenetre.visiteOuverte
+        // Sous un voile, rien ne doit rester atteignable au clavier : Tab sortirait du panneau vers la page cachée.
+        enabled: !fenetre.suspendue && !fenetre.voileSurTout && !panneauRadio.visible
+        // En différé : le panneau qui se ferme rend parfois lui-même le focus.
+        onEnabledChanged: if (enabled) Qt.callLater(fenetre.reprendreSousVoile)
         anchors.fill: parent
         color: Jetons.fond
         visible: !fenetre.videoOuverte
@@ -1377,7 +1423,7 @@ ApplicationWindow {
                 anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
                 marge: fenetre.marge
                 chemin: fenetre.ficheOuverte
-                retour: fenetre.vueRayon ? fenetre.nomDuRetour : rayon.nom
+                retour: fenetre.vueRayon ? fenetre.nomDuRetour : fenetre.vue === "recherche" ? Jetons.nomDuRayon("recherche") : rayon.nom
                 // Le film ouvert par la rangée des titres liés peut ne pas être dans la grille affichée (recherche) : on le lit seul.
                 onLire: position => { const liste = bibliotheque.cheminsRayon(), rang = liste.indexOf(fenetre.ficheOuverte)
                     if (rang >= 0) fenetre.lire(liste, rang, false, position); else fenetre.lire([fenetre.ficheOuverte], 0, false, position) }
@@ -1432,16 +1478,6 @@ ApplicationWindow {
 
             // ---------- Playlists ----------
             PagePlaylists { id: vuePlaylists; hote: fenetre; barreOutils: outils }
-
-            PanneauRadio {
-                id: panneauRadio
-                hote: fenetre
-                z: 6
-                anchors.centerIn: parent
-                // En différé, comme rendreFocusALaPage : la rangée des radios vient peut-être d'en gagner une, et la tuile
-                // « Ajouter une radio », qui a ouvert le panneau, n'est plus à la même place.
-                onFerme: if (Jetons.canape) Qt.callLater(fenetre.quitterPanneauRadio)
-            }
 
             // ---------- Volet de dépôt : apparaît pendant qu'on glisse une carte ----------
             Rectangle {
@@ -1500,6 +1536,7 @@ ApplicationWindow {
 
     BandeauMarquage {
         id: bandeauMarquage
+        enabled: !fenetre.voileSurTout
         parent: scene
         z: 2      // au-dessus de la bibliothèque (1), sous les demandes et les volets
         visible: phrase !== "" && !fenetre.videoOuverte
@@ -1596,6 +1633,7 @@ ApplicationWindow {
     // Annonce discrète d'une nouvelle version : jamais par-dessus un film.
     Rectangle {
         id: annonceVersion
+        enabled: !fenetre.voileSurTout       // comme la page : hors d'atteinte de Tab sous un panneau
         parent: scene
         z: 3
         // Un téléchargement en cours garde l'annonce à l'écran, même par-dessus un film : Mire va se fermer.

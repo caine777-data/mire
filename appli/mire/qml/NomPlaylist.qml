@@ -34,7 +34,7 @@ Rectangle {
     function fermer() { ouverte = false; Qt.callLater(hote.rendreFocusALaPage) }
 
     visible: ouverte
-    color: "#b30c0c0c"
+    color: Jetons.voile
     Accessible.role: Accessible.Dialog
     Accessible.name: qsTr("Nouvelle playlist")
     MouseArea { anchors.fill: parent; hoverEnabled: true; onClicked: demande.fermer(); onWheel: molette => molette.accepted = true }

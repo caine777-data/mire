@@ -52,7 +52,7 @@ Item {
     Rectangle {
         visible: zone.containsDrag
         anchors.fill: parent
-        color: "#800c0c0c"
+        color: Jetons.voile
         Rectangle { anchors.fill: parent; anchors.margins: 0.8 * Jetons.u; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete }
         Rectangle {
             anchors.centerIn: parent
@@ -74,7 +74,7 @@ Item {
     Rectangle {
         visible: depot.ouverte
         anchors.fill: parent
-        color: "#b80c0c0c"
+        color: Jetons.voile
         MouseArea { anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.AllButtons; onClicked: depot.fermer(); onWheel: molette => molette.accepted = true }
         Rectangle {
             anchors.centerIn: parent

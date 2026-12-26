@@ -29,13 +29,28 @@ Item {
     visible: hote.videoOuverte
     property bool montre: true
     property bool barreEnMain: false       // la barre a été appelée à la télécommande : les flèches la parcourent
-    onMontreChanged: if (!montre) barreEnMain = false
+    onMontreChanged: {
+        if (montre) return
+        barreEnMain = false
+        if (!Jetons.canape) { boutonQuitte = hote.activeFocusItem; Qt.callLater(hote.rendreFocusALaPage) }
+    }
     onVisibleChanged: {
         barreEnMain = false
         // Lecture finie ou arrêtée : le focus retourne à la bibliothèque, sinon plus aucune flèche ne répond.
         if (!visible) Qt.callLater(hote.rendreFocusALaPage)
     }
     function montrer() { montre = true; cacher.restart(); veillePause.restart() }
+    // Au clavier seul, toute touche relance le délai de la barre : elle se cachait sous le focus. Au relâchement, car le bouton
+    // qui a le focus garde l'appui pour lui. Barre rangée, elle le reste : c'est peut-être Retour qui vient de la ranger.
+    Keys.onReleased: if (montre) montrer()
+    // Effacée, la barre rend le clavier, sinon Entrée appuierait sur un bouton qu'on ne voit plus. Tab la ramène sur ce bouton
+    // (voir Raccourcis.qml) ; à la télécommande, ce sont les flèches (Principal.prendreBarre).
+    property Item boutonQuitte: null
+    readonly property bool barreARappeler: visible && !montre && !Jetons.canape && !voletReglages.visible && !voletSuite.visible && hote.episodePropose === ""
+    function rappeler() {
+        montrer()
+        ;(hote.boutonsBarre().includes(boutonQuitte) ? boutonQuitte : habillage.boutonLecture).forceActiveFocus()
+    }
     // L'habillage s'efface après trois secondes sans geste, pour laisser l'image seule.
     Timer { id: cacher; interval: habillage.barreEnMain ? 8000 : 3000; onTriggered: if (!lecteur.enPause && !voletReglages.visible && !hote.choixFinOuvert && !boutonVolume.ouvert) habillage.montre = false }
     // En pause, il reste plus longtemps, puis laisse l'image au cartouche de pause et à l'horloge.

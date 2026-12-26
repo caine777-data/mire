@@ -886,6 +886,10 @@
         <translation>Retroceder, avanzar (duración en Ajustes, Reproducción)</translation>
     </message>
     <message>
+        <source>Montrer la barre du lecteur, puis passer d&apos;un bouton à l&apos;autre</source>
+        <translation>Mostrar la barra del reproductor y pasar de un botón a otro</translation>
+    </message>
+    <message>
         <source>Entrée</source>
         <translation>Enter</translation>
     </message>
@@ -944,6 +948,14 @@
     <message>
         <source>Bibliothèque</source>
         <translation>Biblioteca</translation>
+    </message>
+    <message>
+        <source>Ctrl + F</source>
+        <translation>Ctrl + F</translation>
+    </message>
+    <message>
+        <source>Aller au champ de recherche</source>
+        <translation>Ir al campo de búsqueda</translation>
     </message>
     <message>
         <source>Ce qu&apos;on peut faire d&apos;une carte</source>
@@ -1027,10 +1039,6 @@
     <message>
         <source>Vu</source>
         <translation>Visto</translation>
-    </message>
-    <message>
-        <source>Retour au rayon %1</source>
-        <translation>Volver a %1</translation>
     </message>
     <message>
         <source>Reprendre à %1</source>

@@ -103,7 +103,7 @@ Item {
 
     // --- Le voile : quatre bandes autour de l'endroit montré. ---
     component Glisse: Behavior { enabled: visite.ouverte && visite.encadre && !application.mouvementReduit; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-    component Bande: Rectangle { color: "#c70c0c0c" }
+    component Bande: Rectangle { color: Jetons.voile }
     Item {
         id: fenetreClaire
         x: visite.cadre.x; y: visite.cadre.y; width: visite.cadre.width; height: visite.cadre.height
@@ -204,7 +204,7 @@ Item {
                         id: ligne
                         required property var modelData
                         width: parent.width
-                        Texte { width: 7 * Jetons.u; graisse: 600; text: ligne.modelData[0] }
+                        NomDeTouche { width: 7 * Jetons.u; mots: ligne.modelData[0] }
                         Note { width: parent.width - 7 * Jetons.u; text: ligne.modelData[1] }
                     }
                 }

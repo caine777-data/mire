@@ -886,6 +886,10 @@
         <translation>Skip back, skip forward (lengths in Settings, Playback)</translation>
     </message>
     <message>
+        <source>Montrer la barre du lecteur, puis passer d&apos;un bouton à l&apos;autre</source>
+        <translation>Show the player controls, then move from button to button</translation>
+    </message>
+    <message>
         <source>Entrée</source>
         <translation>Enter</translation>
     </message>
@@ -944,6 +948,14 @@
     <message>
         <source>Bibliothèque</source>
         <translation>Library</translation>
+    </message>
+    <message>
+        <source>Ctrl + F</source>
+        <translation>Ctrl + F</translation>
+    </message>
+    <message>
+        <source>Aller au champ de recherche</source>
+        <translation>Go to the search field</translation>
     </message>
     <message>
         <source>Ce qu&apos;on peut faire d&apos;une carte</source>
@@ -1027,10 +1039,6 @@
     <message>
         <source>Vu</source>
         <translation>Watched</translation>
-    </message>
-    <message>
-        <source>Retour au rayon %1</source>
-        <translation>Back to %1</translation>
     </message>
     <message>
         <source>Reprendre à %1</source>

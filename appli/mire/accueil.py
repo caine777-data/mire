@@ -49,14 +49,18 @@ def a_reprendre(biblio: "Bibliotheque") -> list:
         (SEUIL_REPRISE_S, REPRENDRE_MAX))]
     deja = {ligne["chemin"] for _, ligne in cartes}
     for serie in biblio._base.execute(
-            "SELECT serie, MAX(lu_le) AS lu_le FROM presents WHERE rayon = ? AND serie != '' AND lu_le > 0 "
+            "SELECT serie, MAX(lu_le) AS lu_le, MAX(vu) AS entamee FROM presents WHERE rayon = ? AND serie != '' AND lu_le > 0 "
             "GROUP BY serie COLLATE NOCASE ORDER BY lu_le DESC LIMIT ?", (RAYON_SERIES, REPRENDRE_MAX)).fetchall():
         dernier = biblio._base.execute(
             "SELECT chemin, vu FROM presents WHERE serie = ? COLLATE NOCASE AND lu_le = ?", (serie["serie"], serie["lu_le"])).fetchone()
-        # Un dernier épisode pas fini est déjà dans la rangée, comme titre commencé.
-        if dernier is None or not dernier["vu"]:
+        if dernier is None:
             continue
-        suivant = biblio.episodeSuivant(dernier["chemin"])
+        # Un dernier épisode pas fini est déjà dans la rangée, comme titre commencé. À peine essayé, il n'y est pas : une série
+        # déjà entamée garde alors cet épisode, sans quoi l'essayer douze secondes la ferait disparaître de l'accueil.
+        if dernier["vu"]:
+            suivant = biblio.episodeSuivant(dernier["chemin"])
+        else:
+            suivant = dernier["chemin"] if serie["entamee"] else ""
         if suivant and suivant not in deja:
             ligne = biblio._base.execute(f"SELECT {colonnes} FROM presents WHERE chemin = ?", (suivant,)).fetchone()
             if not ligne["vu"]:

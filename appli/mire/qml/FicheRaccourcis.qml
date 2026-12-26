@@ -6,12 +6,25 @@ import QtQuick
 Rectangle {
     id: fiche
     property bool ouverte: false
+    required property var hote               // la fenêtre : activeFocusItem, rendreFocusALaPage()
     signal fermer()
+    // Elle s'ouvre par-dessus tout (page, lecteur, Guide, autre panneau) : elle prend le clavier et avale les touches, au lieu
+    // d'éteindre chacun d'eux. Celles qui la ferment et la font défiler sont des raccourcis, servis avant.
+    property Item quitte: null
+    onOuverteChanged: {
+        if (ouverte) { quitte = hote.activeFocusItem; forceActiveFocus(); return }
+        Qt.callLater(() => {
+            if (!activeFocus) return
+            if (quitte && quitte.visible) quitte.forceActiveFocus(); else hote.rendreFocusALaPage()
+        })
+    }
+    Keys.onPressed: event => event.accepted = true
 
     readonly property var groupes: [
         { titre: qsTr("Lecture"), lignes: [
             [qsTr("Espace"), qsTr("Pause, reprise")],
             ["←  →", qsTr("Reculer, avancer (durées dans Réglages, Lecture)")],
+            ["Tab", qsTr("Montrer la barre du lecteur, puis passer d'un bouton à l'autre")],
             [qsTr("Entrée"), qsTr("Passer le générique ; lancer tout de suite l'épisode annoncé")],
             [qsTr("Échap"), qsTr("Quitter le plein écran, puis arrêter la lecture")],
             [Jetons.toucheNative(qsTr("Ctrl + ↑  ↓")), qsTr("Volume ; la molette aussi, sur l'image")],
@@ -22,6 +35,7 @@ Rectangle {
             [qsTr("Page préc.  Page suiv."), qsTr("Changer de chaîne, même depuis la bibliothèque")],
             ["0", qsTr("Le Guide : ce qui passe sur chaque chaîne, et la soirée")]] },
         { titre: qsTr("Bibliothèque"), lignes: [
+            [Jetons.toucheNative(qsTr("Ctrl + F")), qsTr("Aller au champ de recherche")],
             [qsTr("Clic droit, touche Menu, appui long"), qsTr("Ce qu'on peut faire d'une carte")],
             [Jetons.toucheNative(qsTr("Ctrl + ↑  ↓")), qsTr("Déplacer l'entrée de la colonne qui a le focus")],
             [qsTr("Échap"), qsTr("Fermer la page d'un film ou d'une série")],
@@ -85,7 +99,7 @@ Rectangle {
                                 required property var modelData
                                 width: groupe.width
                                 spacing: Jetons.u
-                                Texte { width: 11 * Jetons.u; graisse: 600; wrapMode: Text.WordWrap; text: ligne.modelData[0]; Accessible.name: text }
+                                NomDeTouche { width: 11 * Jetons.u; wrapMode: Text.WordWrap; mots: ligne.modelData[0] }
                                 Texte { width: parent.width - 12 * Jetons.u; color: Jetons.texte2; wrapMode: Text.WordWrap; text: ligne.modelData[1]; Accessible.name: text }
                             }
                         }

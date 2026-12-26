@@ -145,7 +145,9 @@ FocusScope {
                     spacing: 0.7 * Jetons.u
                     Compte { width: parent.width }
                     Resume { width: parent.width; maximumLineCount: 5 }
-                    Row {
+                    // Flow : à la taille minimale de la fenêtre, le troisième bouton passe à la ligne au lieu d'en sortir.
+                    Flow {
+                        width: parent.width
                         topPadding: 0.4 * Jetons.u
                         spacing: 0.6 * Jetons.u
                         Bouton {

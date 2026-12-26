@@ -196,10 +196,10 @@ Item {
         Accessible.name: titreRayon.text
         readonly property bool paysage: hote.vue === "Vidéos perso"
         readonly property real largeurCarte: (paysage ? 16 : 10) * Jetons.u
-        readonly property real retraitCarte: 0.5 * Jetons.u
+        readonly property real retraitCarte: Jetons.placeDuContour(largeurCarte)
         anchors { left: parent.left; right: parent.right; top: filtresDuRayon.visible ? filtresDuRayon.bottom : pageRayon.sousLeTitre.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u
                   rightMargin: hote.marge - Jetons.u + (reglette.visible ? reglette.width + Jetons.u : 0)
-                  // Chaque carte laisse 0,5 u à sa gauche pour son cadre de focus : la grille recule d'autant, et le bord
+                  // Chaque carte laisse à sa gauche la place de son cadre de focus : la grille recule d'autant, et le bord
                   // des cartes tombe sous celui du titre du rayon.
                   leftMargin: -grilleTitres.retraitCarte }
         // Pendant une recherche, la grille garde les cartes trouvées (lecture à la suite) mais ce sont les rangées qui se voient.
@@ -247,8 +247,8 @@ Item {
             Column {
                 id: enTeteSaga
                 visible: enTete.enSaga
-                x: 0.5 * Jetons.u
-                width: grilleTitres.width - Jetons.u
+                x: grilleTitres.retraitCarte
+                width: grilleTitres.width - 2 * grilleTitres.retraitCarte
                 spacing: 0.9 * Jetons.u
                 Texte {
                     width: parent.width
@@ -314,7 +314,7 @@ Item {
             Carte {
                 id: carte
                 visible: !grilleTitres.enPistes
-                x: grilleTitres.retraitCarte; y: 0.7 * Jetons.u
+                x: grilleTitres.retraitCarte; y: Jetons.placeDuContour(height)
                 chemin: case_.model.chemin; titre: case_.model.titre
                 sousTitre: case_.model.sousTitre; serie: case_.model.serie; repere: case_.model.repere
                 titreEpisode: case_.model.titreEpisode; sousTitreCourt: case_.model.sousTitreCourt; aVersions: case_.model.aVersions
@@ -358,7 +358,7 @@ Item {
         hote: pageRayon.hote
         boutonHaut: champRecherche
         visible: hote.vue === "recherche" && grilleTitres.count > 0
-        anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u; leftMargin: -0.5 * Jetons.u }
+        anchors { left: parent.left; right: parent.right; top: titreRayon.bottom; bottom: parent.bottom; topMargin: 1.2 * Jetons.u; leftMargin: -resultats.debord }
     }
     // À droite de la grille d'un rayon trié par titre : sauter à une lettre (voir RegletteLettres.qml).
     RegletteLettres {

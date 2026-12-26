@@ -89,6 +89,12 @@ Item {
     Shortcut { sequence: "Down"; enabled: !hote.aideOuverte && hote.videoOuverte && hote.enChaine && !voletImage.visible && !hote.telecommandeSurBarre; onActivated: hote.zapper(-1) }
     // Entrée (OK de la télécommande) passe le générique tant que le bouton est à l'écran.
     Shortcut { sequences: ["Return", "Enter"]; enabled: hote.dansGenerique && !voletImage.visible && !hote.telecommandeSurBarre; onActivated: hote.passerGenerique() }
+    // Barre du lecteur effacée : Tab n'a plus aucun bouton où aller, il la ramène.
+    Shortcut { sequences: ["Tab", "Shift+Tab"]; enabled: lecteurHabille.barreARappeler && !hote.aideOuverte && !hote.voileOuvert && !hote.panneLecture
+        onActivated: lecteurHabille.rappeler() }
+    // Sur Mac, « Ctrl » est la touche ⌘ : ⌘ F, distinct de ctrl ⌘ F (plein écran).
+    Shortcut { sequence: "Ctrl+F"; enabled: !hote.aideOuverte && !hote.voileOuvert && !hote.videoOuverte && !hote.panneLecture && champRecherche.enabled
+        onActivated: { champRecherche.forceActiveFocus(); champRecherche.selectAll() } }
     // Volume. Dans la colonne de gauche, Ctrl+Haut et Ctrl+Bas gardent leur rôle : déplacer l'entrée (voir Rail.qml).
     Shortcut { sequence: "Ctrl+Up"; enabled: lecteur.chemin !== "" && !hote.railEnMain; onActivated: hote.changerVolume(1) }
     Shortcut { sequence: "Ctrl+Down"; enabled: lecteur.chemin !== "" && !hote.railEnMain; onActivated: hote.changerVolume(-1) }

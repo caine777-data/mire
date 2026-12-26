@@ -886,6 +886,10 @@
         <translation>Zurück, vor (Dauer unter Einstellungen, Wiedergabe)</translation>
     </message>
     <message>
+        <source>Montrer la barre du lecteur, puis passer d&apos;un bouton à l&apos;autre</source>
+        <translation>Leiste des Players einblenden, dann von Taste zu Taste wechseln</translation>
+    </message>
+    <message>
         <source>Entrée</source>
         <translation>Eingabe</translation>
     </message>
@@ -944,6 +948,14 @@
     <message>
         <source>Bibliothèque</source>
         <translation>Bibliothek</translation>
+    </message>
+    <message>
+        <source>Ctrl + F</source>
+        <translation>Strg + F</translation>
+    </message>
+    <message>
+        <source>Aller au champ de recherche</source>
+        <translation>Zum Suchfeld wechseln</translation>
     </message>
     <message>
         <source>Ce qu&apos;on peut faire d&apos;une carte</source>
@@ -1027,10 +1039,6 @@
     <message>
         <source>Vu</source>
         <translation>Gesehen</translation>
-    </message>
-    <message>
-        <source>Retour au rayon %1</source>
-        <translation>Zurück zu %1</translation>
     </message>
     <message>
         <source>Reprendre à %1</source>

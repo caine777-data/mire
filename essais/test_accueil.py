@@ -70,6 +70,12 @@ def main() -> int:
         # Fini : la rangée passe au suivant ; après le dernier, la série quitte la rangée.
         biblio.noterPosition("S:\\Dallas\\S01E03.mkv", 2990.0, 3000.0)
         assert chemins(biblio.modele_reprendre)[0] == "S:\\Dallas\\S01E04.mkv", chemins(biblio.modele_reprendre)
+        # À peine essayé, l'épisode suivant reste proposé ; une série dont rien n'est vu n'entre pas pour si peu.
+        poser(base, "S:\\Neuve\\S01E01.mkv", "Séries", "Neuve", 1, 1, ajoute=maintenant - 90 * JOUR_S, position=12, lu_le=maintenant - 50)
+        biblio.noterPosition("S:\\Dallas\\S01E04.mkv", 12.0, 3000.0)
+        biblio.relire_tout()
+        assert chemins(biblio.modele_reprendre) == ["S:\\Dallas\\S01E04.mkv", "F:\\Film commencé.mkv"], chemins(biblio.modele_reprendre)
+        base.execute("DELETE FROM medias WHERE serie = 'Neuve'")
         biblio.noterPosition("S:\\Dallas\\S01E04.mkv", 2990.0, 3000.0)
         assert chemins(biblio.modele_reprendre) == ["F:\\Film commencé.mkv"], chemins(biblio.modele_reprendre)
 
