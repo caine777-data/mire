@@ -21,6 +21,7 @@ Un film reçoit aussi son réalisateur, dont vit la chaîne Cycle, et sa saga : 
 import difflib
 import http.client
 import json
+import logging
 import os
 import queue
 import re
@@ -42,6 +43,8 @@ from .cadence import Cadence
 from .reseau_tls import contexte_tls
 from .reglages import Reglages
 
+journal = logging.getLogger(__name__)
+
 ADRESSE_API = "https://api.themoviedb.org/3"
 ADRESSE_IMAGES = "https://image.tmdb.org/t/p/w500"     # taille donnée en exemple par la documentation
 # La langue et le pays demandés à TMDB, pour chaque langue de Mire. Le pays choisit entre deux traductions, et la jaquette.
@@ -59,6 +62,7 @@ FICHIER_CLE_PERSO = "cle_tmdb_perso.txt"
 FORME_CLE = re.compile(r"[A-Za-z0-9._-]{20,1000}")
 CODE_INTROUVABLE = 404                  # l'identifiant demandé n'existe pas (ou plus)
 CODES_CLE_REFUSEE = (401,)              # TMDB répond 401 à une clé inconnue, révoquée ou mal recopiée
+CODES_SANS_IMAGE = (404, 410)           # cette jaquette n'existe pas (ou plus) : inutile de la redemander
 CLE_REGLAGE = "fiches_en_ligne"
 CLE_LANGUE = "langue_fiches"
 RAYON_FILMS = "Films"
@@ -108,6 +112,10 @@ class ErreurReseau(Exception):
 
 class ErreurIntrouvable(ErreurReseau):
     """TMDB répond, mais ne connaît pas cet identifiant."""
+
+
+class ErreurImage(Exception):
+    """La jaquette existe mais n'est pas arrivée jusqu'au disque : elle est à redemander."""
 
 
 class ErreurCleRefusee(ErreurReseau):
@@ -208,7 +216,10 @@ def demander(chemin: str, parametres: dict, cle: str) -> dict:
 
 
 def telecharger_image(chemin_image: str, destination: Path) -> bool:
-    """Enregistre une jaquette. Renvoie False si elle n'a pas pu être lue : la fiche reste sans image."""
+    """Enregistre une jaquette. Renvoie False s'il n'y a rien à attendre de cette adresse : la fiche reste sans image.
+
+    Lève ErreurImage si elle n'est pas arrivée (coupure, serveur en panne, disque plein) : elle est alors à redemander.
+    """
     # Un nom par fil : une recherche à la main télécharge parfois la même jaquette que le fil de fond.
     provisoire = destination.with_suffix(f".{threading.get_ident()}.tmp")
     try:
@@ -216,14 +227,18 @@ def telecharger_image(chemin_image: str, destination: Path) -> bool:
             image = reponse.read(IMAGE_MAX_OCTETS + 1)
             annonce = reponse.headers.get("Content-Length") or ""
         # Lue par « read(n) », une réponse coupée en route ne lève rien : seule la taille annoncée la trahit.
-        if not image or len(image) > IMAGE_MAX_OCTETS or (annonce.isdigit() and int(annonce) != len(image)):
+        if len(image) > IMAGE_MAX_OCTETS:
             return False
+        if not image or (annonce.isdigit() and int(annonce) != len(image)):
+            raise ErreurImage("jaquette coupée en route")
         provisoire.write_bytes(image)
         os.replace(provisoire, destination)     # d'un bloc : une coupure ne laisse pas une jaquette à moitié écrite
         return True
-    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError):
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as erreur:
         provisoire.unlink(missing_ok=True)
-        return False
+        if isinstance(erreur, urllib.error.HTTPError) and erreur.code in CODES_SANS_IMAGE:
+            return False
+        raise ErreurImage(str(erreur)) from erreur
 
 
 def variantes(titre: str) -> list[str]:
@@ -404,6 +419,7 @@ class Fiches(QObject):
     _realisateur_trouve = Signal(str, str)      # chemin du film, réalisateur
     _saga_trouvee = Signal(str, dict)           # chemin du film, sa saga (voir saga_de)
     _disparue = Signal(str, str)                # cible d'une fiche choisie que TMDB n'a plus, langue demandée
+    _abandonnee = Signal(str)                   # cible d'une fiche qu'une erreur imprévue a empêché de ranger
     propositions = Signal(str, list, str)       # chemin du film, résultats à proposer, message s'il n'y en a pas
 
     def __init__(self, bibliotheque: Bibliotheque, reglages: Reglages, dossier_donnees: Path, parent=None) -> None:
@@ -429,6 +445,7 @@ class Fiches(QObject):
         self._realisateur_trouve.connect(self._ranger_realisateur)
         self._saga_trouvee.connect(self._ranger_saga)
         self._disparue.connect(self._garder_la_fiche)
+        self._abandonnee.connect(self._abandonner)
         self._echec.connect(self._noter_echec)
         bibliotheque.parcoursFini.connect(self.relancer)
         # Seul l'interrupteur des fiches en ligne relance la recherche : s'abonner à tous les réglages
@@ -607,8 +624,13 @@ class Fiches(QObject):
             # La langue aussi : sous le même nom, l'écran garderait en mémoire l'image de l'ancienne langue jusqu'au lancement suivant.
             suffixe = "" if langue == LANGUE_D_ORIGINE else f"_{langue}"
             destination = self._dossier_affiches / f"{'tv_' if est_une_serie else ''}{resultat['id']}{suffixe}.jpg"
-            if telecharger_image(image, destination):
-                fiche["affiche"] = str(destination)
+            try:
+                if telecharger_image(image, destination):
+                    fiche["affiche"] = str(destination)
+            except ErreurImage as erreur:
+                # Le reste de la fiche vaut quand même : elle se range, et se redemandera pour sa jaquette (voir noter_fiche).
+                journal.warning("Jaquette non reçue, à redemander : %s", erreur)
+                fiche["image_manquee"] = True
         return fiche
 
     def _fiche_complete(self, identifiant: int, langue: str) -> dict:
@@ -664,6 +686,9 @@ class Fiches(QObject):
                 # Inutile d'essayer les suivantes sans réseau : on vide la file, rien n'est marqué, tout se redemandera.
                 self._vider_la_file()
                 self._echec.emit(str(erreur), isinstance(erreur, ErreurCleRefusee))
+            except Exception:  # noqa: BLE001  (réponse inattendue, disque : une seule fiche ne doit pas arrêter toutes les suivantes)
+                journal.exception("Fiche abandonnée, elle sera redemandée à la prochaine relance")
+                self._abandonnee.emit(cible)
 
     def _conclure_sans_reponse(self, cible: str, langue: str) -> None:
         """TMDB a retiré ou fusionné ce numéro : on note la question comme posée, pour ne plus la refaire à chaque lancement."""
@@ -675,6 +700,12 @@ class Fiches(QObject):
             # Seule une fiche choisie à la main arrive ici (les autres numéros retombent sur la recherche du titre). On ne
             # cherche pas à sa place : ce serait défaire le choix de l'utilisateur, peut-être pour un autre film.
             self._disparue.emit(cible, langue)
+
+    @Slot(str)
+    def _abandonner(self, cible: str) -> None:
+        """Rien n'est marqué dans la base : la fiche reste à chercher, sans compter parmi celles qui restent à venir."""
+        self._sortir_de_la_file(cible)
+        self.avance.emit()
 
     @Slot(str, str)
     def _garder_la_fiche(self, cible: str, langue: str) -> None:

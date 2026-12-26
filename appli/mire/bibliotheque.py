@@ -161,6 +161,7 @@ class Bibliotheque(QObject):
     restauree = Signal()                            # une sauvegarde vient d'être relue : les réglages sont à relire
     _fichiers_trouves = Signal(str, str, list, bool, object)    # dossier, rayon, fichiers décrits, parcours léger (nouveautés seules), relevé (vus, complet)
     _sonde_finie = Signal(str, str, float, str)     # chemin, vignette, durée, constat (voir constats.py)
+    _sonde_abandonnee = Signal(str)     # chemin d'un fichier qu'une erreur imprévue a empêché de sonder
     constatsChanged = Signal()                      # un fichier entre dans la page « Fichiers à vérifier », ou en sort
     _tournage_lu = Signal(str, float)               # chemin, date de tournage inscrite dans le fichier
     _morceau_lu = Signal(str, dict)                 # chemin, étiquettes du morceau (voir morceaux.py)
@@ -267,6 +268,7 @@ class Bibliotheque(QObject):
         self._minuterie_validation.timeout.connect(self._valider)
         self._fichiers_trouves.connect(self._ranger_fichiers)
         self._sonde_finie.connect(self._noter_sonde)
+        self._sonde_abandonnee.connect(self._abandonner_sonde)
         # Le jour que suit « Ce jour-là » : le lanceur le remplace par l'horloge des chaînes, qu'un essai peut figer.
         self.aujourdhui = date.today
         self._tournage_lu.connect(self._noter_tournage)
@@ -699,6 +701,7 @@ class Bibliotheque(QObject):
             self._file_sondes, self._dossier_vignettes, EXTENSIONS_AUDIO,
             au_debut=lambda: setattr(self, "_sonde_occupee", True),
             sur_morceau=self._morceau_lu.emit, sur_tournage=self._tournage_lu.emit, sur_fin=self._sonde_finie.emit,
+            sur_abandon=self._sonde_abandonnee.emit,
         )
 
     @Slot(str, float)
@@ -1280,6 +1283,12 @@ class Bibliotheque(QObject):
                                (debut, fin, GENERIQUE_SON if fin > debut else "", chemin, GENERIQUE_SON))
         self._base.commit()
         self.ecouteChanged.emit()
+
+    @Slot(str)
+    def _abandonner_sonde(self, _chemin: str) -> None:
+        """Rien n'est noté dans la base : le fichier reste à sonder, et repassera au prochain lancement."""
+        self._sonde_occupee = False
+        self.activiteChanged.emit()
 
     @Slot()
     def _apres_ecoute(self) -> None:

@@ -3,7 +3,8 @@ Essai : ce que les fiches en ligne demandent à TMDB, et comment elles le rangen
 
 Un faux TMDB tourne sur ce poste et compte les demandes : rien ne part sur Internet, la vraie clé ne sert pas.
 Contrôle : une recherche et un seul appel par film (réalisateur et saga compris), un seul pour un film à qui
-il manque les deux, des jaquettes rangées d'un bloc ou pas du tout, et un compte juste après une panne.
+il manque les deux, des jaquettes rangées d'un bloc ou pas du tout, redemandées si elles ne sont pas arrivées, une
+réponse mal formée qui n'arrête pas les suivantes, et un compte juste après une panne.
 
 Lancement : python test_fiches_appels.py   (code de sortie 1 si un contrôle échoue)
 """
@@ -31,10 +32,12 @@ from mire.reglages import Reglages  # noqa: E402
 ATTENTE_MAX_S = 10
 JAQUETTE = b"\xff\xd8" + b"jaquette" * 500
 FILMS = {348: ("Alien", "Ridley Scott", {"id": 8091, "name": "Alien - Saga"}, "/entiere.jpg"),
-         2: ("Deux", "Agnès V.", None, "/coupee.jpg"), 3: ("Trois", "Jean R.", None, "/enorme.jpg")}
+         2: ("Deux", "Agnès V.", None, "/coupee.jpg"), 3: ("Trois", "Jean R.", None, "/enorme.jpg"),
+         5: ("Bancal", "Lou M.", None, "/entiere.jpg"), 6: ("Suivant", "Ana P.", None, "/entiere.jpg")}
 
 echecs: list[str] = []
 demandes: Counter = Counter()
+images_revenues = threading.Event()     # levé : la liaison avec le serveur d'images ne tombe plus
 
 
 def controler(nom: str, condition: bool) -> None:
@@ -50,7 +53,9 @@ class FauxTmdb(http.server.BaseHTTPRequestHandler):
             self.envoyer_image(chemin)
             return
         demandes["recherche" if chemin.startswith("/search") else "genres" if chemin.startswith("/genre") else chemin] += 1
-        if chemin.startswith("/search"):
+        if chemin == "/search/movie" and "query=Bancal" in parametres:
+            corps = {"results": [{"title": "Bancal", "original_title": "Bancal"}]}      # un résultat sans numéro
+        elif chemin.startswith("/search"):
             corps = {"results": [{"id": n, "title": t, "original_title": t, "release_date": "1979-05-25", "genre_ids": [27], "poster_path": image}
                                  for n, (t, _r, _s, image) in FILMS.items() if f"query={t}" in parametres]}
         elif chemin.startswith("/genre"):
@@ -80,7 +85,7 @@ class FauxTmdb(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(image)))
         self.end_headers()
         # « coupée » : la liaison tombe au milieu de la jaquette.
-        self.wfile.write(image[:len(image) // 2] if chemin == "/coupee.jpg" else image)
+        self.wfile.write(image[:len(image) // 2] if chemin == "/coupee.jpg" and not images_revenues.is_set() else image)
 
     def log_message(self, *_arguments) -> None:
         pass
@@ -140,6 +145,25 @@ def main() -> None:
     controler("jaquette coupée en route ou démesurée : la fiche est gardée, sans image",
               [(ligne(t)["fiche_etat"], ligne(t)["vignette"]) for t in ("Deux", "Trois")] == [(fiches.TROUVEE, "")] * 2)
     controler("et rien d'incomplet ne reste sur le disque", [f.name for f in (donnees / "affiches").iterdir()] == ["348.jpg"])
+    images_revenues.set()
+    demandes.clear()
+    service.relancer()
+    attendre(lambda: service.restant() == 0)
+    controler("la jaquette qui n'était pas arrivée est redemandée, et rangée", ligne("Deux")["vignette"] == str(donnees / "affiches" / "2.jpg"))
+    controler(f"par le numéro du film, sans le rechercher ; celle qui est démesurée n'est pas redemandée ({dict(demandes)})", demandes == {"/movie/2": 1})
+
+    print("Réponse mal formée")
+    ajouter("Bancal")
+    ajouter("Suivant")
+    service.relancer()
+    attendre(lambda: ligne("Suivant")["fiche_etat"] == fiches.TROUVEE and service.restant() == 0)
+    controler("la fiche suivante arrive quand même", ligne("Suivant")["fiche_etat"] == fiches.TROUVEE)
+    controler("la mal formée ne compte plus, et reste à chercher", (service.restant(), ligne("Bancal")["fiche_etat"]) == (0, fiches.A_CHERCHER))
+    demandes.clear()
+    service.relancer()
+    attendre(lambda: service.restant() == 0 and demandes["recherche"] > 0)
+    controler("« Relancer » la redemande", demandes["recherche"] > 0 and service.restant() == 0)
+    biblio.base.execute("DELETE FROM medias WHERE titre = 'Bancal'")
 
     print("Fiches retirées par TMDB")
     demandes.clear()
