@@ -89,6 +89,27 @@ def main() -> None:
         verifier(biblio.trouver("m", 30) == [], "une lettre au téléphone : rien")
         biblio.chercher("ma")
         verifier(len(biblio.resultatsParRayon()) == 4 and biblio.trouver("ma", 30), "deux lettres : la recherche part")
+
+        # Sans accents ni casse, dans les deux sens, sur le titre, le sous-titre, l'étiquette, la série et l'album.
+        poser(base, "F:\\Goélands.mkv", "Les Goélands", "Films")
+        poser(base, "F:\\Ecole.mkv", "L'ecole du port", "Films")
+        poser(base, "F:\\Coeur.mkv", "Cœur à prendre", "Films")
+        poser(base, "F:\\Decompose.mkv", "Le Pe\u0301riple", "Films")      # l'accent rangé à part, comme dans un nom de fichier de macOS
+        poser(base, "F:\\Taux.mkv", "100% marin", "Films")
+        poser(base, "F:\\Pluie.mkv", "Pluie", "Films")
+        poser(base, "S:\\Éclipse\\E1.mkv", "Un", "Séries", sous_titre="Éclipse", serie="Éclipse", saison=1, episode=1)
+        for piste in (1, 2):
+            poser(base, f"M:\\Dvorak\\{piste}.mp3", f"Danse {piste}", "Musique", "audio", artiste="Dvořák", album="Danses",
+                  sous_titre="Dvořák · Danses", piste=piste)
+        base.commit()
+        biblio.etiqueter(["F:\\Pluie.mkv"], "Été en Bretagne", True)
+        for tape, attendu in (("goelands", "F:\\Goélands.mkv"), ("GOÉLANDS", "F:\\Goélands.mkv"), ("école", "F:\\Ecole.mkv"),
+                              ("coeur a", "F:\\Coeur.mkv"), ("cœur", "F:\\Coeur.mkv"), ("periple", "F:\\Decompose.mkv"),
+                              ("eclipse", "serie:Éclipse"), ("dvorak", "album:"), ("ete en b", "F:\\Pluie.mkv"), ("100%", "F:\\Taux.mkv")):
+            biblio.chercher(tape)
+            chemins = biblio.modele_rayon.chemins()
+            verifier(len(chemins) == 1 and chemins[0].startswith(attendu), f"« {tape} » : {chemins}")
+            verifier(len(biblio.trouver(tape, 30)) == (2 if tape == "dvorak" else 1), f"« {tape} » au téléphone")
         base.close()
 
 

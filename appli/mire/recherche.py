@@ -8,6 +8,7 @@ d'abord, chacune au format de son rayon ; en tête de rangée ce qui regroupe (s
 Les fonctions prennent la bibliothèque en premier paramètre, comme accueil.py : elles lisent sa base sans la changer.
 """
 import heapq
+from functools import lru_cache
 from typing import TYPE_CHECKING
 
 from mire import accueil, series, tri, versions
@@ -15,6 +16,8 @@ from mire.constantes import COLONNES, RAYON_PERSO, RAYON_SERIES
 from mire.langue import tr
 
 if TYPE_CHECKING:
+    import sqlite3
+
     from mire.bibliotheque import Bibliotheque
 
 RAYON_MUSIQUE = "Musique"
@@ -28,6 +31,44 @@ def assez_long(texte: str) -> bool:
     return len(texte.strip()) >= LETTRES_MIN
 
 
+# --- Comparer sans accents ni casse : « goelands » trouve « Les Goélands », « coeur » trouve « Cœur » ---
+
+_LIGATURES = str.maketrans({"œ": "oe", "æ": "ae"})
+# Lettres qui portent couramment un accent dans un titre. Les autres (« ğ », « ť ») ne se trouvent que tapées avec le leur :
+# les ajouter ferait confirmer presque tous les titres à presque chaque recherche.
+_LETTRES_A_ACCENT = frozenset("aceinorsuyz")
+TEXTES_RETENUS = 1 << 17      # assez pour les titres et sous-titres d'une base de 92 000 titres
+
+
+@lru_cache(maxsize=TEXTES_RETENUS)
+def plier(texte: str) -> str:
+    """Le texte sans casse, sans accents ni ligatures."""
+    return texte.lower() if texte.isascii() else tri.sans_accents(texte.casefold()).translate(_LIGATURES)
+
+
+def brancher(base: "sqlite3.Connection") -> None:
+    """Donne à la base la comparaison dont porte() a besoin."""
+    base.create_function("mire_contient", 2, lambda texte, plie: plie in plier(texte), deterministic=True)
+
+
+def porte(colonne: str) -> str:
+    """La condition SQL « cette colonne contient le texte cherché », à remplir avec parametres().
+
+    LIKE ne connaît pas les accents, et appeler Python pour chacun des 92 000 titres de la grande base quadruple la durée
+    de la requête. LIKE écarte donc d'abord presque tout, avec un joker à la place des lettres qui peuvent porter un accent ;
+    Python ne confirme que ce qui reste.
+    """
+    return f"({colonne} LIKE ?1 AND mire_contient({colonne}, ?2))"
+
+
+def parametres(texte: str) -> tuple[str, str]:
+    """Les deux premiers paramètres d'une requête qui emploie porte()."""
+    texte = texte.strip()
+    # « % » et non « _ » : une lettre peut en valoir deux (« œ » pour « oe », ou un accent rangé à part par macOS).
+    jokers = "".join("%" if not c.isascii() or c in _LETTRES_A_ACCENT or c in "%_" else c for c in texte.casefold())
+    return f"%{jokers}%", plier(texte)
+
+
 # Format des cartes d'une rangée, lu par l'interface : affiche (2/3), paysage (16/9), carré.
 FORMATS = {RAYON_PERSO: "paysage", RAYON_MUSIQUE: "carre"}
 # Ordre des rayons à nombre égal de cartes : celui de la colonne de gauche.
@@ -38,8 +79,8 @@ RANGEE_MAX = 60
 
 
 def _contient(texte: str, cherche: str) -> bool:
-    """Même comparaison que la recherche de la base (LIKE ignore la casse des lettres sans accent), accents compris ici."""
-    return cherche.casefold() in (texte or "").casefold()
+    """Même comparaison que la recherche de la base (voir porte)."""
+    return plier(cherche) in plier(texte or "")
 
 
 def _premiers(lignes: list, nombre: int) -> list:
@@ -94,9 +135,9 @@ def _musique(biblio: "Bibliotheque", lignes: list, cherche: str) -> tuple[list, 
     cartes_albums, dossiers_vus = [], set()
     # Boucle sur des dizaines de milliers de morceaux pour une lettre tapée : le mot cherché n'est plié qu'une fois,
     # et le dossier se prend par une simple coupe du chemin (albums.dossier_de normalise, dix fois plus cher).
-    plie = cherche.casefold()
+    plie = plier(cherche)
     for ligne in lignes:
-        if not (plie in (ligne["album"] or "").casefold() or plie in (ligne["artiste"] or "").casefold()):
+        if not (plie in plier(ligne["album"] or "") or plie in plier(ligne["artiste"] or "")):
             continue
         # Une carte d'album coûte une requête : une seule par dossier, pas une par morceau trouvé.
         chemin = ligne["chemin"]
@@ -111,7 +152,7 @@ def _musique(biblio: "Bibliotheque", lignes: list, cherche: str) -> tuple[list, 
     # Au-delà de la rangée, les dossiers sont comptés sans faire leur carte : un dossier d'un seul morceau n'est pas un
     # album (carte_d_album), le compte peut donc dépasser d'autant le nombre réel d'albums.
     albums_trouves = len(cartes_albums) if len(cartes_albums) < RANGEE_MAX else len(dossiers_vus)
-    morceaux = [ligne for ligne in lignes if not cartes_albums or plie in ligne["titre"].casefold()]
+    morceaux = [ligne for ligne in lignes if not cartes_albums or plie in plier(ligne["titre"])]
     detail = " · ".join(filter(None, [tr("recherche", "%n album(s)", "", albums_trouves) if cartes_albums else "",
                                       tr("recherche", "%n morceau(x)", "", len(morceaux)) if morceaux else ""]))
     return cartes_albums + _premiers(morceaux, RANGEE_MAX - len(cartes_albums)), detail

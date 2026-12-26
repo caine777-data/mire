@@ -93,7 +93,8 @@ EXTRAIT_MIN_S = 1             # en dessous, c'est un double appui sur le bouton,
 
 # Les titres dont le fichier est là : c'est ce que montrent les rayons, la recherche, les chaînes et les playlists.
 # La recherche trouve aussi par étiquette : « mamie » ramène les vidéos qui portent ce mot.
-PAR_ETIQUETTE = " OR chemin IN (SELECT chemin FROM etiquettes WHERE retiree = 0 AND nom LIKE ?)"
+PORTE_LE_TEXTE = (f"({recherche.porte('titre')} OR {recherche.porte('sous_titre')} "
+                  f"OR chemin IN (SELECT chemin FROM etiquettes WHERE retiree = 0 AND {recherche.porte('nom')}))")
 
 
 def affiche_locale(fichier: Path, est_un_episode: bool) -> str:
@@ -198,6 +199,7 @@ class Bibliotheque(QObject):
         self._garde_code = profils.GardeDuCode()
         self._hasard = random.Random()      # l'ordre des lignées ; les essais lui donnent une graine
         self._base.row_factory = sqlite3.Row
+        recherche.brancher(self._base)
         # Jamais quand le schéma va changer : la copie doit alors exister avant, et le contenu suivre aussitôt.
         self._lancement_a_finir = fichier_d_abord and deja_la and revision == REVISION_COURANTE
         if deja_la and not self._lancement_a_finir:
@@ -1600,8 +1602,8 @@ class Bibliotheque(QObject):
         if not recherche.assez_long(texte):
             return []
         lignes = self._base.execute(
-            f"SELECT chemin, titre, sous_titre, rayon, duree FROM presents WHERE titre LIKE ? OR sous_titre LIKE ?{PAR_ETIQUETTE} "
-            "ORDER BY titre COLLATE NOCASE LIMIT ?", (f"%{texte.strip()}%",) * 3 + (limite,))
+            f"SELECT chemin, titre, sous_titre, rayon, duree FROM presents WHERE {PORTE_LE_TEXTE} "
+            "ORDER BY titre COLLATE NOCASE LIMIT ?3", (*recherche.parametres(texte), limite))
         return [dict(ligne) for ligne in lignes]
 
     @Slot(str)
@@ -1626,8 +1628,8 @@ class Bibliotheque(QObject):
             self._relire_onglets()
         if self._recherche:
             trouves = self._base.execute(
-                f"SELECT {colonnes}, saga_id, artiste, album FROM presents WHERE titre LIKE ? OR sous_titre LIKE ?{PAR_ETIQUETTE}",
-                (f"%{self._recherche}%",) * 3,
+                f"SELECT {colonnes}, saga_id, artiste, album FROM presents WHERE {PORTE_LE_TEXTE}",
+                recherche.parametres(self._recherche),
             ).fetchall()
             # Une rangée par rayon (recherche.py) ; la grille, cachée pendant une recherche, garde les mêmes cartes dans
             # le même ordre : « lire à partir d'ici » enchaîne alors sur les titres qu'on voit à la suite.
