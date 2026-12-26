@@ -228,6 +228,41 @@
     </message>
 </context>
 <context>
+    <name>BibliothequeAbimee</name>
+    <message>
+        <source>Votre bibliothèque est abîmée</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Mire n'arrive plus à lire le fichier où sont rangés vos titres, vos reprises et vos playlists. Vos films, vos séries et votre musique n'ont rien.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>La sauvegarde du %1 est en bon état. Ce que vous avez regardé ou rangé depuis ce jour-là sera à refaire.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Il n'y a pas de sauvegarde en bon état sur ce poste. Si vous en avez fait une ailleurs (NAS, clé USB), repartez d'une bibliothèque vide, puis « Restaurer » dans Réglages, Sauvegarde et postes.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Dans tous les cas, l'ancien fichier est gardé.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Reprendre la sauvegarde du %1</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Repartir d'une bibliothèque vide</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Quitter</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
     <name>BoutonBascule</name>
     <message>
         <source>Bureau</source>
@@ -911,11 +946,11 @@
         <translation type="unfinished" />
     </message>
     <message>
-        <source>Clic droit, appui long</source>
+        <source>Ce qu'on peut faire d'une carte</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <source>Ce qu'on peut faire d'une carte</source>
+        <source>Clic droit, touche Menu, appui long</source>
         <translation type="unfinished" />
     </message>
     <message>
@@ -1301,6 +1336,10 @@
         <translation type="unfinished" />
     </message>
     <message>
+        <source>Chaîne −</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
         <source>Précédent</source>
         <translation type="unfinished" />
     </message>
@@ -1310,6 +1349,10 @@
     </message>
     <message>
         <source>Avancer de %1 s</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Chaîne +</source>
         <translation type="unfinished" />
     </message>
     <message>
@@ -1508,6 +1551,10 @@
         <translation type="unfinished" />
     </message>
     <message>
+        <source>Retour</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
         <source>Le Guide</source>
         <translation type="unfinished" />
     </message>
@@ -1525,6 +1572,14 @@
     </message>
     <message>
         <source>%1 · commencé à %2 · fin à %3</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Chaîne présentée suivante</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Chaîne présentée précédente</source>
         <translation type="unfinished" />
     </message>
     <message>
@@ -3175,6 +3230,10 @@
         <translation type="unfinished" />
     </message>
     <message>
+        <source>Aucun rayon choisi : ce profil ne verra rien.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
         <source>Prénom</source>
         <translation type="unfinished" />
     </message>
@@ -3426,11 +3485,19 @@
         <translation type="unfinished" />
     </message>
     <message>
+        <source>Mire %1 est disponible</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
         <source>Refaire les réglages de départ</source>
         <translation type="unfinished" />
     </message>
     <message>
         <source>Revoir la visite</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Raccourcis</source>
         <translation type="unfinished" />
     </message>
     <message>
@@ -5811,6 +5878,17 @@
     </message>
     <message>
         <source>Souvenirs mêlés</source>
+        <translation type="unfinished" />
+    </message>
+</context>
+<context>
+    <name>secours</name>
+    <message>
+        <source>Mire n'a pas pu remettre votre bibliothèque en état : le disque est peut-être plein ou protégé. L'ancien fichier et vos sauvegardes sont toujours là.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
+        <source>Sauvegarde du {} reprise. L'ancien fichier est gardé.</source>
         <translation type="unfinished" />
     </message>
 </context>

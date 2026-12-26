@@ -228,6 +228,41 @@
     </message>
 </context>
 <context>
+    <name>BibliothequeAbimee</name>
+    <message>
+        <source>Votre bibliothèque est abîmée</source>
+        <translation>Tu biblioteca está dañada</translation>
+    </message>
+    <message>
+        <source>Mire n&apos;arrive plus à lire le fichier où sont rangés vos titres, vos reprises et vos playlists. Vos films, vos séries et votre musique n&apos;ont rien.</source>
+        <translation>Mire ya no puede leer el archivo donde se guardan tus títulos, los puntos donde lo dejaste y tus playlists. Tus películas, tus series y tu música están intactas.</translation>
+    </message>
+    <message>
+        <source>La sauvegarde du %1 est en bon état. Ce que vous avez regardé ou rangé depuis ce jour-là sera à refaire.</source>
+        <translation>La copia del %1 está en buen estado. Tendrás que rehacer lo que hayas visto u ordenado desde ese día.</translation>
+    </message>
+    <message>
+        <source>Il n&apos;y a pas de sauvegarde en bon état sur ce poste. Si vous en avez fait une ailleurs (NAS, clé USB), repartez d&apos;une bibliothèque vide, puis « Restaurer » dans Réglages, Sauvegarde et postes.</source>
+        <translation>No hay ninguna copia en buen estado en este equipo. Si hiciste una en otro sitio (NAS, memoria USB), empieza con una biblioteca vacía y luego elige «Restaurar» en Ajustes, Copia y equipos.</translation>
+    </message>
+    <message>
+        <source>Dans tous les cas, l&apos;ancien fichier est gardé.</source>
+        <translation>En cualquier caso, el archivo antiguo se conserva.</translation>
+    </message>
+    <message>
+        <source>Reprendre la sauvegarde du %1</source>
+        <translation>Usar la copia del %1</translation>
+    </message>
+    <message>
+        <source>Repartir d&apos;une bibliothèque vide</source>
+        <translation>Empezar con una biblioteca vacía</translation>
+    </message>
+    <message>
+        <source>Quitter</source>
+        <translation>Salir</translation>
+    </message>
+</context>
+<context>
     <name>BoutonBascule</name>
     <message>
         <source>Bureau</source>
@@ -911,12 +946,12 @@
         <translation>Biblioteca</translation>
     </message>
     <message>
-        <source>Clic droit, appui long</source>
-        <translation>Clic derecho, pulsación larga</translation>
-    </message>
-    <message>
         <source>Ce qu&apos;on peut faire d&apos;une carte</source>
         <translation>Lo que se puede hacer con una tarjeta</translation>
+    </message>
+    <message>
+        <source>Clic droit, touche Menu, appui long</source>
+        <translation>Clic derecho, tecla Menú, pulsación larga</translation>
     </message>
     <message>
         <source>Déplacer l&apos;entrée de la colonne qui a le focus</source>
@@ -1301,6 +1336,10 @@
         <translation>Quedan %1, %2</translation>
     </message>
     <message>
+        <source>Chaîne −</source>
+        <translation>Canal −</translation>
+    </message>
+    <message>
         <source>Précédent</source>
         <translation>Anterior</translation>
     </message>
@@ -1311,6 +1350,10 @@
     <message>
         <source>Avancer de %1 s</source>
         <translation>Avanzar %1 s</translation>
+    </message>
+    <message>
+        <source>Chaîne +</source>
+        <translation>Canal +</translation>
     </message>
     <message>
         <source>Suivant</source>
@@ -1508,6 +1551,10 @@
         <translation>Canal 0, la guía. En antena en el %1, %2: %3, termina a las %4. Enter para verlo.</translation>
     </message>
     <message>
+        <source>Retour</source>
+        <translation>Volver</translation>
+    </message>
+    <message>
         <source>Le Guide</source>
         <translation>La guía</translation>
     </message>
@@ -1526,6 +1573,14 @@
     <message>
         <source>%1 · commencé à %2 · fin à %3</source>
         <translation>%1 · empezó a las %2 · termina a las %3</translation>
+    </message>
+    <message>
+        <source>Chaîne présentée suivante</source>
+        <translation>Siguiente canal presentado</translation>
+    </message>
+    <message>
+        <source>Chaîne présentée précédente</source>
+        <translation>Canal presentado anterior</translation>
     </message>
     <message>
         <source>Aucune chaîne n&apos;émet ce soir.</source>
@@ -3175,6 +3230,10 @@
         <translation>Ve</translation>
     </message>
     <message>
+        <source>Aucun rayon choisi : ce profil ne verra rien.</source>
+        <translation>Ninguna sección elegida: este perfil no verá nada.</translation>
+    </message>
+    <message>
         <source>Prénom</source>
         <translation>Nombre</translation>
     </message>
@@ -3426,12 +3485,20 @@
         <translation>Editado por Icare &amp; Dédale</translation>
     </message>
     <message>
+        <source>Mire %1 est disponible</source>
+        <translation>Mire %1 está disponible</translation>
+    </message>
+    <message>
         <source>Refaire les réglages de départ</source>
         <translation>Repetir la configuración inicial</translation>
     </message>
     <message>
         <source>Revoir la visite</source>
         <translation>Volver a ver la visita</translation>
+    </message>
+    <message>
+        <source>Raccourcis</source>
+        <translation>Atajos</translation>
     </message>
     <message>
         <source>En cas de problème</source>
@@ -5812,6 +5879,17 @@
     <message>
         <source>Souvenirs mêlés</source>
         <translation>Recuerdos mezclados</translation>
+    </message>
+</context>
+<context>
+    <name>secours</name>
+    <message>
+        <source>Mire n&apos;a pas pu remettre votre bibliothèque en état : le disque est peut-être plein ou protégé. L&apos;ancien fichier et vos sauvegardes sont toujours là.</source>
+        <translation>Mire no ha podido recuperar tu biblioteca: puede que el disco esté lleno o protegido. El archivo antiguo y tus copias siguen ahí.</translation>
+    </message>
+    <message>
+        <source>Sauvegarde du {} reprise. L&apos;ancien fichier est gardé.</source>
+        <translation>Copia del {} recuperada. El archivo antiguo se conserva.</translation>
     </message>
 </context>
 <context>

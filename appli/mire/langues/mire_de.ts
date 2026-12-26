@@ -228,6 +228,41 @@
     </message>
 </context>
 <context>
+    <name>BibliothequeAbimee</name>
+    <message>
+        <source>Votre bibliothèque est abîmée</source>
+        <translation>Ihre Bibliothek ist beschädigt</translation>
+    </message>
+    <message>
+        <source>Mire n&apos;arrive plus à lire le fichier où sont rangés vos titres, vos reprises et vos playlists. Vos films, vos séries et votre musique n&apos;ont rien.</source>
+        <translation>Mire kann die Datei mit Ihren Titeln, Wiedergabepositionen und Playlists nicht mehr lesen. Ihre Filme, Serien und Ihre Musik sind unversehrt.</translation>
+    </message>
+    <message>
+        <source>La sauvegarde du %1 est en bon état. Ce que vous avez regardé ou rangé depuis ce jour-là sera à refaire.</source>
+        <translation>Die Sicherung vom %1 ist in Ordnung. Was Sie seit diesem Tag angesehen oder geordnet haben, müssen Sie erneut festhalten.</translation>
+    </message>
+    <message>
+        <source>Il n&apos;y a pas de sauvegarde en bon état sur ce poste. Si vous en avez fait une ailleurs (NAS, clé USB), repartez d&apos;une bibliothèque vide, puis « Restaurer » dans Réglages, Sauvegarde et postes.</source>
+        <translation>Auf diesem Gerät gibt es keine intakte Sicherung. Falls Sie anderswo eine angelegt haben (NAS, USB-Stick), beginnen Sie mit einer leeren Bibliothek und wählen Sie dann „Wiederherstellen“ unter Einstellungen, Sicherung und Geräte.</translation>
+    </message>
+    <message>
+        <source>Dans tous les cas, l&apos;ancien fichier est gardé.</source>
+        <translation>Die alte Datei bleibt in jedem Fall erhalten.</translation>
+    </message>
+    <message>
+        <source>Reprendre la sauvegarde du %1</source>
+        <translation>Sicherung vom %1 verwenden</translation>
+    </message>
+    <message>
+        <source>Repartir d&apos;une bibliothèque vide</source>
+        <translation>Mit leerer Bibliothek beginnen</translation>
+    </message>
+    <message>
+        <source>Quitter</source>
+        <translation>Beenden</translation>
+    </message>
+</context>
+<context>
     <name>BoutonBascule</name>
     <message>
         <source>Bureau</source>
@@ -911,12 +946,12 @@
         <translation>Bibliothek</translation>
     </message>
     <message>
-        <source>Clic droit, appui long</source>
-        <translation>Rechtsklick, langes Drücken</translation>
-    </message>
-    <message>
         <source>Ce qu&apos;on peut faire d&apos;une carte</source>
         <translation>Was mit einer Karte möglich ist</translation>
+    </message>
+    <message>
+        <source>Clic droit, touche Menu, appui long</source>
+        <translation>Rechtsklick, Menütaste, langes Drücken</translation>
     </message>
     <message>
         <source>Déplacer l&apos;entrée de la colonne qui a le focus</source>
@@ -1301,6 +1336,10 @@
         <translation>Noch %1, %2</translation>
     </message>
     <message>
+        <source>Chaîne −</source>
+        <translation>Sender −</translation>
+    </message>
+    <message>
         <source>Précédent</source>
         <translation>Zurück</translation>
     </message>
@@ -1311,6 +1350,10 @@
     <message>
         <source>Avancer de %1 s</source>
         <translation>%1 s vor</translation>
+    </message>
+    <message>
+        <source>Chaîne +</source>
+        <translation>Sender +</translation>
     </message>
     <message>
         <source>Suivant</source>
@@ -1508,6 +1551,10 @@
         <translation>Sender 0, das Programm. Auf Sendung auf Sender %1, %2: %3, endet um %4. Eingabe zum Ansehen.</translation>
     </message>
     <message>
+        <source>Retour</source>
+        <translation>Zurück</translation>
+    </message>
+    <message>
         <source>Le Guide</source>
         <translation>Das Programm</translation>
     </message>
@@ -1526,6 +1573,14 @@
     <message>
         <source>%1 · commencé à %2 · fin à %3</source>
         <translation>%1 · seit %2 · endet um %3</translation>
+    </message>
+    <message>
+        <source>Chaîne présentée suivante</source>
+        <translation>Nächster vorgestellter Sender</translation>
+    </message>
+    <message>
+        <source>Chaîne présentée précédente</source>
+        <translation>Vorheriger vorgestellter Sender</translation>
     </message>
     <message>
         <source>Aucune chaîne n&apos;émet ce soir.</source>
@@ -3175,6 +3230,10 @@
         <translation>Sieht</translation>
     </message>
     <message>
+        <source>Aucun rayon choisi : ce profil ne verra rien.</source>
+        <translation>Kein Bereich gewählt: Dieses Profil sieht nichts.</translation>
+    </message>
+    <message>
         <source>Prénom</source>
         <translation>Vorname</translation>
     </message>
@@ -3426,12 +3485,20 @@
         <translation>Herausgegeben von Icare &amp; Dédale</translation>
     </message>
     <message>
+        <source>Mire %1 est disponible</source>
+        <translation>Mire %1 ist verfügbar</translation>
+    </message>
+    <message>
         <source>Refaire les réglages de départ</source>
         <translation>Ersteinrichtung wiederholen</translation>
     </message>
     <message>
         <source>Revoir la visite</source>
         <translation>Tour noch einmal ansehen</translation>
+    </message>
+    <message>
+        <source>Raccourcis</source>
+        <translation>Tastenkürzel</translation>
     </message>
     <message>
         <source>En cas de problème</source>
@@ -5812,6 +5879,17 @@
     <message>
         <source>Souvenirs mêlés</source>
         <translation>Bunte Erinnerungen</translation>
+    </message>
+</context>
+<context>
+    <name>secours</name>
+    <message>
+        <source>Mire n&apos;a pas pu remettre votre bibliothèque en état : le disque est peut-être plein ou protégé. L&apos;ancien fichier et vos sauvegardes sont toujours là.</source>
+        <translation>Mire konnte Ihre Bibliothek nicht wiederherstellen: Der Datenträger ist möglicherweise voll oder schreibgeschützt. Die alte Datei und Ihre Sicherungen sind noch vorhanden.</translation>
+    </message>
+    <message>
+        <source>Sauvegarde du {} reprise. L&apos;ancien fichier est gardé.</source>
+        <translation>Sicherung vom {} übernommen. Die alte Datei bleibt erhalten.</translation>
     </message>
 </context>
 <context>

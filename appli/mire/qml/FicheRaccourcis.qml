@@ -22,7 +22,7 @@ Rectangle {
             [qsTr("Page préc.  Page suiv."), qsTr("Changer de chaîne, même depuis la bibliothèque")],
             ["0", qsTr("Le Guide : ce qui passe sur chaque chaîne, et la soirée")]] },
         { titre: qsTr("Bibliothèque"), lignes: [
-            [qsTr("Clic droit, appui long"), qsTr("Ce qu'on peut faire d'une carte")],
+            [qsTr("Clic droit, touche Menu, appui long"), qsTr("Ce qu'on peut faire d'une carte")],
             [Jetons.toucheNative(qsTr("Ctrl + ↑  ↓")), qsTr("Déplacer l'entrée de la colonne qui a le focus")],
             [qsTr("Échap"), qsTr("Fermer la page d'un film ou d'une série")],
             ["F1  ?", qsTr("Ouvrir ou fermer cette fiche")]] },

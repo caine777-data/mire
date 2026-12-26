@@ -1415,6 +1415,7 @@ ApplicationWindow {
                 onDemanderDossier: (rayon, depart) => fenetre.choisirDossier(rayon, depart)
                 onDemanderDepart: fenetre.departOuvert = true
                 onDemanderVisite: fenetre.visiter("reglages")
+                onDemanderRaccourcis: fenetre.aideOuverte = true
             }
 
             // ---------- Rayon et recherche ----------
@@ -1645,16 +1646,12 @@ ApplicationWindow {
         visible: fenetre.suspendue
         color: Jetons.fond
         MouseArea { anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.AllButtons; onWheel: function (molette) { molette.accepted = true } }
-        Column {
-            anchors.centerIn: parent
-            width: Math.min(parent.width - 4 * Jetons.u, 44 * Jetons.u)
-            spacing: 1.2 * Jetons.u
-            Titre { width: parent.width; taille: 2.2 * Jetons.u; wrapMode: Text.WordWrap; text: veille.bloquee ? qsTr("Mire n'est pas disponible") : qsTr("Une mise à jour est nécessaire") }
-            Texte {
-                width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Jetons.texte2
-                text: veille.bloquee ? qsTr("L'utilisation de l'application est suspendue.")
+        MireService {
+            anchors.fill: parent
+            etat: "calme"; eclat: 0.3; marque: true; largeurCartouche: 40 * Jetons.u
+            titre: veille.bloquee ? qsTr("Mire n'est pas disponible") : qsTr("Une mise à jour est nécessaire")
+            phrase: veille.bloquee ? qsTr("L'utilisation de l'application est suspendue.")
                     : Jetons.phrase(qsTr("Cette version de Mire ne peut plus être utilisée. Installez la version %1 pour continuer. Votre bibliothèque et vos réglages sont conservés."), veille.miseAJour.version)
-            }
             ActionsMiseAJour { id: choixVoile; hote: fenetre; visible: !veille.bloquee; libelleRefus: qsTr("Quitter"); onRefuse: fenetre.close() }
             Bouton { id: quitterVoile; visible: veille.bloquee; texte: qsTr("Quitter"); onClique: fenetre.close() }
             // Rien d'autre ne se choisit sous le voile : son premier bouton prend le focus.
@@ -1740,11 +1737,20 @@ ApplicationWindow {
         parent: scene
         z: 7
         visible: fenetre.messageAlerte !== ""
-        // Centré sur l'image pendant une vidéo, sur la page (à droite du rail) dans la bibliothèque.
+        // Pendant une vidéo, en haut et centré : la barre de lecture tient le bas. Dans la bibliothèque, en bas à gauche de la
+        // page, où il ne couvre ni le titre ni les premières cartes.
         readonly property real debutZone: fenetre.videoOuverte ? 0 : rail.width
-        x: debutZone + (parent.width - debutZone - width) / 2
-        anchors { top: parent.top; topMargin: fenetre.margeV + 4 * Jetons.u }
-        width: Math.min(46 * Jetons.u, (parent.width - debutZone) * 0.8)
+        readonly property real bordGauche: 2.2 * Jetons.u
+        readonly property real bordDroit: Jetons.canape ? fenetre.marge : 1.5 * Jetons.u
+        // L'annonce d'une version et « Découvrir Mire » tiennent le coin droit : le message s'arrête avant.
+        readonly property real coinPris: annonceVersion.visible ? annonceVersion.width + Jetons.u : decouverte.visible ? decouverte.width + Jetons.u : 0
+        readonly property real place: fenetre.videoOuverte ? parent.width * 0.8 : parent.width - debutZone - bordGauche - bordDroit - coinPris
+        // Ce qui tient déjà le bas : la barre de musique, puis « Marqué comme vu », dont « Annuler » doit rester à portée.
+        readonly property real basPris: pied.height + (bandeauMarquage.visible ? bandeauMarquage.height : 0)
+        x: fenetre.videoOuverte ? (parent.width - width) / 2 : debutZone + bordGauche
+        y: fenetre.videoOuverte ? fenetre.margeV + 4 * Jetons.u : parent.height - height - basPris - (Jetons.canape ? fenetre.margeV : 1.5 * Jetons.u)
+        width: Math.min(mesureAlerte.advanceWidth + 2.2 * Jetons.u, 46 * Jetons.u, place)
+        TextMetrics { id: mesureAlerte; font: texteAlerte.font; text: texteAlerte.text }
         height: texteAlerte.implicitHeight + 1.6 * Jetons.u
         color: Jetons.fond
         border.width: 1

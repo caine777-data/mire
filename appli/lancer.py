@@ -32,6 +32,7 @@ import hashlib
 import locale
 import logging
 import os
+import sqlite3
 import subprocess
 import sys
 import time
@@ -87,7 +88,7 @@ from mire import pilote_graphique  # noqa: E402  (avant Qt : le pilote se charge
 
 pilote_graphique.precharger()
 
-from PySide6.QtCore import QCoreApplication, QLockFile, Qt, QTimer, QUrl  # noqa: E402  (après la modification du PATH)
+from PySide6.QtCore import Q_ARG, QCoreApplication, QLockFile, QMetaObject, Qt, QTimer, QUrl  # noqa: E402  (après la modification du PATH)
 from PySide6.QtGui import QGuiApplication, QIcon, QSurfaceFormat  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine, QQmlContext, qmlRegisterType  # noqa: E402
 from PySide6.QtQuick import QQuickWindow, QSGRendererInterface  # noqa: E402
@@ -278,7 +279,8 @@ def main() -> int:
     def preparer() -> None:
         # Appelée depuis Qt, qu'une exception ne traverse pas : on quitte d'ici, sans achever une interface sans services.
         try:
-            services.__dict__.update(relier_services(moteur.rootContext(), dossier_journal, ouvreur))
+            en_canape = str(premiers_reglages.valeur("canape")) == "oui"
+            services.__dict__.update(relier_ou_secourir(moteur, allumage.fenetre, dossier_journal, ouvreur, en_canape))
             langues = choix_langue.ChoixLangue(application, services.reglages, moteur, code_langue)
             langues.a_redire += [services.bibliotheque.changer_de_langue, services.fiches.suivre_la_langue, services.telecommande.change.emit]
             moteur.rootContext().setContextProperty("langues", langues)
@@ -301,6 +303,32 @@ def main() -> int:
         print("L'interface (Principal.qml) n'a pas pu être chargée.", file=sys.stderr)
         return 1
     return animer(application, verrou, allumage, services, ouvreur)
+
+
+def relier_ou_secourir(moteur: QQmlApplicationEngine, fenetre: QQuickWindow, dossier_journal: Path, ouvreur: ouvrir_fichier.Ouvreur,
+                       en_canape: bool) -> dict:
+    """relier_services ; si la bibliothèque est abîmée, demande quoi faire et recommence. « a_dire » : le message à montrer ensuite."""
+    a_dire = ""
+    while True:
+        try:
+            return {**relier_services(moteur.rootContext(), dossier_journal, ouvreur), "a_dire": a_dire}
+        except sqlite3.DatabaseError as erreur:
+            # Importé ici : presque aucun lancement n'en a besoin.
+            from mire import secours
+            if not secours.est_abimee(erreur):
+                raise
+            logging.getLogger(__name__).error("Bibliothèque abîmée : %s", erreur)
+        # Hors du « except » : l'erreur y garde ouverte la base qu'il faut déplacer.
+        # relier_services n'est pas allé jusqu'à le donner au QML, et la mire de service le lit.
+        moteur.rootContext().setContextProperty("application", {"version": VERSION, "mouvementReduit": mouvement_reduit()})
+        try:
+            a_dire = secours.proposer(moteur, fenetre, DOSSIER / "mire" / "qml", DOSSIER_DONNEES, en_canape)
+        except OSError:
+            logging.getLogger(__name__).exception("Remise en état impossible")
+            prevenir_et_quitter(secours.message_echec())
+        if a_dire is None:
+            journal.fermer()
+            sys.exit(0)
 
 
 def relier_services(contexte: QQmlContext, dossier_journal: Path, ouvreur: ouvrir_fichier.Ouvreur) -> dict:
@@ -491,6 +519,10 @@ def animer(application: QGuiApplication, verrou: QLockFile, allumage: mise_en_ro
         fenetre.videoOuverteChanged.connect(attente.start)
         attente.start()     # un morceau de musique ou un fichier refusé n'ouvre pas la vidéo
 
+    if services.a_dire:
+        # Une fois l'interface découverte : le message ne reste que quelques secondes.
+        decouverte = premiere_image.frameSwapped if allumage.ouverture is None else allumage.ouverture.terminee
+        decouverte.connect(lambda: QMetaObject.invokeMethod(fenetre, "dire", Q_ARG("QVariant", services.a_dire)))
     ouvreur.fenetre_prete(fenetre)
     code = application.exec()
     # La position de reprise a été notée à la fermeture de la fenêtre (onClosing).

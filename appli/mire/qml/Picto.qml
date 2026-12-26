@@ -123,6 +123,10 @@ Canvas {
             ligne(ctx, [[21, 15], [15, 15], [15, 21]], false); ligne(ctx, [[3, 15], [9, 15], [9, 21]], false)
             break
         case "retour": ligne(ctx, [[14, 5], [7, 12], [14, 19]], false); break
+        case "avancer": ligne(ctx, [[10, 5], [17, 12], [10, 19]], false); break
+        // Le chevron d'une télécommande, avec la place de « CH » dessous (chaîne +) ou dessus (chaîne −).
+        case "chaine_plus": ligne(ctx, [[5, 9.5], [12, 2.5], [19, 9.5]], false); break
+        case "chaine_moins": ligne(ctx, [[5, 14.5], [12, 21.5], [19, 14.5]], false); break
         }
     }
 }

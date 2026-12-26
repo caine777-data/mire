@@ -1,18 +1,22 @@
 // Mire de service : la même voix pour tout ce qui est vide, en attente ou en panne.
 // Les sept barres (celle du rayon élargie), une échelle de gris dessous comme sur les mires réelles, et un cartouche
-// noir qui dit quoi faire. Trois états :
+// noir qui dit quoi faire. Quatre états :
 //   « vide »    : les barres pleines ;
 //   « attente » : la barre du rayon se règle, un balayage la remplit de gauche à droite ;
 //   « panne »   : les barres perdent leur couleur et le cartouche s'ouvre sur « Pas de signal ». Aucune couleur
 //                 d'alerte : c'est l'absence de couleur qui dit la panne (les encres nomment les rayons, jamais un état).
+//                 Avec un titre, il le montre à la place de « Pas de signal » ;
+//   « calme »   : les barres pleines, sans mouvement, derrière un message qui couvre toute l'appli.
 // Les boutons se déclarent en enfants : ils se rangent sous la phrase.
 import QtQuick
 
 Item {
     id: mire
     property int rang: -1               // rang du rayon dans Jetons.rayons ; -1 : barres égales
-    property string etat: "vide"        // « vide », « attente » ou « panne »
+    property string etat: "vide"        // « vide », « attente », « panne » ou « calme »
     property string titre
+    property bool marque: false         // le nom de l'appli en tête du cartouche, quand la mire couvre tout l'écran
+    property real largeurCartouche: 32 * Jetons.u
     property string phrase
     default property alias actions: rangeeActions.data
     // Part de leur éclat que gardent les barres et l'échelle de gris : la mire de fin des programmes les baisse.
@@ -86,7 +90,7 @@ Item {
     }
     Rectangle {
         anchors.centerIn: parent
-        width: Math.min(32 * Jetons.u, parent.width * 0.8)
+        width: Math.min(mire.largeurCartouche, parent.width * 0.8)
         height: contenu.height + 3 * Jetons.u
         color: Jetons.fond
         border.width: 1
@@ -98,10 +102,17 @@ Item {
             id: contenu
             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 1.8 * Jetons.u }
             spacing: 0.9 * Jetons.u
+            Column {
+                visible: mire.marque
+                spacing: 0.35 * Jetons.u
+                bottomPadding: 0.7 * Jetons.u
+                Titre { text: "Mire"; graisse: 800; taille: 1.45 * Jetons.u; Accessible.ignored: true }
+                Barres { width: 4.6 * Jetons.u; height: 0.3 * Jetons.u }
+            }
             Titre {
                 id: titreCartouche
                 width: parent.width
-                text: mire.etat === "panne" ? mire.motDePanne : mire.titre
+                text: mire.titre !== "" ? mire.titre : mire.motDePanne
                 color: Jetons.crete; taille: 1.5 * Jetons.u; wrapMode: Text.WordWrap
             }
             Texte { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: mire.phrase }
