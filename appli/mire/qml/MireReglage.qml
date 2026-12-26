@@ -114,8 +114,12 @@ Rectangle {
     function relire() {
         const avant = sourcesDe("Films").length
         sources = bibliotheque.dossiers()
-        // Un dossier de films vient d'arriver : la liste a servi, elle laisse sa place aux affiches.
-        if (listeOuverte && etape === 1 && sourcesDe("Films").length > avant) { fermerRecherche(); Qt.callLater(prendreFocus) }
+        if (etape !== 1 || sourcesDe("Films").length <= avant) return
+        // Un dossier de films vient d'arriver : la liste a servi, elle laisse sa place aux affiches. Et le bouton plein est
+        // désormais « Continuer » : le focus l'y suit, sauf s'il a été porté ailleurs.
+        const attendu = listeOuverte || boutonFilms.activeFocus
+        if (listeOuverte) fermerRecherche()
+        if (attendu) Qt.callLater(prendreFocus)
     }
     function sourcesDe(rayon) { return sources.filter(s => s.rayon === rayon) }
     // Ce que l'étape a déjà obtenu, en une ligne : « D:\Films · 42 titres ».
@@ -128,8 +132,9 @@ Rectangle {
         rayonVise = autresRayons.find(r => sourcesDe(r).length === 0) || autresRayons[0]
         Qt.callLater(prendreFocus)
     }
-    // Le focus se pose sur le bouton qui fait avancer : OK, OK, OK suffit à traverser le tour.
-    function prendreFocus() { if (ouverte) suite.forceActiveFocus() }
+    // Le focus se pose sur le bouton plein : « Choisir le dossier des films » tant qu'il n'y en a pas, sinon celui qui fait
+    // avancer. Posé sur « Plus tard » à côté du bouton plein, il faisait deux blancs, et on ne savait plus lequel OK prend.
+    function prendreFocus() { if (ouverte) (boutonFilms.visible && boutonFilms.principal ? boutonFilms : suite).forceActiveFocus() }
     function dedans(element) {
         for (let e = element; e; e = e.parent) if (e === mire) return true
         return false
@@ -228,7 +233,7 @@ Rectangle {
                     spacing: Jetons.u
                     Texte { id: motLangue; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Langue · Language") }
                     // Bornée : une cinquième langue passerait à la ligne au lieu de sortir de l'écran.
-                    Choix { width: Math.min(implicitWidth, rangLangue.width - motLangue.width - rangLangue.spacing); options: langues.disponibles; valeur: langues.code; onChoisi: v => langues.choisir(v) }
+                    Choix { width: Math.min(largeurNaturelle, rangLangue.width - motLangue.width - rangLangue.spacing); options: langues.disponibles; valeur: langues.code; onChoisi: v => langues.choisir(v) }
                 }
             }
 
