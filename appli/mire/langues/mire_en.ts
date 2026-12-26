@@ -3414,6 +3414,10 @@
         <translation>A desktop and living-room player for your movies, your shows, your videos and your music.</translation>
     </message>
     <message>
+        <source>Créé par C. Monna</source>
+        <translation>Created by C. Monna</translation>
+    </message>
+    <message>
         <source>Édité par Icare &amp; Dédale</source>
         <translation>Published by Icare &amp; Dédale</translation>
     </message>

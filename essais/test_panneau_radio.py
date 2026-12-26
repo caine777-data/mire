@@ -31,6 +31,7 @@ HAUTEUR_VISIBLE = 840       # fenêtre de 900 px moins la hauteur d'un bouton «
 
 TUILE, CHAMP, CHERCHER, FERMER = "TuileRadio", "TextField", 'Bouton "Chercher"', 'Bouton "Fermer"'
 PANNEAU, COLONNE = "PanneauRadio", '"Chaînes" < QQuickColumn < QQuickItem < QQuickFlickable < Rail'
+SCENE = "QQuickItem < QQuickContentItem < QQuickControl < QQuickRootItem"      # la fin de tous les autres : à comparer en entier
 # De la colonne à la tuile « Ajouter une radio » : la grille, la rangée du Guide, les boutons du programme, la tuile.
 JUSQU_A_LA_TUILE = [("Right", ""), ("Up", ""), ("Up", ""), ("Up", TUILE)]
 RECHERCHE = [("F", CHAMP), ("I", CHAMP), ("P", f'{CHAMP} "fip"'), ("Return", f'{CHAMP} "fip"')]
@@ -85,10 +86,10 @@ PARCOURS = {
         *[("Down", "")] * 4, ("Down", "< EnEcoute"),
     ]),
     "bureau": (False, [
-        *[("Tab", "")] * 12, ("Tab", TUILE),
+        *[("Tab", "")] * 13, ("Tab", TUILE),
         ("Return", CHAMP), ("Down", CHAMP), ("Right", CHAMP), ("Backspace", CHAMP),
         ("Tab", CHERCHER), ("Down", CHERCHER), ("Backspace", CHERCHER), ("Tab", FERMER),
-        ("Escape", f"{PANNEAU} (INVISIBLE)"),            # fermé ; en Bureau, le focus n'est rendu à personne
+        ("Escape", SCENE),            # fermé ; en Bureau, les touches reviennent au fond de la fenêtre
     ]),
 }
 
@@ -130,7 +131,7 @@ def jouer(nom: str, modele: Path, dossier: Path) -> list[str]:
     if len(focus) != len(etapes):
         return [f"{nom} : {len(focus)} touches rejouées sur {len(etapes)}\n{resultat.stderr[-800:]}"]
     echecs = [f"{nom}, touche {i + 1} ({touche}) : attendu {attendu}, focus sur {vu}"
-              for i, ((touche, attendu), vu) in enumerate(zip(etapes, focus)) if attendu not in vu]
+              for i, ((touche, attendu), vu) in enumerate(zip(etapes, focus)) if (vu != SCENE if attendu == SCENE else attendu not in vu)]
     # La liste suit le focus : aucun bouton « Ajouter » tenu ne se trouve sous le bas de la fenêtre.
     hauteurs = [int(y) for y in re.findall(r'focus : Bouton "Ajouter" < QQuickRectangle "Station.*\n\s*place : -?\d+,(-?\d+)', resultat.stdout)]
     if hauteurs and not 0 < min(hauteurs) <= max(hauteurs) <= HAUTEUR_VISIBLE:

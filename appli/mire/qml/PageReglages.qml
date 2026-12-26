@@ -1029,6 +1029,7 @@ Item {
                         anchors.verticalCenter: logoEditeur.verticalCenter
                         Texte { width: parent.width; text: "Mire " + application.version }
                         Note { width: parent.width; topPadding: 0.2 * Jetons.u; text: qsTr("Un lecteur de bureau et de salon pour vos films, vos séries, vos vidéos et votre musique.") }
+                        Note { width: parent.width; topPadding: 0.2 * Jetons.u; text: qsTr("Créé par C. Monna") }
                         Note { width: parent.width; topPadding: 0.2 * Jetons.u; text: qsTr("Édité par Icare & Dédale") }
                     }
                 }

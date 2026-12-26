@@ -3414,6 +3414,10 @@
         <translation>Ein Player für Schreibtisch und Wohnzimmer, für Ihre Filme, Serien, Videos und Musik.</translation>
     </message>
     <message>
+        <source>Créé par C. Monna</source>
+        <translation>Erstellt von C. Monna</translation>
+    </message>
+    <message>
         <source>Édité par Icare &amp; Dédale</source>
         <translation>Herausgegeben von Icare &amp; Dédale</translation>
     </message>

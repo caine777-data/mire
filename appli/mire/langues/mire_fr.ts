@@ -3414,6 +3414,10 @@
         <translation type="unfinished" />
     </message>
     <message>
+        <source>Créé par C. Monna</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
         <source>Édité par Icare &amp; Dédale</source>
         <translation type="unfinished" />
     </message>

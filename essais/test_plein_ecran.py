@@ -115,6 +115,7 @@ def dans_mire(mode: str) -> None:
                     ("le menu d'un titre", f"aller('Films'); ouvrirCartouche({film}, outils)", "cartouche.ouverte"),
                     ("le panneau « Corriger »", f"aller('Films'); corrigerTitre({film})", "panneauCorriger.ouverte"),
                     ("le Guide", "ouvrirGuide()", "guideOuvert"),
+                    ("le panneau des radios", "aller('chaines'); panneauRadio.ouvrir()", "panneauRadio.visible"),
                     ("les fichiers à vérifier", "aller('reglages'); pageReglages.aVerifierOuvert = true", "pageReglages.aVerifierOuvert")):
                 mettre_en_plein()
                 dire(ouvrir)

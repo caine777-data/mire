@@ -2927,7 +2927,6 @@ Suite des constats D-I1, I2, C3, C4. Images : `etudes/maquette_0.96.0_*.png`.
 
 - Les 12 sections partagent une seule zone qui défile ; la suivante gardait la hauteur de la précédente. `PageReglages.onSectionChanged` remet la zone en haut et coupe l'élan d'un glissé.
 - **Essai** : `test_sections_reglages.py`, au clic et à Entrée ; sur la 0.96.0 il échoue pour 8 sections sur 12.
-- **Audits lancés le 2026-12-26**, en lecture seule : `etudes/AUDIT_ESTHETIQUE_0.96.1.md`, `AUDIT_ERGONOMIE_0.96.1.md`, `AUDIT_CODE_0.96.1.md`. Rien n'est corrigé avant que Cédric ait choisi.
 
 ## Sortir du plein écran sans connaître F11 (0.97.0, 2026-12-26, maquette validée par Cédric)
 
@@ -2936,6 +2935,19 @@ Image : `etudes/maquette_0.97.0_plein_ecran.png`.
 - **Bouton** à droite du bouton Bureau/Canapé (`BarreOutils.qml`), donc sur toutes les pages. Pictogramme `quitter_plein_ecran` et libellé inversé en plein écran, dans le lecteur vidéo aussi (`Principal.enPleinEcran`).
 - **Échap au Bureau**, hors lecture : traité par `Keys` sur `scene`, tout en bas de la remontée des touches, donc seulement si aucun panneau, champ ou raccourci ne l'a pris. **Ne pas en faire un `Shortcut`** : il passerait devant les panneaux qui lisent Échap par `Keys`, et deux `Shortcut` actifs sur la même touche s'annulent.
 - **En Canapé**, Échap reste la touche Retour ; le bouton s'atteint par Droite depuis « Bureau ».
-- **Trouvé en route** : au Bureau, un écran refermé (le Guide) gardait le clavier alors qu'il était caché. `rendreFocusALaPage` rend maintenant les touches à la scène.
+- **Trouvé en route** : au Bureau, le Guide et le panneau des radios, refermés, gardaient le clavier alors qu'ils étaient cachés. `rendreFocusALaPage` rend maintenant les touches à la scène.
 - **Bulles** : celles des deux boutons passaient sous « Ajouter un dossier » (`z: 1` sur la barre d'outils).
+- **Auteur** : « Créé par C. Monna » dans « À propos », au-dessus de l'éditeur, qui ne change pas (demande de Cédric, qui sait que cela relie ce nom au pseudonyme GitHub). **Nulle part ailleurs** : ni README, ni message de commit, ni installeur.
 - **Essai** : `test_plein_ecran.py` (Bureau et Canapé en même temps). **NON vérifié** : vrai plein écran sous Windows et sur Mac avec ce bouton (essai sans fenêtre visible).
+
+## Trois audits de la 0.96.1 (2026-12-26) : à trier par Cédric
+
+Rapports dans `etudes/` : `AUDIT_CODE_0.96.1.md`, `AUDIT_ERGONOMIE_0.96.1.md`, `AUDIT_ESTHETIQUE_0.96.1.md`. Les numéros se répètent d'un rapport à l'autre : toujours dire lequel. **Rien n'est corrigé.** Proposition de lots :
+
+1. **Impasses et pertes de données**, sans choix à faire. Ergonomie B1, B2, B3, I2, I3, I6, I10, I15 ; code I1, I5.
+2. **Solidité**, sans choix à faire. Code I2, I3, I4, I6, I7, I8, I9, I10, C1 à C4, C7, C9.
+3. **Finitions**, sans choix à faire. Esthétique I1, I3, I5, I6, C2, C3, C8, C10 ; ergonomie I1, I4, I5, I7, I12, I13.
+4. **À maquetter d'abord**. Code B1 (bibliothèque abîmée : message et reprise d'une sauvegarde) ; ergonomie I8, I9, I11, I14 ; esthétique I2, I9.
+5. **Plus tard, en maquette**. Esthétique P1 (en-tête qui se retire en Canapé), P2 (une seule forme d'annonce), P3 (Réglages en régie), I4, I7, I8.
+
+Relu dans le code avant de le retenir : code B1, I1, I5. Le reste est à reproduire avant d'être corrigé.

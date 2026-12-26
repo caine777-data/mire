@@ -3414,6 +3414,10 @@
         <translation>Un reproductor de escritorio y de salón para tus películas, tus series, tus vídeos y tu música.</translation>
     </message>
     <message>
+        <source>Créé par C. Monna</source>
+        <translation>Creado por C. Monna</translation>
+    </message>
+    <message>
         <source>Édité par Icare &amp; Dédale</source>
         <translation>Editado por Icare &amp; Dédale</translation>
     </message>

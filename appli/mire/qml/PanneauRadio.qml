@@ -21,14 +21,16 @@ Rectangle {
         message = ""
         champ.forceActiveFocus()
     }
-    signal ferme()                       // la fenêtre rend le focus à ce qui avait ouvert le panneau
-    function fermer() { visible = false; ferme() }
-    // La page est quittée, panneau ouvert : il se ferme sans rappeler la tuile qui l'a ouvert. En Canapé, un élément caché ne
-    // doit pas garder la télécommande ; en différé, car celui qui change de page a pu donner le focus ailleurs.
+    signal ferme()                       // en Canapé, la fenêtre rend le focus à ce qui avait ouvert le panneau
+    function fermer() { visible = false; ferme(); if (!Jetons.canape) Qt.callLater(lacherLeFocus) }
+    // Un panneau caché qui garde le focus avalerait Échap et les flèches.
+    function lacherLeFocus() { if (!visible && aLeFocus()) hote.rendreFocusALaPage() }
+    // La page est quittée, panneau ouvert : il se ferme sans rappeler la tuile qui l'a ouvert. En différé, car celui qui change
+    // de page a pu donner le focus ailleurs.
     function abandonner() {
         if (!visible) return
         visible = false
-        if (Jetons.canape) Qt.callLater(() => { if (!visible && aLeFocus()) hote.rendreFocusALaPage() })
+        Qt.callLater(lacherLeFocus)
     }
     function aLeFocus() {
         for (let element = hote.activeFocusItem; element; element = element.parent) if (element === panneau) return true
