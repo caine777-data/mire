@@ -966,7 +966,8 @@ ApplicationWindow {
         else { const chemins = bibliotheque.cheminsRayon(); lire(chemins, Math.max(0, chemins.indexOf(chemin))) }
     }
     // --- Télécommande (mode canapé seulement) : la colonne de gauche, le passage au contenu, la touche Retour. ---
-    // La règle complète est dans AGENTS.md (« B1, règle de focus »). En mode bureau, ces fonctions ne font rien.
+    // La règle complète est dans AGENTS.md (« B1, règle de focus »). En mode bureau, seule Droite répond dans la colonne :
+    // sans elle, il fallait dix-huit Tab pour atteindre les affiches.
     function entreesRail() {
         const entrees = []
         for (let i = 0; i < rail.rayonsRail.count; i++) entrees.push(rail.rayonsRail.itemAt(i))
@@ -982,7 +983,8 @@ ApplicationWindow {
         if (courante) courante.forceActiveFocus()
     }
     function toucheRail(event, entree) {
-        if (!Jetons.canape) return
+        // Un nom de catégorie en cours de saisie garde ses flèches.
+        if (entree.saisieOuverte === true || (!Jetons.canape && event.key !== Qt.Key_Right)) return
         const entrees = entreesRail()
         const rang = entrees.indexOf(entree)
         if (event.key === Qt.Key_Up && rang > 0) entrees[rang - 1].forceActiveFocus()
@@ -1207,7 +1209,7 @@ ApplicationWindow {
     // Retour arrière sert aussi à corriger le code : il ne ferme que tant qu'on choisit encore.
     Shortcut { sequence: "Escape"; enabled: fenetre.quiRegardeOuvert && !fenetre.departOuvert && !fenetre.aideOuverte; onActivated: fenetre.changerProfil(fenetre.profil.id) }
     Shortcut { sequence: "Backspace"; enabled: fenetre.quiRegardeOuvert && quiRegarde.enAttente === null && !fenetre.departOuvert && !fenetre.aideOuverte; onActivated: fenetre.changerProfil(fenetre.profil.id) }
-    FicheRaccourcis { parent: scene; z: 50; anchors.fill: parent; ouverte: fenetre.aideOuverte; onFermer: fenetre.aideOuverte = false }
+    FicheRaccourcis { parent: scene; z: 50; anchors.fill: parent; hote: fenetre; ouverte: fenetre.aideOuverte; onFermer: fenetre.aideOuverte = false }
 
     // --- Vidéo : dessinée sous toute l'interface ---
     // Racine de la scène : sert aussi aux captures d'essai (la fenêtre elle-même ne se capture pas depuis QML).
@@ -1224,6 +1226,22 @@ ApplicationWindow {
     }
     // Sans élément choisi, Qt donne les touches au fond de la fenêtre, au-dessus de la scène : elles n'y passeraient pas.
     Connections { target: fenetre; enabled: !Jetons.canape; function onActiveFocusItemChanged() { if (fenetre.activeFocusItem === fenetre.contentItem) scene.forceActiveFocus() } }
+    // L'élément de la page qui avait le clavier en dernier : un panneau qui se ferme le lui rend.
+    property Item dernierSurLaPage: null
+    Connections {
+        target: fenetre
+        function onActiveFocusItemChanged() {
+            for (let element = fenetre.activeFocusItem; element; element = element.parent)
+                if (element === appli) { fenetre.dernierSurLaPage = fenetre.activeFocusItem; return }
+        }
+    }
+    function reprendreSousVoile() {
+        // Un autre panneau a pu s'ouvrir, une vidéo se lancer, ou le focus être déjà rendu.
+        const actif = activeFocusItem
+        if (!appli.enabled || !appli.visible || (actif && actif !== scene && actif !== contentItem && actif.visible)) return
+        if (dernierSurLaPage && dernierSurLaPage.visible) dernierSurLaPage.forceActiveFocus()
+        else rendreFocusALaPage()
+    }
 
     LecteurMpv {
         id: lecteur
@@ -1342,8 +1360,10 @@ ApplicationWindow {
         id: appli
         parent: scene
         z: 1
-        // Sous un voile, rien ne doit rester atteignable au clavier : Tab sortirait du panneau « Corriger » vers la page cachée.
-        enabled: !fenetre.suspendue && !panneauCorriger.ouverte && !depot.ouverte && !fenetre.visiteOuverte
+        // Sous un voile, rien ne doit rester atteignable au clavier : Tab sortirait du panneau vers la page cachée.
+        enabled: !fenetre.suspendue && !fenetre.voileSurTout && !panneauRadio.visible
+        // En différé : le panneau qui se ferme rend parfois lui-même le focus.
+        onEnabledChanged: if (enabled) Qt.callLater(fenetre.reprendreSousVoile)
         anchors.fill: parent
         color: Jetons.fond
         visible: !fenetre.videoOuverte
@@ -1491,6 +1511,7 @@ ApplicationWindow {
 
     BandeauMarquage {
         id: bandeauMarquage
+        enabled: !fenetre.voileSurTout
         parent: scene
         z: 2      // au-dessus de la bibliothèque (1), sous les demandes et les volets
         visible: phrase !== "" && !fenetre.videoOuverte
@@ -1587,6 +1608,7 @@ ApplicationWindow {
     // Annonce discrète d'une nouvelle version : jamais par-dessus un film.
     Rectangle {
         id: annonceVersion
+        enabled: !fenetre.voileSurTout       // comme la page : hors d'atteinte de Tab sous un panneau
         parent: scene
         z: 3
         // Un téléchargement en cours garde l'annonce à l'écran, même par-dessus un film : Mire va se fermer.

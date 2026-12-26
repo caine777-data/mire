@@ -42,14 +42,15 @@ class Banc:
     def __init__(self, fenetre) -> None:
         self.fenetre = fenetre
 
-    def dire(self, script: str):
+    def dire(self, script: str, repos_ms: int = REPOS_MS):
         from PySide6.QtQml import QQmlExpression, qmlContext
         from PySide6.QtTest import QTest
         expression = QQmlExpression(qmlContext(self.fenetre), self.fenetre, script)
         valeur = expression.evaluate()
         if expression.hasError():
             raise RuntimeError(expression.error().toString())
-        QTest.qWait(REPOS_MS)
+        if repos_ms:
+            QTest.qWait(repos_ms)
         return valeur[0] if isinstance(valeur, tuple) else valeur
 
 
@@ -207,7 +208,7 @@ SCENES: dict[str, tuple[Callable, bool, tuple[int, int]]] = {
 }
 
 
-def dans_mire(nom: str) -> None:
+def dans_mire(nom: str, scenes: dict) -> None:
     sys.path.insert(0, str(LANCEUR.parent))
     from PySide6.QtCore import QTimer
     from PySide6.QtTest import QTest
@@ -215,7 +216,7 @@ def dans_mire(nom: str) -> None:
     from mire import essais_gestes
 
     def jouer(fenetre) -> None:
-        jeu, _canape, taille = SCENES[nom]
+        jeu, _canape, taille = scenes[nom]
         vus = []
         try:
             fenetre.resize(*taille)
@@ -249,14 +250,14 @@ def fabriquer(dossier: Path) -> Path:
     return dossier / "donnees"
 
 
-def jouer_une_scene(nom: str, modele: Path) -> list[tuple[str, bool]]:
+def jouer_une_scene(nom: str, modele: Path, scenes: dict, essai: str) -> list[tuple[str, bool]]:
     donnees = modele.parent / nom
     shutil.copytree(modele, donnees)
     fichier = donnees / "reglages.json"
     reglages = json.loads(fichier.read_text(encoding="utf-8"))
-    reglages.setdefault("general", {}).update({"canape": "oui" if SCENES[nom][1] else "non", "depart": "fait", "decouvrir": "fait", "fiches_en_ligne": False})
+    reglages.setdefault("general", {}).update({"canape": "oui" if scenes[nom][1] else "non", "depart": "fait", "decouvrir": "fait", "fiches_en_ligne": False})
     fichier.write_text(json.dumps(reglages), encoding="utf-8")
-    fini = subprocess.run([sys.executable, __file__], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=DELAI_MAX_S, check=False,
+    fini = subprocess.run([sys.executable, essai], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=DELAI_MAX_S, check=False,
                           env=environnement(MIRE_DONNEES=str(donnees), MIRE_OUVERTURE="aucune", MIRE_GESTES="x", MIRE_HEURE="21:07",
                                             MIRE_JOUR="2026-12-14", **{VARIABLE_SCENE: nom}))
     ligne = next((ligne for ligne in fini.stdout.splitlines() if ligne.startswith(MARQUE)), None)
@@ -266,14 +267,15 @@ def jouer_une_scene(nom: str, modele: Path) -> list[tuple[str, bool]]:
     return [*json.loads(ligne[len(MARQUE):]), ("aucune plainte du QML" + "".join(f"\n         {p}" for p in plaintes[:5]), not plaintes)]
 
 
-def main() -> int:
+def main(scenes: dict, essai: str) -> int:
+    """Joue ces scènes, chacune dans une Mire que lance le fichier « essai », et en fait le compte rendu."""
     sys.stdout.reconfigure(encoding="utf-8")
-    voulues = [nom for nom in SCENES if not sys.argv[1:] or sys.argv[1] in nom]
+    voulues = [nom for nom in scenes if not sys.argv[1:] or sys.argv[1] in nom]
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as dossier:
         modele = fabriquer(Path(dossier))
         # Quatre Mire à la fois : chacune dessine sa fenêtre sans carte graphique.
         with ThreadPoolExecutor(4) as ensemble:
-            resultats = dict(zip(voulues, ensemble.map(lambda nom: jouer_une_scene(nom, modele), voulues), strict=True))
+            resultats = dict(zip(voulues, ensemble.map(lambda nom: jouer_une_scene(nom, modele, scenes, essai), voulues), strict=True))
     controles = [(f"{nom} : {quoi}", juste) for nom, vus in resultats.items() for quoi, juste in vus]
     for quoi, juste in controles:
         print(f"  {'ok    ' if juste else 'ÉCHEC '} {quoi}")
@@ -283,6 +285,6 @@ def main() -> int:
 
 if __name__ == "__main__":
     if os.environ.get(VARIABLE_SCENE):
-        dans_mire(os.environ[VARIABLE_SCENE])
+        dans_mire(os.environ[VARIABLE_SCENE], SCENES)
     else:
-        sys.exit(main())
+        sys.exit(main(SCENES, __file__))

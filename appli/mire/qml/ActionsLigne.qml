@@ -23,14 +23,14 @@ Row {
         visible: actions.montrerMonter
         id: boutonMonter
         picto: "monter"; texte: qsTr("Monter"); cote: 2.4 * Jetons.u; calage: "droite"; bulleDessous: actions.bulleDessous
-        enabled: actions.peutMonter; opacity: enabled ? 1 : 0.3
+        enabled: actions.peutMonter; opacity: actions.peutMonter ? 1 : 0.3        // pas « enabled » : un panneau ouvert éteint toute la page
         onClique: actions.monter()
     }
     BoutonPicto {
         visible: actions.montrerDescendre
         id: boutonDescendre
         picto: "descendre"; texte: qsTr("Descendre"); cote: 2.4 * Jetons.u; calage: "droite"; bulleDessous: actions.bulleDessous
-        enabled: actions.peutDescendre; opacity: enabled ? 1 : 0.3
+        enabled: actions.peutDescendre; opacity: actions.peutDescendre ? 1 : 0.3
         onClique: actions.descendre()
     }
     BoutonPicto {
