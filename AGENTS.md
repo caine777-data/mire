@@ -2922,3 +2922,10 @@ Suite des constats D-I1, I2, C3, C4. Images : `etudes/maquette_0.96.0_*.png`.
 - **À retenir** : `Qt.platform.os` ne se simule pas ; `FAUX_SYSTEME` ne trompe que le tour de départ. Une rubrique propre à un système se contrôle sur une copie du code où sa condition est forcée, avant de publier.
 - **Vu, non traité** : la page Réglages garde sa position de défilement en passant d'une section à l'autre.
 - **Publiée le 2026-12-25** (exécution 51842022357, code `e6ce22c`) : v0.96.0 visible, `version.json` à jour, empreinte de l'installeur identique. Dernière version publiée avant elle : 0.90.0.
+
+## Réglages : chaque section s'ouvre à son début (0.96.1, 2026-12-26)
+
+- Les 12 sections partagent une seule zone qui défile ; la suivante gardait la hauteur de la précédente. `PageReglages.onSectionChanged` remet la zone en haut et coupe l'élan d'un glissé.
+- **Essai** : `test_sections_reglages.py`, au clic et à Entrée ; sur la 0.96.0 il échoue pour 8 sections sur 12.
+- **À décider par Cédric** : bouton de plein écran en haut à droite de toutes les pages (hors lecture, seule F11 en sort). Maquette : `etudes/maquette_0.97.0_plein_ecran.png`.
+- **Audits lancés le 2026-12-26**, en lecture seule : `etudes/AUDIT_ESTHETIQUE_0.96.1.md`, `AUDIT_ERGONOMIE_0.96.1.md`, `AUDIT_CODE_0.96.1.md`. Rien n'est corrigé avant que Cédric ait choisi.

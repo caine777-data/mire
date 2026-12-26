@@ -9,6 +9,9 @@ Item {
     readonly property real coteQr: 13 * Jetons.u        // assez grand pour être visé depuis le canapé
     readonly property int delaiConfirmationMs: 6000     // temps laissé pour confirmer le retrait d'une source
     property string section: "sources"
+    // Toutes les sections partagent la même zone : sans ce retour en haut, la suivante s'ouvrait à la hauteur où l'on
+    // avait laissé la précédente, son titre caché. L'élan d'un glissé en cours est coupé aussi.
+    onSectionChanged: { zoneSection.cancelFlick(); zoneSection.contentY = 0 }
     property string rayonCible: "Films"
     property var sources: []
     property var postes: []
