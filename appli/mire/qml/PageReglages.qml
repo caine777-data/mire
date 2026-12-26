@@ -693,8 +693,24 @@ Item {
                                     nouveauNom.selectAll()
                                 }
                             }
-                            Bouton { id: retirer; texte: qsTr("Retirer"); onClique: famille.retirer(ligneProfil.modelData.id) }
+                            Bouton {
+                                // Retirer un profil efface ses reprises : second appui, comme pour une source. Pas pour le profil en cours,
+                                // qui ne perd rien : Mire le garde s'il en reste d'autres, sinon ses reprises redeviennent celles de tous.
+                                id: retirer
+                                property bool aConfirmer: false
+                                texte: aConfirmer ? qsTr("Confirmer") : qsTr("Retirer")
+                                principal: aConfirmer
+                                onClique: {
+                                    if (!aConfirmer && !ligneProfil.modelData.actif) { aConfirmer = true; oubliProfil.restart(); return }
+                                    famille.retirer(ligneProfil.modelData.id)
+                                }
+                                onActiveFocusChanged: if (!activeFocus) aConfirmer = false
+                                Timer { id: oubliProfil; interval: page.delaiConfirmationMs; onTriggered: retirer.aConfirmer = false }
+                            }
                         }
+                        // Sous la ligne et non dans le bouton : en Canapé, la phrase y prenait la place du prénom.
+                        Texte { visible: retirer.aConfirmer; width: parent.width; horizontalAlignment: Text.AlignRight; color: Jetons.texte2
+                            wrapMode: Text.WordWrap; elide: Text.ElideNone; text: qsTr("Si vous confirmez, ses reprises et ses « vus » seront effacés.") }
                         // Profil enfant : les rayons qu'il voit. Rien de coché, il ne voit rien.
                         Flow {
                             visible: ligneProfil.modelData.enfant

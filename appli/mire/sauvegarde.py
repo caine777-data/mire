@@ -108,6 +108,26 @@ def _copier(base: sqlite3.Connection, cible: Path) -> None:
     provisoire.replace(cible)
 
 
+def copier_et_controler(base: sqlite3.Connection, cible: Path) -> None:
+    """Remplace une sauvegarde par une neuve, une fois celle-ci écrite à côté et contrôlée.
+
+    L'ancienne reste intacte jusqu'au dernier moment : une clé retirée ou un disque plein ne coûte que la copie en cours.
+    Lève OSError ou sqlite3.Error si la copie échoue, CopieAbimee si elle ne passe pas le contrôle.
+    """
+    provisoire = cible.with_name(cible.stem + "-nouvelle" + SUFFIXE)
+    try:
+        _copier(base, provisoire)
+        if defaut := defaut_de(provisoire):
+            raise CopieAbimee(defaut)
+        provisoire.replace(cible)
+    finally:
+        for reste in (provisoire, provisoire.with_suffix(SUFFIXE_PARTIEL)):
+            try:
+                reste.unlink(missing_ok=True)
+            except OSError:
+                pass        # le disque de la sauvegarde n'est plus là : la première erreur est celle à dire
+
+
 def garder_avant_restauration(base: sqlite3.Connection, dossier: Path) -> Path:
     """Met de côté la base en cours avant qu'une restauration l'écrase. Lève OSError ou sqlite3.Error en cas d'échec."""
     cible = dossier / NOM_AVANT_RESTAURATION

@@ -297,10 +297,17 @@ Item {
                         background: Rectangle { color: Jetons.surface; border.width: champ.activeFocus ? 0.2 * Jetons.u : 1; border.color: champ.activeFocus ? Jetons.crete : Jetons.traitChamp }
                         onTextEdited: cartouche.refus = ""
                         // Un nom est proposé, déjà choisi : à la télécommande OK suffit, au clavier la première lettre le remplace.
-                        onActiveFocusChanged: if (activeFocus && text === "" && cartouche.volet === "playlists") { text = hote.nomDePlaylistPropose(); selectAll() }
+                        property string propose: ""
+                        onActiveFocusChanged: if (activeFocus && text === "" && cartouche.volet === "playlists") { propose = hote.nomDePlaylistPropose(); text = propose; selectAll() }
                         onAccepted: cartouche.creer()
                         // Retour arrière efface une lettre ; sur un champ déjà vide, il ne referme pas le cartouche par surprise.
-                        Keys.onPressed: event => { if (event.key === Qt.Key_Backspace && text === "") event.accepted = true; else event.accepted = false }
+                        // En Canapé c'est aussi le « Retour » de la télécommande : tant que rien n'est tapé, il renonce. Une touche
+                        // tenue pour tout effacer s'arrête au champ vide.
+                        Keys.onPressed: event => {
+                            const rienTape = text === "" || (cartouche.volet === "playlists" && text === propose)
+                            event.accepted = event.key === Qt.Key_Backspace && (Jetons.canape ? rienTape : text === "")
+                            if (event.accepted && Jetons.canape && !event.isAutoRepeat) cartouche.reculer()
+                        }
                     }
                 }
                 Texte { visible: cartouche.refus !== ""; x: 0.9 * Jetons.u; width: parent.width - 2 * x; bottomPadding: 0.8 * Jetons.u

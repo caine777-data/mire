@@ -2820,6 +2820,10 @@
         <translation>The graphics card takes the load off the processor. If a picture looks wrong, switch to the processor.</translation>
     </message>
     <message>
+        <source>Si vous confirmez, ses reprises et ses « vus » seront effacés.</source>
+        <translation>If you confirm, its playback positions and watched titles will be erased.</translation>
+    </message>
+    <message>
         <source>Automatique</source>
         <translation>Automatic</translation>
     </message>

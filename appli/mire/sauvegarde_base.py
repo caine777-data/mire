@@ -8,7 +8,6 @@ choisies à l'écran sont converties en chemins par les slots de la bibliothèqu
 
 import json
 import logging
-import shutil
 import sqlite3
 import time
 from pathlib import Path
@@ -33,15 +32,11 @@ def sauvegarder(biblio: "Bibliotheque", dossier: Path) -> str:
     try:
         cible.mkdir(parents=True, exist_ok=True)
         biblio._base.commit()
-        # Copie par SQLite lui-même : cohérente même si un parcours écrit au même moment.
-        copie = sqlite3.connect(cible / "mire.sqlite")
-        with copie:
-            biblio._base.backup(copie)
-        copie.close()
+        sauvegarde.copier_et_controler(biblio._base, cible / "mire.sqlite")
         reglages = biblio._dossier_donnees / "reglages.json"
         if reglages.is_file():
-            shutil.copy2(reglages, cible / "reglages.json")
-    except (OSError, sqlite3.Error) as erreur:
+            remplacer_texte(cible / "reglages.json", reglages.read_text(encoding="utf-8"))
+    except (OSError, sqlite3.Error, ValueError) as erreur:
         return tr("sauvegarde_base", "La sauvegarde a échoué : {}").format(erreur)
     return tr("sauvegarde_base", "Sauvegarde faite dans {}").format(cible)
 

@@ -11,10 +11,10 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from mire import etiquettes, fiches_base, profils, rangement
+from mire import etiquettes, fiches_base, profils, rangement, sources
 from mire.constantes import (
     A_FICHES_DE_FILM, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_INTROUVABLE, FICHE_REFUSEE, FICHE_TROUVEE, PREFIXE_SERIE,
-    RAYON_SERIES, SOUS_DOSSIER)
+    RAYON_SERIES)
 from mire.noms import titre_depuis_fichier
 
 if TYPE_CHECKING:
@@ -30,11 +30,13 @@ RETRAIT_MASSIF_MIN = 10          # ... sauf pour une poignée de titres : vider 
 MIS_DE_COTE = "mire:mis-de-cote:"   # début du chemin provisoire d'un titre pendant un échange de noms ; aucun fichier ne commence ainsi
 
 
-def relever(dossier: str) -> tuple[dict[str, tuple[int, float]], bool]:
+def relever(dossier: str, a_part: frozenset[str] = frozenset()) -> tuple[dict[str, tuple[int, float]], bool]:
     """Fil de fond : taille et date de chaque fichier lisible sous un dossier, et si le relevé est complet.
 
     Un relevé incomplet (racine injoignable, sous-dossier illisible) ne permet de conclure à aucune
     disparition : c'est ce qui distingue un NAS éteint d'un fichier vraiment supprimé.
+    « a_part » : les sous-dossiers donnés à Mire pour eux-mêmes (écrits par sources.normal). On n'y entre pas, leur propre
+    parcours s'en charge ; sinon chaque fichier serait rangé deux fois, une par source.
     """
     vus: dict[str, tuple[int, float]] = {}
     complet = True
@@ -47,7 +49,7 @@ def relever(dossier: str) -> tuple[dict[str, tuple[int, float]], bool]:
                     try:
                         if entree.is_dir():
                             # Comme os.walk : on n'entre pas dans un lien, qui peut mener hors du dossier ou boucler.
-                            if not entree.is_symlink():
+                            if not entree.is_symlink() and sources.normal(entree.path) not in a_part:
                                 a_voir.append(entree.path)
                             continue
                         if Path(entree.name).suffix.lower() not in EXTENSIONS_VIDEO | EXTENSIONS_AUDIO:
@@ -70,6 +72,7 @@ def empreinte(taille: int, date_fichier: float) -> tuple[int, int]:
 def suivre_fichiers(biblio: "Bibliotheque", dossier: str, fiches: list[dict], vus: dict[str, tuple[int, float]], complet: bool) -> tuple[bool, list[dict]]:
     """Met la base d'accord avec ce que le parcours d'une source vient de voir.
 
+    Avant tout, les titres que la base connaît sous une autre écriture du même chemin (voir reprendre_les_memes).
     D'abord les noms échangés ou décalés entre fichiers connus (voir renommages_en_chaine), si le relevé est complet et le poste non synchronisé.
     Puis, dans l'ordre : les titres revenus reparaissent ; un nouveau fichier qui a la taille et la date d'un
     titre sans fichier en reprend la ligne (déplacé ou renommé : l'historique suit) ; les autres titres
@@ -78,13 +81,13 @@ def suivre_fichiers(biblio: "Bibliotheque", dossier: str, fiches: list[dict], vu
     Rend (quelque chose a changé à l'écran, fiches qui restent à ranger comme nouveaux titres).
     """
     maintenant = time.time()
+    change, fiches = reprendre_les_memes(biblio, dossier, fiches, vus)
 
     def titres_de_la_source() -> dict[str, sqlite3.Row]:
+        condition, valeurs = sources.titres_de(biblio._base, dossier)
         return {ligne["chemin"]: ligne for ligne in biblio._base.execute(
-            f"SELECT chemin, taille, date_fichier, absent_depuis, position, vu, lu_le, ajoute FROM medias WHERE {SOUS_DOSSIER}",
-            biblio._bornes_sous(dossier))}
+            f"SELECT chemin, taille, date_fichier, absent_depuis, position, vu, lu_le, ajoute FROM medias WHERE {condition}", valeurs)}
     lignes = titres_de_la_source()
-    change = False
 
     # 0. Noms échangés ou décalés. Avant tout le reste : l'étape 1 effacerait les empreintes qui permettent de les voir.
     # Pas sur un poste synchronisé : les états échangés désignent un titre par son nom. Un poste qui n'a pas encore vu
@@ -139,10 +142,14 @@ def suivre_fichiers(biblio: "Bibliotheque", dossier: str, fiches: list[dict], vu
     # 3. Disparus : masqués, sauf disparition massive non confirmée.
     disparus = [chemin for chemin, ligne in lignes.items() if chemin not in vus and not ligne["absent_depuis"] and chemin not in suivis]
     presents = sum(1 for ligne in lignes.values() if not ligne["absent_depuis"])
+    # Rangé deux fois par une ancienne version : le double s'en va, son fichier est toujours là dans l'autre source.
+    # Il ne compte donc pas comme une disparition à faire confirmer.
+    a_part = tuple(sources.normal(s) for s in sources.dedans(biblio._base, dossier))
+    vraiment_partis = [chemin for chemin in disparus if not sources.normal(chemin).startswith(a_part)] if a_part else disparus
     reports: list[tuple[dict, str]] = []     # ancienne ligne et nouveau chemin de chaque historique reporté
-    massif = len(disparus) >= RETRAIT_MASSIF_MIN and len(disparus) > PART_RETRAIT_MASSIF * presents
+    massif = len(vraiment_partis) >= RETRAIT_MASSIF_MIN and len(vraiment_partis) > PART_RETRAIT_MASSIF * presents
     if massif and dossier not in biblio._retraits_confirmes:
-        biblio._introuvables[dossier] = len(disparus)
+        biblio._introuvables[dossier] = len(vraiment_partis)
     else:
         biblio._introuvables.pop(dossier, None)
         biblio._retraits_confirmes.discard(dossier)
@@ -166,6 +173,29 @@ def suivre_fichiers(biblio: "Bibliotheque", dossier: str, fiches: list[dict], vu
     for ancienne, nouveau in reports:
         reporter_fiche_manuelle(biblio, ancienne, nouveau)
     return change, restantes
+
+
+def reprendre_les_memes(biblio: "Bibliotheque", dossier: str, fiches: list[dict], vus: dict[str, tuple[int, float]]) -> tuple[bool, list[dict]]:
+    """Le même fichier, connu par une autre source qui contient ou contenait celle-ci : sa ligne la rejoint, historique compris.
+
+    Donner « Films/Enfants » après « Films », ou retirer l'une des deux, change la source d'un titre et les barres de son
+    chemin (« Films\\Enfants » ou « Films/Enfants ») sans que le fichier ait bougé. Rend (une ligne a changé, fiches restantes).
+    """
+    large = sources.autour(biblio._base, dossier)
+    ou = large["chemin"] if large else dossier
+    condition, valeurs = sources.titres_de(biblio._base, ou)
+    # Un chemin que ce parcours vient de voir est déjà à sa place : seules les autres écritures se cherchent.
+    connus = {sources.normal(ligne["chemin"]): ligne["chemin"] for ligne in biblio._base.execute(f"SELECT chemin FROM medias WHERE {condition}", valeurs)
+              if ligne["chemin"] not in vus} if fiches else {}
+    deja = {ligne["chemin"] for ligne in biblio._base.execute("SELECT chemin FROM medias")} if connus else set()
+    restantes = []
+    for fiche in fiches:
+        ancien = connus.get(sources.normal(fiche["chemin"]))
+        if ancien is None or fiche["chemin"] in deja:
+            restantes.append(fiche)
+        else:
+            faire_suivre(biblio, ancien, fiche)
+    return len(restantes) < len(fiches), restantes
 
 
 def renommages_en_chaine(base: sqlite3.Connection, lignes: dict[str, sqlite3.Row], vus: dict[str, tuple[int, float]], fiches: list[dict]) -> dict[str, str]:

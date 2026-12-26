@@ -117,8 +117,10 @@ Rectangle {
                     }
                     Rectangle { anchors.fill: parent; color: "transparent"; border.width: 0.2 * Jetons.u; border.color: Jetons.crete; visible: entree.activeFocus }
                     HoverHandler { id: survolEntree; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: hote.aller(entree.modelData.cle) }
-                    Keys.onReturnPressed: hote.aller(modelData.cle)
+                    // « Recherche » n'a rien à montrer tant qu'on n'a rien tapé : elle mène droit au champ.
+                    function ouvrir() { hote.aller(modelData.cle); if (modelData.cle === "recherche") hote.prendreRecherche() }
+                    TapHandler { onTapped: entree.ouvrir() }
+                    Keys.onReturnPressed: ouvrir()
                     Keys.onPressed: event => {
                         const pas = event.key === Qt.Key_Up ? -1 : event.key === Qt.Key_Down ? 1 : 0
                         if (pas !== 0 && (event.modifiers & Qt.ControlModifier)) { hote.deplacerEntree(modelData.cle, pas); event.accepted = true }

@@ -30,7 +30,7 @@ from mire.dates import ORIGINE_INTERNE, date_de_tournage, nom_d_appareil, titre_
 from mire.ecoute_fond import EMPREINTE_SANS_SON  # noqa: F401  (les essais la lisent ici)
 from mire.moments import composer_frise
 from mire.noms import analyser, series_a_reunir, titre_depuis_fichier
-from mire import accueil, famille, familles, fiches_base, musique, playlists, rangement, recherche, sauvegarde_base, schema, suivi_fichiers, tri, versions
+from mire import accueil, famille, familles, fiches_base, musique, playlists, rangement, recherche, sauvegarde_base, schema, sources, suivi_fichiers, tri, versions
 from mire.cadence import Cadence
 from mire.constantes import (
     A_FICHES_DE_FILM, COLONNES, EXTENSIONS_AUDIO, FICHE_A_CHERCHER, FICHE_CHOISIE, FICHE_TROUVEE, FIN_DE_PREFIXE,
@@ -396,6 +396,8 @@ class Bibliotheque(QObject):
     def ajouterDossier(self, adresse: QUrl, rayon: str) -> None:
         """Ajoute un dossier (local ou réseau) à un rayon et lance son parcours."""
         chemin = adresse.toLocalFile() or adresse.toString()
+        # Le même dossier écrit autrement est la même source : la déclarer deux fois rangerait chaque titre deux fois.
+        chemin = next((d["chemin"] for d in self._base.execute("SELECT chemin FROM dossiers") if sources.normal(d["chemin"]) == sources.normal(chemin)), chemin)
         if rayon not in RAYONS_VIDEO and rayon != RAYON_MUSIQUE and rayon not in categories.noms(self._base):
             rayon = RAYONS_VIDEO[0]
         self._base.execute("INSERT OR REPLACE INTO dossiers VALUES (?, ?)", (chemin, rayon))
@@ -423,17 +425,19 @@ class Bibliotheque(QObject):
             return
         self._parcours_en_cours.add(dossier)
         self.activiteChanged.emit()
-        connus = frozenset(ligne["chemin"] for ligne in self._base.execute(f"SELECT chemin FROM medias WHERE {SOUS_DOSSIER}", self._bornes_sous(dossier)))
-        threading.Thread(target=self._parcourir, args=(dossier, rayon, connus, leger), daemon=True).start()
+        condition, valeurs = sources.titres_de(self._base, dossier)
+        connus = frozenset(ligne["chemin"] for ligne in self._base.execute(f"SELECT chemin FROM medias WHERE {condition}", valeurs))
+        a_part = frozenset(sources.normal(autre) for autre in sources.dedans(self._base, dossier))
+        threading.Thread(target=self._parcourir, args=(dossier, rayon, connus, a_part, leger), daemon=True).start()
 
-    def _parcourir(self, dossier: str, rayon: str, connus: frozenset[str], leger: bool) -> None:
+    def _parcourir(self, dossier: str, rayon: str, connus: frozenset[str], a_part: frozenset[str], leger: bool) -> None:
         """Fil de fond : liste les fichiers lisibles. Un dossier injoignable donne une liste vide, sans erreur.
 
         Seuls les fichiers inconnus sont décrits : la taille et la date des autres, seules utiles, sont dans le relevé
         (voir suivi_fichiers.suivre_fichiers). Décrire 90 000 fichiers connus à chaque lancement prenait le verrou de
         Python des secondes durant et ralentissait l'interface. Le parcours léger écarte en plus les fichiers en cours de copie.
         """
-        vus, complet = relever(dossier)
+        vus, complet = relever(dossier, a_part)
         trouves = []
         for chemin, (taille, date_fichier) in vus.items():
             if chemin in connus or (leger and en_cours_de_copie(chemin)):
@@ -549,29 +553,34 @@ class Bibliotheque(QObject):
     @Slot(result="QVariantList")
     def dossiers(self) -> list[dict]:
         """Sources déclarées, pour la page Réglages : chemin, rayon, nombre de titres. Leur état (en ligne ou non) est vérifié à part, en fil de fond (reseau.py) : un NAS éteint met de longues secondes à répondre."""
-        sources = []
+        declarees = []
         for d in self._base.execute("SELECT chemin, rayon FROM dossiers ORDER BY rayon, chemin").fetchall():
-            nombre = self._base.execute(f"SELECT COUNT(*) FROM presents WHERE {SOUS_DOSSIER}", self._bornes_sous(d["chemin"])).fetchone()[0]
+            condition, valeurs = sources.titres_de(self._base, d["chemin"])
+            nombre = self._base.execute(f"SELECT COUNT(*) FROM presents WHERE {condition}", valeurs).fetchone()[0]
             # « introuvables » : disparition massive constatée, que l'utilisateur doit confirmer (voir suivi_fichiers.suivre_fichiers).
-            sources.append({"chemin": d["chemin"], "rayon": d["rayon"], "nombre": nombre, "introuvables": self._introuvables.get(d["chemin"], 0)})
-        return sources
-
-    @staticmethod
-    def _bornes_sous(dossier: str) -> tuple[str, str]:
-        """Bornes de SOUS_DOSSIER pour un dossier : son chemin sans barre finale, et le même suivi du plus grand caractère."""
-        debut = dossier.rstrip("\\/")
-        return debut, debut + FIN_DE_PREFIXE
+            declarees.append({"chemin": d["chemin"], "rayon": d["rayon"], "nombre": nombre, "introuvables": self._introuvables.get(d["chemin"], 0)})
+        return declarees
 
     @Slot(str)
     def retirerDossier(self, dossier: str) -> None:
-        """Oublie une source et ses titres. Les fichiers eux-mêmes ne sont pas touchés."""
-        vus.oublier_les_vus(self._base, SOUS_DOSSIER, self._bornes_sous(dossier))
-        self._base.execute(f"DELETE FROM medias WHERE {SOUS_DOSSIER}", self._bornes_sous(dossier))
+        """Oublie une source et ses titres, sauf ceux qu'une autre source contient. Les fichiers eux-mêmes ne sont pas touchés."""
+        if large := sources.autour(self._base, dossier):
+            # « Films/Enfants » retiré, « Films » reste : ses titres sont toujours dans Mire. Le parcours de « Films » les reprend
+            # avec leurs reprises (voir suivi_fichiers.reprendre_les_memes) ; les effacer ici les aurait perdues.
+            self._base.execute("DELETE FROM dossiers WHERE chemin = ?", (dossier,))
+            self._introuvables.pop(dossier, None)
+            self._base.commit()
+            self.dossiersChanged.emit()
+            self._lancer_parcours(large["chemin"], large["rayon"])
+            return
+        condition, valeurs = sources.titres_de(self._base, dossier)
+        vus.oublier_les_vus(self._base, condition, valeurs)
+        self._base.execute(f"DELETE FROM medias WHERE {condition}", valeurs)
         self._base.execute("DELETE FROM elements WHERE chemin NOT IN (SELECT chemin FROM medias)")
         self._base.execute("DELETE FROM ecoutes WHERE chemin NOT IN (SELECT chemin FROM medias)")
         self._base.execute("DELETE FROM extraits WHERE chemin NOT IN (SELECT chemin FROM medias)")
+        self._base.execute(f"DELETE FROM regles_dossiers WHERE {condition.replace('chemin', 'dossier')}", valeurs)
         self._base.execute("DELETE FROM dossiers WHERE chemin = ?", (dossier,))
-        self._base.execute(f"DELETE FROM regles_dossiers WHERE {SOUS_DOSSIER.replace('chemin', 'dossier')}", self._bornes_sous(dossier))
         # Un bonus rangé ailleurs, dont le film ou la série était là, reparaît.
         self._rattacher_bonus()
         # La version principale d'un film était peut-être dans ce dossier : celles qui restent ailleurs reparaissent.

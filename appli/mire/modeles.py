@@ -6,7 +6,7 @@ Ils ne font qu'afficher ce que la bibliothèque leur donne ; ils ne touchent jam
 
 import sqlite3
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, QUrl, Signal
+from PySide6.QtCore import QAbstractListModel, QModelIndex, Qt, QUrl, Signal, Slot
 
 from mire import versions
 from mire.constantes import SEUIL_REPRISE_S
@@ -60,6 +60,11 @@ class ModeleMedias(QAbstractListModel):
         self.beginMoveRows(QModelIndex(), depuis, depuis, QModelIndex(), vers + 1 if vers > depuis else vers)
         self._lignes.insert(vers, self._lignes.pop(depuis))
         self.endMoveRows()
+
+    @Slot(str, result=int)
+    def rangDe(self, chemin: str) -> int:
+        """Le rang d'un titre dans la liste, -1 s'il n'y est pas."""
+        return next((rang for rang, ligne in enumerate(self._lignes) if ligne["chemin"] == chemin), -1)
 
     def chemins(self) -> list[str]:
         return [ligne["chemin"] for ligne in self._lignes]

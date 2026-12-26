@@ -12,6 +12,7 @@ Lancement : python test_ecritures_sures.py
 import json
 import os
 import sys
+import sqlite3
 import tempfile
 import threading
 import time
@@ -22,7 +23,7 @@ sys.path.insert(0, str(ICI.parent / "appli"))
 
 from PySide6.QtCore import QCoreApplication  # noqa: E402
 
-from mire import maj, reglages, reseau, sauvegarde_base  # noqa: E402
+from mire import maj, reglages, reseau, sauvegarde, sauvegarde_base  # noqa: E402
 from mire.bibliotheque import Bibliotheque  # noqa: E402
 
 echecs: list[str] = []
@@ -53,6 +54,46 @@ def essayer_la_restauration(biblio: Bibliotheque, racine: Path) -> None:
     message = sauvegarde_base.restaurer(biblio, racine)
     verifier(message == "Sauvegarde restaurée." and json.loads(d_ici.read_text(encoding="utf-8"))["general"]["canape"] == "oui",
              "des réglages sains sont repris")
+
+
+def essayer_la_sauvegarde(biblio: Bibliotheque, racine: Path) -> None:
+    """Une sauvegarde qui échoue en route laisse intacte celle d'avant, et ne laisse aucun reste à côté."""
+    depot = racine / "cle_usb"
+    depot.mkdir()
+    sauvegarde_base.sauvegarder(biblio, depot)
+    cible = depot / sauvegarde_base.NOM_SAUVEGARDE
+    avant = {f.name: f.read_bytes() for f in cible.iterdir()}
+    verifier(sauvegarde.defaut_de(cible / "mire.sqlite") == "", "la première sauvegarde est bonne")
+
+    class BaseQuiLache:
+        """La vraie base, dont la copie écrit un début de fichier puis perd le disque."""
+        def __init__(self, base) -> None:
+            self.vraie = base
+
+        def __getattr__(self, nom):
+            return getattr(self.vraie, nom)
+
+        def backup(self, copie) -> None:
+            copie.execute("CREATE TABLE debut (x)")
+            copie.commit()
+            raise sqlite3.OperationalError("disk I/O error")
+
+    vraie = biblio._base
+    biblio._base = BaseQuiLache(vraie)
+    try:
+        message = sauvegarde_base.sauvegarder(biblio, depot)
+    finally:
+        biblio._base = vraie
+    verifier("échoué" in message, f"une copie coupée le dit : {message}")
+    verifier({f.name: f.read_bytes() for f in cible.iterdir()} == avant, "et la sauvegarde d'avant est intacte, sans reste à côté")
+
+    controle, sauvegarde.defaut_de = sauvegarde.defaut_de, lambda *_: "Cette sauvegarde est abîmée."
+    try:
+        message = sauvegarde_base.sauvegarder(biblio, depot)
+    finally:
+        sauvegarde.defaut_de = controle
+    verifier("abîmée" in message and {f.name: f.read_bytes() for f in cible.iterdir()} == avant, f"une copie abîmée ne la remplace pas non plus : {message}")
+    verifier(sauvegarde_base.sauvegarder(biblio, depot).startswith("Sauvegarde faite"), "la suivante passe")
 
 
 def essayer_les_reglages(racine: Path) -> None:
@@ -146,6 +187,7 @@ def main() -> None:
     biblio.creerPlaylist("Une")
     biblio.creerPlaylist("Deux")
     essayer_la_restauration(biblio, racine)
+    essayer_la_sauvegarde(biblio, racine)
     essayer_les_reglages(racine)
     essayer_l_export(biblio, racine)
     essayer_le_blocage(racine)

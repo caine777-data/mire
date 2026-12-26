@@ -37,8 +37,10 @@ Item {
     Shortcut { sequence: "Right"; enabled: !hote.panneLecture && hote.videoOuverte && !hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !(Jetons.canape && voletImage.visible); onActivated: { lecteur.sauter(hote.sautAvant); lecteurHabille.montrer() } }
     Shortcut { sequence: "Escape"; enabled: !hote.aideOuverte && !hote.panneLecture && (hote.videoOuverte && !Jetons.canape)
         // En plein écran, Échap en sort d'abord et la vidéo continue ; un second appui arrête la lecture.
-        // Le panneau « fin après N épisodes » ouvert, Échap le referme seulement (audit 0.61, C5).
+        // Un panneau ouvert sur le film, Échap le referme seulement : « fin après N épisodes » (audit 0.61, C5), « Image et
+        // son » ou « À suivre » (audit d'ergonomie 0.96.1, I3).
         onActivated: hote.choixFinOuvert ? hote.choixFinOuvert = false
+                   : hote.fermerVolets() ? hote.rendreFocusALaPage()
                    : hote.enPleinEcran ? hote.basculerPleinEcran() : hote.arreterLecture() }
     Shortcut { sequences: ["Escape", "Backspace"]; enabled: !hote.aideOuverte && !hote.panneLecture && (hote.videoOuverte && Jetons.canape); onActivated: hote.retourLecteur() }
     Shortcut { sequence: "Left"; enabled: !hote.panneLecture && hote.videoOuverte && hote.telecommandeSurBarre && !hote.cartonEnMain && !hote.choixFinEnMain && !voletImage.visible; onActivated: hote.focusBarre(-1) }

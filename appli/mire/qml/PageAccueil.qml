@@ -82,6 +82,22 @@ Flickable {
     // Bibliothèque vide : la télécommande entre dans la mire de service, seul contenu de la page.
     readonly property Item mireVide: mireAccueil
     function premiereRangee() { return rangees()[0] || null }
+    // La rangée et la carte choisies en dernier : une lecture, un passage par la colonne ou une autre page y ramènent.
+    property Item rangeeTenue: null
+    property string carteTenue: ""
+    function retenir(rangee) {
+        // Page cachée, la rangée garde le focus et se recharge : sa sélection d'alors n'est plus celle de l'utilisateur.
+        if (!Jetons.canape || !rangee.activeFocus || !pageAccueil.visible || hote.videoOuverte) return
+        rangeeTenue = rangee
+        carteTenue = rangee.currentItem && rangee.currentItem.chemin !== undefined ? rangee.currentItem.chemin : ""
+    }
+    function rangeeARendre() {
+        if (!rangees().includes(rangeeTenue)) return premiereRangee()
+        // Un film qu'on vient de voir change la rangée : on retrouve sa carte où qu'elle soit passée. Partie, sa voisine.
+        const rang = carteTenue !== "" ? rangeeTenue.model.rangDe(carteTenue) : -1
+        if (rang >= 0) rangeeTenue.currentIndex = rang
+        return rangeeTenue
+    }
     function entrer(rangee) {
         if (rangee.currentIndex < 0 || rangee.currentIndex >= rangee.count) rangee.currentIndex = 0
         hote.prendreFocus(rangee)
@@ -148,6 +164,8 @@ Flickable {
             onMenu: hote.ouvrirCartouche(chemin, carteRangee)
         }
         activeFocusOnTab: true
+        onActiveFocusChanged: pageAccueil.retenir(rangee)
+        onCurrentItemChanged: pageAccueil.retenir(rangee)
         Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
         Keys.onLeftPressed: event => { if (Jetons.canape && currentIndex <= 0) hote.focusRail(); else event.accepted = false }
         Keys.onUpPressed: event => { if (Jetons.canape) pageAccueil.voisine(rangee, -1); else event.accepted = false }
@@ -294,6 +312,7 @@ Flickable {
                 onMenu: if (!programme.guide && !programme.vide) hote.ouvrirCartoucheAntenne(programme, tuileAntenne)
             }
             activeFocusOnTab: true
+            onActiveFocusChanged: pageAccueil.retenir(listeAntenne)
             Keys.onReturnPressed: if (currentItem) currentItem.ouvrir()
             Keys.onMenuPressed: if (currentItem) currentItem.menu()
             Keys.onLeftPressed: event => { if (Jetons.canape && currentIndex <= 0) hote.focusRail(); else event.accepted = false }

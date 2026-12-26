@@ -2820,6 +2820,10 @@
         <translation type="unfinished" />
     </message>
     <message>
+        <source>Si vous confirmez, ses reprises et ses « vus » seront effacés.</source>
+        <translation type="unfinished" />
+    </message>
+    <message>
         <source>Automatique</source>
         <translation type="unfinished" />
     </message>

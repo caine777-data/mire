@@ -12,6 +12,8 @@ Row {
     // Où mène Bas, depuis les deux boutons : le premier de ces éléments qui est à l'écran.
     readonly property var sousLaBarre: [rayonPage.hautDePage, rayonPage.boutonSansFiche, rayonPage.descendreAuContenu]
     spacing: 0.6 * Jetons.u
+    // Le texte présent est choisi : la première lettre tapée le remplace.
+    function prendreChamp() { saisie.forceActiveFocus(); saisie.selectAll() }
 
     TextField {
         id: saisie
@@ -29,8 +31,15 @@ Row {
         // coûtait jusqu'à 0,4 s et figeait la frappe (audit de rapidité 0.65, I2). Entrée la lance tout de suite.
         onTextEdited: rechercheDifferee.restart()
         onAccepted: if (rechercheDifferee.running) { rechercheDifferee.stop(); outils.hote.aller("recherche") }
-        // Télécommande : Bas descend dans les résultats (le champ n'avait aucune sortie vers le bas).
-        Keys.onDownPressed: event => { if (Jetons.canape && outils.hote.vue === "recherche") outils.hote.entrerContenu(); else event.accepted = false }
+        // Télécommande : Bas descend dans la page ou les résultats, Gauche et Droite sortent aux deux bouts du texte, Retour
+        // sur le champ vide rend la colonne.
+        Keys.onDownPressed: event => { if (Jetons.canape) outils.hote.entrerContenu(); else event.accepted = false }
+        Keys.onLeftPressed: event => { if (Jetons.canape && cursorPosition === 0) outils.hote.focusRail(); else event.accepted = false }
+        Keys.onRightPressed: event => { if (Jetons.canape && cursorPosition === length) bascule.forceActiveFocus(); else event.accepted = false }
+        Keys.onPressed: event => {
+            event.accepted = Jetons.canape && event.key === Qt.Key_Backspace && text === ""
+            if (event.accepted && !event.isAutoRepeat) outils.hote.focusRail()
+        }
         CroixEffacer {
             id: croixRecherche
             champ: saisie; nomAccessible: qsTr("Effacer la recherche")
@@ -44,7 +53,7 @@ Row {
     BoutonBascule {
         id: bascule
         onClique: Jetons.canape = !Jetons.canape
-        Keys.onPressed: event => outils.hote.toucheVoisins(event, { gauche: outils.hote.focusRail, droite: boutonEcran, bas: outils.sousLaBarre })
+        Keys.onPressed: event => outils.hote.toucheVoisins(event, { gauche: outils.prendreChamp, droite: boutonEcran, bas: outils.sousLaBarre })
     }
     // Hors lecture, seule la touche F11 sortait du plein écran : il faut un bouton, sur toutes les pages.
     BoutonPicto {

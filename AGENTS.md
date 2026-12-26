@@ -2942,7 +2942,7 @@ Image : `etudes/maquette_0.97.0_plein_ecran.png`.
 
 ## Trois audits de la 0.96.1 (2026-12-26) : à trier par Cédric
 
-Rapports dans `etudes/` : `AUDIT_CODE_0.96.1.md`, `AUDIT_ERGONOMIE_0.96.1.md`, `AUDIT_ESTHETIQUE_0.96.1.md`. Les numéros se répètent d'un rapport à l'autre : toujours dire lequel. **Rien n'est corrigé.** Proposition de lots :
+Rapports dans `etudes/` : `AUDIT_CODE_0.96.1.md`, `AUDIT_ERGONOMIE_0.96.1.md`, `AUDIT_ESTHETIQUE_0.96.1.md`. Les numéros se répètent d'un rapport à l'autre : toujours dire lequel. **Lot 1 corrigé (0.97.1, ci-dessous) ; lots 2 à 5 confiés le 2026-12-26 à quatre discussions** (2 et 3 : branches `lot2-solidite` et `lot3-finitions`, à réunir ici ; 4 et 5 : maquettes seulement). Lots :
 
 1. **Impasses et pertes de données**, sans choix à faire. Ergonomie B1, B2, B3, I2, I3, I6, I10, I15 ; code I1, I5.
 2. **Solidité**, sans choix à faire. Code I2, I3, I4, I6, I7, I8, I9, I10, C1 à C4, C7, C9.
@@ -2951,3 +2951,18 @@ Rapports dans `etudes/` : `AUDIT_CODE_0.96.1.md`, `AUDIT_ERGONOMIE_0.96.1.md`, `
 5. **Plus tard, en maquette**. Esthétique P1 (en-tête qui se retire en Canapé), P2 (une seule forme d'annonce), P3 (Réglages en régie), I4, I7, I8.
 
 Relu dans le code avant de le retenir : code B1, I1, I5. Le reste est à reproduire avant d'être corrigé.
+
+## Impasses et pertes de données (0.97.1, 2026-12-26, lot 1 des audits de la 0.96.1)
+
+- **Sources qui se croisent** (code I5) : `appli/mire/sources.py` dit quels titres appartiennent à une source. « Films HD » n'est pas sous « Films » ; « Films/Enfants » donné à part garde les siens, `relever` n'y entre plus depuis « Films ». **Ne plus chercher les titres d'une source par un simple début de chemin.**
+- **Un titre qui change de source garde son historique** : `suivi_fichiers.reprendre_les_memes` reconnaît le même fichier sous l'autre écriture (`/` ou `\`). Vaut quand on donne « Films/Enfants » après « Films » (il prend le rayon de la nouvelle source) et quand on la retire (« Films » le reprend). Les doubles rangés par une ancienne version s'en vont au premier parcours complet.
+- **Sauvegarde manuelle** (code I1) : écrite à côté, contrôlée, puis mise à la place (`sauvegarde.copier_et_controler`). L'ancienne reste intacte si la clé USB est retirée. Pas fait : la copie reste sur le fil de l'interface.
+- **Retirer un profil** (ergonomie I10) : second appui. La phrase est sous la ligne : dans le bouton, elle prenait en Canapé la place du prénom. Pas de second appui pour le profil en cours, qui ne perd rien.
+- **Playlists** (B1, I15) : la liste vide ne prend plus les clics de la mire de service ; le message d'une playlist vide est sous ses boutons.
+- **Cartouche en Canapé** (B2) : Retour sur le champ vide ou sur le nom proposé intact renonce. Une touche tenue s'arrête au champ vide.
+- **Recherche** (B3, I6) : « Recherche » mène au champ, dans les deux modes, texte choisi. En Canapé, le champ est entre la colonne et le bouton « Bureau » ; Bas descend dans la page, Retour sur le champ vide rend la colonne.
+- **Accueil en Canapé** (I2) : `PageAccueil.rangeeARendre` retrouve la rangée et la carte quittées (par son chemin, la rangée ayant pu changer), et la page défile jusqu'à elle.
+- **Échap au Bureau, dans le lecteur** (I3) : ferme d'abord « Image et son » ou « À suivre » ; `arreterLecture` les referme.
+- **Essais** : `test_sources_voisines.py`, `test_impasses.py`, un cas de plus dans `test_ecritures_sures.py`. Chacun échouait avant la correction. Suite complète : 106 conformes sur 106.
+- **NON vérifié** : vraie télécommande et téléviseur, vraie vidéo pour Échap et le retour sur l'accueil (essais sans fenêtre visible), vrai NAS avec deux sources l'une dans l'autre.
+- **Reste, hors lots** : ergonomie C5 (même défaut de Retour dans « Nouvelle playlist » et « + Catégorie »).

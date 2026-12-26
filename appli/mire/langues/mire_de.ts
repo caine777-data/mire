@@ -3167,6 +3167,10 @@
         <translation>Umbenennen</translation>
     </message>
     <message>
+        <source>Si vous confirmez, ses reprises et ses « vus » seront effacés.</source>
+        <translation>Wenn Sie bestätigen, werden seine Wiedergabepositionen und gesehenen Titel gelöscht.</translation>
+    </message>
+    <message>
         <source>Il voit</source>
         <translation>Sieht</translation>
     </message>

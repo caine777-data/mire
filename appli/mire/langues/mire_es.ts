@@ -3167,6 +3167,10 @@
         <translation>Cambiar nombre</translation>
     </message>
     <message>
+        <source>Si vous confirmez, ses reprises et ses « vus » seront effacés.</source>
+        <translation>Si confirma, se borrarán sus posiciones de reproducción y sus títulos vistos.</translation>
+    </message>
+    <message>
         <source>Il voit</source>
         <translation>Ve</translation>
     </message>

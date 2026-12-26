@@ -991,6 +991,7 @@ ApplicationWindow {
         // Haut sur la première entrée, bas sur la dernière : la touche est prise quand même, le focus ne s'échappe pas.
         event.accepted = true
     }
+    function prendreRecherche() { outils.prendreChamp() }
     function entrerContenu() {
         if (vue === "chaines") { pageChaines.entrerGrille(); return }
         // La page d'un titre couvre la grille : sans cette ligne, Droite depuis le rail visait la grille cachée et ne faisait rien.
@@ -1002,7 +1003,9 @@ ApplicationWindow {
         if (vue === "playlists") { premierFocus(vuePlaylists); return }
         if (serieOuverte !== "") { pageRayon.pageSerie.entrer(); return }
         if (vue === "recherche" && pageRayon.resultats.visible) { pageRayon.resultats.entrer(); return }
-        const cible = vue !== "accueil" ? (pageRayon.grille.visible ? pageRayon.grille : null) : pageAccueil.premiereRangee()
+        const cible = vue !== "accueil" ? (pageRayon.grille.visible ? pageRayon.grille : null) : pageAccueil.rangeeARendre()
+        // Rien de trouvé, ou rien de tapé : la page de recherche n'a que son champ.
+        if (vue === "recherche") { prendreRecherche(); return }
         // Page vide : ses seuls gestes sont les boutons de la mire de service (« Ajouter un dossier »…).
         // Sans cela la télécommande n'y entrait pas, et un rayon vide ne pouvait pas être rempli depuis le canapé.
         // Un profil enfant n'a pas ce bouton : sous un filtre qui ne laisse rien, il lui reste la barre qui le retire.
@@ -1017,7 +1020,9 @@ ApplicationWindow {
         // le rendrait à ce bouton. Il le lâche d'abord, sinon Bas ne ramenait jamais aux cartes.
         const quitte = fenetre.activeFocusItem
         if (cible.enTeteAFocus === true && quitte) quitte.focus = false
-        cible.forceActiveFocus()
+        // L'accueil a pu défiler entre-temps : la rangée se montre, sinon les flèches avançaient à l'aveugle.
+        if (vue === "accueil") prendreFocus(cible)
+        else cible.forceActiveFocus()
     }
     // --- Télécommande, dans le lecteur. « barreEnMain » : la barre a été appelée par une touche, les flèches la parcourent. ---
     // Dans l'ordre de l'écran : retour, déplacements, lecture ou pause, réglages.
@@ -1165,7 +1170,16 @@ ApplicationWindow {
     function precedent() {
         if (rangFile > 0) { rangFile--; lancer() }
     }
+    // Les volets posés sur le film. Rend vrai si l'un d'eux était ouvert.
+    function fermerVolets() {
+        const ouvert = voletReglages.visible || voletSuite.visible
+        voletReglages.visible = false
+        voletSuite.ouvert = false
+        return ouvert
+    }
     function arreterLecture() {
+        // Restés ouverts, ils couvraient le titre suivant. Sans vidéo, « À suivre » est posé sur la page : il y reste.
+        if (videoOuverte) fermerVolets()
         retirerAnnonceEpisode()
         lecteur.arreter()
         chaineSuivie = ({})

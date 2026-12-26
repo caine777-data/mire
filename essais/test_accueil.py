@@ -23,7 +23,7 @@ sys.path.insert(0, str(RACINE / "appli"))
 
 from PySide6.QtCore import QCoreApplication  # noqa: E402
 
-from mire import sauvegarde  # noqa: E402
+from mire import sauvegarde, sources  # noqa: E402
 from mire.reglages import VOLUME_D_USINE, Reglages  # noqa: E402
 from mire import accueil  # noqa: E402
 from mire.bibliotheque import PREFIXE_SERIE, RECENTS_MAX, Bibliotheque  # noqa: E402
@@ -140,9 +140,9 @@ def main() -> int:
         noms = {ligne["name"] for ligne in base.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
         for attendu in ("medias_par_rayon", "medias_par_serie", "medias_par_ajout", "elements_par_playlist", "extraits_par_chemin"):
             assert attendu in noms, attendu
-        plan = " ".join(ligne["detail"] for ligne in base.execute(
-            "EXPLAIN QUERY PLAN SELECT COUNT(*) FROM medias WHERE chemin >= ? AND chemin < ?", biblio._bornes_sous("S:\\Dallas")))
-        assert "SEARCH" in plan, plan
+        condition, valeurs = sources.titres_de(base, "S:\\Dallas")
+        plan = " ".join(ligne["detail"] for ligne in base.execute(f"EXPLAIN QUERY PLAN SELECT COUNT(*) FROM medias WHERE {condition}", valeurs))
+        assert "SEARCH" in plan and "SCAN" not in plan, plan
         plan = " ".join(ligne["detail"] for ligne in base.execute(
             "EXPLAIN QUERY PLAN SELECT chemin FROM medias WHERE serie = ? COLLATE NOCASE ORDER BY saison, episode", ("Dallas",)))
         assert "medias_par_serie" in plan, plan
