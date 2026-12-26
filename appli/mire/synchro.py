@@ -36,6 +36,7 @@ PREFIXE_FICHIER = "mire-"
 CLE_REGLAGE = "synchro_dossier"
 DELAI_FERMETURE_S = 3            # à la fermeture, on n'attend pas plus longtemps un NAS qui ne répond pas
 AVANCE_MAX_S = 24 * 3600         # une date de lecture plus d'un jour dans le futur vient d'une horloge folle : ignorée
+DUREE_MAX_S = 30 * 24 * 3600    # aucun titre ne dure un mois : au-delà, le fichier de l'autre poste est abîmé ou trafiqué
 TOLERANCE_S = 1                # deux dates à moins d'une seconde sont tenues pour le même enregistrement
 
 
@@ -116,15 +117,19 @@ def _profil_actif(base: sqlite3.Connection) -> str:
 
 
 def _position_valide(entree) -> bool:
-    """Vrai si l'entrée est « [position, durée, vu, lu_le] » : quatre nombres, position et durée positives,
-    lu_le pas plus tard que demain (une horloge déréglée, ou un fichier trafiqué, gagnerait sinon pour toujours)."""
+    """Vrai si l'entrée est « [position, durée, vu, lu_le] » : quatre nombres, une position dans la durée (0 : inconnue), « vu » à
+    0 ou 1, lu_le pas plus tard que demain (une horloge déréglée, ou un fichier trafiqué, gagnerait sinon pour toujours).
+
+    Chaque nombre est borné des deux côtés : JSON laisse passer l'infini et les entiers sans limite, que SQLite garderait
+    ou refuserait au milieu de la reprise. « Pas un nombre » échoue à toute comparaison."""
     if not isinstance(entree, (list, tuple)) or len(entree) != 4:
         return False
     # bool est un entier en Python : « true » n'est pas un nombre ici.
     if any(isinstance(valeur, bool) or not isinstance(valeur, (int, float)) for valeur in entree):
         return False
-    position, duree, _vu, lu_le = entree
-    return position >= 0 and duree >= 0 and lu_le <= time.time() + AVANCE_MAX_S
+    position, duree, vu, lu_le = entree
+    return (0 <= duree <= DUREE_MAX_S and 0 <= position <= (duree + TOLERANCE_S if duree else DUREE_MAX_S) and vu in (0, 1)
+            and 0 <= lu_le <= time.time() + AVANCE_MAX_S)
 
 
 def integrer(base: sqlite3.Connection, etat: dict) -> int:
@@ -182,7 +187,7 @@ def integrer(base: sqlite3.Connection, etat: dict) -> int:
         ignorees += len(rubriques["etiquettes"]) - len(datees)
         changements += etiquettes.integrer(base, datees, lambda cle: index[cle]["chemin"] if cle in index else "")
         base.commit()
-    except (sqlite3.Error, ValueError, KeyError, TypeError, AttributeError) as erreur:
+    except (sqlite3.Error, ValueError, KeyError, TypeError, AttributeError, OverflowError) as erreur:
         base.rollback()
         journal.warning("Synchronisation : état du poste « %s » non repris, annulé (%r).", _nom_du_poste(etat), erreur)
         return 0
@@ -200,7 +205,7 @@ def integrer_rangement(biblio, etat: dict) -> int:
         changements, ignorees = rangement_partage.integrer(
             biblio, etat["rangement"], lambda chemin: cle_portable(chemin, sources), lambda chemin: _rayon_donne(chemin, sources), _date_valide)
         biblio.base.commit()
-    except (sqlite3.Error, ValueError, KeyError, TypeError, AttributeError) as erreur:
+    except (sqlite3.Error, ValueError, KeyError, TypeError, AttributeError, OverflowError) as erreur:
         biblio.base.rollback()
         journal.warning("Synchronisation : corrections du poste « %s » non reprises, annulées (%r).", _nom_du_poste(etat), erreur)
         return 0
