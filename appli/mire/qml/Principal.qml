@@ -936,7 +936,8 @@ ApplicationWindow {
             } else entrerContenu()
         })
     }
-    function ouvrirCarte(chemin, rang) {
+    // « rayon » : celui du titre, quand la page affichée en mêle plusieurs (la recherche).
+    function ouvrirCarte(chemin, rang, rayon) {
         if (chemin.startsWith("serie:")) {
             rangSerieOuverte = Math.max(0, rang)
             serieOuverte = chemin.slice(6); bibliotheque.montrerSerie(serieOuverte)
@@ -960,7 +961,7 @@ ApplicationWindow {
         // À la racine du rayon Séries, la grille mêle séries et vidéos isolées : on lit le titre seul.
         else if (vue === "Séries" && !serieOuverte) lire([chemin], 0)
         // Un film s'ouvre sur sa page : on y lit le résumé avant de le lancer.
-        else if (Jetons.aFiches(vue)) { rangFiche = rang; ficheOuverte = chemin }
+        else if (Jetons.aFiches(rayon || vue)) { rangFiche = rang; ficheOuverte = chemin }
         // La grille porte aussi des cartes qui ne sont pas des titres (stations) : on retrouve le titre par son chemin.
         else { const chemins = bibliotheque.cheminsRayon(); lire(chemins, Math.max(0, chemins.indexOf(chemin))) }
     }
@@ -1131,7 +1132,8 @@ ApplicationWindow {
 
     function fermerFiche() {
         ficheOuverte = ""
-        pageRayon.grille.forceActiveFocus()
+        if (pageRayon.resultats.visible) Qt.callLater(pageRayon.resultats.reprendre)
+        else pageRayon.grille.forceActiveFocus()
     }
     function choisirDossier(rayon, depart) {
         if (profilEnfant) return
@@ -1377,7 +1379,7 @@ ApplicationWindow {
                 anchors { left: parent.left; right: parent.right; top: outils.bottom; bottom: parent.bottom; leftMargin: 2.2 * Jetons.u; topMargin: 1.2 * Jetons.u }
                 marge: fenetre.marge
                 chemin: fenetre.ficheOuverte
-                retour: fenetre.vueRayon ? fenetre.nomDuRetour : rayon.nom
+                retour: fenetre.vueRayon ? fenetre.nomDuRetour : fenetre.vue === "recherche" ? Jetons.nomDuRayon("recherche") : rayon.nom
                 // Le film ouvert par la rangée des titres liés peut ne pas être dans la grille affichée (recherche) : on le lit seul.
                 onLire: position => { const liste = bibliotheque.cheminsRayon(), rang = liste.indexOf(fenetre.ficheOuverte)
                     if (rang >= 0) fenetre.lire(liste, rang, false, position); else fenetre.lire([fenetre.ficheOuverte], 0, false, position) }

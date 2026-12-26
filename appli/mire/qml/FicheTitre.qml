@@ -86,7 +86,7 @@ Item {
 
             // Retour au rayon : un lien discret, pas un bouton. Échap et Retour arrière restent les vrais chemins,
             // et le haut de la page revient au titre.
-            LienRetour { id: lienRetour; vers: page.retour; dit: Jetons.phrase(qsTr("Retour au rayon %1"), page.rayon.nom); onClique: page.fermer() }
+            LienRetour { id: lienRetour; vers: page.retour; onClique: page.fermer() }
 
             Row {
                 width: parent.width

@@ -50,10 +50,24 @@ Flickable {
         else hote.entrerPied()
     }
     // Une saga, une série ou un album s'ouvrent dans leur rayon, comme depuis l'accueil ; un titre se lit ou s'ouvre
-    // comme dans la grille de la recherche avant (ouvrirCarte, qui enchaîne sur les titres trouvés).
-    function ouvrir(chemin) {
+    // comme dans son rayon : un film trouvé montre sa page (ouvrirCarte, qui enchaîne sur les titres trouvés).
+    function ouvrir(chemin, rayon) {
         if (/^(saga|serie|album):/.test(chemin)) hote.ouvrirRecent(chemin)
-        else { const chemins = bibliotheque.cheminsRayon(); hote.ouvrirCarte(chemin, chemins.indexOf(chemin)) }
+        else {
+            const chemins = bibliotheque.cheminsRayon()
+            quittee = { chemin: chemin, defilement: contentY }
+            hote.ouvrirCarte(chemin, chemins.indexOf(chemin), rayon)
+        }
+    }
+    // Page d'un film refermée : la carte qui l'avait ouverte. Les rangées ont été refaites entre-temps, d'où le chemin.
+    property var quittee: null
+    function reprendre() {
+        const place = quittee ? rangees.findIndex(r => r.cartes.some(c => c.chemin === quittee.chemin)) : -1
+        if (place < 0) { entrer(); return }
+        const liste = listes()[place]
+        liste.currentIndex = rangees[place].cartes.findIndex(c => c.chemin === quittee.chemin)
+        contentY = quittee.defilement
+        entrerDans(liste)
     }
 
     Column {
@@ -103,10 +117,10 @@ Flickable {
                         montrerEncre: false        // la rangée dit déjà le rayon
                         y: 0.6 * Jetons.u
                         enFocus: ListView.isCurrentItem && rangeeDeCartes.activeFocus
-                        onOuvrir: resultats.ouvrir(chemin)
+                        onOuvrir: resultats.ouvrir(chemin, rangee.modelData.rayon)
                         onMenu: if (!/^(album|station):/.test(chemin)) hote.ouvrirCartouche(chemin, carte)
                     }
-                    Keys.onReturnPressed: if (currentItem) resultats.ouvrir(currentItem.chemin)
+                    Keys.onReturnPressed: if (currentItem) resultats.ouvrir(currentItem.chemin, rangee.modelData.rayon)
                     Keys.onLeftPressed: event => { if (Jetons.canape && currentIndex <= 0) hote.focusRail(); else event.accepted = false }
                     Keys.onUpPressed: event => { if (Jetons.canape) resultats.voisine(rangeeDeCartes, -1); else event.accepted = false }
                     Keys.onDownPressed: event => { if (Jetons.canape) resultats.voisine(rangeeDeCartes, 1); else event.accepted = false }
