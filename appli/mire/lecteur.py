@@ -24,6 +24,7 @@ from PySide6.QtOpenGL import QOpenGLFramebufferObject
 from PySide6.QtQuick import QQuickFramebufferObject
 
 from mire import constats, generiques, langues_pistes, niveaux
+from mire.fichiers import remplacer_texte
 from mire.guide import FOND_MORCEAUX_MAX
 from mire.langue import tr
 from mire.radios import est_une_adresse
@@ -434,19 +435,24 @@ class LecteurMpv(QQuickFramebufferObject):
     # --- Réglages d'image, de son et de sous-titres ---
 
     def _ecrire_ombrage(self) -> str:
-        """Écrit l'ombrage du regard en vigueur et rend son chemin (vide si l'image reste telle quelle)."""
+        """Écrit l'ombrage du regard en vigueur et rend son chemin (vide si l'image reste telle quelle, ou si le disque refuse)."""
         regard = regard_effectif(self._reglages)
         if not a_besoin_d_ombrage(regard):
             return ""
         texte = texte_ombrage(regard, moitie=self._comparaison)
         # Un nom par contenu : mpv garde en mémoire le texte lu à un chemin et ne le relit jamais. Réécrire un même
         # fichier (ou en alterner deux) laisserait l'ancien regard à l'image (vérifié le 2026-12-19).
-        DOSSIER_OMBRAGES.mkdir(exist_ok=True)
         fichier = DOSSIER_OMBRAGES / (hashlib.sha1(texte.encode()).hexdigest()[:16] + ".glsl")
         try:
-            os.utime(fichier)       # déjà écrit : il redevient le plus récent
-        except FileNotFoundError:
-            fichier.write_text(texte, encoding="utf-8")
+            DOSSIER_OMBRAGES.mkdir(exist_ok=True)
+            try:
+                os.utime(fichier)       # déjà écrit : il redevient le plus récent
+            except FileNotFoundError:
+                remplacer_texte(fichier, texte)     # d'un bloc : à moitié écrit, il passerait ensuite pour déjà écrit
+        except OSError as erreur:
+            # Dossier temporaire plein ou protégé : l'image reste telle quelle, et les autres réglages du titre s'appliquent.
+            journal.warning("Ombrage non écrit, image sans son regard : %s", erreur)
+            return ""
         self._purger_ombrages(fichier)
         return str(fichier)
 
